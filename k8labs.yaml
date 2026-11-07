@@ -1,0 +1,127 @@
+# k8labs lab configuration.
+#
+# This file describes one lab host: where the verified artifact cache lives,
+# which Kind cluster owns the management plane, and which workload clusters
+# the CLI may create. Every path is either absolute or relative to the
+# repository root. Values mirror versions.lock.yaml and capi/*.yaml; change
+# them together.
+
+schema_version: 1
+
+# Cluster used when a command does not pass --cluster.
+default_cluster: k8labs
+
+# Snapshot policy applied to every cluster by `cluster down` and
+# `snapshot prune`. `retention.keep` is overridden per run by
+# `snapshot prune --keep N` and `cluster down --keep N`.
+snapshots:
+  retention:
+    keep: 3
+    staging_retention_days: 7
+  auto_prune: true
+  on_down: snapshot
+
+global:
+  # Verified artifact cache, keyed by the canonical lock digest.
+  # A leading `~` is expanded to $HOME; K8LABS_CACHE_ROOT overrides the default.
+  cache_root: ~/.cache/k8labs
+
+  # HostAgent state, configuration, and generated mTLS material. Never commit.
+  agent_config_dir: ~/.config/k8labs/host-agent
+
+  # Snapshots written by `k8labs cluster down` and restored by `cluster up`.
+  snapshot_dir: ~/.local/state/k8labs/snapshots
+
+  # Per-cluster advisory lock files, one per cluster.
+  lock_dir: ~/.local/state/k8labs/locks
+
+  # Baked workload artifacts; both are produced by the image build workflow.
+  base_image: build/k8labs-base.qcow2
+  firmware: build/CLOUDHV.fd
+
+  # External tools. Absolute paths are accepted for versioned installs.
+  tools:
+    kind: kind
+    kubectl: kubectl
+    clusterctl: clusterctl
+    podman: podman
+    skopeo: skopeo
+    cloud_hypervisor: cloud-hypervisor
+    systemctl: systemctl
+    openssl: openssl
+    etcdctl: etcdctl
+
+  # Timeouts in seconds.
+  timeouts:
+    default: 600
+    kind_ready: 300
+    capi_ready: 300
+    cluster_ready: 1800
+    nodes_ready: 600
+    cluster_delete: 600
+    snapshot: 120
+
+  # Concurrency limits.
+  concurrency:
+    downloads: 4
+    image_pulls: 2
+    cluster_operations: 1
+
+  # The Packer bake `k8labs image build` runs. The bake container is the only
+  # place the Cloud Hypervisor plugin and `bake-net.sh` are guaranteed to exist,
+  # so the CLI never needs host privileges to build an image.
+  build:
+    bake_image: localhost/k8labs-bake:dev
+    template_dir: packer
+    only: cloud-hypervisor.base
+    var_file: vars.pkrvars.hcl
+    prepare: scripts/prepare-esp-image.sh
+
+management:
+  # Kind cluster owned by k8labs; its kubectl context is kind-k8labs-mgmt.
+  name: k8labs-mgmt
+  kind_config: kind.yaml
+  lock_file: versions.lock.yaml
+  capi_namespace: capi-system
+  provider_namespace: hypervisor-system
+
+clusters:
+  k8labs:
+    namespace: default
+    manifest: capi/cluster.yaml
+    kubeconfig: build/kubeconfig
+    kubernetes_version: v1.37.0
+
+    # Host network presented to the workload VMs.
+    network:
+      bridge_name: k8sbr0
+      cidr: 192.168.124.0/24
+      gateway: 192.168.124.1
+      dns: 192.168.124.1
+      nat_table: k8slab
+
+    # Machine shapes from capi/cluster.yaml.
+    control_plane:
+      cpu: 2
+      ram: 2048
+      disk: 20480
+
+    workers:
+      - name: md-0
+        class: default-worker
+        replicas: 1
+        machine:
+          cpu: 2
+          ram: 4096
+          disk: 40960
+      - name: md-custom
+        class: custom-worker
+        replicas: 1
+        machine:
+          cpu: 2
+          ram: 4096
+          disk: 40960
+
+    retention:
+      keep: 3
+      staging_retention_days: 7
