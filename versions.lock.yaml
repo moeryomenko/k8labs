@@ -63,6 +63,14 @@ oci_images:
     cache_path: "oci/cluster-api-hypervisor"
     reference: "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:1bed4cf9a104e71c26a74fe89aa152fd600b6804f7b3959cf100d0124f079a10"
     platform: "linux/amd64"
+  # The release proxy: `cluster down`/`shutdown` delete the HostAgent port
+  # reservations a workload cluster still owns, so a later cluster can reuse
+  # the machine names. The agent has no gRPC reflection, so the calls are made
+  # with grpcurl from this pinned image on the agent's network.
+  - id: "grpcurl-proxy"
+    cache_path: "oci/grpcurl-proxy"
+    reference: "docker.io/fullstorydev/grpcurl:v1.9.3@sha256:2320efd5f31d90dcd1b323976a8f1576ba7028d2d231156abf3291dcab83f912"
+    platform: "linux/amd64"
 artifacts:
   - id: "cluster-api-hypervisor-v0.3.17-source"
     cache_path: "provider/cluster-api-hypervisor-v0.3.17.tar.gz"
