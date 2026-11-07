@@ -216,23 +216,31 @@ def test_gateway_change_rotates_only_the_server_leaf(tmp_path: Path) -> None:
 
 
 def test_host_agent_configuration_defaults_outside_the_repository() -> None:
+    # The CLI owns the default now: `global.agent_config_dir` defaults to
+    # `${XDG_CONFIG_HOME:-$HOME/.config}/k8labs/host-agent`, and the generated
+    # state never lands in the repository.
     root = Path(__file__).parents[1]
-    taskfile = (root / "Taskfile.yml").read_text(encoding="utf-8")
     ignored = (root / ".gitignore").read_text(encoding="utf-8")
+    config = (root / "k8labs-core" / "src" / "config.rs").read_text(encoding="utf-8")
 
-    assert "HOST_AGENT_CONFIG:" in taskfile
-    assert "${XDG_CONFIG_HOME:-$HOME/.config}/k8labs/host-agent" in taskfile
+    assert "k8labs/host-agent" in config
+    assert "XDG_CONFIG_HOME" in config
     assert "host-agent/" in ignored
 
 
 def test_host_agent_imports_its_locked_image_before_rendering() -> None:
+    # `k8labs agent install` imports the provider image from the verified cache
+    # before it renders the Quadlet; the cache entry is the locked OCI image.
     root = Path(__file__).parents[1]
-    taskfile = yaml.safe_load((root / "Taskfile.yml").read_text(encoding="utf-8"))
-    commands = taskfile["tasks"]["host-agent-install"]["cmds"]
-    joined = "\n".join(str(entry) for entry in commands)
+    agent = (root / "k8labs-core" / "src" / "agent" / "mod.rs").read_text(
+        encoding="utf-8"
+    )
+    lock = yaml.safe_load((root / "versions.lock.yaml").read_text(encoding="utf-8"))
 
-    assert "scripts/load_management_images.py" in joined
-    assert "--image-id cluster-api-hypervisor" in joined
+    assert "cluster-api-hypervisor" in agent
+    assert any(
+        image["id"] == "cluster-api-hypervisor" for image in lock["oci_images"]
+    )
 
 
 def test_start_replaces_an_active_quadlet(tmp_path: Path) -> None:

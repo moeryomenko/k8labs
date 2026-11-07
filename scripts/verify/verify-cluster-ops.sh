@@ -4,7 +4,7 @@
 # shell=bash; this file targets POSIX sh, so the directive above overrides it
 # and ShellCheck enforces the real target dialect.
 #
-# verify-cluster-ops.sh — Verify the `task rbac` / `task cilium` cluster-ops
+# verify-cluster-ops.sh — Verify the workload RBAC / Cilium cluster-ops
 # prerequisites (static) and post-conditions (live).
 #
 # Asserts the spec's §3.5 cluster-ops requirements: the rbac/ and cilium/install/
@@ -22,14 +22,14 @@
 #   2. cilium/install/ holds pre-rendered install manifests (a cilium
 #      ServiceAccount or Deployment/DaemonSet) plus a VERSION marker pinning
 #      the Cilium version.
-#   3. Taskfile defines `rbac:` and `cilium:` tasks.
-#   4. `task --list` lists `rbac` and `cilium`.
+#   3. the retired Taskfile is gone.
+#   4. `k8labs --help` lists every command group.
 #
 # LIVE section (SKIPs cleanly — exit 0 for the section — when ./kubeconfig is
 #   absent or kubectl is unavailable):
-#   - after `task rbac`:   kubectl get clusterrolebinding lists the bindings
-#   - after `task cilium`: kube-system pods -l k8s-app=cilium are Running
-#     (sample assertion; full cluster checks belong to `task smoke-test`).
+#   - after `k8labs cluster up`: kubectl get clusterrolebinding lists the bindings
+#   - after `k8labs cluster up`: kube-system pods -l k8s-app=cilium are Running
+#     (sample assertion; full cluster checks belong to `cluster up`).
 #
 # The static section currently FAILS on this tree (no rbac/, no
 # cilium/install/, no rbac:/cilium: targets) — that is the intended
@@ -152,39 +152,38 @@ else
     fail 'cilium/install/ directory missing — expected pre-rendered install manifests'
 fi
 
-# --- 3. Taskfile tasks -------------------------------------------------------
-TASKFILE="${repo_root}/Taskfile.yml"
-if [ -f "${TASKFILE}" ]; then
-    if grep -qE '^  rbac:' "${TASKFILE}"; then
-        pass 'Taskfile defines rbac: task'
-    else
-        fail 'Taskfile missing rbac: task'
-    fi
-
-    if grep -qE '^  cilium:' "${TASKFILE}"; then
-        pass 'Taskfile defines cilium: task'
-    else
-        fail 'Taskfile missing cilium: task'
-    fi
+# --- 3. The CLI replaces the Taskfile --------------------------------------
+# `Taskfile.yml` was retired; the same operations are `k8labs` subcommands.
+if [ -f "${repo_root}/Taskfile.yml" ]; then
+    fail 'Taskfile.yml still exists at repo root (replaced by the k8labs CLI)'
 else
-    fail 'Taskfile missing at repo root'
+    pass 'Taskfile.yml is retired'
 fi
 
-# --- 4. `task --list` lists the tasks ---------------------------------------
-if _help_output=$(task --list 2>&1); then
-    if printf '%s\n' "${_help_output}" | grep -qE '^[[:space:]]*\* rbac:'; then
-        pass 'task --list lists rbac task'
-    else
-        fail 'task --list does not list rbac task'
-    fi
+if [ -z "${K8LABS_UNDER_TEST:-}" ] && command -v k8labs >/dev/null 2>&1; then
+    _k8labs=k8labs
+elif [ -x "${repo_root}/target/release/k8labs" ]; then
+    _k8labs="${repo_root}/target/release/k8labs"
+elif [ -x "${repo_root}/target/debug/k8labs" ]; then
+    _k8labs="${repo_root}/target/debug/k8labs"
+else
+    _k8labs=''
+fi
 
-    if printf '%s\n' "${_help_output}" | grep -qE '^[[:space:]]*\* cilium:'; then
-        pass 'task --list lists cilium task'
+if [ -n "${_k8labs}" ]; then
+    if _help_output=$("${_k8labs}" --help 2>&1); then
+        for _group in cluster snapshot image agent network cache validate; do
+            if printf '%s\n' "${_help_output}" | grep -qE "^[[:space:]]*${_group}[[:space:]]"; then
+                pass "k8labs --help lists the ${_group} group"
+            else
+                fail "k8labs --help does not list the ${_group} group"
+            fi
+        done
     else
-        fail 'task --list does not list cilium task'
+        fail 'k8labs --help failed to run (exit non-zero)'
     fi
 else
-    fail 'task --list failed to run (exit non-zero)'
+    skip 'k8labs binary not built; run `cargo build` to exercise the CLI surface'
 fi
 
 printf '%s\n' '--- LIVE ---'
@@ -203,27 +202,27 @@ fi
 if [ -n "${_live_skip_reason}" ]; then
     _live_status="SKIPPED (${_live_skip_reason})"
     skip "live section: ${_live_skip_reason}"
-    printf '%s\n' '      run this script after task rbac / task cilium on a healthy cluster'
+    printf '%s\n' '      run this script after `k8labs cluster up` on a healthy cluster'
 else
-    # after `task rbac`: the four bindings exist in `kubectl get clusterrolebinding`
+    # after `k8labs cluster up`: the four bindings exist in `kubectl get clusterrolebinding`
     if _bindings=$(kubectl --kubeconfig="${_kubeconfig_path}" get clusterrolebinding 2>&1); then
         for _b in system:kubelet-bootstrap system:nodes system:admin system:kube-apiserver-proxy; do
             if printf '%s\n' "${_bindings}" | grep -qw "${_b}"; then
-                pass "clusterrolebinding ${_b} exists (after task rbac)"
+                pass "clusterrolebinding ${_b} exists (after `k8labs cluster up`)"
             else
-                fail "clusterrolebinding ${_b} missing (run task rbac)"
+                fail "clusterrolebinding ${_b} missing (run `k8labs cluster up`)"
             fi
         done
     else
         fail 'kubectl get clusterrolebinding failed — is the cluster reachable?'
     fi
 
-    # after `task cilium`: kube-system cilium pods report Running (sample assertion)
+    # kube-system cilium pods report Running (sample assertion)
     if _cilium_pods=$(kubectl --kubeconfig="${_kubeconfig_path}" -n kube-system get pods -l k8s-app=cilium 2>&1); then
         if printf '%s\n' "${_cilium_pods}" | grep -q 'Running'; then
-            pass 'kube-system cilium pods are Running (after task cilium)'
+            pass 'kube-system cilium pods are Running'
         else
-            fail 'no Running cilium pod in kube-system (run task cilium)'
+            fail 'no Running cilium pod in kube-system (run `k8labs cluster up`)'
         fi
     else
         fail 'kubectl get cilium pods failed — is the cluster reachable?'

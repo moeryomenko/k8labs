@@ -63,16 +63,14 @@ def test_every_series_exposes_only_its_prefixed_tasks() -> None:
             assert name.startswith(f"{series}-"), (series, name)
 
 
-def test_help_lists_only_the_new_series() -> None:
-    root = _load(ROOT / "Taskfile.yml")
-    tasks = root.get("tasks", {})
-    assert tasks["default"]["aliases"] == ["help"]
+def test_each_series_owns_its_tasks() -> None:
+    # The root Taskfile is retired, so the series Taskfiles are entered
+    # directly: each one declares its own tasks, and the retired series names
+    # appear in none of them.
     for series in SERIES:
-        assert any(
-            name.startswith(f"{series}-")
-            for name in _load(_taskfile(series)).get("tasks", {})
-        )
-    assert not any("cpu-sched" in name for name in tasks)
+        tasks = _load(_taskfile(series)).get("tasks", {})
+        assert any(name.startswith(f"{series}-") for name in tasks), series
+        assert not any("cpu-sched" in name for name in tasks), series
 
 
 def test_retired_series_directory_is_gone() -> None:
