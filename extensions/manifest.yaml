@@ -9,7 +9,7 @@
 # Sources of truth:
 #  - extensions/download-sysexts.sh  (download URLs, versions, binary paths)
 #  - extensions/build.sh             (build process, validation)
-#  - Taskfile.yml                  (sysext/confext task names, targets, output names)
+#  - k8labs image build              (consumes extensions/release/*.raw)
 #  - sysext/*/usr/lib/extension-release.d/extension-release.<image-name>
 #                                     (sysext release metadata)
 #  - confext/*/etc/extension-release.d/extension-release.<image-name>

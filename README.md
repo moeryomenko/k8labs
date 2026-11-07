@@ -39,45 +39,44 @@ It must match the generated HostAgent artifact manifest exactly. Do not substitu
 
 ## Prerequisites
 
-- [Task](https://taskfile.dev/installation/) v3.54 or newer (`task`).
+- The `k8labs` binary (`cargo build --release`, or `cargo run --`).
 - Rootless Podman and a working systemd user instance.
 - A KVM-capable host with `/dev/kvm`; the current user belongs to `kvm`.
-- `kind`, `kubectl`, `skopeo`, `podman`, `cloud-hypervisor`, `openssl`, `python3`, and the tools checked by `task prereq`.
-- `guestfs-tools` (`virt-resize`) and `dosfstools` (`mkfs.vfat`) for the two-UKI comparison image's 256 MiB ESP.
-- A baked `build/k8labs-base.qcow2` and `build/CLOUDHV.fd`.
+- `kind`, `kubectl`, `skopeo`, `podman`, `cloud-hypervisor`, `openssl`,
+  `etcdctl`, `sqlite3`, and the tools checked by `k8labs validate --deep`.
+- `guestfs-tools` (`virt-resize`) and `dosfstools` (`mkfs.vfat`) for the
+  two-UKI comparison image's 256 MiB ESP.
 - A populated verified cache. Populate it while connected:
 
 ```sh
-task prepare
+k8labs cache populate
 ```
 
-No sibling capishim or provider checkout, source build fallback, mutable image tag, or implicit management-plane image pull is used.
+No sibling capishim or provider checkout, source build fallback, mutable image
+tag, or implicit management-plane image pull is used.
 
 ## Common workflow
 
 ```sh
-task kernels           # fetch stock 7.3.0-65.fc46 and build kernel-k8labs
-task base              # creates the baked workload image and firmware
-task prepare           # downloads and verifies the locked cache while connected
-task mgmt-up           # starts the host Agent and bootstraps Kind/CAPI/CAPH
-task cluster           # applies workload Cluster, addons, waits, fetches kubeconfig, smoke-tests
+k8labs cache populate      # download and verify the locked artifacts
+k8labs image build         # bake build/k8labs-base.qcow2 and build/CLOUDHV.fd
+k8labs cluster up          # network, HostAgent, Kind, CAPI/CAPH, workload, kubeconfig
+k8labs cluster kubeconfig  # print the workload admin kubeconfig
+k8labs cluster down        # snapshot the cluster, then stop it
+k8labs cluster up          # restore the latest snapshot
 ```
 
-`task kernels` is required after a clean checkout: `stock-kernel` downloads and
-verifies the four Fedora rawhide RPMs pinned in `versions.lock.yaml`, and
-`custom-kernel` builds `kernel-k8labs` from the local linux checkout at the
-commit recorded in the lock. The base image installs both kernels; the stock
-kernel is the default boot entry and the custom kernel is selectable from the
-systemd-boot menu.
+The kernel pair is built by the scripts under `scripts/` and consumed by the
+bake; see `docs/TASKFILE-MIGRATION.md` for the one-to-one mapping from the
+retired Task targets.
 
 The comparison image needs a 256 MiB ESP for the two signed UKIs. Prepare
 `build/fedora-cloud-base-esp.qcow2` once from the Fedora Cloud source (resize
 `/dev/sda2` to 256M, format it, and update the `/boot/efi` UUID in
-`/etc/fstab`), then:
+`/etc/fstab`), then bake with the scratch variable file:
 
 ```sh
-task base-esp-raw
-task bake-run VAR_FILE=vars.scratch.pkrvars.hcl
+k8labs image build --var-file vars.scratch.pkrvars.hcl
 ```
 
 Management API operations use `kind-k8labs-mgmt`:
@@ -86,23 +85,38 @@ Management API operations use `kind-k8labs-mgmt`:
 kubectl --context kind-k8labs-mgmt get clusters.cluster.x-k8s.io
 ```
 
-`task kubeconfig` writes the workload kubeconfig to `build/kubeconfig`. `task cluster-down` deletes the workload cluster and waits for reclamation. `task multi-cluster-test` validates two concurrent workload clusters with distinct published API endpoints.
-
 ## Lifecycle commands
 
 | Command | Effect |
 |---|---|
-| `task prepare` | Populate the lock-keyed cache and verify immutable artifacts. |
-| `task host-agent-install` | Stage baked artifacts, render the HostAgent Quadlet, and create local TLS material. |
-| `task host-agent-up` | Install then start the separate HostAgent user service. |
-| `task kind-up` | Import the verified Kind image and create/reuse `k8labs-mgmt`. |
-| `task mgmt-up` | Preflight the host, start the Agent, import the provider image, and bootstrap cert-manager, CAPI, and CAPH. |
-| `task cluster-up` | Server-side apply `capi/cluster.yaml` to the Kind management context. |
-| `task addons-up` | Generate and apply workload-only ClusterResourceSet addons. |
-| `task cluster-down` | Delete the workload Cluster and wait for its CAPI resource to disappear. |
-| `task mgmt-down` / `task kind-down` | Delete only the owned Kind management cluster after verifying no CAPI Cluster objects remain. |
+| `k8labs validate [--deep]` | Validate the configuration, the dependency lock, and the CAPI manifests. |
+| `k8labs cache populate` / `verify` / `prune` | Maintain the lock-keyed artifact cache. |
+| `k8labs image build` / `list` / `status` | Bake the workload image and report what is on disk. |
+| `k8labs agent install` / `start` / `status` / `health` / `logs` | Render, start, and inspect the separately managed HostAgent. |
+| `k8labs network setup` / `teardown` / `status` | Bring the workload bridge and k8netd up or down. |
+| `k8labs cluster up` | Create the cluster, or restore it from a snapshot. |
+| `k8labs cluster down` | Snapshot the cluster, then stop the VMs and the Kind management plane. |
+| `k8labs cluster shutdown` | Delete the cluster and every snapshot it owns. |
+| `k8labs cluster status` / `kubeconfig` / `list` | Inspect the cluster and export its admin kubeconfig. |
+| `k8labs snapshot list` / `restore` / `delete` / `verify` / `prune` | Manage the snapshot store. |
 
-`task mgmt-down` is destructive for management Kubernetes state but intentionally preserves HostAgent state and TLS material. To override its CAPI Cluster guard, use `MGMT_FORCE=1`; clean up workload clusters first whenever possible.
+`cluster down` is non-destructive for cluster state: it captures etcd, the Kind
+PKI, the CAPI objects, and the VM disks, then stops everything. `cluster
+shutdown` is the destructive one and asks for confirmation unless `--force` is
+given.
+
+## Development checks
+
+```sh
+cargo test            # the CLI (unit, integration, and doctests)
+uv run pytest -q      # the remaining Python tooling
+uv run ruff check scripts tests
+```
+
+The focused migration tests cover cache identity, no-host-resource Kind
+configuration, HostAgent artifact/Quadlet boundaries, provider manager
+patching, NetworkPolicy, management lifecycle targets, and multicluster
+management-context use.
 
 ## Development checks
 
