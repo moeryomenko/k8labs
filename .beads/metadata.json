@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "k8labs",
+  "project_id": "161ce7de-89bd-4494-b9bf-4c1b284e8c47"
+}
