@@ -46,37 +46,59 @@ func reportCommand(args []string, out io.Writer) error {
 		return err
 	}
 	o := cpureport.ReportOptions{SummaryText: string(md), DataPath: *data}
-	if *gates != "" {
-		b, err := evidencefile.Read(*gates, 16<<20)
+	if err := loadReportEvidence(*gates, *env, *sample, *mapping, readJSON, &o); err != nil {
+		return err
+	}
+	if err := loadReportFigures(*figures, &o); err != nil {
+		return err
+	}
+	rendered, err := cpureport.Render(s, o)
+	if err != nil {
+		return err
+	}
+	if err := publishFresh(*output, []byte(rendered)); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, "wrote CPU-limits report")
+	return err
+}
+
+func loadReportEvidence(gates, env, sample, mapping string, readJSON func(path string, dst any) error, o *cpureport.ReportOptions) error {
+	if gates != "" {
+		b, err := evidencefile.Read(gates, 16<<20)
 		if err != nil {
 			return err
 		}
 		o.Gates = string(b)
 	}
-	if *env != "" {
-		if err := readJSON(*env, &o.Environment); err != nil {
+	if env != "" {
+		if err := readJSON(env, &o.Environment); err != nil {
 			return err
 		}
 	}
-	if *sample != "" {
-		if err := readJSON(*sample, &o.SampleSize); err != nil {
+	if sample != "" {
+		if err := readJSON(sample, &o.SampleSize); err != nil {
 			return err
 		}
 	}
-	if *mapping != "" {
-		if err := readJSON(*mapping, &o.Mapping); err != nil {
+	if mapping != "" {
+		if err := readJSON(mapping, &o.Mapping); err != nil {
 			return err
 		}
 	}
-	if *figures != "" {
-		info, err := os.Lstat(*figures)
+	return nil
+}
+
+func loadReportFigures(figures string, o *cpureport.ReportOptions) error {
+	if figures != "" {
+		info, err := os.Lstat(figures)
 		if err != nil {
 			return err
 		}
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return errors.New("figures directory must be a directory")
 		}
-		entries, err := os.ReadDir(*figures)
+		entries, err := os.ReadDir(figures)
 		if err != nil {
 			return err
 		}
@@ -89,13 +111,5 @@ func reportCommand(args []string, out io.Writer) error {
 			}
 		}
 	}
-	rendered, err := cpureport.Render(s, o)
-	if err != nil {
-		return err
-	}
-	if err := publishFresh(*output, []byte(rendered)); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, "wrote CPU-limits report")
-	return err
+	return nil
 }

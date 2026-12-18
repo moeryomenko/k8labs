@@ -44,12 +44,16 @@ func mappingCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return writeMapping(out, *output, rows)
+}
+
+func writeMapping(out io.Writer, output string, rows []analysis.CgroupMapping) error {
 	raw, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {
 		return err
 	}
 	raw = append(raw, '\n')
-	if err := publishFresh(*output, raw); err != nil {
+	if err := publishFresh(output, raw); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d cgroup mapping rows\n", len(rows))

@@ -50,23 +50,27 @@ func design(args []string, out io.Writer) error {
 	if len(cells) != 36 {
 		return errors.New("expected 36 cells")
 	}
-	if *validate {
-		if *jsonMode {
+	return writeDesign(out, *validate, *blocks, *seed, *jsonMode, cells)
+}
+
+func writeDesign(out io.Writer, validate bool, blocks int, seed int64, jsonMode bool, cells []cpulimits.Cell) error {
+	if validate {
+		if jsonMode {
 			return json.NewEncoder(out).Encode(map[string]any{"valid": true, "errors": []string{}, "cell_count": len(cells)})
 		}
 		_, err := fmt.Fprintln(out, "VALID: 36 cells")
 		return err
 	}
-	schedule, err := syntheticgen.LegacyCPUSchedule(*blocks, *seed)
+	schedule, err := syntheticgen.LegacyCPUSchedule(blocks, seed)
 	if err != nil {
 		return err
 	}
-	if *jsonMode {
+	if jsonMode {
 		b := make([]any, 0, len(schedule))
 		for i, c := range schedule {
 			b = append(b, map[string]any{"block": i + 1, "cells": c})
 		}
-		return json.NewEncoder(out).Encode(map[string]any{"seed": *seed, "blocks": b})
+		return json.NewEncoder(out).Encode(map[string]any{"seed": seed, "blocks": b})
 	}
 	value := func(v *int) string {
 		if v == nil {
