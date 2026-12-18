@@ -24,7 +24,11 @@ func run(args []string, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "explicit --input and --out are required; live pilot is not qualified")
 		return 2
 	}
-	data, err := evidencefile.Read(*input, 1<<20)
+	return analyzeAndWritePilot(stderr, *input, *output)
+}
+
+func analyzeAndWritePilot(stderr io.Writer, input, output string) int {
+	data, err := evidencefile.Read(input, 1<<20)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
@@ -51,7 +55,7 @@ func run(args []string, stderr io.Writer) int {
 		return 1
 	}
 	encoded = append(encoded, '\n')
-	f, err := os.OpenFile(*output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
