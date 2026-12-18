@@ -46,7 +46,7 @@ cd phase4
 python3 run-throttling-experiments.py
 
 # Analyze results
-python3 analyze-throttling.py
+go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
 
 # View report
 cat THROTTLING_ANALYSIS.md
@@ -320,7 +320,7 @@ New sections:
 ```bash
 cd phase4
 python3 run-throttling-experiments.py
-python3 analyze-throttling.py
+go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
 cat THROTTLING_ANALYSIS.md
 ```
 
@@ -340,7 +340,7 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 # Import dashboard: monitoring/grafana-dashboard-throttling.json
 
 # Analyze
-python3 analyze-throttling.py
+go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
 ```
 
 ### With BPF Tracing (Node Access Required)
@@ -404,7 +404,7 @@ phase4/
 ├── PLAN.md                             # Detailed implementation plan
 ├── THROTTLING_ANALYSIS.md              # Generated report
 ├── run-throttling-experiments.py       # Experiment runner
-├── analyze-throttling.py               # Report generator
+├── evidence/                           # Inputs to the Go report generator
 ├── deploy-prometheus.sh                # Monitoring stack deployment
 ├── throttling-experiments.log          # Run log
 ├── workloads/                          # Pod manifests

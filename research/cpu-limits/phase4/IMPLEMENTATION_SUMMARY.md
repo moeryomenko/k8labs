@@ -128,7 +128,7 @@ research/cpu-limits/phase4/
 ├── THROTTLING_ANALYSIS.md                  # Written from the evidence
 │
 ├── run-throttling-experiments.py           # Experiment runner
-├── analyze-throttling.py                   # Report generator
+├── evidence/                               # Inputs to the Go report generator
 ├── deploy-prometheus.sh                    # Monitoring deployment
 │
 ├── workloads/                              # Generated manifests

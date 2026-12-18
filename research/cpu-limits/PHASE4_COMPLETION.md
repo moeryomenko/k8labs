@@ -48,7 +48,7 @@ Source: `phase4/evidence/throttling-summary.json`.
 
 ### New Files
 - `research/cpu-limits/phase4/THROTTLING_ANALYSIS.md` - Complete 300+ line throttling analysis
-- `research/cpu-limits/phase4/analyze-throttling-fixed.py` - Correct throttling calculation
+- `go run ./cmd/cpu-phase4-report` - Paired throttling report
 - `research/cpu-limits/RESEARCH_COMPLETE.md` - Master research summary (all 4 phases)
 - `research/cpu-limits/complete-research-dashboard.html` - Visual summary with interactive charts
 - `research/cpu-limits/phase4/evidence/*.json` - 4 throttling experiment results
@@ -148,7 +148,7 @@ research/cpu-limits/
     ├── README.md                          # Updated
     ├── THROTTLING_ANALYSIS.md             # NEW: Complete analysis
     ├── run-throttling-experiments.py      # Throttling experiments
-    ├── analyze-throttling-fixed.py        # NEW: Correct analyzer
+    ├── evidence/                          # Paired report inputs
     ├── workloads/                         # 4 throttling configs
     ├── evidence/                          # NEW: 4 experiment results
     ├── throttling-experiments.log         # NEW: Execution log
@@ -207,7 +207,7 @@ cd phase2 && python3 run-experiments.py
 
 # Phase 4: Throttling analysis
 cd ../phase4 && python3 run-throttling-experiments.py
-python3 analyze-throttling-fixed.py
+go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
 ```
 
 ## Research Conclusions
