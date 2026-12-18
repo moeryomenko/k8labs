@@ -32,33 +32,13 @@
 
 ## Phase 4 Implementation Plan
 
-### Step 1: Deploy BPF Tracer on Nodes ✅ (Infrastructure exists)
+### Step 1: Analyze recorded BPF traces
 
-**Approach:** systemd service on Kubernetes nodes (guest VMs)
-
-**What to do:**
-```bash
-# SSH into each Kubernetes node
-ssh <node-ip>
-
-# Install BPF tools
-sudo apt install -y bpftrace bcc-tools linux-tools-generic
-
-# Deploy systemd service
-sudo cp phase3/bpf-tracer.service /etc/systemd/system/
-sudo cp phase3/bpf-tracer-daemon.py /usr/local/bin/
-sudo chmod +x /usr/local/bin/bpf-tracer-daemon.py
-
-# Start service
-sudo systemctl daemon-reload
-sudo systemctl enable bpf-tracer
-sudo systemctl start bpf-tracer
-```
-
-**Triggers:**
-- Annotate pods with `bpf-trace=enabled`
-- Daemon collects runqlat, runqlen, sched_switch
-- Writes traces to `/var/log/bpf-traces/<pod-name>/`
+The historical daemon has no qualified live replacement. For supplied trace
+files, use `go run ./cmd/cpu-phase3-traces --help`,
+`go run ./cmd/cpu-phase3-summary --help`, or `go run ./cmd/cpu-trace-summary
+--help` from the repository root. These tools do not establish attribution or
+collection completeness.
 
 ---
 
@@ -204,7 +184,7 @@ sudo pkill scx_rusty
 
 ### Step 5: Correlation Analysis
 
-**Tool:** `phase4/analyze-correlation.py`
+**Tool:** `go run ./cmd/cpu-phase56-analysis --kind trace` (see [Go tools](GO-TOOLS.md))
 
 **Inputs:**
 - cgroup CPU stats (Phase 2 evidence)

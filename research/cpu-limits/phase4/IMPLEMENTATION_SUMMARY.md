@@ -1,5 +1,7 @@
 # Phase 4 Extension - Implementation Summary
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 **Date:** 2026-10-26  
 **Status:** Phase 4a measured | 4b-4d design only
 
@@ -127,7 +129,7 @@ research/cpu-limits/phase4/
 ├── PLAN.md                                 # Detailed implementation plan
 ├── THROTTLING_ANALYSIS.md                  # Written from the evidence
 │
-├── run-throttling-experiments.py           # Experiment runner
+├── cpu-phase45-plan (repository root)           # Experiment runner
 ├── evidence/                               # Inputs to the Go report generator
 ├── deploy-prometheus.sh                    # Monitoring deployment
 │
@@ -150,9 +152,9 @@ research/cpu-limits/phase4/
 
 ```
 research/cpu-limits/phase3/
-├── bpf-tracer-daemon.py                    # BPF collection daemon
+├── historical daemon retired               # no qualified live replacement
 ├── bpf-tracer.service                      # systemd unit
-├── analyze-bpf.py                          # Correlation analysis
+├── cpu-phase3-traces                       # offline trace analysis
 └── daemonset/
     └── bpf-tracer-daemonset.yaml           # Kubernetes deployment (optional)
 ```

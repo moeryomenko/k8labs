@@ -1,5 +1,7 @@
 # Phase 4: Extended CPU Limits Research
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 **Status:** Complete - 4 throttling runs recorded in `phase4/evidence/`. BPF
 tracing was delivered later as Phase 7.4 and the scheduler comparison as Phase
 7.6, both run.
@@ -40,17 +42,11 @@ Extend Phase 1-2 research to include:
 - The evidence files have no end-of-run `cpu.stat` snapshot
   (`final_cgroup: null`), so no throttle percentage is reported for these runs
 
-**Run experiments:**
-```bash
-cd phase4
-python3 run-throttling-experiments.py
+**Offline preview and analysis:**
 
-# Analyze results
-go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
-
-# View report
-cat THROTTLING_ANALYSIS.md
-```
+From the repository root, use `go run ./cmd/cpu-phase45-plan --workload phase4`.
+The report tools require caller-supplied evidence; see [Go tools](GO-TOOLS.md).
+The preview does not run or collect an experiment.
 
 ---
 
@@ -113,42 +109,12 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 - bpftrace installed on nodes
 - Linux kernel with BPF support
 
-**Deploy:**
-```bash
-# SSH into each node
-ssh root@<node-ip>
+**Analysis of supplied records:**
 
-# Install BPF tools
-sudo apt install -y bpftrace bcc-tools linux-tools-generic
-
-# Copy systemd service
-sudo cp phase3/bpf-tracer.service /etc/systemd/system/
-sudo cp phase3/bpf-tracer-daemon.py /usr/local/bin/
-sudo chmod +x /usr/local/bin/bpf-tracer-daemon.py
-
-# Start service
-sudo systemctl daemon-reload
-sudo systemctl enable bpf-tracer
-sudo systemctl start bpf-tracer
-
-# Check status
-sudo systemctl status bpf-tracer
-sudo journalctl -u bpf-tracer -f
-```
-
-**Trigger tracing:**
-```bash
-# Annotate pod to enable tracing
-kubectl annotate pod <pod-name> bpf-trace=enabled
-
-# View traces
-kubectl exec <pod-name> -- cat /var/log/bpf-traces/*.txt
-```
-
-**Analysis:**
-```bash
-python3 phase3/analyze-bpf.py
-```
+Use `go run ./cmd/cpu-phase3-traces --help`, `go run ./cmd/cpu-phase3-summary --help`,
+or `go run ./cmd/cpu-trace-summary --help` from the repository root. These
+commands do not establish attribution, completeness or causality. There is no
+qualified replacement for the historical live tracing daemon.
 
 ---
 
@@ -162,42 +128,9 @@ python3 phase3/analyze-bpf.py
 - **scx_rusty** - NUMA-aware, load-balanced
 - **scx_lavd** - Latency-aware for interactive workloads
 
-**Prerequisites:**
-```bash
-# Check kernel version (need 6.12+)
-uname -r
-
-# Check scx support
-zcat /proc/config.gz | grep CONFIG_SCHED_CLASS_EXT
-
-# Install scx tools
-git clone https://github.com/sched-ext/scx.git
-cd scx
-make
-sudo make install
-```
-
-**Run comparison:**
-```bash
-# For each scheduler:
-
-# 1. Start scheduler
-sudo scx_rusty &
-
-# 2. Run same workload
-kubectl apply -f phase2/workloads/cpu-bound-burstable.yaml
-
-# 3. Collect metrics
-python3 run-throttling-experiments.py --scheduler=scx_rusty
-
-# 4. Stop scheduler (returns to CFS)
-sudo pkill scx_rusty
-```
-
-**Compare results:**
-```bash
-python3 analyze-scheduler-comparison.py
-```
+No qualified live scheduler-comparison adapter is provided. A Phase 4 plan is
+only an offline preview; it does not start a scheduler or collect measurements.
+For historical evidence analysis, use the commands in [Go tools](GO-TOOLS.md).
 
 ---
 
@@ -304,7 +237,7 @@ New sections:
 ### Required
 - Kubernetes cluster (already available)
 - kubectl access
-- Python 3
+- Go (for the offline tools)
 - stress-ng container images
 
 ### Optional (for full research)
@@ -316,48 +249,16 @@ New sections:
 
 ## Usage
 
-### Quick Start (Throttling Only)
-```bash
-cd phase4
-python3 run-throttling-experiments.py
-go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
-cat THROTTLING_ANALYSIS.md
-```
+### Offline preview and reports
 
-### Full Stack (With Monitoring)
-```bash
-cd phase4
+Run `go run ./cmd/cpu-phase45-plan --workload phase4` from the repository root.
+For report commands and their required caller-supplied evidence, see
+[Phase 4–6 Go tools](GO-TOOLS.md).
 
-# Deploy Prometheus
-./deploy-prometheus.sh
+### With recorded BPF traces
 
-# Run experiments
-python3 run-throttling-experiments.py
-
-# Access Grafana
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
-
-# Import dashboard: monitoring/grafana-dashboard-throttling.json
-
-# Analyze
-go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
-```
-
-### With BPF Tracing (Node Access Required)
-```bash
-# 1. Deploy BPF tracer on each node
-ssh root@<node-ip>
-sudo cp phase3/bpf-tracer.service /etc/systemd/system/
-sudo cp phase3/bpf-tracer-daemon.py /usr/local/bin/
-sudo systemctl enable --now bpf-tracer
-
-# 2. Run experiments with BPF annotation
-kubectl apply -f phase4/workloads/cpu-bound-heavy-throttle.yaml
-kubectl annotate pod cpu-bound-heavy-throttle bpf-trace=enabled
-
-# 3. Collect and analyze traces
-python3 phase3/analyze-bpf.py
-```
+See [Phase 4–6 Go tools](GO-TOOLS.md) for offline analysis. A live tracing
+adapter and its ownership and cleanup guarantees are not qualified.
 
 ---
 
@@ -403,7 +304,7 @@ phase4/
 ├── README.md                           # This file
 ├── PLAN.md                             # Detailed implementation plan
 ├── THROTTLING_ANALYSIS.md              # Generated report
-├── run-throttling-experiments.py       # Experiment runner
+├── cpu-phase45-plan (repository root)       # Experiment runner
 ├── evidence/                           # Inputs to the Go report generator
 ├── deploy-prometheus.sh                # Monitoring stack deployment
 ├── throttling-experiments.log          # Run log
