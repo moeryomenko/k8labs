@@ -15,15 +15,15 @@ import (
 )
 
 type Aggregate struct {
-	DurationMS         uint64  `json:"duration_ms"`
-	Wakeups            uint64  `json:"wakeups"`
-	SwitchesIn         uint64  `json:"switches_in"`
-	SwitchesOut        uint64  `json:"switches_out"`
-	WaitsMeasured      uint64  `json:"waits_measured"`
-	WaitsWithoutWakeup uint64  `json:"waits_without_wakeup"`
-	WaitTotalUS        uint64  `json:"wait_total_us"`
-	WaitMeanUS         float64 `json:"wait_mean_us"`
-	WaitMaxUS          uint64  `json:"wait_max_us"`
+	DurationMS         uint64      `json:"duration_ms"`
+	Wakeups            uint64      `json:"wakeups"`
+	SwitchesIn         uint64      `json:"switches_in"`
+	SwitchesOut        uint64      `json:"switches_out"`
+	WaitsMeasured      uint64      `json:"waits_measured"`
+	WaitsWithoutWakeup uint64      `json:"waits_without_wakeup"`
+	WaitTotalUS        uint64      `json:"wait_total_us"`
+	WaitMeanUS         json.Number `json:"wait_mean_us"`
+	WaitMaxUS          uint64      `json:"wait_max_us"`
 }
 type rawAggregate struct {
 	DurationMS         *uint64         `json:"duration_ms"`
@@ -92,9 +92,5 @@ func ParseAggregate(raw []byte) (Aggregate, error) {
 			return zero, errors.New("wait mean does not match truncated total")
 		}
 	}
-	mean, err := strconv.ParseFloat(string(v.WaitMeanUS), 64)
-	if err != nil {
-		return zero, err
-	}
-	return Aggregate{*v.DurationMS, *v.Wakeups, *v.SwitchesIn, *v.SwitchesOut, *v.WaitsMeasured, *v.WaitsWithoutWakeup, *v.WaitTotalUS, mean, *v.WaitMaxUS}, nil
+	return Aggregate{*v.DurationMS, *v.Wakeups, *v.SwitchesIn, *v.SwitchesOut, *v.WaitsMeasured, *v.WaitsWithoutWakeup, *v.WaitTotalUS, json.Number(v.WaitMeanUS), *v.WaitMaxUS}, nil
 }
