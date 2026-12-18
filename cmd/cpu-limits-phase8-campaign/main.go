@@ -59,50 +59,52 @@ func run(args []string, out, errout io.Writer) int {
 	confirm := flags.Bool("confirm-over-budget", false, "confirm full design above cap")
 	fractional := flags.Bool("fractional-on-over-budget", false, "use a fractional design")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *input == "" || *output == "" {
-		fmt.Fprintln(errout, "--factors and --output are required")
+		_, _ = fmt.Fprintln(errout, "--factors and --output are required")
 		return 2
 	}
 	fd, err := unix.Open(*input, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
-		fmt.Fprintln(errout, err)
+		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
 	f := os.NewFile(uintptr(fd), *input)
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-		f.Close()
-		fmt.Fprintln(errout, "factor input must be a regular file within 1 MiB")
+		_ = f.Close()
+		_, _ = fmt.Fprintln(errout, "factor input must be a regular file within 1 MiB")
 		return 1
 	}
 	factors, err := factorsFrom(f)
 	closeErr := f.Close()
 	if err != nil || closeErr != nil {
-		fmt.Fprintln(errout, "invalid factors:", errors.Join(err, closeErr))
+		_, _ = fmt.Fprintln(errout, "invalid factors:", errors.Join(err, closeErr))
 		return 2
 	}
 	plan, err := campaign.Compile(factors, phase8.Config{Repetitions: *reps, Seed: *seed, BudgetCap: *budget, Confirmed: *confirm, AllowFractional: *fractional, SecondsPerTrial: 600, CPUMillicoresPerTrial: 500})
 	if err != nil {
-		fmt.Fprintln(errout, err)
+		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
 	data, err := json.MarshalIndent(plan, "", "  ")
 	if err != nil {
-		fmt.Fprintln(errout, err)
+		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
 	data = append(data, '\n')
 	dst, err := os.OpenFile(*output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		fmt.Fprintln(errout, err)
+		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
 	_, writeErr := dst.Write(data)
 	closeErr = dst.Close()
 	if err = errors.Join(writeErr, closeErr); err != nil {
-		fmt.Fprintln(errout, err)
+		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	fmt.Fprintln(out, "offline preview written")
+	if _, err := fmt.Fprintln(out, "offline preview written"); err != nil {
+		return 1
+	}
 	return 0
 }
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,5 +41,21 @@ func TestFactorJSONValidation(t *testing.T) {
 		if _, err := factorsFrom(strings.NewReader(raw)); err == nil {
 			t.Fatalf("accepted %s", raw)
 		}
+	}
+}
+
+type failedWriter struct{}
+
+func (failedWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+func TestPreviewReportsOutputWriteFailure(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "factors.json")
+	if err := os.WriteFile(input, []byte(`{"cpu":[100,200]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var errout bytes.Buffer
+	if status := run([]string{"--factors", input, "--output", filepath.Join(dir, "plan.json")}, failedWriter{}, &errout); status != 1 {
+		t.Fatalf("status %d, want 1: %s", status, errout.String())
 	}
 }
