@@ -1,0 +1,35 @@
+package evidence
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+
+	"github.com/moeryomenko/k8labs/experiment/dsl"
+)
+
+func TestS03RequiredEvidenceRejectsLossAndBadChecksums(t *testing.T) {
+	p := dsl.Protocol{Observers: []dsl.Observer{{Name: "trace", Required: true}}, RequiredEvidence: []dsl.EvidenceRequirement{{Name: "trace.jsonl", Observer: "trace"}}}
+	payload := []byte("sample\n")
+	h := sha256.Sum256(payload)
+	artifact := Artifact{Name: "trace.jsonl", Observer: "trace", SHA256: hex.EncodeToString(h[:]), Data: payload}
+	good := []ObserverStatus{{Name: "trace", Complete: true}}
+	if e := ValidateRequired(p, good, []Artifact{artifact}); e != nil {
+		t.Fatal(e)
+	}
+	if ValidateRequired(p, []ObserverStatus{{Name: "trace", Complete: true, LostEvents: 1}}, []Artifact{artifact}) == nil {
+		t.Fatal("observer loss accepted")
+	}
+	wrongObserver := artifact
+	wrongObserver.Observer = "other"
+	if ValidateRequired(p, append(good, ObserverStatus{Name: "other", Complete: true}), []Artifact{wrongObserver}) == nil {
+		t.Fatal("wrong artifact observer accepted")
+	}
+	artifact.Data = []byte("changed")
+	if ValidateRequired(p, good, []Artifact{artifact}) == nil {
+		t.Fatal("checksum mismatch accepted")
+	}
+	if ValidateRequired(p, good, nil) == nil {
+		t.Fatal("missing artifact accepted")
+	}
+}
