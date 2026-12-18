@@ -12,7 +12,7 @@ import (
 // PublishDir atomically publishes a fresh directory of named files. Existing
 // destinations are never replaced. Parents are caller-controlled; names must
 // be single path components. The caller retains ownership of its input bytes.
-func PublishDir(destination string, files map[string][]byte) error {
+func PublishDir(destination string, files map[string][]byte) (err error) {
 	if destination == "" || len(files) == 0 {
 		return errors.New("destination and files required")
 	}
@@ -28,7 +28,7 @@ func PublishDir(destination string, files map[string][]byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
+	defer func() { err = errors.Join(err, os.RemoveAll(stage)) }()
 	for _, name := range names {
 		if err = os.WriteFile(filepath.Join(stage, name), files[name], 0600); err != nil {
 			return err

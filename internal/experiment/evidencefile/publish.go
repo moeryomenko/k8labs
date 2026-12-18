@@ -1,6 +1,7 @@
 package evidencefile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +10,7 @@ import (
 // Publish atomically replaces a regular output. protected, if nonempty, is a
 // source file that must not be used as the output (including via a hard link).
 // Parent directories are caller-controlled.
-func Publish(output string, data []byte, protected string) error {
+func Publish(output string, data []byte, protected string) (result error) {
 	var source os.FileInfo
 	if protected != "" {
 		var err error
@@ -33,14 +34,16 @@ func Publish(output string, data []byte, protected string) error {
 		return err
 	}
 	name := f.Name()
-	defer os.Remove(name)
+	defer func() {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			result = errors.Join(result, err)
+		}
+	}()
 	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return err
+		return errors.Join(err, f.Close())
 	}
 	if err = f.Sync(); err != nil {
-		f.Close()
-		return err
+		return errors.Join(err, f.Close())
 	}
 	if err = f.Close(); err != nil {
 		return err
