@@ -17,7 +17,8 @@ func TestOfflinePreviewAndRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errout bytes.Buffer
-	args := []string{"--factors", input, "--output", output, "--budget-cap", "2"}
+	args := make([]string, 0, 7)
+	args = append(args, "--factors", input, "--output", output, "--budget-cap", "2")
 	if status := run(args, &out, &errout); status != 2 {
 		t.Fatalf("budget status %d: %s", status, errout.String())
 	}

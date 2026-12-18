@@ -35,7 +35,7 @@ func factorsFrom(r io.Reader) ([]campaign.Factor, error) {
 		}
 		seen[name] = true
 		var levels []any
-		if err = dec.Decode(&levels); err != nil {
+		if err := dec.Decode(&levels); err != nil {
 			return nil, err
 		}
 		factors = append(factors, campaign.Factor{Name: name, Levels: levels})

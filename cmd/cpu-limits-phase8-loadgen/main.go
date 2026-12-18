@@ -81,8 +81,10 @@ func run(ctx context.Context, args []string, out, errout io.Writer) int {
 	}
 	return 0
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+	return run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 }

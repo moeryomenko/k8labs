@@ -53,17 +53,17 @@ func run(ctx context.Context) (result error) {
 	}
 	mix, profile := env("WORKLOAD_MIX", "balanced"), env("WORKLOAD_PROFILE", "db-cache-mixed")
 	config := service.Config{Mix: mix, Profile: profile, CPUIterations: uint64(iterations)}
-	if err = service.ValidateConfig(config); err != nil {
+	if err := service.ValidateConfig(config); err != nil {
 		return err
 	}
 	pgURL := env("POSTGRES_URL", "postgres://bench:bench@postgres:5432/bench")
 	redisURL := env("REDIS_URL", "redis://redis:6379")
 	endpoint := env("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	address := env("LISTEN_ADDR", "0.0.0.0:8080")
-	if err = service.ValidateBackend(pgURL, redisURL, pgSize, redisSize); err != nil {
+	if err := service.ValidateBackend(pgURL, redisURL, pgSize, redisSize); err != nil {
 		return err
 	}
-	if err = service.ValidateTelemetry(endpoint, ratio); err != nil {
+	if err := service.ValidateTelemetry(endpoint, ratio); err != nil {
 		return err
 	}
 	_, port, err := net.SplitHostPort(address)
@@ -132,11 +132,14 @@ func run(ctx context.Context) (result error) {
 		return errors.Join(shutdownErr, serveErr)
 	}
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx); err != nil {
 		log.Print(err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
