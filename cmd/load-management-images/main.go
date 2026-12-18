@@ -105,7 +105,7 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 			}
 		}
 		if !found {
-			return fmt.Errorf("Podman import did not preserve locked image digest for %s", reference)
+			return fmt.Errorf("locked image digest was not preserved by Podman import for %s", reference)
 		}
 		if kind != "" {
 			var nonce [12]byte

@@ -106,7 +106,7 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 		}
 		h := sha256.New()
 		_, e = io.Copy(h, f)
-		f.Close()
+		_ = f.Close()
 		if e == nil && hex.EncodeToString(h.Sum(nil)) == item.SHA256 {
 			return nil
 		}
@@ -121,7 +121,7 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s: %s", item.ID, response.Status)
 	}
@@ -130,7 +130,7 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 		return err
 	}
 	name := temp.Name()
-	defer os.Remove(name)
+	defer func() { _ = os.Remove(name) }()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(temp, h), io.LimitReader(response.Body, (64<<30)+1))
 	if err == nil && n > 64<<30 {
@@ -164,7 +164,7 @@ func populate(ctx context.Context, root string, raw []byte, inv store.Inventory)
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(mirror)
+	defer func() { _ = os.RemoveAll(mirror) }()
 	client := httpClient()
 	for _, item := range inv.Artifacts {
 		if err = download(ctx, client, mirror, item); err != nil {
@@ -257,7 +257,7 @@ func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 			e = os.Rename(name, target)
 		}
 		if e != nil {
-			os.Remove(name)
+			_ = os.Remove(name)
 			return e
 		}
 	}

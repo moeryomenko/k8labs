@@ -136,7 +136,7 @@ func generate(ctx context.Context, root, out string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(staging)
+	defer func() { _ = os.RemoveAll(staging) }()
 	for name, data := range artifacts {
 		if err = ctx.Err(); err != nil {
 			return err

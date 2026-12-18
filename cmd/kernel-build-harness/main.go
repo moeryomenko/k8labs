@@ -82,7 +82,7 @@ func check(root string) error {
 			}
 		}
 		if !found {
-			return fmt.Errorf("Git LFS tracking for %s is missing", name)
+			return fmt.Errorf("missing Git LFS tracking for %s", name)
 		}
 	}
 	if err = lfs(root); err != nil {
@@ -371,11 +371,11 @@ func verifyArtifactHashes(root string, data []byte) error {
 		f := os.NewFile(uintptr(fd), path)
 		info, err := f.Stat()
 		if err != nil {
-			f.Close()
+			_ = f.Close()
 			return err
 		}
 		if !info.Mode().IsRegular() {
-			f.Close()
+			_ = f.Close()
 			return fmt.Errorf("artifact is not regular")
 		}
 		h := sha256.New()
