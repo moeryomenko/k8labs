@@ -1,0 +1,141 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
+)
+
+func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
+// Keep only known non-secret settings; all other values are redacted.
+func redacted(env []string) map[string]string {
+	allowed := map[string]bool{"LANG": true, "LC_ALL": true, "LC_CTYPE": true, "TERM": true, "TZ": true, "OFFLINE": true, "CI": true, "GOMAXPROCS": true}
+	out := map[string]string{}
+	for _, line := range env {
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		if !allowed[key] {
+			value = "<redacted>"
+		}
+		out[key] = value
+	}
+	return out
+}
+
+type tail struct{ data []byte }
+
+func (t *tail) Write(b []byte) (int, error) {
+	n := len(b)
+	if len(b) >= 20000 {
+		t.data = append(t.data[:0], b[len(b)-20000:]...)
+		return n, nil
+	}
+	t.data = append(t.data, b...)
+	if len(t.data) > 20000 {
+		t.data = append([]byte(nil), t.data[len(t.data)-20000:]...)
+	}
+	return n, nil
+}
+func writeJSON(path string, v any) error {
+	b, e := json.MarshalIndent(v, "", "  ")
+	if e != nil {
+		return e
+	}
+	return os.WriteFile(path, append(b, '\n'), 0600)
+}
+func run(root, id, lock string, probe bool) error {
+	raw, e := os.ReadFile(lock)
+	if e != nil {
+		return e
+	}
+	if e = lockfile.Validate(raw); e != nil {
+		return e
+	}
+	canonical, e := lockfile.Canonical(raw)
+	if e != nil {
+		return e
+	}
+	digest, e := lockfile.Digest(raw)
+	if e != nil {
+		return e
+	}
+	if id == "" {
+		var random [6]byte
+		if _, e = rand.Read(random[:]); e != nil {
+			return e
+		}
+		id = time.Now().UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(random[:])
+	}
+	if id == "." || id == ".." || filepath.Base(id) != id || strings.ContainsAny(id, "/\\\x00") {
+		return fmt.Errorf("invalid run id")
+	}
+	dir := filepath.Join(root, id)
+	if e = os.MkdirAll(root, 0700); e != nil {
+		return e
+	}
+	if e = os.Mkdir(dir, 0700); e != nil {
+		return e
+	}
+	if e = os.WriteFile(filepath.Join(dir, "lock.yaml"), canonical, 0600); e != nil {
+		return e
+	}
+	if e = writeJSON(filepath.Join(dir, "environment.json"), redacted(os.Environ())); e != nil {
+		return e
+	}
+	record := map[string]any{"schema_version": 1, "run_id": id, "lock_sha256": digest, "offline": os.Getenv("OFFLINE") == "1", "started_at": now(), "commands": []any{}, "probes": []any{}, "status": "created"}
+	if probe {
+		cmd := exec.Command("make", "versions-check")
+		var stdout, stderr tail
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		code := 0
+		if err != nil {
+			if ex, ok := err.(*exec.ExitError); ok {
+				code = ex.ExitCode()
+			} else {
+				return err
+			}
+		}
+		record["commands"] = []any{map[string]any{"argv": []string{"make", "versions-check"}, "returncode": code, "stdout": string(stdout.data), "stderr": string(stderr.data), "timestamp": now()}}
+		state := "PASS"
+		if code != 0 {
+			state = "FAIL"
+		}
+		record["probes"] = []any{map[string]any{"name": "lock", "status": state}}
+	}
+	record["status"] = "complete"
+	record["finished_at"] = now()
+	if e = writeJSON(filepath.Join(dir, "run.json"), record); e != nil {
+		return e
+	}
+	_, e = fmt.Println(dir)
+	return e
+}
+func main() {
+	root := flag.String("root", "build/runs", "output root")
+	id := flag.String("run-id", "", "run identifier")
+	lock := flag.String("lock", "versions.lock.yaml", "lock file")
+	probe := flag.Bool("probe", false, "run versions check")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "unexpected arguments")
+		os.Exit(2)
+	}
+	if err := run(*root, *id, *lock, *probe); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
