@@ -75,15 +75,22 @@ func validSurrogates(raw []byte) error {
 			return errors.New("unpaired unicode surrogate")
 		}
 		if v >= 0xd800 && v <= 0xdbff {
-			if i+6 >= len(raw) || raw[i+1] != '\\' || raw[i+2] != 'u' {
-				return errors.New("unpaired unicode surrogate")
-			}
-			low, err := strconv.ParseUint(string(raw[i+3:i+7]), 16, 16)
-			if err != nil || low < 0xdc00 || low > 0xdfff {
-				return errors.New("unpaired unicode surrogate")
+			if err := validateSurrogatePair(raw, i); err != nil {
+				return err
 			}
 			i += 6
 		}
+	}
+	return nil
+}
+
+func validateSurrogatePair(raw []byte, i int) error {
+	if i+6 >= len(raw) || raw[i+1] != '\\' || raw[i+2] != 'u' {
+		return errors.New("unpaired unicode surrogate")
+	}
+	low, err := strconv.ParseUint(string(raw[i+3:i+7]), 16, 16)
+	if err != nil || low < 0xdc00 || low > 0xdfff {
+		return errors.New("unpaired unicode surrogate")
 	}
 	return nil
 }
@@ -174,26 +181,9 @@ func writeCanonical(w *bytes.Buffer, value any) error {
 			w.WriteString(strconv.FormatInt(integer, 10))
 			return nil
 		}
-		n, err := strconv.ParseFloat(text, 64)
-		if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
-			return errors.New("non-finite number")
+		if err := writeCanonicalNumber(w, text); err != nil {
+			return err
 		}
-		formatted := strconv.FormatFloat(n, 'g', -1, 64)
-		if n != 0 {
-			scientific := strconv.FormatFloat(n, 'e', -1, 64)
-			_, exponentText, _ := strings.Cut(scientific, "e")
-			exponent, err := strconv.Atoi(exponentText)
-			if err != nil {
-				return err
-			}
-			if exponent >= -4 && exponent < 16 {
-				formatted = strconv.FormatFloat(n, 'f', -1, 64)
-			}
-		}
-		if !strings.ContainsAny(formatted, ".e") {
-			formatted += ".0"
-		}
-		w.WriteString(formatted)
 	case map[string]any:
 		keys := make([]string, 0, len(v))
 		for k := range v {
@@ -229,35 +219,63 @@ func writeCanonical(w *bytes.Buffer, value any) error {
 	return nil
 }
 
+func writeCanonicalNumber(w *bytes.Buffer, text string) error {
+	n, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
+		return errors.New("non-finite number")
+	}
+	formatted := strconv.FormatFloat(n, 'g', -1, 64)
+	if n != 0 {
+		scientific := strconv.FormatFloat(n, 'e', -1, 64)
+		_, exponentText, _ := strings.Cut(scientific, "e")
+		exponent, err := strconv.Atoi(exponentText)
+		if err != nil {
+			return err
+		}
+		if exponent >= -4 && exponent < 16 {
+			formatted = strconv.FormatFloat(n, 'f', -1, 64)
+		}
+	}
+	if !strings.ContainsAny(formatted, ".e") {
+		formatted += ".0"
+	}
+	w.WriteString(formatted)
+	return nil
+}
+
 func writeString(w *bytes.Buffer, value string) {
 	w.WriteByte('"')
 	for _, r := range value {
-		switch r {
-		case '"', '\\':
-			w.WriteByte('\\')
-			w.WriteRune(r)
-		case '\b':
-			w.WriteString(`\b`)
-		case '\f':
-			w.WriteString(`\f`)
-		case '\n':
-			w.WriteString(`\n`)
-		case '\r':
-			w.WriteString(`\r`)
-		case '\t':
-			w.WriteString(`\t`)
-		default:
-			if r < 0x20 || r > 0x7e {
-				if r <= 0xffff {
-					fmt.Fprintf(w, `\u%04x`, r)
-				} else {
-					a, b := utf16.EncodeRune(r)
-					fmt.Fprintf(w, `\u%04x\u%04x`, a, b)
-				}
-			} else {
-				w.WriteRune(r)
-			}
-		}
+		writeEscapedRune(w, r)
 	}
 	w.WriteByte('"')
+}
+
+func writeEscapedRune(w *bytes.Buffer, r rune) {
+	switch r {
+	case '"', '\\':
+		w.WriteByte('\\')
+		w.WriteRune(r)
+	case '\b':
+		w.WriteString(`\b`)
+	case '\f':
+		w.WriteString(`\f`)
+	case '\n':
+		w.WriteString(`\n`)
+	case '\r':
+		w.WriteString(`\r`)
+	case '\t':
+		w.WriteString(`\t`)
+	default:
+		if r < 0x20 || r > 0x7e {
+			if r <= 0xffff {
+				fmt.Fprintf(w, `\u%04x`, r)
+			} else {
+				a, b := utf16.EncodeRune(r)
+				fmt.Fprintf(w, `\u%04x\u%04x`, a, b)
+			}
+		} else {
+			w.WriteRune(r)
+		}
+	}
 }

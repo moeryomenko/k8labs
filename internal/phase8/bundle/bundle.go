@@ -140,6 +140,10 @@ func validate(doc map[string]any) error {
 	if doc["model_hash"] != digest {
 		return errors.New("model_hash does not match canonical content")
 	}
+	return validateSections(doc)
+}
+
+func validateSections(doc map[string]any) error {
 	if err := validateProvenance(doc["provenance"]); err != nil {
 		return err
 	}
@@ -192,6 +196,10 @@ func validateProvenance(value any) error {
 	if usable > total {
 		return errors.New("trials_usable cannot exceed trials_total")
 	}
+	return validateClusterBaseline(p)
+}
+
+func validateClusterBaseline(p map[string]any) error {
 	if v, ok := p["cluster_baseline"]; ok {
 		b, err := mapping(v, "cluster_baseline", "kubernetes_version", "container_runtime")
 		if err != nil {
@@ -220,6 +228,10 @@ func validateWorkload(value any) error {
 	if err != nil {
 		return err
 	}
+	return validateContainers(containers)
+}
+
+func validateContainers(containers []any) error {
 	names := map[string]bool{}
 	for _, v := range containers {
 		c, err := mapping(v, "workload.container", "name", "role")
@@ -269,20 +281,24 @@ func validateFactors(value any) error {
 	if err != nil {
 		return err
 	}
+	return validateFactorValues(f)
+}
+
+func validateFactorValues(f map[string]any) error {
 	for _, k := range []string{"cpu_limit_millicores", "replicas", "request_rate_per_second", "cpu_request_millicores", "node_capacity_millicores"} {
 		r, err := mapping(f[k], "factors."+k, "min", "max")
 		if err != nil {
 			return err
 		}
-		min, err := number(r["min"], k+".min")
+		minValue, err := number(r["min"], k+".min")
 		if err != nil {
 			return err
 		}
-		max, err := number(r["max"], k+".max")
+		maxValue, err := number(r["max"], k+".max")
 		if err != nil {
 			return err
 		}
-		if min > max {
+		if minValue > maxValue {
 			return fmt.Errorf("factors.%s min exceeds max", k)
 		}
 	}
@@ -305,13 +321,20 @@ func validateSLO(value any) error {
 		return err
 	}
 	for _, k := range []string{"max_p99_latency_ms", "min_throughput_rps", "max_error_ratio", "min_availability_ratio"} {
-		n, err := number(s[k], "slo."+k)
-		if err != nil {
+		if err := validateSLOValue(s, k); err != nil {
 			return err
 		}
-		if (k == "max_p99_latency_ms" && n <= 0) || (k == "min_throughput_rps" && n < 0) || ((k == "max_error_ratio" || k == "min_availability_ratio") && (n < 0 || n > 1)) {
-			return fmt.Errorf("invalid slo.%s", k)
-		}
+	}
+	return nil
+}
+
+func validateSLOValue(s map[string]any, k string) error {
+	n, err := number(s[k], "slo."+k)
+	if err != nil {
+		return err
+	}
+	if (k == "max_p99_latency_ms" && n <= 0) || (k == "min_throughput_rps" && n < 0) || ((k == "max_error_ratio" || k == "min_availability_ratio") && (n < 0 || n > 1)) {
+		return fmt.Errorf("invalid slo.%s", k)
 	}
 	return nil
 }
@@ -324,6 +347,10 @@ func validatePolicy(value any) error {
 	if err != nil {
 		return err
 	}
+	return validatePolicyBounds(p, confidence)
+}
+
+func validatePolicyBounds(p map[string]any, confidence float64) error {
 	if confidence <= 0.5 || confidence > 0.999 {
 		return errors.New("invalid confidence_level")
 	}
@@ -336,15 +363,15 @@ func validatePolicy(value any) error {
 			return fmt.Errorf("invalid %s", k)
 		}
 	}
-	min, err := integer(p["min_replicas"], "min_replicas", 1)
+	minReplicas, err := integer(p["min_replicas"], "min_replicas", 1)
 	if err != nil {
 		return err
 	}
-	max, err := integer(p["max_replicas"], "max_replicas", 1)
+	maxReplicas, err := integer(p["max_replicas"], "max_replicas", 1)
 	if err != nil {
 		return err
 	}
-	if min > max {
+	if minReplicas > maxReplicas {
 		return errors.New("invalid replica bounds")
 	}
 	return nil
@@ -376,6 +403,10 @@ func validateRow(value any, index int) error {
 			return err
 		}
 	}
+	return validateResponseConditions(field, r, c)
+}
+
+func validateResponseConditions(field string, r, c map[string]any) error {
 	if _, err := integer(c["node_capacity_millicores"], field+".node_capacity_millicores", 1); err != nil {
 		return err
 	}
