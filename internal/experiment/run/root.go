@@ -59,7 +59,7 @@ func lockRoot(root string) (*os.File, error) {
 	}
 	f := os.NewFile(uintptr(fd), "simulation-root-lock")
 	if err = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("simulation root busy: %w", err)
 	}
 	return f, nil

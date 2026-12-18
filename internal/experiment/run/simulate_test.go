@@ -174,11 +174,11 @@ func TestCompiledSimulation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	if err = syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
-	defer syscall.Flock(int(lease.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(lease.Fd()), syscall.LOCK_UN) }()
 	mismatch := exec.Command(binary, "-test.run=^TestExperiments$", "-ginkgo.fail-on-empty")
 	mismatch.ExtraFiles = []*os.File{lease}
 	mismatch.Env = append(os.Environ(), "K8LABS_SIM_DESCRIPTOR="+badPath)
@@ -351,7 +351,9 @@ func TestG04CancellationFencesChildProcessGroup(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			cancel()
-			<-done
+			if err := <-done; err != nil {
+				t.Logf("simulation stopped before process start: %v", err)
+			}
 			t.Fatal("measurement process never started")
 		}
 		time.Sleep(10 * time.Millisecond)

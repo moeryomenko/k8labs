@@ -113,11 +113,11 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err != nil {
 		return err
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	if err = syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return err
 	}
-	defer syscall.Flock(int(lease.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(lease.Fd()), syscall.LOCK_UN) }()
 	defer func() {
 		if resultErr == nil {
 			return

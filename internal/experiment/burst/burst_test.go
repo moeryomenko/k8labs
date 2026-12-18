@@ -103,7 +103,7 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	a := &fakeAdapter{binding: bound, pods: fixture.Capacity.Observed, marker: marker}
 	in := Input{Lease: lease, CellID: "p01", MarkerDescriptor: json.RawMessage(`{"simulated":true}`), Journal: ownership.Store{Path: filepath.Join(dir, "journal.json")}, AttemptDir: dir, Attempt: attempt.Attempt{Format: "k8labs.attempt/v1", RunID: "r", BlockID: "b001", AttemptID: "a", DesignDigest: h, BindingDigest: digest, State: "started"}, PlannedCells: []string{"p01", "p02"}, Binding: bound, Profile: "least-allocated", Workers: []string{"w1", "w2", "w3"}}
 	result, e := Run(context.Background(), in, a)

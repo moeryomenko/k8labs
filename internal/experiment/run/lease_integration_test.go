@@ -105,7 +105,7 @@ func TestL05InheritedRunLeaseBlocksDownUntilChildDies(t *testing.T) {
 		}
 		t.Fatalf("open suite pidfd: %v", err)
 	}
-	defer unix.Close(pidfd)
+	defer func() { _ = unix.Close(pidfd) }()
 	childKilled := false
 	defer func() {
 		if !childKilled {

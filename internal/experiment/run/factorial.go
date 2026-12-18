@@ -71,11 +71,11 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	if err != nil {
 		return "", err
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	if err = syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return "", err
 	}
-	defer syscall.Flock(int(lease.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(lease.Fd()), syscall.LOCK_UN) }()
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	reportPath := filepath.Join(dir, "report.json")

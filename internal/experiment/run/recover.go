@@ -52,11 +52,11 @@ func RecoverSimulation(ctx context.Context, dir string) (Inspection, error) {
 		return Inspection{}, err
 	}
 	lease := os.NewFile(uintptr(fd), "simulation-lease")
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	if err = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return Inspection{}, fmt.Errorf("simulation lease is busy: %w", err)
 	}
-	defer syscall.Flock(fd, syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(fd, syscall.LOCK_UN) }()
 	status, err := Inspect(dir)
 	if err != nil {
 		return Inspection{}, err
