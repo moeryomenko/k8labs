@@ -59,3 +59,30 @@ setup() {
     run grep -F 'git add -A' "$TASKFILE"
     [ "$status" -ne 0 ]
 }
+
+@test "unqualified cell dispatch refuses before any external tool" {
+    mkdir -p "${BATS_TEST_TMPDIR}/bin" "${BATS_TEST_TMPDIR}/data"
+    printf '#!/bin/sh\ntouch "$MARKER"\nexit 99\n' > "${BATS_TEST_TMPDIR}/bin/kubectl"
+    chmod +x "${BATS_TEST_TMPDIR}/bin/kubectl"
+    run env PATH="${BATS_TEST_TMPDIR}/bin:$PATH" MARKER="${BATS_TEST_TMPDIR}/called" \
+        bash "${SERIES_DIR}/experiments/run-block.sh" --node worker-a \
+        --collector-url http://collector.invalid/metrics --collector-pod collector-a \
+        --data-root "${BATS_TEST_TMPDIR}/data"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"live cell dispatch is not qualified"* ]]
+    [ ! -e "${BATS_TEST_TMPDIR}/called" ]
+    [ -z "$(ls -A "${BATS_TEST_TMPDIR}/data")" ]
+}
+
+@test "observer lifecycle refuses apply and delete before kubectl" {
+    mkdir -p "${BATS_TEST_TMPDIR}/bin"
+    printf '#!/bin/sh\ntouch "$MARKER"\nexit 99\n' > "${BATS_TEST_TMPDIR}/bin/kubectl"
+    chmod +x "${BATS_TEST_TMPDIR}/bin/kubectl"
+    for action in apply delete; do
+        run env PATH="${BATS_TEST_TMPDIR}/bin:$PATH" MARKER="${BATS_TEST_TMPDIR}/called" \
+            bash "${SERIES_DIR}/observers/apply.sh" "$action"
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"ownership-safe lifecycle is qualified"* ]]
+        [ ! -e "${BATS_TEST_TMPDIR}/called" ]
+    done
+}

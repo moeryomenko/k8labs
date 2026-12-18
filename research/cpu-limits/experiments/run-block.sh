@@ -87,7 +87,6 @@ validate_args() {
     [[ -n "${node}" ]] || die "--node is required"
     [[ -n "${collector_url}" ]] || die "--collector-url is required"
     [[ -n "${collector_pod}" ]] || die "--collector-pod is required"
-    [[ -x "${script_dir}/run-cell.py" || -f "${script_dir}/run-cell.py" ]] || die "run-cell.py is missing"
 
     if [[ -n "${workload}" ]]; then
         go -C "${repo_root}" run ./cmd/cpu-limits design --validate >/dev/null
@@ -111,36 +110,14 @@ emit_schedule() {
 main() {
     parse_args "$@"
     validate_args
+    (( dry_run )) || die "live cell dispatch is not qualified; use --dry-run for the schedule"
     local block_id position cell_id schedule_file
     schedule_file="$(mktemp "${TMPDIR:-/tmp}/cpu-limits-schedule.XXXXXX")"
+    trap 'rm -f -- "${schedule_file}"' RETURN
     emit_schedule > "${schedule_file}"
     while IFS=$'\t' read -r block_id position cell_id; do
         [[ -n "${cell_id}" ]] || continue
-        if (( dry_run )); then
-            printf 'block=%s position=%s cell=%s\n' "${block_id}" "${position}" "${cell_id}"
-            continue
-        fi
-        command=(
-            python3 "${script_dir}/run-cell.py"
-            --phase "${phase}"
-            --cell-id "${cell_id}"
-            --run-id "${run_id}"
-            --block-id "${block_id}"
-            --position "${position}"
-            --seed "${seed}"
-            --node "${node}"
-            --data-root "${data_root}"
-            --collector-url "${collector_url}"
-            --collector-pod "${collector_pod}"
-            --namespace "${namespace}"
-            --ready-timeout "${ready_timeout}"
-        )
-        if [[ -n "${kubeconfig}" ]]; then command+=(--kubeconfig "${kubeconfig}"); fi
-        case ",${trace_cells}," in
-            ",all," | *,"${cell_id}",*) command+=(--trace) ;;
-            *) ;;
-        esac
-        "${command[@]}"
+        printf 'block=%s position=%s cell=%s\n' "${block_id}" "${position}" "${cell_id}"
     done < "${schedule_file}"
     rm -f -- "${schedule_file}"
 }
