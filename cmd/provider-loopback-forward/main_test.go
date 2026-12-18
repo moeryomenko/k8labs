@@ -21,7 +21,7 @@ func TestCommandAndGuards(t *testing.T) {
 func TestExplicitImageAndApprovalBeforeReads(t *testing.T) {
 	calls := 0
 	run := func(context.Context, []string, []byte) ([]byte, error) { calls++; return nil, nil }
-	s := settings{Context: "test", Namespace: "hypervisor-system", Deployment: "controller-manager", ClusterNamespace: "default", Image: "docker.io/alpine/socat:latest"}
+	s := settings{Context: "test", Namespace: "hypervisor-system", Deployment: "controller-manager", ClusterNamespace: defaultLabel, Image: "docker.io/alpine/socat:latest"}
 	if _, err := execute(context.Background(), s, run); err == nil {
 		t.Fatal("accepted mutable image")
 	}
@@ -34,7 +34,7 @@ func TestExplicitImageAndApprovalBeforeReads(t *testing.T) {
 	}
 }
 func TestDryRunAndApprovedPatchWithFakeClient(t *testing.T) {
-	s := settings{Context: "explicit-context", Namespace: "hypervisor-system", Deployment: "controller-manager", ClusterNamespace: "default", Image: "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64), Dry: true}
+	s := settings{Context: "explicit-context", Namespace: "hypervisor-system", Deployment: "controller-manager", ClusterNamespace: defaultLabel, Image: "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64), Dry: true}
 	var calls [][]string
 	var patch []byte
 	run := func(_ context.Context, args []string, input []byte) ([]byte, error) {
@@ -67,7 +67,7 @@ func TestDryRunAndApprovedPatchWithFakeClient(t *testing.T) {
 	}
 }
 func TestRejectsMultipleMachinesAndDuplicatePorts(t *testing.T) {
-	s := settings{Context: "ctx", Namespace: "ns", Deployment: "dep", ClusterNamespace: "default", Image: "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64), Dry: true}
+	s := settings{Context: "ctx", Namespace: "ns", Deployment: "dep", ClusterNamespace: defaultLabel, Image: "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64), Dry: true}
 	for _, raw := range []string{`{"items":[{"status":{"publishedPorts":[{"vmPort":6443,"hostPort":1}]}},{"status":{"publishedPorts":[{"vmPort":2379,"hostPort":2}]}}]}`, `{"items":[{"status":{"publishedPorts":[{"vmPort":6443,"hostPort":1},{"vmPort":6443,"hostPort":2}]}}]}`} {
 		calls := 0
 		_, err := execute(context.Background(), s, func(context.Context, []string, []byte) ([]byte, error) { calls++; return []byte(raw), nil })

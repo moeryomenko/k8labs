@@ -39,50 +39,16 @@ func command(ports map[int]int) ([]string, error) {
 	return []string{"sh", "-c", strings.Join(parts, " & ") + " & wait"}, nil
 }
 func execute(ctx context.Context, s settings, run runner) (string, error) {
-	if s.Context == "" || strings.ContainsAny(s.Context, "\x00\r\n") || !resourceName.MatchString(s.Namespace) || !resourceName.MatchString(s.Deployment) || !resourceName.MatchString(s.ClusterNamespace) || !imagePattern.MatchString(s.Image) {
-		return "", errors.New("explicit context, target names and immutable docker.io/alpine/socat image digest are required")
+	if err := validateForwardSettings(s, run); err != nil {
+		return "", err
 	}
-	if !s.Dry && !s.Confirm {
-		return "", errors.New("--confirm-apply is required for a deployment patch")
-	}
-	if run == nil {
-		return "", errors.New("missing Kubernetes runner")
-	}
-	out, err := run(ctx, []string{"--context", s.Context, "get", "hypervisormachines", "-n", s.ClusterNamespace, "-o", "json"}, nil)
+	out, err := run(ctx, []string{contextFlag, s.Context, "get", "hypervisormachines", "-n", s.ClusterNamespace, "-o", "json"}, nil)
 	if err != nil {
 		return "", err
 	}
-	var list struct {
-		Items []struct {
-			Status struct {
-				Published []struct {
-					VM   int `json:"vmPort"`
-					Host int `json:"hostPort"`
-				} `json:"publishedPorts"`
-			} `json:"status"`
-		} `json:"items"`
-	}
-	if err = json.Unmarshal(out, &list); err != nil {
-		return "", err
-	}
-	var selected map[int]int
-	count := 0
-	for _, m := range list.Items {
-		if len(m.Status.Published) == 0 {
-			continue
-		}
-		count++
-		ports := map[int]int{}
-		for _, p := range m.Status.Published {
-			if _, duplicate := ports[p.VM]; duplicate {
-				return "", errors.New("duplicate published vmPort")
-			}
-			ports[p.VM] = p.Host
-		}
-		selected = ports
-	}
-	if count != 1 {
-		return "", errors.New("exactly one HypervisorMachine must publish ports")
+	selected, selectedErr := selectPublishedPorts(out)
+	if selectedErr != nil {
+		return "", selectedErr
 	}
 	args, err := command(selected)
 	if err != nil {
@@ -96,15 +62,66 @@ func execute(ctx context.Context, s settings, run runner) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err = run(ctx, []string{"--context", s.Context, "-n", s.Namespace, "patch", "deployment", s.Deployment, "--type=strategic", "--patch-file", "/dev/stdin"}, data); err != nil {
+	if _, err = run(ctx, []string{contextFlag, s.Context, "-n", s.Namespace, "patch", "deployment", s.Deployment, "--type=strategic", "--patch-file", "/dev/stdin"}, data); err != nil {
 		return "", err
 	}
-	if _, err = run(ctx, []string{"--context", s.Context, "-n", s.Namespace, "rollout", "status", "deployment/" + s.Deployment, "--timeout=300s"}, nil); err != nil {
+	if _, err = run(ctx, []string{contextFlag, s.Context, "-n", s.Namespace, "rollout", "status", "deployment/" + s.Deployment, "--timeout=300s"}, nil); err != nil {
 		return "", err
 	}
 	return "applied loopback-forward sidecar forwarding: " + args[2], nil
 }
-func main() {
+
+func selectPublishedPorts(out []byte) (map[int]int, error) {
+	var list struct {
+		Items []struct {
+			Status struct {
+				Published []struct {
+					VM   int `json:"vmPort"`
+					Host int `json:"hostPort"`
+				} `json:"publishedPorts"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return nil, err
+	}
+	var selected map[int]int
+	count := 0
+	for _, m := range list.Items {
+		if len(m.Status.Published) == 0 {
+			continue
+		}
+		count++
+		ports := map[int]int{}
+		for _, p := range m.Status.Published {
+			if _, duplicate := ports[p.VM]; duplicate {
+				return nil, errors.New("duplicate published vmPort")
+			}
+			ports[p.VM] = p.Host
+		}
+		selected = ports
+	}
+	if count != 1 {
+		return nil, errors.New("exactly one HypervisorMachine must publish ports")
+	}
+	return selected, nil
+}
+
+func validateForwardSettings(s settings, run runner) error {
+	if s.Context == "" || strings.ContainsAny(s.Context, "\x00\r\n") || !resourceName.MatchString(s.Namespace) || !resourceName.MatchString(s.Deployment) || !resourceName.MatchString(s.ClusterNamespace) || !imagePattern.MatchString(s.Image) {
+		return errors.New("explicit context, target names and immutable docker.io/alpine/socat image digest are required")
+	}
+	if !s.Dry && !s.Confirm {
+		return errors.New("--confirm-apply is required for a deployment patch")
+	}
+	if run == nil {
+		return errors.New("missing Kubernetes runner")
+	}
+	return nil
+}
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	var s settings
 	flag.StringVar(&s.Context, "context", "", "explicit Kubernetes context")
 	flag.StringVar(&s.Namespace, "namespace", "", "provider namespace")
@@ -133,7 +150,8 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	fmt.Println(out)
+	return 0
 }
