@@ -47,7 +47,7 @@ func lower(metric, direction string) bool {
 		return direction == "lower-is-better"
 	}
 	switch metric {
-	case "latency_p99_ms", "latency_p50_ms", "submit_to_scheduled_p99_ms", "runqlat_p99_us", "runqlen_p99":
+	case fieldLatencyP99Ms, "latency_p50_ms", "submit_to_scheduled_p99_ms", "runqlat_p99_us", "runqlen_p99":
 		return true
 	}
 	return false
@@ -161,7 +161,7 @@ func build(data []byte) (map[string]any, error) {
 				return nil, err
 			}
 			effect := .05
-			if k.metric == "latency_p99_ms" {
+			if k.metric == fieldLatencyP99Ms {
 				effect = .2
 			}
 			n, err := sizing.Required(sd, effect, .005, .8)
@@ -189,7 +189,7 @@ func build(data []byte) (map[string]any, error) {
 		}
 		list = append(list, s)
 	}
-	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "practical_effect_by_metric": map[string]float64{"latency_p99_ms": .2}, "power": .8, "alpha": .05, "primary_contrasts": 10, "alpha_per_contrast": .005, "min_blocks": 5, "balance_multiple": 3, "scenarios": list}, nil
+	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "practical_effect_by_metric": map[string]float64{fieldLatencyP99Ms: .2}, "power": .8, "alpha": .05, "primary_contrasts": 10, "alpha_per_contrast": .005, "min_blocks": 5, "balance_multiple": 3, "scenarios": list}, nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-sample-size", flag.ContinueOnError)

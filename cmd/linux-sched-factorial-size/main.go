@@ -90,7 +90,7 @@ func build(data []byte) (map[string]any, error) {
 		k := key{get("workload"), get("metric"), get("direction")}
 		arm, policy, block := get("scheduler"), get("policy"), get("block_id")
 		v, err := strconv.ParseFloat(get("value"), 64)
-		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" || block == "" || (policy != "" && policy != "limited" && policy != "unlimited") || (k.direction != "" && k.direction != "higher-is-better" && k.direction != "lower-is-better") {
+		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" || block == "" || (policy != "" && policy != modeLimited && policy != unlimitedLabel) || (k.direction != "" && k.direction != "higher-is-better" && k.direction != "lower-is-better") {
 			return nil, fmt.Errorf("invalid observation")
 		}
 		if groups[k] == nil {
@@ -148,8 +148,8 @@ func build(data []byte) (map[string]any, error) {
 			p := g[arm][policy]
 			c := control[policy]
 			if interaction {
-				p = g[arm]["limited"]
-				c = control["limited"]
+				p = g[arm][modeLimited]
+				c = control[modeLimited]
 			}
 			ids := []string{}
 			for id := range p {
@@ -157,10 +157,10 @@ func build(data []byte) (map[string]any, error) {
 					continue
 				}
 				if interaction {
-					if _, ok := g[arm]["unlimited"][id]; !ok {
+					if _, ok := g[arm][unlimitedLabel][id]; !ok {
 						continue
 					}
-					if _, ok := control["unlimited"][id]; !ok {
+					if _, ok := control[unlimitedLabel][id]; !ok {
 						continue
 					}
 				}
@@ -174,7 +174,7 @@ func build(data []byte) (map[string]any, error) {
 			for _, id := range ids {
 				x := math.Log(p[id]) - math.Log(c[id])
 				if interaction {
-					x -= math.Log(g[arm]["unlimited"][id]) - math.Log(control["unlimited"][id])
+					x -= math.Log(g[arm][unlimitedLabel][id]) - math.Log(control[unlimitedLabel][id])
 				}
 				if lower(k.metric, k.direction) {
 					x = -x
@@ -215,19 +215,19 @@ func build(data []byte) (map[string]any, error) {
 		}
 		for _, arm := range arms {
 			if throttle {
-				policy := "limited"
+				policy := modeLimited
 				if !policies[policy] {
 					policy = ""
-					if policies["unlimited"] {
-						policy = "unlimited"
+					if policies[unlimitedLabel] {
+						policy = unlimitedLabel
 					}
 				}
 				if err := add(arm, policy, "throttling", false); err != nil {
 					return nil, err
 				}
 			} else if policies["limited"] && policies["unlimited"] && control["limited"] != nil && control["unlimited"] != nil {
-				if g[arm]["limited"] != nil && g[arm]["unlimited"] != nil {
-					if err := add(arm, "limited", "performance_interaction", true); err != nil {
+				if g[arm][modeLimited] != nil && g[arm][unlimitedLabel] != nil {
+					if err := add(arm, modeLimited, "performance_interaction", true); err != nil {
 						return nil, err
 					}
 				}
@@ -260,7 +260,7 @@ func build(data []byte) (map[string]any, error) {
 		s.Upper = ((max(maxUpper, 12) + 11) / 12) * 12
 		list = append(list, s)
 	}
-	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "performance_effect": .05, "throttle_effect": .1, "practical_effect_by_metric": map[string]float64{}, "power": .9, "alpha": .05, "primary_contrasts": 55, "alpha_per_contrast": .05 / 55, "min_blocks": 12, "balance_multiple": 12, "policies": []string{"unlimited", "limited"}, "scenarios": list}, nil
+	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "performance_effect": .05, "throttle_effect": .1, "practical_effect_by_metric": map[string]float64{}, "power": .9, "alpha": .05, "primary_contrasts": 55, "alpha_per_contrast": .05 / 55, "min_blocks": 12, "balance_multiple": 12, "policies": []string{unlimitedLabel, modeLimited}, "scenarios": list}, nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-factorial-size", flag.ContinueOnError)

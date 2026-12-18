@@ -23,7 +23,7 @@ func TestInteractionsAndThrottle(t *testing.T) {
 	b.WriteString("block_id,scheduler,workload,metric,value,direction,policy\n")
 	for i := 1; i <= 3; i++ {
 		for _, arm := range []string{"eevdf", "scx_lavd"} {
-			for _, policy := range []string{"limited", "unlimited"} {
+			for _, policy := range []string{modeLimited, unlimitedLabel} {
 				fmt.Fprintf(&b, "b%d,%s,http,throughput,100,higher-is-better,%s\n", i, arm, policy)
 			}
 			fmt.Fprintf(&b, "b%d,%s,http,throttled_period_ratio,0.2,lower-is-better,limited\n", i, arm)

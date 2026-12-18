@@ -17,7 +17,7 @@ func TestSyntheticParity(t *testing.T) {
 	raw := syntheticgen.LinuxRows(true, false)
 	r := make([]analysis.FactorialRow, 0, len(raw))
 	for _, v := range raw {
-		r = append(r, analysis.FactorialRow{Block: v["block_id"], Workload: v["workload"], Metric: v["metric"], Scheduler: v["scheduler"], Policy: v["policy"], Direction: v["direction"], Value: v["value"]})
+		r = append(r, analysis.FactorialRow{Block: v["block_id"], Workload: v[workloadLabel], Metric: v[fieldMetric], Scheduler: v[schedulerLabel], Policy: v["policy"], Direction: v["direction"], Value: v["value"]})
 	}
 	want, err := analysis.AnalyzeFactorial(r)
 	if err != nil {
