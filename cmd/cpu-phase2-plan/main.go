@@ -76,16 +76,9 @@ func plan(root string, names []string) ([]workload, error) {
 		if p.APIVersion != "v1" || p.Kind != "Pod" || p.Name != name || p.Namespace != "cpu-limits-research" || len(p.Spec.Containers) != 1 || len(p.Spec.InitContainers) != 0 || len(p.Spec.EphemeralContainers) != 0 || p.Labels["workload-type"] == "" || p.Labels["qos-class"] == "" {
 			return nil, fmt.Errorf("invalid workload manifest %s", name)
 		}
-		c := p.Spec.Containers[0]
-		if c.Name == "" || c.Image == "" || len(c.Command) == 0 {
-			return nil, errors.New("missing workload details")
-		}
-		w := workload{Name: p.Name, Namespace: p.Namespace, Type: p.Labels["workload-type"], QoS: p.Labels["qos-class"], Container: c.Name, Image: c.Image, Command: append(append([]string{}, c.Command...), c.Args...), Requests: map[string]string{}, Limits: map[string]string{}, NodeSelector: p.Spec.NodeSelector}
-		for k, v := range c.Resources.Requests {
-			w.Requests[string(k)] = v.String()
-		}
-		for k, v := range c.Resources.Limits {
-			w.Limits[string(k)] = v.String()
+		w, wErr := validateWorkloadContainer(&p)
+		if wErr != nil {
+			return nil, wErr
 		}
 		sum := sha256.Sum256(raw)
 		w.ManifestSHA256 = hex.EncodeToString(sum[:])
@@ -93,6 +86,21 @@ func plan(root string, names []string) ([]workload, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+func validateWorkloadContainer(p *core.Pod) (workload, error) {
+	c := p.Spec.Containers[0]
+	if c.Name == "" || c.Image == "" || len(c.Command) == 0 {
+		return workload{}, errors.New("missing workload details")
+	}
+	w := workload{Name: p.Name, Namespace: p.Namespace, Type: p.Labels["workload-type"], QoS: p.Labels["qos-class"], Container: c.Name, Image: c.Image, Command: append(append([]string{}, c.Command...), c.Args...), Requests: map[string]string{}, Limits: map[string]string{}, NodeSelector: p.Spec.NodeSelector}
+	for k, v := range c.Resources.Requests {
+		w.Requests[string(k)] = v.String()
+	}
+	for k, v := range c.Resources.Limits {
+		w.Limits[string(k)] = v.String()
+	}
+	return w, nil
 }
 func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "replay" {

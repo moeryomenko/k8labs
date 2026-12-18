@@ -78,6 +78,21 @@ func (r *result) add(name string, ok bool, detail string) {
 func envGate(e environment) result {
 	r := result{Scope: "offline supplied observation", Passed: true, Checks: []check{}}
 	r.add("identity", e.Node != "" && e.Node != statusUnknown && e.Kernel != "" && e.Kernel != statusUnknown && e.Boot != "" && e.Boot != statusUnknown, "node, kernel and boot identity")
+	checkKernelModes(e, &r)
+	checkBPFSupport(e, &r)
+	return r
+}
+
+func checkBPFSupport(e environment, r *result) {
+	r.add("bpf", e.BPF.BTF && e.BPF.Trace && e.BPF.Bpftrace != "" && e.BPF.Bpftool != "" && e.BPF.Runqlat && e.BPF.Runqlen, "BTF, tracefs and tracing tools")
+	events := map[string]bool{}
+	for _, event := range e.BPF.Events {
+		events[event] = true
+	}
+	r.add("tracepoints", events["sched_switch"] && events["sched_wakeup"] && events["sched_stat_runtime"], "required scheduler tracepoints")
+}
+
+func checkKernelModes(e environment, r *result) {
 	seen := map[int]bool{}
 	valid := len(e.KernelMode.Online) > 0 && e.KernelMode.Max > 0
 	for _, cpu := range e.KernelMode.Online {
@@ -88,13 +103,6 @@ func envGate(e environment) result {
 	}
 	r.add("smp", e.KernelMode.SMP && valid, "SMP and valid online CPU inventory")
 	r.add("cpu_controller", e.Cgroup.Version == 2 && e.Cgroup.CPU && e.Cgroup.Max && e.Cgroup.Stat, "cgroup v2 CPU controller, cpu.max and cpu.stat")
-	r.add("bpf", e.BPF.BTF && e.BPF.Trace && e.BPF.Bpftrace != "" && e.BPF.Bpftool != "" && e.BPF.Runqlat && e.BPF.Runqlen, "BTF, tracefs and tracing tools")
-	events := map[string]bool{}
-	for _, event := range e.BPF.Events {
-		events[event] = true
-	}
-	r.add("tracepoints", events["sched_switch"] && events["sched_wakeup"] && events["sched_stat_runtime"], "required scheduler tracepoints")
-	return r
 }
 func milliCPU(v *string) (int64, error) {
 	if v == nil {
