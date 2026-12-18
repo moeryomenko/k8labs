@@ -1,5 +1,7 @@
 # Custom Schedulers Guide: When and How to Use sched-ext (scx)
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](../../phase4/GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 **Audience:** Kubernetes administrators considering custom schedulers  
 **Objective:** Understand when to use scx and how to deploy it
 
@@ -323,49 +325,12 @@ ops/sec at a 500m limit.
 
 ---
 
-### Experiment Script
+### Experiment planning
 
-```bash
-#!/bin/bash
-# Compare CFS vs scx_lavd
-
-set -e
-
-# 1. Run under CFS (default)
-echo "Testing CFS..."
-cd research/cpu-limits/phase4
-python3 run-throttling-experiments.py --config heavy-throttle
-mv evidence/cpu-bound-heavy-throttle-*.json evidence/cfs-result.json
-
-# 2. Start scx_lavd
-echo "Starting scx_lavd..."
-sudo scx_lavd &
-SCX_PID=$!
-sleep 5
-
-# Verify scx is active
-if [ "$(cat /sys/kernel/sched_ext/state)" != "enabled" ]; then
-  echo "Error: scx_lavd did not start"
-  exit 1
-fi
-
-# 3. Run under scx_lavd
-echo "Testing scx_lavd..."
-python3 run-throttling-experiments.py --config heavy-throttle
-mv evidence/cpu-bound-heavy-throttle-*.json evidence/scx-lavd-result.json
-
-# 4. Stop scx_lavd
-echo "Stopping scx_lavd..."
-sudo kill $SCX_PID
-wait $SCX_PID
-
-# 5. Compare
-echo "Comparison:"
-echo "CFS:"
-jq '.performance.bogo_ops_per_sec_real' evidence/cfs-result.json
-echo "scx_lavd:"
-jq '.performance.bogo_ops_per_sec_real' evidence/scx-lavd-result.json
-```
+No qualified live scheduler-comparison adapter is provided. From the repository
+root, `go run ./cmd/cpu-phase45-plan --workload phase4` prints the historical
+workload inputs; it does not start a scheduler, run a workload, or write evidence.
+See [Phase 4–6 Go tools](../../phase4/GO-TOOLS.md) for recorded-data analysis.
 
 ---
 

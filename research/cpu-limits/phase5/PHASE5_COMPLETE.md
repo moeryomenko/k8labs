@@ -1,5 +1,7 @@
 # Phase 5: Complete Implementation Summary
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](../phase4/GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 ## Status: ✅ Infrastructure Complete, Experiments Running
 
 **Date:** October 26, 2026  
@@ -20,18 +22,11 @@ Phase 5 completes the Kubernetes CPU research by adding:
 
 ## ✅ Completed Deliverables
 
-### 1. Experiment Scripts
+### 1. Historical experiment inputs
 
-| Script | Purpose | Status | Lines |
-|--------|---------|--------|-------|
-| `bpf-correlation/collect-during-throttle.py` | Collect scheduler traces during throttling | ✅ Ready | 250+ |
-| `experiments/latency-sensitive/run-latency-test.py` | Full nginx+wrk latency test | ✅ Ready | 400+ |
-| `experiments/latency-sensitive/run-latency-test-simple.py` | Simplified stress-ng duration test | ✅ Running | 300+ |
-| `run-phase5.sh` | Interactive experiment runner | ✅ Complete | 200+ |
-
-**Total experiment code:** ~1150 lines
-
----
+The old live scripts were retired. `run-phase5.sh` prints an offline workload
+preview, and the repository-root Go tools analyze supplied records. See
+[Phase 4–6 Go tools](../phase4/GO-TOOLS.md) for current commands and limitations.
 
 ### 2. Administrator Guides
 
@@ -262,25 +257,7 @@ research/cpu-limits/
 └── phase5/                               ✅ Infrastructure Complete
     ├── README.md                         ✅ 300+ lines
     ├── IMPLEMENTATION_SUMMARY.md         ✅ This file
-    ├── run-phase5.sh                     ✅ Interactive runner
-    │
-    ├── bpf-correlation/
-    │   └── collect-during-throttle.py    ✅ Ready to run
-    │
-    ├── experiments/
-    │   ├── latency-sensitive/
-    │   │   ├── run-latency-test.py       ✅ Full version (nginx+wrk)
-    │   │   └── run-latency-test-simple.py  Superseded (wrk2 panicked; see 7.1)
-    │   ├── scheduler-params/             ⏸️ Optional (requires SSH)
-    │   └── scx-comparison/               ⏸️ Optional (requires kernel 6.12+)
-    │
-    ├── admin-guide/
-    │   ├── KERNEL_CONFIG.md              ✅ 350+ lines
-    │   ├── CUSTOM_SCHEDULERS.md          ✅ 350+ lines
-    │   └── PRODUCTION_PATTERNS.md        ✅ 600+ lines
-    │
-    └── evidence/
-        └── (results from experiments)
+    └── run-phase5.sh                     # Offline workload preview
 ```
 
 ---

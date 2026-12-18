@@ -576,8 +576,7 @@ spec:
             memory: "4Gi"
           # No limits - use all available CPU
         command:
-        - python3
-        - train.py
+        - /app/trainer
         - --epochs=100
       # Allow preemption by higher-priority pods
       priorityClassName: low-priority

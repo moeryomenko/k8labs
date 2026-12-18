@@ -1,23 +1,17 @@
 # Phase 5 Extension: Implementation Summary
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](../phase4/GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 ## What Was Done
 
 Phase 5 extends the Kubernetes CPU research to address gaps in the comprehensive requirements:
 
 ### 1. Infrastructure Created
 
-#### Experiment Scripts
-- **BPF Trace Collection** (`bpf-correlation/collect-during-throttle.py`)
-  - Collects `sched:sched_switch` and `sched:sched_wakeup` events during throttling
-  - Correlates kernel scheduler latency with cgroup throttling metrics
-  - Auto-deploys Phase 4 heavy-throttle workload and captures traces
-  
-- **Latency Testing** (`experiments/latency-sensitive/run-latency-test.py`)
-  - Measures P50/P95/P99 HTTP latency under different throttling levels
-  - Uses nginx + a fixed-rate Python client (`wrk`/`wrk2` are unusable here)
-  - The Phase 5 run recorded two configurations and no throttling, so it is
-    superseded by Phase 7.1, which measured four quota settings
-  - Answers: "What is the latency impact, not just throughput?"
+#### Offline tools
+- `go run ./cmd/cpu-phase45-plan --workload phase5-nginx` previews historical configurations.
+- `go run ./cmd/cpu-phase56-analysis` analyzes explicit supplied records.
+- Neither tool deploys a workload or collects BPF traces.
 
 #### Administrator Guides (Complete Documentation)
 - **KERNEL_CONFIG.md** (300+ lines)
@@ -44,18 +38,15 @@ Phase 5 extends the Kubernetes CPU research to address gaps in the comprehensive
   - Multi-tenant pattern (cost control)
 
 #### Automation
-- **run-phase5.sh** - Interactive script to run Phase 5 experiments
-  - Checks prerequisites (kubectl, cluster access, Python)
-  - Validates Phase 4 completion
-  - Guides user through experiment selection
-  - Checks for advanced capabilities (kernel 6.12+, SSH access)
+- **run-phase5.sh** - offline workload preview
+  - Does not check cluster access or launch workloads
 
 ### 2. Gaps Filled
 
 | Gap | Phase 5 Solution | Status |
 |-----|------------------|--------|
-| **BPF traces not collected** | Task 5.1 script ready | ✅ Ready to run |
-| **Latency (P50/P95/P99) missing** | Task 5.2 script ready | ✅ Ready to run |
+| **BPF traces not collected** | Offline trace analysis available | Supplied evidence required |
+| **Latency (P50/P95/P99) missing** | Offline latency analysis available | Supplied evidence required |
 | **Kernel config docs missing** | KERNEL_CONFIG.md written | ✅ Complete |
 | **Custom scheduler (scx) not tested** | Task 5.4 script + guide ready | ✅ Ready (if kernel supports) |
 | **Production guidance missing** | Admin guides written | ✅ Complete |
@@ -121,14 +112,14 @@ p99 of the four.
 ```
 phase5/
 ├── README.md                           # Phase 5 overview (complete)
-├── run-phase5.sh                       # Interactive experiment runner (complete)
+├── run-phase5.sh                       # Offline preview
 │
 ├── bpf-correlation/
-│   └── collect-during-throttle.py      # Task 5.1 (ready to run)
+│   └── cpu-phase56-analysis --kind trace      # Task 5.1 (ready to run)
 │
 ├── experiments/
 │   ├── latency-sensitive/
-│   │   └── run-latency-test.py         # Task 5.2 (ready to run)
+│   │   └── cpu-phase45-plan --workload phase5-nginx         # Task 5.2 (ready to run)
 │   ├── scheduler-params/               # Task 5.3 (placeholder)
 │   └── scx-comparison/                 # Task 5.4 (placeholder)
 │
@@ -143,54 +134,12 @@ phase5/
 
 ---
 
-## How to Run
+## Offline tools
 
-### Prerequisites Check
-```bash
-cd research/cpu-limits/phase5
-./run-phase5.sh
-# Select option 4 to check system capabilities
-```
-
-### Run BPF Trace Collection (Task 5.1)
-```bash
-cd bpf-correlation
-python3 collect-during-throttle.py
-```
-
-**Requirements:**
-- SSH access to cluster nodes
-- bpftrace installed on nodes
-- Phase 4 completed
-
-**Output:**
-- `evidence/bpf-throttling-*.csv` - Raw trace data
-- `evidence/bpf-throttling-*-analysis.json` - Analysis with scheduler metrics
-
----
-
-### Run Latency Testing (Task 5.2)
-```bash
-cd experiments/latency-sensitive
-python3 run-latency-test.py
-```
-
-**Requirements:**
-- Cluster access (kubectl)
-- wrk Docker image available
-- ~20 minutes runtime
-
-**Output:**
-- `evidence/latency-impact-*.json` - P50/P95/P99 for 3 configurations
-- Comparison table printed to console
-
----
-
-### Run Both (Recommended)
-```bash
-./run-phase5.sh
-# Select option 3
-```
+The historical live launchers have been retired. The Phase 5 wrapper now prints
+a preview; it does not collect evidence. From the repository root, see
+[Phase 4–6 Go tools](../phase4/GO-TOOLS.md) for supported preview and analysis
+commands and their explicit inputs.
 
 ---
 

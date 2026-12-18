@@ -1,5 +1,7 @@
 # Phase 5: Scheduler Deep Dive & Production Readiness
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](../phase4/GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 **Status:** Complete - administrator guides delivered. The BPF and latency
 measurements were carried out later as Phase 7.4 and Phase 7.1; the
 scheduler-parameter and sched_ext experiments were not run.
@@ -21,40 +23,11 @@ This phase fills the remaining gaps to meet the comprehensive research requireme
 
 ---
 
-## Phase 5 Structure
+## Phase 5 tools
 
-```
-phase5/
-├── README.md                          # This file
-├── experiments/
-│   ├── latency-sensitive/             # HTTP server under throttling
-│   │   ├── nginx-deployment.yaml
-│   │   ├── wrk-load-generator.yaml
-│   │   └── run-latency-test.py
-│   │
-│   ├── scheduler-params/              # CFS tuning experiments
-│   │   ├── test-cfs-bandwidth.sh
-│   │   ├── test-sched-latency.sh
-│   │   └── baseline-vs-tuned.py
-│   │
-│   └── scx-comparison/                # Custom scheduler (if available)
-│       ├── install-scx.sh
-│       ├── test-scx-simple.sh
-│       └── compare-schedulers.py
-│
-├── bpf-correlation/
-│   ├── collect-during-throttle.py     # BPF + cgroup correlation
-│   ├── analyze-sched-latency.py       # Scheduler latency from BPF
-│   └── visualize-traces.py            # Generate flame graphs
-│
-├── admin-guide/
-│   ├── KERNEL_CONFIG.md               # CFS, UP/SMP, scheduler params
-│   ├── CUSTOM_SCHEDULERS.md           # When to use scx
-│   └── PRODUCTION_PATTERNS.md         # Real-world deployment patterns
-│
-└── evidence/
-    └── (experiment results, BPF traces)
-```
+See [Phase 4–6 Go tools](../phase4/GO-TOOLS.md) for historical workload
+previews and analysis of explicitly supplied records. The Phase 5 wrapper
+prints a preview and does not launch cluster workloads.
 
 ---
 
@@ -171,7 +144,7 @@ longer waits when a throttle does happen.
 **Expected Finding (hypothesis only, not tested):** a latency-aware sched_ext
 scheduler might reduce scheduling delay for throttled workloads. No run exists.
 
-**Script:** `experiments/scx-comparison/compare-schedulers.py`
+**Script:** No qualified live scheduler-comparison command
 
 ---
 
@@ -304,20 +277,11 @@ cd phase7 && PHASE7_NODE=<node-name> ./run-all-phase7.sh
 
 ---
 
-### Task 5.2: Latency Testing - delivered as Phase 7.1
-```bash
-cd phase5/experiments/latency-sensitive
-python3 run-latency-test.py
-```
+### Task 5.2: Latency Testing
 
-**What it does:**
-1. Deploy nginx with several CPU limits
-2. Drive it at a fixed offered rate from a Python client
-3. Capture p50 and p99 latency alongside the cgroup throttle counters
-
-**Status:** superseded by Phase 7.1. The Phase 5 run
-(`evidence/latency-impact-20261026T163603Z.json`) recorded two configurations
-and no throttling, so it is kept only as a record of the attempt.
+From the repository root, `go run ./cmd/cpu-phase45-plan --workload
+phase5-nginx` prints the historical configurations. It does not collect data.
+For analysis of supplied recordings see [Phase 4–6 Go tools](../phase4/GO-TOOLS.md).
 
 ---
 
@@ -344,7 +308,7 @@ cd phase5/experiments/scheduler-params
 ```bash
 cd phase5/experiments/scx-comparison
 ./install-scx.sh
-python3 compare-schedulers.py
+# Scheduler comparison is not available as a qualified live command.
 ```
 
 **What it does:**
