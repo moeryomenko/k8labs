@@ -39,7 +39,7 @@ func TestInvalidProfileBeforeCalls(t *testing.T) {
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "kubectl")
 	script := "#!/bin/sh\ntouch " + filepath.Join(dir, "called") + "\n"
-	if err := os.WriteFile(tool, []byte(script), 0700); err != nil {
+	if err := os.WriteFile(tool, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	err := run(context.Background(), cluster{tool, "/tmp/isolated"}, options{"spread", "zone", 1, 1, 0, 1}, io.Discard)

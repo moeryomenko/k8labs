@@ -28,7 +28,7 @@ func TestPinnedStockAndSysextResolution(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := filepath.Join(t.TempDir(), "lock.yaml")
-	if err = os.WriteFile(p, []byte(strings.Replace(string(b), "schema_version: 2", "schema_version: 99", 1)), 0600); err != nil {
+	if err = os.WriteFile(p, []byte(strings.Replace(string(b), "schema_version: 2", "schema_version: 99", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = run([]string{stockLabel, p, fixtureKernelRelease}, &out); err == nil {
@@ -54,7 +54,7 @@ func TestStockRejectsUnsafeEntriesBeforePrinting(t *testing.T) {
 				t.Fatal("fixture marker missing")
 			}
 			p := filepath.Join(t.TempDir(), "lock.yaml")
-			if err := os.WriteFile(p, []byte(strings.Replace(source, tc.old, tc.new, 1)), 0600); err != nil {
+			if err := os.WriteFile(p, []byte(strings.Replace(source, tc.old, tc.new, 1)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			var out bytes.Buffer

@@ -82,7 +82,7 @@ func TestMissingControlAndUnscheduled(t *testing.T) {
 func TestNoComparisonStillWritesArtifacts(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "pods.csv")
-	if err := os.WriteFile(input, []byte("block_id,profile,pod,latency_ms,unschedulable,correct\nb1,least-allocated,p1,2,0,1\n"), 0600); err != nil {
+	if err := os.WriteFile(input, []byte("block_id,profile,pod,latency_ms,unschedulable,correct\nb1,least-allocated,p1,2,0,1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "out")

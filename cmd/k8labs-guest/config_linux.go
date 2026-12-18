@@ -33,7 +33,7 @@ func trusted(path string, dir bool, private bool) error {
 	if info.Mode()&os.ModeSymlink != 0 || info.IsDir() != dir || !dir && !info.Mode().IsRegular() {
 		return errors.New("untrusted guest path type")
 	}
-	if info.Mode().Perm()&0022 != 0 || private && info.Mode().Perm()&0077 != 0 {
+	if info.Mode().Perm()&0o022 != 0 || private && info.Mode().Perm()&0o077 != 0 {
 		return errors.New("untrusted guest path permissions")
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)

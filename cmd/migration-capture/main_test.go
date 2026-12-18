@@ -115,7 +115,7 @@ func TestCaptureRegeneratesAll22WithoutReadingReferences(t *testing.T) {
 	if err = generate(context.Background(), root, out); err != nil {
 		t.Fatal(err)
 	}
-	expected := filepath.Join(root, "testdata/migration/reference")
+	expected := filepath.Join(root, "testdata", "migration", "reference")
 	count := 0
 	err = filepath.WalkDir(expected, func(path string, d os.DirEntry, e error) error {
 		if e != nil {

@@ -94,13 +94,13 @@ func TestWriteMetadataRequiresVerifiedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := inv.Directory(root)
-	if err = os.MkdirAll(filepath.Join(dir, "samples"), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Join(dir, "samples"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err = emitMetadata(root, raw, inv); err == nil {
 		t.Fatal("accepted missing artifact")
 	}
-	if err = os.WriteFile(filepath.Join(dir, "samples/a"), data, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "samples", "a"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = emitMetadata(root, raw, inv); err != nil {

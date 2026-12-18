@@ -51,7 +51,7 @@ func lfs(root string) error {
 	return nil
 }
 func check(root string) error {
-	b, err := os.ReadFile(filepath.Join(root, "configs/fedora-44-kernel.config-fragment"))
+	b, err := os.ReadFile(filepath.Join(root, "configs", "fedora-44-kernel.config-fragment"))
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func check(root string) error {
 	if err = lfs(root); err != nil {
 		return err
 	}
-	provisioner, err := os.ReadFile(filepath.Join(root, "packer/scripts/01-configure-system.sh"))
+	provisioner, err := os.ReadFile(filepath.Join(root, "packer", "scripts", "01-configure-system.sh"))
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ func run(args []string, root string, out io.Writer) error {
 	ensure := fs.Bool("ensure-lfs", false, "")
 	write := fs.Bool("write-gitattributes", false, "")
 	commit := fs.String("source-commit", source, "")
-	fragment := fs.String("config-fragment", filepath.Join(root, "configs/fedora-44-kernel.config-fragment"), "")
+	fragment := fs.String("config-fragment", filepath.Join(root, "configs", "fedora-44-kernel.config-fragment"), "")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func run(args []string, root string, out io.Writer) error {
 				text += "\n"
 			}
 			text += additions.String()
-			mode := os.FileMode(0644)
+			mode := os.FileMode(0o644)
 			if info != nil {
 				mode = info.Mode().Perm()
 			}
