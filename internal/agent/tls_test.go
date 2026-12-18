@@ -8,6 +8,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"testing"
@@ -59,20 +61,37 @@ func TestMutualTLSRequiresExpectedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	done := make(chan struct{})
+	defer func() { _ = listener.Close() }()
+	serverErr := make(chan error, 1)
 	go func() {
-		defer close(done)
-		for range 2 {
+		for attempt := range 2 {
 			raw, e := listener.Accept()
 			if e != nil {
+				serverErr <- e
 				return
 			}
 			c := tls.Server(raw, &tls.Config{Certificates: []tls.Certificate{pair}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots, MinVersion: tls.VersionTLS12})
-			c.SetDeadline(time.Now().Add(time.Second))
-			c.Handshake()
-			c.Close()
+			if err := c.SetDeadline(time.Now().Add(time.Second)); err != nil {
+				serverErr <- err
+				_ = c.Close()
+				return
+			}
+			handshakeErr := c.Handshake()
+			closeErr := c.Close()
+			if attempt == 0 && handshakeErr != nil {
+				serverErr <- fmt.Errorf("valid client handshake: %w", handshakeErr)
+				return
+			}
+			if attempt == 1 && handshakeErr == nil {
+				serverErr <- errors.New("handshake succeeded with wrong server name")
+				return
+			}
+			if closeErr != nil {
+				serverErr <- closeErr
+				return
+			}
 		}
+		serverErr <- nil
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -84,10 +103,19 @@ func TestMutualTLSRequiresExpectedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn.Close()
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
 	cfg.ServerName = "wrong.example"
 	if _, err = DialTLS(ctx, listener.Addr().String(), cfg); err == nil {
 		t.Fatal("wrong server identity accepted")
 	}
-	<-done
+	select {
+	case err := <-serverErr:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("server did not finish TLS handshakes:", ctx.Err())
+	}
 }
