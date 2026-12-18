@@ -21,30 +21,9 @@ type TraceSummary struct {
 // supply observed capabilities, probe coverage and loss accounting.
 func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSummary, error) {
 	var out TraceSummary
-	if err := quality.ValidateTrace(); err != nil {
-		return out, err
-	}
-	if len(targets) == 0 {
-		return out, errors.New("no workload PIDs")
-	}
-	data, err := io.ReadAll(io.LimitReader(r, (64<<20)+1))
-	if err != nil {
-		return out, err
-	}
-	if len(data) > 64<<20 {
-		return out, errors.New("trace too large")
-	}
-	c := csv.NewReader(bytes.NewReader(data))
-	c.FieldsPerRecord = 8
-	header, err := c.Read()
-	if err != nil {
-		return out, err
-	}
-	expected := []string{"ts_ns", fieldCpu, "pid", "comm", "event", "target_pid", "target_comm", "prio"}
-	for i, v := range expected {
-		if header[i] != v {
-			return out, errors.New("invalid trace header")
-		}
+	c, cErr := openValidatedTrace(r, targets, quality)
+	if cErr != nil {
+		return out, cErr
 	}
 	pending := map[uint64]uint64{}
 	var last uint64
@@ -104,4 +83,33 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 		return TraceSummary{}, errors.New("no paired wakeup events")
 	}
 	return out, nil
+}
+
+func openValidatedTrace(r io.Reader, targets map[uint64]bool, quality Quality) (*csv.Reader, error) {
+	if err := quality.ValidateTrace(); err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return nil, errors.New("no workload PIDs")
+	}
+	data, err := io.ReadAll(io.LimitReader(r, (64<<20)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 64<<20 {
+		return nil, errors.New("trace too large")
+	}
+	c := csv.NewReader(bytes.NewReader(data))
+	c.FieldsPerRecord = 8
+	header, err := c.Read()
+	if err != nil {
+		return nil, err
+	}
+	expected := []string{"ts_ns", fieldCpu, "pid", "comm", "event", "target_pid", "target_comm", "prio"}
+	for i, v := range expected {
+		if header[i] != v {
+			return nil, errors.New("invalid trace header")
+		}
+	}
+	return c, nil
 }

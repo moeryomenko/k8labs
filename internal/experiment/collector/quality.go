@@ -79,6 +79,10 @@ func (p Provenance) Validate() error {
 	if p.BinarySHA256 == "" && p.ImageDigest == "" {
 		return errors.New("missing workload digest")
 	}
+	return validateProbeProvenance(p)
+}
+
+func validateProbeProvenance(p Provenance) error {
 	if p.BinarySHA256 != "" && !sha.MatchString(p.BinarySHA256) {
 		return errors.New("invalid binary digest")
 	}

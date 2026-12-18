@@ -78,20 +78,10 @@ func ParseProcStat(r io.Reader) (ProcStat, error) {
 		} else if aggregate {
 			return ProcStat{}, errors.New("duplicate aggregate CPU")
 		}
-		if len(fields) < 9 {
-			return ProcStat{}, errors.New("missing CPU counters")
+		v, vErr := parseCPUTimes(fields)
+		if vErr != nil {
+			return ProcStat{}, vErr
 		}
-		var vals [8]uint64
-		var sum uint64
-		for i := range vals {
-			v, e := strconv.ParseUint(fields[i+1], 10, 64)
-			if e != nil || math.MaxUint64-sum < v {
-				return ProcStat{}, errors.New("invalid CPU counter")
-			}
-			vals[i] = v
-			sum += v
-		}
-		v := CPUTimes{Total: sum, Idle: vals[3] + vals[4], Steal: vals[7]}
 		if id < 0 {
 			out.Aggregate = v
 			aggregate = true
@@ -106,6 +96,24 @@ func ParseProcStat(r io.Reader) (ProcStat, error) {
 		return ProcStat{}, errors.New("incomplete proc stat")
 	}
 	return out, nil
+}
+
+func parseCPUTimes(fields []string) (CPUTimes, error) {
+	if len(fields) < 9 {
+		return CPUTimes{}, errors.New("missing CPU counters")
+	}
+	var vals [8]uint64
+	var sum uint64
+	for i := range vals {
+		v, e := strconv.ParseUint(fields[i+1], 10, 64)
+		if e != nil || math.MaxUint64-sum < v {
+			return CPUTimes{}, errors.New("invalid CPU counter")
+		}
+		vals[i] = v
+		sum += v
+	}
+	v := CPUTimes{Total: sum, Idle: vals[3] + vals[4], Steal: vals[7]}
+	return v, nil
 }
 
 func cpuDelta(b, a CPUTimes) (CPUTimes, error) {
@@ -135,6 +143,10 @@ func ReduceProcStat(b, a ProcStat) (StatDelta, error) {
 	out.TotalTicks, out.IdleTicks, out.StealTicks, out.ContextSwitches = d.Total, d.Idle, d.Steal, a.ContextSwitches-b.ContextSwitches
 	out.StealPctTotal = 100 * float64(d.Steal) / float64(d.Total)
 	out.StealPctBusy = 100 * float64(d.Steal) / float64(d.Total-d.Idle)
+	return deriveTickDeltas(b, a, out)
+}
+
+func deriveTickDeltas(b, a ProcStat, out StatDelta) (StatDelta, error) {
 	ids := make([]int, 0, len(b.CPUs))
 	for id := range b.CPUs {
 		ids = append(ids, id)
