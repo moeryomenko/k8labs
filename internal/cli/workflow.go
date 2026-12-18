@@ -15,21 +15,7 @@ import (
 )
 
 func registerWorkflow(experiment *cobra.Command) {
-	var factorialSuite, factorialFixture, factorialOut string
-	factorial := &cobra.Command{Use: "synthetic-factorial", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if factorialSuite == "" || factorialFixture == "" || factorialOut == "" {
-			return UsageError{fmt.Errorf("--suite, --fixture and --out are required")}
-		}
-		path, err := run.AnalyzeSyntheticFactorial(c.Context(), factorialSuite, factorialFixture, factorialOut)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, pathKey: path})
-	}}
-	factorial.Flags().StringVar(&factorialSuite, "suite", "", "compiled suite")
-	factorial.Flags().StringVar(&factorialFixture, "fixture", "", "synthetic factorial observations")
-	factorial.Flags().StringVar(&factorialOut, "out", "", "output root")
-	experiment.AddCommand(factorial)
+	registerSyntheticFactorial(experiment)
 	var runSuite, runPlan, runFixture, runOut, runPolicies, runSizing string
 	var runSimulation bool
 	runCmd := &cobra.Command{Use: "run", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
@@ -66,6 +52,24 @@ func registerWorkflow(experiment *cobra.Command) {
 	registerPlot(experiment)
 	registerReport(experiment)
 	registerResume(experiment)
+}
+
+func registerSyntheticFactorial(experiment *cobra.Command) {
+	var factorialSuite, factorialFixture, factorialOut string
+	factorial := &cobra.Command{Use: "synthetic-factorial", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if factorialSuite == "" || factorialFixture == "" || factorialOut == "" {
+			return UsageError{fmt.Errorf("--suite, --fixture and --out are required")}
+		}
+		path, err := run.AnalyzeSyntheticFactorial(c.Context(), factorialSuite, factorialFixture, factorialOut)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, pathKey: path})
+	}}
+	factorial.Flags().StringVar(&factorialSuite, "suite", "", "compiled suite")
+	factorial.Flags().StringVar(&factorialFixture, "fixture", "", "synthetic factorial observations")
+	factorial.Flags().StringVar(&factorialOut, "out", "", "output root")
+	experiment.AddCommand(factorial)
 }
 
 func registerReport(experiment *cobra.Command) {

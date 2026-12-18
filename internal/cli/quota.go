@@ -191,22 +191,7 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		}
 		var milli int64
 		if validationErr == nil {
-			for _, quota := range quotas.Quotas {
-				if quota.Workload != q.SampleSize.Workload {
-					continue
-				}
-				quantity, err := resource.ParseQuantity(quota.CPULimit)
-				if err != nil {
-					validationErr = err
-					break
-				}
-				milli = quantity.MilliValue()
-				exact := resource.NewMilliQuantity(milli, resource.DecimalSI)
-				if quantity.Cmp(*exact) != 0 {
-					validationErr = fmt.Errorf("quota is not exact millicores")
-				}
-				break
-			}
+			milli, validationErr = evaluateQuotaLimit(&q, &quotas)
 		}
 		if validationErr == nil {
 			validationErr = freeze.ValidateBandwidth(bandwidth, milli)
@@ -235,6 +220,25 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 	cmd.Flags().StringVar(&bandwidthPath, "bandwidth", "", "scheduler bandwidth evidence")
 	cmd.Flags().StringVar(&outputPath, "out", "", "new diagnostic record")
 	experiment.AddCommand(cmd)
+}
+
+func evaluateQuotaLimit(q *quotaDesign, quotas *freeze.Quotas) (int64, error) {
+	for _, quota := range quotas.Quotas {
+		if quota.Workload != q.SampleSize.Workload {
+			continue
+		}
+		quantity, err := resource.ParseQuantity(quota.CPULimit)
+		if err != nil {
+			return 0, err
+		}
+		milli := quantity.MilliValue()
+		exact := resource.NewMilliQuantity(milli, resource.DecimalSI)
+		if quantity.Cmp(*exact) != 0 {
+			return milli, fmt.Errorf("quota is not exact millicores")
+		}
+		return milli, nil
+	}
+	return 0, nil
 }
 
 func validateExplicitObserverFields(raw []byte) error {

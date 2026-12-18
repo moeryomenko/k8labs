@@ -74,16 +74,8 @@ func registerInspection(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		var saved binding.Binding
-		if err := json.Unmarshal(bindingBytes, &saved); err != nil {
+		if err := validateSavedBinding(&a, planHash, bindingBytes); err != nil {
 			return err
-		}
-		canonicalBinding, bindingHash, err := binding.Freeze(saved)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(canonicalBinding, bindingBytes) || saved.DesignDigest != planHash || bindingHash != a.BindingDigest {
-			return fmt.Errorf("binding identity mismatch")
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"identity_consistent": true, "attempt": a, fieldReadOnly: true, "live_identity_verified": false, "evidence_complete_verified": false})
 	}}
@@ -91,6 +83,21 @@ func registerInspection(experiment *cobra.Command) {
 	inspect.Flags().StringVar(&inspectBinding, "binding", "", "binding manifest")
 	inspect.Flags().StringVar(&inspectPlan, planCommand, "", "design path")
 	experiment.AddCommand(inspect)
+}
+
+func validateSavedBinding(a *attempt.Attempt, planHash string, bindingBytes []byte) error {
+	var saved binding.Binding
+	if err := json.Unmarshal(bindingBytes, &saved); err != nil {
+		return err
+	}
+	canonicalBinding, bindingHash, err := binding.Freeze(saved)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(canonicalBinding, bindingBytes) || saved.DesignDigest != planHash || bindingHash != a.BindingDigest {
+		return fmt.Errorf("binding identity mismatch")
+	}
+	return nil
 }
 
 func registerCPUValidation(experiment *cobra.Command) {

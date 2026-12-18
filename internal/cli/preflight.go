@@ -25,7 +25,7 @@ func registerPreflight(experiment *cobra.Command) {
 		if offline {
 			return fmt.Errorf("experiment preflight requires live observation; --offline prevents it")
 		}
-		if kubePath == "" || kubeContext == "" || clusterUID == "" || preflightPlan == "" || len(workerRefs) != 3 {
+		if missingPreflightInputs(kubePath, kubeContext, clusterUID, preflightPlan) || len(workerRefs) != 3 {
 			return UsageError{fmt.Errorf("--plan, --kubeconfig, --context, --cluster-uid and three --worker NAME=UID values are required")}
 		}
 		if err := validatePlan(preflightPlan); err != nil {
@@ -34,7 +34,7 @@ func registerPreflight(experiment *cobra.Command) {
 		refs := make([]preflight.WorkerRef, 0, 3)
 		for _, entry := range workerRefs {
 			parts := strings.SplitN(entry, "=", 2)
-			if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			if invalidWorkerPair(parts) {
 				return UsageError{fmt.Errorf("invalid worker reference")}
 			}
 			refs = append(refs, preflight.WorkerRef{Name: parts[0], UID: types.UID(parts[1])})
@@ -61,4 +61,12 @@ func registerPreflight(experiment *cobra.Command) {
 	pre.Flags().StringVar(&clusterUID, "cluster-uid", "", "expected kube-system UID")
 	pre.Flags().StringArrayVar(&workerRefs, "worker", nil, "expected NAME=UID (three required)")
 	experiment.AddCommand(pre)
+}
+
+func invalidWorkerPair(parts []string) bool {
+	return len(parts) != 2 || parts[0] == "" || parts[1] == ""
+}
+
+func missingPreflightInputs(kubePath, kubeContext, clusterUID, preflightPlan string) bool {
+	return kubePath == "" || kubeContext == "" || clusterUID == "" || preflightPlan == ""
 }

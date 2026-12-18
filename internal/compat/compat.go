@@ -80,6 +80,10 @@ func list(cmd *cobra.Command, args []string) error {
 		}
 		entries = append(entries, listEntry{name, name == c.DefaultCluster, cl.Namespace, capi, cl.KubernetesVersion, workers, config.ExpandPath(cl.Manifest, cwd, home)})
 	}
+	return printImageList(cmd, entries)
+}
+
+func printImageList(cmd *cobra.Command, entries []listEntry) error {
 	output, _ := cmd.Flags().GetString("output")
 	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
 	if output != "" && output != tableFormat && output != jsonFormat {
