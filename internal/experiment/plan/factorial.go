@@ -55,7 +55,7 @@ func CompileFactorialBlocks(p dsl.Protocol, seed int64, blocks int) ([]byte, err
 }
 
 func compileFactorial(p dsl.Protocol, seed int64, blockCount int) ([]byte, error) {
-	if p.ID == "" || p.Revision <= 0 || len(p.Factors) != 2 || p.Factors[0].Name != "scheduler" || p.Factors[1].Name != "policy" || !validUnit(p.Metric.Unit) || p.Metric.Source == "" {
+	if p.ID == "" || p.Revision <= 0 || len(p.Factors) != 2 || p.Factors[0].Name != schedulerLabel || p.Factors[1].Name != "policy" || !validUnit(p.Metric.Unit) || p.Metric.Source == "" {
 		return nil, fmt.Errorf("invalid scheduler protocol")
 	}
 	if len(p.Factors[0].Values) == 0 || len(p.Factors[1].Values) != 2 || p.Factors[1].Values[0] != "unlimited" || p.Factors[1].Values[1] != "limited" {
@@ -83,13 +83,13 @@ func compileFactorial(p dsl.Protocol, seed int64, blockCount int) ([]byte, error
 			arm := arms[(i+j)%len(arms)]
 			for _, policy := range p.Factors[1].Values {
 				id := fmt.Sprintf("%s-p%02d", blockID, len(block.OrderedCells)+1)
-				block.OrderedCells = append(block.OrderedCells, FactorialCell{ID: id, Factors: map[string]string{"scheduler": arm.name, "policy": policy}, ObserverDirectory: blockID + "/" + id + "/observers"})
+				block.OrderedCells = append(block.OrderedCells, FactorialCell{ID: id, Factors: map[string]string{schedulerLabel: arm.name, "policy": policy}, ObserverDirectory: blockID + "/" + id + "/observers"})
 			}
 		}
 		blocks = append(blocks, block)
 	}
 
-	d := FactorialPreview{Exclusions: []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"}, Units: map[string]string{"outcome": p.Metric.Unit}, Protocol: &p, Format: "k8labs.factorial-preview/v1", Case: p.ID, Revision: p.Revision, Phase: "preview", Seed: seed, Ordering: "sha256-arm-rotation/v1", Executable: false, Unresolved: []string{"frozen sample size", "frozen quota and workload inputs", "verified binding"}, Claims: p.Claims, Metric: p.Metric, Blocks: blocks, Cost: CostEstimate{Cells: len(blocks) * len(blocks[0].OrderedCells)}}
+	d := FactorialPreview{Exclusions: []string{incompleteBlocksLabel, valueSyntheticEvidenceFromConfirmatoryAnalysis}, Units: map[string]string{"outcome": p.Metric.Unit}, Protocol: &p, Format: "k8labs.factorial-preview/v1", Case: p.ID, Revision: p.Revision, Phase: modePreview, Seed: seed, Ordering: "sha256-arm-rotation/v1", Executable: false, Unresolved: []string{"frozen sample size", "frozen quota and workload inputs", "verified binding"}, Claims: p.Claims, Metric: p.Metric, Blocks: blocks, Cost: CostEstimate{Cells: len(blocks) * len(blocks[0].OrderedCells)}}
 	b, e := json.MarshalIndent(d, "", "  ")
 	if e != nil {
 		return nil, e

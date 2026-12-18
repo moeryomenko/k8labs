@@ -26,9 +26,9 @@ func TestQuotaAndSampleFreeze(t *testing.T) {
 }
 
 func TestCPUPolicyRenderAdmissionAndReadback(t *testing.T) {
-	p := CPUPolicies{Protocol: "cpu-limits-v1", Status: "PASS"}
-	for _, name := range []string{"cpu-bound", "io-bound", "memory-bound", "hybrid"} {
-		p.Policies = append(p.Policies, CPUPolicy{Workload: name, FitMillicores: 1000, LowMillicores: 500, Status: "PASS", Evidence: []json.RawMessage{json.RawMessage(`{"ok":true}`)}})
+	p := CPUPolicies{Protocol: cpuLimitsV1Label, Status: statusPASS}
+	for _, name := range []string{workloadCpuBound, valueIoBound, valueMemoryBound, modeHybrid} {
+		p.Policies = append(p.Policies, CPUPolicy{Workload: name, FitMillicores: 1000, LowMillicores: 500, Status: statusPASS, Evidence: []json.RawMessage{json.RawMessage(`{"ok":true}`)}})
 	}
 	admitted, rendered, err := RenderCPULimits(p)
 	if err != nil {
@@ -53,14 +53,14 @@ func TestCPUPolicyRenderAdmissionAndReadback(t *testing.T) {
 	if ValidateCPUAdmission(p, rendered, admitted, admitted[:len(admitted)-1]) == nil {
 		t.Fatal("incomplete readback accepted")
 	}
-	p.Status = "FAIL"
+	p.Status = statusFAIL
 	if _, _, err = RenderCPULimits(p); err == nil {
 		t.Fatal("failed policy rendered")
 	}
 }
 
 func TestS06FailedCPUFreezeBlocks(t *testing.T) {
-	if ValidateCPUPolicies(CPUPolicies{Protocol: "cpu-limits-v1", Status: "FAIL"}, nil) == nil {
+	if ValidateCPUPolicies(CPUPolicies{Protocol: cpuLimitsV1Label, Status: statusFAIL}, nil) == nil {
 		t.Fatal("failed freeze accepted")
 	}
 	if ValidateSampleSize(SampleSize{}) == nil {

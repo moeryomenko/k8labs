@@ -13,15 +13,15 @@ func TestCalibrateCPUPreservesEvidenceAndFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Status != "FAIL" || len(v.Policies) != 4 {
+	if v.Status != statusFAIL || len(v.Policies) != 4 {
 		t.Fatalf("result=%+v", v)
 	}
 	p := v.Policies[0]
-	if p.Workload != "cpu-bound" || p.Status != "PASS" || p.Low != 500 || len(p.Evidence) != 2 || p.Evidence[0].Ratio != .25 || p.Evidence[1].Ratio != .35 {
+	if p.Workload != workloadCpuBound || p.Status != statusPASS || p.Low != 500 || len(p.Evidence) != 2 || p.Evidence[0].Ratio != .25 || p.Evidence[1].Ratio != .35 {
 		t.Fatalf("policy=%+v", p)
 	}
 	for _, p := range v.Policies[1:] {
-		if p.Status != "FAIL" || p.Limitation == nil {
+		if p.Status != statusFAIL || p.Limitation == nil {
 			t.Fatal("missing unsupported workload failure")
 		}
 	}
@@ -65,12 +65,12 @@ func TestCalibrateCPURejectsUntrustedProvenanceEverywhere(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := CalibrateCPU(strings.NewReader(tc.blocks), strings.NewReader(tc.groups))
-			if err == nil || got.Status != "FAIL" {
+			if err == nil || got.Status != statusFAIL {
 				t.Fatalf("status=%s err=%v", got.Status, err)
 			}
 		})
 	}
-	goodGroups := add(add(pilotGroups, "synthetic", "false"), "protocol", "cpu-limits-v1")
+	goodGroups := add(add(pilotGroups, "synthetic", "false"), "protocol", cpuLimitsV1Label)
 	if _, err := CalibrateCPU(strings.NewReader(pilotBlocks), strings.NewReader(goodGroups)); err != nil {
 		t.Fatal(err)
 	}

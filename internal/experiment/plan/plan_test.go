@@ -40,7 +40,7 @@ func TestFiveFamilyPreviews(t *testing.T) {
 	cases := []struct {
 		id, phase string
 		cells     int
-	}{{"kube-sched/capacity", "smoke", 2}, {"sched-core-modes/matrix", "preview", 20}, {"sched-core-delta/kernel", "preview", 10}, {"linux-sched/quota-v3/http", "preview", 12}, {"cpu-limits/design", "preview", 36}}
+	}{{"kube-sched/capacity", "smoke", 2}, {"sched-core-modes/matrix", modePreview, 20}, {"sched-core-delta/kernel", modePreview, 10}, {"linux-sched/quota-v3/http", modePreview, 12}, {"cpu-limits/design", modePreview, 36}}
 	for _, tc := range cases {
 		t.Run(tc.id, func(t *testing.T) {
 			b, err := Compile(tc.id, tc.phase, 123, lock)
@@ -62,7 +62,7 @@ func TestFiveFamilyPreviews(t *testing.T) {
 			if err = json.Unmarshal(b, &d); err != nil {
 				t.Fatal(err)
 			}
-			if len(d.Claims) == 0 || (tc.phase == "preview" && (d.Cost == nil || d.Cost.Cells < tc.cells || d.Cost.DurationMS != nil)) {
+			if len(d.Claims) == 0 || (tc.phase == modePreview && (d.Cost == nil || d.Cost.Cells < tc.cells || d.Cost.DurationMS != nil)) {
 				t.Fatal("missing claims or unresolved cost")
 			}
 			if len(d.Blocks) == 0 {

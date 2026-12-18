@@ -88,7 +88,7 @@ func readCalibrationCSV(input io.Reader, required ...string) ([]map[string]strin
 // and retains explicit FAIL policies if no finite target-band sample exists.
 // Synthetic, wrong-phase, duplicated or contradictory inputs are rejected.
 func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
-	result := Calibration{Protocol: "cpu-limits-v1", Status: "FAIL", Target: map[string]float64{"minimum": 0.10, "maximum": 0.40}, Policies: []CalibrationPolicy{}}
+	result := Calibration{Protocol: cpuLimitsV1Label, Status: statusFAIL, Target: map[string]float64{"minimum": 0.10, "maximum": 0.40}, Policies: []CalibrationPolicy{}}
 	if blocksInput == nil || cgroupsInput == nil {
 		return result, errors.New("pilot inputs required")
 	}
@@ -96,7 +96,7 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 	if err != nil {
 		return result, err
 	}
-	workloads := []string{"cpu-bound", "io-bound", "memory-bound", "hybrid"}
+	workloads := []string{workloadCpuBound, valueIoBound, valueMemoryBound, modeHybrid}
 	allowed := map[string]bool{}
 	for _, w := range workloads {
 		allowed[w] = true
@@ -207,11 +207,11 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 	}
 	defaults := map[string][2]int{}
 	for _, c := range cpulimits.Cells() {
-		if c.Condition != "solo" || c.Limit == nil {
+		if c.Condition != modeSolo || c.Limit == nil {
 			continue
 		}
 		v := defaults[c.Workload]
-		if c.Policy == "fit" {
+		if c.Policy == fitLabel {
 			v[0] = *c.Limit
 		}
 		if c.Policy == "burstable-low" {
@@ -219,10 +219,10 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 		}
 		defaults[c.Workload] = v
 	}
-	result.Status = "PASS"
+	result.Status = statusPASS
 	for _, workload := range workloads {
 		d := defaults[workload]
-		policy := CalibrationPolicy{Workload: workload, Fit: d[0], Low: d[1], Status: "FAIL", Evidence: []CalibrationEvidence{}}
+		policy := CalibrationPolicy{Workload: workload, Fit: d[0], Low: d[1], Status: statusFAIL, Evidence: []CalibrationEvidence{}}
 		fit := d[0]
 		var best *calibrationSample
 		for i := range samples {
@@ -230,7 +230,7 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 			if s.workload != workload {
 				continue
 			}
-			if s.policy == "fit" && s.quota != nil && *s.quota > fit {
+			if s.policy == fitLabel && s.quota != nil && *s.quota > fit {
 				fit = *s.quota
 			}
 			inBand := s.ratio >= 0.1 && s.ratio <= 0.4
@@ -242,14 +242,14 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 		if best != nil && *best.quota <= fit {
 			policy.Fit = fit
 			policy.Low = *best.quota
-			policy.Status = "PASS"
+			policy.Status = statusPASS
 		} else {
 			reason := "pilot calibration did not produce a finite quota with a 10 to 40 percent throttled-period ratio; approved defaults remain in use"
 			if best != nil {
 				reason = "target-band quota exceeds fit policy; approved defaults remain in use"
 			}
 			policy.Limitation = &reason
-			result.Status = "FAIL"
+			result.Status = statusFAIL
 		}
 		result.Policies = append(result.Policies, policy)
 	}
@@ -259,14 +259,14 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 // FailedCalibration returns explicit failed defaults when pilot input cannot be
 // read or validated; it never grants admission.
 func FailedCalibration(cause error) Calibration {
-	result := Calibration{Protocol: "cpu-limits-v1", Status: "FAIL", Target: map[string]float64{"minimum": 0.1, "maximum": 0.4}, Policies: []CalibrationPolicy{}}
+	result := Calibration{Protocol: cpuLimitsV1Label, Status: statusFAIL, Target: map[string]float64{"minimum": 0.1, "maximum": 0.4}, Policies: []CalibrationPolicy{}}
 	defaults := map[string][2]int{}
 	for _, c := range cpulimits.Cells() {
-		if c.Condition != "solo" || c.Limit == nil {
+		if c.Condition != modeSolo || c.Limit == nil {
 			continue
 		}
 		v := defaults[c.Workload]
-		if c.Policy == "fit" {
+		if c.Policy == fitLabel {
 			v[0] = *c.Limit
 		}
 		if c.Policy == "burstable-low" {
@@ -278,9 +278,9 @@ func FailedCalibration(cause error) Calibration {
 	if cause != nil {
 		reason += ": " + cause.Error()
 	}
-	for _, workload := range []string{"cpu-bound", "io-bound", "memory-bound", "hybrid"} {
+	for _, workload := range []string{workloadCpuBound, valueIoBound, valueMemoryBound, modeHybrid} {
 		v := defaults[workload]
-		result.Policies = append(result.Policies, CalibrationPolicy{Workload: workload, Fit: v[0], Low: v[1], Status: "FAIL", Evidence: []CalibrationEvidence{}, Limitation: &reason})
+		result.Policies = append(result.Policies, CalibrationPolicy{Workload: workload, Fit: v[0], Low: v[1], Status: statusFAIL, Evidence: []CalibrationEvidence{}, Limitation: &reason})
 	}
 	return result
 }
@@ -290,7 +290,7 @@ func validateCalibrationProvenance(row map[string]string) error {
 	if v, ok := row["synthetic"]; ok && v != "false" {
 		return errors.New("synthetic or unknown calibration provenance")
 	}
-	if v, ok := row["protocol"]; ok && v != "cpu-limits-v1" {
+	if v, ok := row["protocol"]; ok && v != cpuLimitsV1Label {
 		return errors.New("invalid calibration protocol")
 	}
 	return nil

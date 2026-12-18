@@ -8,7 +8,7 @@ import (
 )
 
 func TestClassicBalancedCycle(t *testing.T) {
-	b, e := CompileWithRegistry(catalog.Builtins(), "linux-sched/classic/http", "preview", 17, nil)
+	b, e := CompileWithRegistry(catalog.Builtins(), "linux-sched/classic/http", modePreview, 17, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -22,7 +22,7 @@ func TestClassicBalancedCycle(t *testing.T) {
 	positions := map[string]map[int]bool{}
 	for _, block := range p.Blocks {
 		for i, c := range block.OrderedCells {
-			arm := c.Factors["scheduler"]
+			arm := c.Factors[schedulerLabel]
 			if positions[arm] == nil {
 				positions[arm] = map[int]bool{}
 			}

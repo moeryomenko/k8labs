@@ -109,11 +109,11 @@ type CPUSize struct {
 
 // ValidateCPUSize requires all sixteen planned workload/family scenarios.
 func ValidateCPUSize(size CPUSize) error {
-	if size.Protocol != "cpu-limits-v1" || size.Phase != "pilot" || size.Status != "PASS" {
+	if size.Protocol != cpuLimitsV1Label || size.Phase != "pilot" || size.Status != statusPASS {
 		return errors.New("CPU sample-size freeze is missing or failed")
 	}
-	workloads := map[string]bool{"cpu-bound": true, "io-bound": true, "memory-bound": true, "hybrid": true}
-	families := map[string]string{"limit_effect": "solo", "throttle_gap": "solo", "request_weight": "contention", "guaranteed_vs_burstable": "contention"}
+	workloads := map[string]bool{workloadCpuBound: true, valueIoBound: true, valueMemoryBound: true, modeHybrid: true}
+	families := map[string]string{"limit_effect": modeSolo, "throttle_gap": modeSolo, "request_weight": "contention", "guaranteed_vs_burstable": "contention"}
 	seen := make(map[string]bool)
 	for _, scenario := range size.Scenarios {
 		condition, ok := families[scenario.Family]
@@ -153,7 +153,7 @@ func RenderCPULimits(p CPUPolicies) ([]CPUReadback, map[string]CPUValues, error)
 	for _, policy := range p.Policies {
 		fit := fmt.Sprintf("%dm", policy.FitMillicores)
 		low := fmt.Sprintf("%dm", policy.LowMillicores)
-		result = append(result, CPUReadback{Workload: policy.Workload, Condition: "fit", Limit: &fit}, CPUReadback{Workload: policy.Workload, Condition: "low", Limit: &low}, CPUReadback{Workload: policy.Workload, Condition: "unlimited"})
+		result = append(result, CPUReadback{Workload: policy.Workload, Condition: fitLabel, Limit: &fit}, CPUReadback{Workload: policy.Workload, Condition: valueLow, Limit: &low}, CPUReadback{Workload: policy.Workload, Condition: modeUnlimited})
 	}
 	return result, rendered, nil
 }
@@ -214,7 +214,7 @@ func ValidateCPUReadbacks(p CPUPolicies, rendered map[string]CPUValues, observat
 		}
 	}
 	for _, policy := range p.Policies {
-		for _, condition := range []string{"fit", "low", "unlimited"} {
+		for _, condition := range []string{fitLabel, valueLow, modeUnlimited} {
 			if !seen[policy.Workload+"/"+condition] {
 				return fmt.Errorf("missing readback for %s/%s", policy.Workload, condition)
 			}
@@ -226,16 +226,16 @@ func ValidateCPUReadbacks(p CPUPolicies, rendered map[string]CPUValues, observat
 // ValidateCPUPolicies checks that successful freezes cover each workload and
 // are the values actually rendered. Admission must still verify provenance.
 func ValidateCPUPolicies(p CPUPolicies, rendered map[string]CPUValues) error {
-	if p.Protocol != "cpu-limits-v1" || p.Status != "PASS" {
+	if p.Protocol != cpuLimitsV1Label || p.Status != statusPASS {
 		return errors.New("CPU policy freeze failed")
 	}
 	if len(rendered) != 4 {
 		return errors.New("rendered policies do not match required workloads")
 	}
-	required := map[string]bool{"cpu-bound": false, "io-bound": false, "memory-bound": false, "hybrid": false}
+	required := map[string]bool{workloadCpuBound: false, valueIoBound: false, valueMemoryBound: false, modeHybrid: false}
 	for _, v := range p.Policies {
 		seen, ok := required[v.Workload]
-		if !ok || seen || v.Status != "PASS" || v.FitMillicores <= 0 || v.LowMillicores <= 0 || v.LowMillicores > v.FitMillicores || len(v.Evidence) == 0 {
+		if !ok || seen || v.Status != statusPASS || v.FitMillicores <= 0 || v.LowMillicores <= 0 || v.LowMillicores > v.FitMillicores || len(v.Evidence) == 0 {
 			return fmt.Errorf("invalid policy for %s", v.Workload)
 		}
 		got, ok := rendered[v.Workload]

@@ -33,11 +33,11 @@ func CompileClassic(protocol dsl.Protocol, seed int64) ([]byte, error) {
 		for j := range 3 {
 			cellID := fmt.Sprintf("%s-p%02d", id, j+1)
 			arm := arms[(i+j)%3].name
-			block.OrderedCells = append(block.OrderedCells, FactorialCell{ID: cellID, Factors: map[string]string{"scheduler": arm}, ObserverDirectory: id + "/" + cellID + "/observers"})
+			block.OrderedCells = append(block.OrderedCells, FactorialCell{ID: cellID, Factors: map[string]string{schedulerLabel: arm}, ObserverDirectory: id + "/" + cellID + "/observers"})
 		}
 		blocks = append(blocks, block)
 	}
-	doc := FactorialPreview{Exclusions: []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"}, Units: map[string]string{"outcome": metric.Unit}, Protocol: &protocol, Format: "k8labs.classic-preview/v1", Case: caseID, Revision: 1, Phase: "preview", Seed: seed, Ordering: "sha256-arm-rotation/v1", Executable: false, Unresolved: []string{"frozen sample count", "frozen workload rate", "verified binding"}, Claims: []string{"lab", "worker-scheduler"}, Metric: metric, Blocks: blocks, Cost: CostEstimate{Cells: len(blocks) * len(blocks[0].OrderedCells)}}
+	doc := FactorialPreview{Exclusions: []string{incompleteBlocksLabel, valueSyntheticEvidenceFromConfirmatoryAnalysis}, Units: map[string]string{"outcome": metric.Unit}, Protocol: &protocol, Format: "k8labs.classic-preview/v1", Case: caseID, Revision: 1, Phase: modePreview, Seed: seed, Ordering: "sha256-arm-rotation/v1", Executable: false, Unresolved: []string{"frozen sample count", "frozen workload rate", "verified binding"}, Claims: []string{labLabel, "worker-scheduler"}, Metric: metric, Blocks: blocks, Cost: CostEstimate{Cells: len(blocks) * len(blocks[0].OrderedCells)}}
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return nil, err

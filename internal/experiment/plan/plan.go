@@ -45,10 +45,10 @@ func CompileWithRegistry(registry *catalog.Registry, caseID, phase string, seed 
 		if err != nil {
 			return nil, err
 		}
-		doc := map[string]any{"analysis": map[string]any{"allow_verdict": false, "unit": "paired-burst-block"}, "binding": "required", "blocks": []Block{{ID: "b001", OrderedCells: []Cell{{"p01", d.Profiles[0]}, {"p02", d.Profiles[1]}}}}, "case": protocol.ID, "claims": d.Claims, "format": "k8labs.design/v1", "lock_sha256": digest, "metrics": d.Metrics, "ordering": "fixed-control-first/v1", "phase": phase, "requirements": d.Requirements, "revision": protocol.Revision, "seed": seed, "source_commit": "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed", "workload": d.Workload}
+		doc := map[string]any{"analysis": map[string]any{"allow_verdict": false, "unit": "paired-burst-block"}, bindingLabel: "required", valueBlocks: []Block{{ID: "b001", OrderedCells: []Cell{{"p01", d.Profiles[0]}, {"p02", d.Profiles[1]}}}}, valueCase: protocol.ID, valueClaims: d.Claims, valueFormat: "k8labs.design/v1", "lock_sha256": digest, "metrics": d.Metrics, "ordering": "fixed-control-first/v1", fieldPhase: phase, "requirements": d.Requirements, "revision": protocol.Revision, fieldSeed: seed, "source_commit": "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed", "workload": d.Workload}
 		return marshal(doc)
 	}
-	if phase != "preview" {
+	if phase != modePreview {
 		return nil, fmt.Errorf("unfrozen protocol permits preview only")
 	}
 	switch protocol.Kind {
@@ -57,7 +57,7 @@ func CompileWithRegistry(registry *catalog.Registry, caseID, phase string, seed 
 	case "classic":
 		return CompileClassic(protocol, seed)
 	case "topology":
-		return marshal(map[string]any{"format": "k8labs.topology-preview/v1", "case": protocol.ID, "executable": false, "claims": []string{"lab", "workload-cluster", "control-plane-scheduler"}, "profile": "topology-spread", "phase": "preview", "blocks": []Block{{ID: "b001", OrderedCells: []Cell{{ID: "b001-p01", Profile: "topology-spread"}}}}, "units": map[string]string{"max_skew": "count"}, "exclusions": []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"}, "topology_key": "topology.kubernetes.io/zone", "when_unsatisfiable": "DoNotSchedule", "max_skew": 1, "eligible_domains": 3, "cost": CostEstimate{Cells: 1}, "unresolved": []string{"verified eligible domains", "baseline counts", "binding", "workload freeze"}, "seed": seed})
+		return marshal(map[string]any{valueFormat: "k8labs.topology-preview/v1", valueCase: protocol.ID, "executable": false, valueClaims: []string{labLabel, "workload-cluster", "control-plane-scheduler"}, "profile": "topology-spread", fieldPhase: modePreview, valueBlocks: []Block{{ID: "b001", OrderedCells: []Cell{{ID: "b001-p01", Profile: "topology-spread"}}}}, "units": map[string]string{"max_skew": "count"}, "exclusions": []string{incompleteBlocksLabel, valueSyntheticEvidenceFromConfirmatoryAnalysis}, "topology_key": "topology.kubernetes.io/zone", "when_unsatisfiable": "DoNotSchedule", "max_skew": 1, "eligible_domains": 3, "cost": CostEstimate{Cells: 1}, "unresolved": []string{"verified eligible domains", "baseline counts", bindingLabel, "workload freeze"}, fieldSeed: seed})
 	case "qos":
 		p := kernel.QoS(seed)
 		p.Case = protocol.ID
@@ -88,7 +88,7 @@ func CompileWithRegistry(registry *catalog.Registry, caseID, phase string, seed 
 		if err != nil {
 			return nil, err
 		}
-		return marshal(map[string]any{"format": "k8labs.cpu-limits-preview/v1", "phase": "preview", "seed": seed, "units": map[string]string{"request_millicores": "millicores", "limit_millicores": "millicores"}, "exclusions": []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"}, "case": protocol.ID, "ordering": "cpu-limits-order/v1", "executable": false, "claims": []string{"lab", "workload-cluster"}, "cost": CostEstimate{Cells: 36}, "blocks": blocks, "unresolved": []string{"frozen sample count", "binding", "workload and observer inputs"}})
+		return marshal(map[string]any{valueFormat: "k8labs.cpu-limits-preview/v1", fieldPhase: modePreview, fieldSeed: seed, "units": map[string]string{"request_millicores": "millicores", "limit_millicores": "millicores"}, "exclusions": []string{incompleteBlocksLabel, valueSyntheticEvidenceFromConfirmatoryAnalysis}, valueCase: protocol.ID, "ordering": "cpu-limits-order/v1", "executable": false, valueClaims: []string{labLabel, "workload-cluster"}, "cost": CostEstimate{Cells: 36}, valueBlocks: blocks, "unresolved": []string{"frozen sample count", bindingLabel, "workload and observer inputs"}})
 	case "phase8":
 		return nil, fmt.Errorf("phase 8 requires explicit factor and budget inputs")
 	default:

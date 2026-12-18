@@ -27,7 +27,7 @@ func TestS01QuotaPreviewPairsPoliciesAndIsNotExecutable(t *testing.T) {
 	}
 	cells := d.Blocks[0].OrderedCells
 	for i := 0; i < len(cells); i += 2 {
-		if cells[i].Factors["scheduler"] != cells[i+1].Factors["scheduler"] || cells[i].Factors["policy"] != "unlimited" || cells[i+1].Factors["policy"] != "limited" || cells[i].ObserverDirectory == cells[i+1].ObserverDirectory {
+		if cells[i].Factors[schedulerLabel] != cells[i+1].Factors[schedulerLabel] || cells[i].Factors["policy"] != "unlimited" || cells[i+1].Factors["policy"] != "limited" || cells[i].ObserverDirectory == cells[i+1].ObserverDirectory {
 			t.Fatal("invalid pair")
 		}
 	}
@@ -45,7 +45,7 @@ func TestRegisteredProtocolCompilesWithoutDispatchChanges(t *testing.T) {
 	if err := r.Register(p); err != nil {
 		t.Fatal(err)
 	}
-	b, err := CompileWithRegistry(r, "test/extension", "preview", 1, nil)
+	b, err := CompileWithRegistry(r, "test/extension", modePreview, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestQuotaRotationBalancesArmPositions(t *testing.T) {
 	counts := map[string]map[int]int{}
 	for _, block := range p.Blocks {
 		for i := 0; i < len(block.OrderedCells); i += 2 {
-			arm := block.OrderedCells[i].Factors["scheduler"]
+			arm := block.OrderedCells[i].Factors[schedulerLabel]
 			if counts[arm] == nil {
 				counts[arm] = map[int]int{}
 			}
