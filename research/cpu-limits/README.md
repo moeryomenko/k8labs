@@ -12,7 +12,9 @@ For historical pilot CSVs, `go run ./cmd/cpu-limits pilot-analysis
 sample-size estimates from the same directory. `pilot-report --summary-json
 SUMMARY.json` renders the analysis as Markdown. These commands label the
 results unqualified: CSV contents alone cannot prove provenance or authorize
-confirmatory execution. They do not replace the remaining legacy report.
+confirmatory execution. `go run ./cmd/cpu-limits report` also accepts the
+summary, optional gates, environment, sample-size, mapping and figure inputs;
+its output must be a fresh path.
 
 [![Research Status](https://img.shields.io/badge/status-investigation%20complete-brightgreen)]()
 [![Evidence Files](https://img.shields.io/badge/evidence%20files-32%20JSON-green)]()

@@ -35,3 +35,19 @@ func TestReportCompletenessAndSafeEvidence(t *testing.T) {
 		t.Fatal("pilot decision accepted")
 	}
 }
+
+func TestPilotWorkloadAccountingAndUnavailableValues(t *testing.T) {
+	cpu := 2.0
+	s := ReportSummary{Phase: "pilot", Cells: []ReportCell{
+		{BlockID: "b1", Workload: "io-bound", Policy: "fit", Condition: "solo", CPUUsage: &cpu, Parameters: map[string]json.RawMessage{"cpu.max.quota": json.RawMessage(`"max"`)}, Metrics: map[string]json.RawMessage{"requests_per_second": json.RawMessage(`10`), "latency_p99_ms": json.RawMessage(`2`)}},
+	}}
+	text, err := Render(s, ReportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"| io-bound | fit | solo | 2.000000 | 0/1 | 1 | not recorded | not recorded |", "10.000000", "2.000000"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in %s", want, text)
+		}
+	}
+}
