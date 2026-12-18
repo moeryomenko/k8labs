@@ -52,7 +52,7 @@ func pass(t *testing.T, g *graph, o *operation) (r.Result, error) {
 func TestRequeueDoesNotStopSequence(t *testing.T) {
 	second := false
 	g := &graph{
-		&step{Name: "wait", SyncWithResult: func(context.Context, *operation) (r.Result, error) {
+		&step{Name: commandWait, SyncWithResult: func(context.Context, *operation) (r.Result, error) {
 			return r.Result{RequeueAfter: time.Second}, nil
 		}},
 		&step{Name: "observe", Sync: func(context.Context, *operation) error {
@@ -81,15 +81,15 @@ func only(name string, fn func(context.Context, *operation) (r.Result, error)) r
 func TestOneEligibleStepPerPass(t *testing.T) {
 	var calls []string
 	g := &graph{
-		only("wait", func(context.Context, *operation) (r.Result, error) {
-			calls = append(calls, "wait")
+		only(commandWait, func(context.Context, *operation) (r.Result, error) {
+			calls = append(calls, commandWait)
 			return r.Result{RequeueAfter: time.Second}, nil
 		}),
-		only("apply", func(_ context.Context, op *operation) (r.Result, error) {
+		only(commandApply, func(_ context.Context, op *operation) (r.Result, error) {
 			if !op.Ready {
 				return r.Result{}, errors.New("stale prerequisite")
 			}
-			calls = append(calls, "apply")
+			calls = append(calls, commandApply)
 			return r.Result{RequeueAfter: time.Second}, nil
 		}),
 	}
@@ -98,9 +98,9 @@ func TestOneEligibleStepPerPass(t *testing.T) {
 		ready    bool
 		wantWait time.Duration
 	}{
-		{"wait", false, time.Second},
-		{"wait", false, time.Second},
-		{"apply", true, time.Second},
+		{commandWait, false, time.Second},
+		{commandWait, false, time.Second},
+		{commandApply, true, time.Second},
 		{"complete", true, 0},
 	} {
 		result, err := pass(t, g, &operation{Selected: tc.selected, Ready: tc.ready})
@@ -108,10 +108,10 @@ func TestOneEligibleStepPerPass(t *testing.T) {
 			t.Fatalf("pass %s: result=%+v err=%v", tc.selected, result, err)
 		}
 	}
-	if !reflect.DeepEqual(calls, []string{"wait", "wait", "apply"}) {
+	if !reflect.DeepEqual(calls, []string{commandWait, commandWait, commandApply}) {
 		t.Fatalf("unexpected operations %v", calls)
 	}
-	if _, err := pass(t, g, &operation{Selected: "apply"}); err == nil || len(calls) != 3 {
+	if _, err := pass(t, g, &operation{Selected: commandApply}); err == nil || len(calls) != 3 {
 		t.Fatalf("a stale action may not mutate: calls=%v err=%v", calls, err)
 	}
 }
