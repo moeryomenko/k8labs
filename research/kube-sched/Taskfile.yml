@@ -32,7 +32,7 @@ tasks:
     cmd: |
       set -euo pipefail
       echo "=== kube-sched — prerequisites ==="
-      for cmd in kubectl python3; do
+      for cmd in kubectl go; do
         command -v "$cmd" >/dev/null 2>&1 && echo "  [OK] $cmd" || { echo "  [MISSING] $cmd" >&2; exit 1; }
       done
       test -f "{{.KUBECONFIG}}" || { echo "  [MISSING] workload kubeconfig {{.KUBECONFIG}}" >&2; exit 1; }
@@ -62,7 +62,8 @@ tasks:
         echo "No pods.csv under {{.KUBE_SCHED_DATA_ROOT}}; run an experiment first."
         exit 0
       fi
-      python3 "{{.KUBE_SCHED_ANALYSIS_DIR}}/placement_analysis.py" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/kube-sched-analysis \
         --pods "{{.KUBE_SCHED_DATA_ROOT}}/pods.csv" \
         --output-dir "{{.KUBE_SCHED_ANALYSIS_OUTPUT}}"
 
@@ -70,7 +71,7 @@ tasks:
     desc: Run the kube-sched test suite
     cmd: |
       echo "Running kube-sched test suite..."
-      uv run pytest "{{.KUBE_SCHED_ANALYSIS_DIR}}/tests/"
+      (cd "{{.PROJECT_ROOT}}" && go test ./cmd/kube-sched-analysis ./cmd/kube-sched-profile ./cmd/kube-sched-burst)
       if command -v bats >/dev/null 2>&1; then
         bats "{{.KUBE_SCHED_TEST_DIR}}"/*.bats
       else

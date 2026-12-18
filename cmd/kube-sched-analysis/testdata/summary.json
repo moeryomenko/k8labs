@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "control_profile": "least-allocated",
+  "practical_effect": 0.05,
+  "min_blocks_for_verdict": 3,
+  "lower_is_better_metrics": [
+    "submit_to_scheduled_p99_ms"
+  ],
+  "comparisons": [
+    {
+      "metric": "correct_placement_rate",
+      "profile": "most-allocated",
+      "blocks": 5,
+      "geometric_mean_ratio": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "decision": "equivalent"
+    },
+    {
+      "metric": "submit_to_scheduled_p99_ms",
+      "profile": "most-allocated",
+      "blocks": 5,
+      "geometric_mean_ratio": 1.241051,
+      "ci_low": 1.241051,
+      "ci_high": 1.241051,
+      "decision": "improvement"
+    }
+  ],
+  "skipped": []
+}
