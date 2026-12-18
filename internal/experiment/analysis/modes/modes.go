@@ -198,8 +198,6 @@ func rounded(v float64, digits int) float64 {
 	return math.RoundToEven(v*p) / p
 }
 
-//go:fix inline
-func ptr(v float64) *float64 { return new(v) }
 func scale(values []float64, factor float64) []float64 {
 	out := make([]float64, len(values))
 	for i, v := range values {

@@ -21,8 +21,6 @@ type Block struct {
 	Cells []Cell `json:"cells"`
 }
 
-//go:fix inline
-func number(n int) *int { return new(n) }
 func Cells() []Cell {
 	workloads := []struct {
 		name     string

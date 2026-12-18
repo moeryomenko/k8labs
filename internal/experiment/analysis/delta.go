@@ -52,9 +52,6 @@ func median(values []float64) float64 {
 	return (values[n/2-1] + values[n/2]) / 2
 }
 
-//go:fix inline
-func floatPtr(v float64) *float64 { return new(v) }
-
 // AnalyzeDelta aggregates repetition medians, then bootstraps paired blocks.
 // Host/kernel identity and eligibility require separate verified evidence.
 func AnalyzeDelta(rows []DeltaRow, s DeltaSpec, seed uint32) (DeltaResult, error) {

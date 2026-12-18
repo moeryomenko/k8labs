@@ -5,8 +5,6 @@ import (
 	"strconv"
 )
 
-//go:fix inline
-func pointer(v float64) *float64 { return new(v) }
 func summarize(c *Cell) error {
 	metrics := map[string][]string{"cpu-bound": {"bogo_ops_per_second", "ops_per_second", "throughput"}, "io-bound": {"requests_per_second", "throughput"}, "memory-bound": {"bogo_ops_per_second", "ops_per_second", "throughput"}, "hybrid": {"frames_per_second", "throughput"}}
 	for _, name := range metrics[c.Workload] {

@@ -305,12 +305,6 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 	return r.observe(ctx, stream, names, j.Created)
 }
 
-//go:fix inline
-func boolPtr(v bool) *bool { return new(v) }
-
-//go:fix inline
-func int64Ptr(v int64) *int64 { return new(v) }
-
 func workerAffinity(workers []string) *corev1.Affinity {
 	terms := make([]corev1.NodeSelectorTerm, 0, len(workers))
 	for _, name := range workers {

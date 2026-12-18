@@ -6,10 +6,6 @@ import (
 	design "github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
-func validateCells(cells []Cell, phase string) error {
-	return validateEvidenceCells(cells, phase, true)
-}
-
 func validateEvidenceCells(cells []Cell, phase string, synthetic bool) error {
 	if len(cells) == 0 {
 		return errors.New("missing cells")

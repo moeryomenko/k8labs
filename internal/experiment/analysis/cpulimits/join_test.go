@@ -293,7 +293,11 @@ func TestCSVCompatibilityExport(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer source.Close()
+	t.Cleanup(func() {
+		if err := source.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	want, e := csv.NewReader(source).ReadAll()
 	if e != nil {
 		t.Fatal(e)
