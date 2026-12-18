@@ -172,13 +172,17 @@ func Wire(root, source string) error {
 			}
 		}
 	}
-	write := func(path, text string) error {
+	write := func(path, text string) (result error) {
 		f, e := os.CreateTemp(filepath.Dir(path), ".enroll-")
 		if e != nil {
 			return e
 		}
 		tmp := f.Name()
-		defer os.Remove(tmp)
+		defer func() {
+			if e := os.Remove(tmp); e != nil && !errors.Is(e, os.ErrNotExist) {
+				result = errors.Join(result, e)
+			}
+		}()
 		info, e := os.Stat(path)
 		if e == nil {
 			e = f.Chmod(info.Mode().Perm())
