@@ -16,9 +16,9 @@ import (
 )
 
 var histogram = regexp.MustCompile(`^\[([0-9]+),\s*([0-9]+)\)\s+([0-9]+)\s+\|@*\|(?:\s+([0-9]+))?\s*$`)
-var fields = map[string]string{"Total scheduling events": "total_events", "Total latency": "total_latency_us", "Average latency": "avg_latency_us", "Voluntary switches": "voluntary", "Involuntary switches": "involuntary", "Switches in": "switches_in"}
 
 func parse(kind, text string) (map[string]any, error) {
+	fields := map[string]string{"Total scheduling events": "total_events", "Total latency": "total_latency_us", "Average latency": "avg_latency_us", "Voluntary switches": "voluntary", "Involuntary switches": "involuntary", "Switches in": "switches_in"}
 	if kind != histogramLabel && kind != fieldSwitches {
 		return nil, errors.New("kind must be histogram or switches")
 	}
@@ -30,27 +30,9 @@ func parse(kind, text string) (map[string]any, error) {
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if m := histogram.FindStringSubmatch(line); m != nil && kind == histogramLabel {
-			lo, e := strconv.ParseUint(m[1], 10, 64)
-			if e != nil {
-				return nil, e
+			if err := parseHistogramBucket(buckets, m); err != nil {
+				return nil, err
 			}
-			hi, e := strconv.ParseUint(m[2], 10, 64)
-			if e != nil || hi <= lo {
-				return nil, errors.New("invalid bucket range")
-			}
-			countText := m[3]
-			if m[4] != "" {
-				countText = m[4]
-			}
-			count, e := strconv.ParseUint(countText, 10, 64)
-			if e != nil {
-				return nil, e
-			}
-			name := fmt.Sprintf("[%d-%d)", lo, hi)
-			if _, ok := buckets[name]; ok {
-				return nil, errors.New("duplicate bucket")
-			}
-			buckets[name] = count
 			continue
 		}
 		label, value, ok := strings.Cut(line, ":")
@@ -75,23 +57,55 @@ func parse(kind, text string) (map[string]any, error) {
 		if kind == histogramLabel && (key == "voluntary" || key == "involuntary" || key == "switches_in") {
 			continue
 		}
-		if _, exists := numbers[key]; exists {
-			return nil, errors.New("duplicate summary field")
+		if err := parseSummaryField(numbers, value, key); err != nil {
+			return nil, err
 		}
-		v := strings.Fields(value)
-		if len(v) < 1 || len(v) > 2 || (len(v) == 2 && v[1] != "us") {
-			return nil, errors.New("invalid summary field")
-		}
-		n, e := strconv.ParseUint(v[0], 10, 64)
-		if e != nil {
-			return nil, e
-		}
-		numbers[key] = n
 	}
 	if len(numbers) == 0 && len(buckets) == 0 {
 		return nil, errors.New("no recognized observations")
 	}
 	return map[string]any{"kind": kind, "qualification": "historical text; source identity and loss unverified", "counters": numbers, "buckets": buckets}, nil
+}
+
+func parseSummaryField(numbers map[string]uint64, value, key string) error {
+	if _, exists := numbers[key]; exists {
+		return errors.New("duplicate summary field")
+	}
+	v := strings.Fields(value)
+	if len(v) < 1 || len(v) > 2 || (len(v) == 2 && v[1] != "us") {
+		return errors.New("invalid summary field")
+	}
+	n, e := strconv.ParseUint(v[0], 10, 64)
+	if e != nil {
+		return e
+	}
+	numbers[key] = n
+	return nil
+}
+
+func parseHistogramBucket(buckets map[string]uint64, m []string) error {
+	lo, e := strconv.ParseUint(m[1], 10, 64)
+	if e != nil {
+		return e
+	}
+	hi, e := strconv.ParseUint(m[2], 10, 64)
+	if e != nil || hi <= lo {
+		return errors.New("invalid bucket range")
+	}
+	countText := m[3]
+	if m[4] != "" {
+		countText = m[4]
+	}
+	count, e := strconv.ParseUint(countText, 10, 64)
+	if e != nil {
+		return e
+	}
+	name := fmt.Sprintf("[%d-%d)", lo, hi)
+	if _, ok := buckets[name]; ok {
+		return errors.New("duplicate bucket")
+	}
+	buckets[name] = count
+	return nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase3-summary", flag.ContinueOnError)

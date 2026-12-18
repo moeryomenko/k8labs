@@ -77,7 +77,7 @@ func read(evidenceDir, bpfDir string) ([]observation, error) {
 			return nil, e
 		}
 		var r evidence
-		if e = json.Unmarshal(raw, &r); e != nil {
+		if e := json.Unmarshal(raw, &r); e != nil {
 			return nil, e
 		}
 		if !idPattern.MatchString(r.ID) || r.Workload == "" || r.QoS == "" || seen[r.ID] {
@@ -129,7 +129,7 @@ func read(evidenceDir, bpfDir string) ([]observation, error) {
 			}
 			if e == nil {
 				var trace bpf
-				if e = json.Unmarshal(raw, &trace); e != nil {
+				if e := json.Unmarshal(raw, &trace); e != nil {
 					return nil, e
 				}
 				for _, x := range []*float64{func() *float64 {
@@ -234,7 +234,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = evidencefile.PublishDir(*output, files); err != nil {
+	if err := evidencefile.PublishDir(*output, files); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d descriptive observations\n", len(rows))

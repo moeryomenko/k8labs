@@ -74,14 +74,14 @@ func svg(title, unit string, points []point, stacked bool) []byte {
 		b.WriteString(`<text x="30" y="100">NOT MEASURED: no complete observations</text></svg>`)
 		return []byte(b.String())
 	}
-	max := 0.0
+	maxValue := 0.0
 	for _, p := range points {
 		if !p.missing {
-			max = math.Max(max, p.value+p.extra)
+			maxValue = math.Max(maxValue, p.value+p.extra)
 		}
 	}
-	if max == 0 {
-		max = 1
+	if maxValue == 0 {
+		maxValue = 1
 	}
 	for i, p := range points {
 		y := 110 + i*58
@@ -95,7 +95,7 @@ func svg(title, unit string, points []point, stacked bool) []byte {
 			fmt.Fprintf(&b, `<text x="360" y="%d" font-size="12">NOT MEASURED</text>`, y+16)
 			continue
 		}
-		w1, w2 := 500*p.value/max, 500*p.extra/max
+		w1, w2 := 500*p.value/maxValue, 500*p.extra/maxValue
 		fmt.Fprintf(&b, `<rect x="360" y="%d" width="%.2f" height="20" fill="#287da1"><title>%s: %.3f %s</title></rect>`, y, w1, html.EscapeString(p.label), p.value, html.EscapeString(unit))
 		if p.extra > 0 {
 			fmt.Fprintf(&b, `<rect x="%.2f" y="%d" width="%.2f" height="20" fill="#ef8a32"><title>%s system: %.3f seconds</title></rect>`, 360+w1, y, w2, html.EscapeString(p.label), p.extra)
@@ -125,7 +125,7 @@ func charts(dir string) (map[string][]byte, error) {
 			return nil, e
 		}
 		var r evidence
-		if e = json.Unmarshal(raw, &r); e != nil {
+		if e := json.Unmarshal(raw, &r); e != nil {
 			return nil, e
 		}
 		if r.ID == "" || !safeName.MatchString(r.Workload) || r.QoS == "" {
@@ -181,16 +181,8 @@ func charts(dir string) (map[string][]byte, error) {
 				return nil, e
 			}
 			d := map[string]uint64{}
-			for _, key := range []string{"nr_periods", "nr_throttled"} {
-				x, xok := a[key]
-				y, yok := z[key]
-				if !xok || !yok || y < x {
-					return nil, fmt.Errorf("missing or reset counter %s", key)
-				}
-				d[key] = y - x
-			}
-			if d["nr_throttled"] > d["nr_periods"] {
-				return nil, errors.New("invalid period counts")
+			if err := collectChartDeltas(a, z, d); err != nil {
+				return nil, err
 			}
 			if d["nr_periods"] > 0 {
 				g.throttle[len(g.throttle)-1] = point{label: label, value: 100 * float64(d["nr_throttled"]) / float64(d["nr_periods"])}
@@ -208,6 +200,21 @@ func charts(dir string) (map[string][]byte, error) {
 	}
 	return output, nil
 }
+
+func collectChartDeltas(a, z, d map[string]uint64) error {
+	for _, key := range []string{"nr_periods", "nr_throttled"} {
+		x, xok := a[key]
+		y, yok := z[key]
+		if !xok || !yok || y < x {
+			return fmt.Errorf("missing or reset counter %s", key)
+		}
+		d[key] = y - x
+	}
+	if d["nr_throttled"] > d["nr_periods"] {
+		return errors.New("invalid period counts")
+	}
+	return nil
+}
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase3-charts", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -223,7 +230,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = evidencefile.PublishDir(*output, files); err != nil {
+	if err := evidencefile.PublishDir(*output, files); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d SVG charts\n", len(files))

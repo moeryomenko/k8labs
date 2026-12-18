@@ -37,8 +37,8 @@ type summary struct {
 }
 
 var safe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-var eventLine = regexp.MustCompile(`^([0-9]+)\s+(\S+)\s+([0-9]+)\s+([0-9]+)(?:\s|$)`)
-var claimLine = regexp.MustCompile(`^Total throttle events:\s*([0-9]+)\s*$`)
+var eventLine = regexp.MustCompile(`^(\d+)\s+(\S+)\s+(\d+)\s+(\d+)(?:\s|$)`)
+var claimLine = regexp.MustCompile(`^Total throttle events:\s*(\d+)\s*$`)
 
 func parse(workload string, raw []byte) (summary, error) {
 	s := summary{Workload: workload, Events: []event{}, Note: "Historical text only: probe identity, coverage, loss, run identity and cgroup continuity are unverified. Event rows and reported summary counts may differ; no causal or correlation claim is made."}
@@ -177,7 +177,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = evidencefile.PublishDir(*dest, files); err != nil {
+	if err := evidencefile.PublishDir(*dest, files); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d artifacts\n", len(files))

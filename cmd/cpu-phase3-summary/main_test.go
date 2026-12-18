@@ -25,7 +25,7 @@ func TestHistoricalParsers(t *testing.T) {
 	}
 	for _, x := range []string{"", "Voluntary switches: bad", "Voluntary switches: 1\nVoluntary switches: 2", "[2,1) 2 |@@|"} {
 		kind := fieldSwitches
-		if len(x) > 0 && x[0] == '[' {
+		if x != "" && x[0] == '[' {
 			kind = histogramLabel
 		}
 		if _, e := parse(kind, x); e == nil {

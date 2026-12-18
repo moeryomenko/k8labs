@@ -138,7 +138,7 @@ func (execRunner) Run(ctx context.Context, binary, digest, script string) (outpu
 	}
 	f := os.NewFile(uintptr(fd), "bpftrace")
 	defer func() { err = errors.Join(err, f.Close()) }()
-	if err = f.Chmod(0700); err != nil {
+	if err := f.Chmod(0o700); err != nil {
 		return nil, err
 	}
 	if _, err = f.Write(raw); err != nil {
@@ -198,7 +198,7 @@ func run(ctx context.Context, args []string, out io.Writer, r runner) error {
 	if err != nil {
 		return err
 	}
-	if err = boundedCtx.Err(); err != nil {
+	if err := boundedCtx.Err(); err != nil {
 		return err
 	}
 	res, err := parse(raw)
@@ -207,15 +207,18 @@ func run(ctx context.Context, args []string, out io.Writer, r runner) error {
 	}
 	return json.NewEncoder(out).Encode(res)
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx, os.Args[1:], os.Stdout, execRunner{}); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Println("Usage: cpu-phase3-trace --binary /absolute/bpftrace --sha256 HASH --duration 1..120 --confirm-global-kprobes")
-			return
+			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
