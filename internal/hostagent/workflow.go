@@ -42,11 +42,7 @@ func DiscoverInstallPlan(ctx context.Context, runner NetworkObservationRunner, f
 	if runner == nil || fence == nil {
 		return InstallPlan{}, errors.New("network observation runner and fence required")
 	}
-	deadline, ok := ctx.Deadline()
-	if !ok || !deadline.After(time.Now()) {
-		return InstallPlan{}, errors.New("network observation requires a future deadline")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := requireLiveDeadline(ctx); err != nil {
 		return InstallPlan{}, err
 	}
 	if err := fence.Check(ctx); err != nil {
@@ -70,6 +66,17 @@ func DiscoverInstallPlan(ctx context.Context, runner NetworkObservationRunner, f
 		return InstallPlan{}, err
 	}
 	return plan, nil
+}
+
+func requireLiveDeadline(ctx context.Context) error {
+	deadline, ok := ctx.Deadline()
+	if !ok || !deadline.After(time.Now()) {
+		return errors.New("network observation requires a future deadline")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return nil
 }
 
 // InstallBackend is a qualified, owned target implementation. Check must
@@ -106,6 +113,10 @@ func runSteps(ctx context.Context, plan InstallPlan, check func(context.Context,
 	if plan.Address == "" || plan.Unit == "" {
 		return errors.New("complete install plan required")
 	}
+	return executeInstallSteps(ctx, plan, check, steps)
+}
+
+func executeInstallSteps(ctx context.Context, plan InstallPlan, check func(context.Context, InstallPlan) error, steps []installStep) error {
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.After(time.Now()) {
 		return errors.New("operation requires a future deadline")

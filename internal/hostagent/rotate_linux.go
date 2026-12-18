@@ -52,16 +52,7 @@ func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress s
 	if err := VerifyCertificates(updated, newAddress, now); err != nil {
 		return Rotation{}, err
 	}
-	if !bytes.Equal(old.CACert, updated.CACert) || !bytes.Equal(old.CAKey, updated.CAKey) || !bytes.Equal(old.ManagerCert, updated.ManagerCert) || !bytes.Equal(old.ManagerKey, updated.ManagerKey) {
-		return Rotation{}, errors.New("rotation changed CA or manager identity")
-	}
-	if err := checkPrivateParent(parent); err != nil {
-		return Rotation{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Rotation{}, err
-	}
-	if err := fence.Check(ctx); err != nil {
+	if err := validateRotationIdentity(ctx, parent, old, updated, fence); err != nil {
 		return Rotation{}, err
 	}
 	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
@@ -174,6 +165,22 @@ func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress s
 	return result, nil
 }
 
+func validateRotationIdentity(ctx context.Context, parent string, old, updated Certificates, fence Fence) error {
+	if !bytes.Equal(old.CACert, updated.CACert) || !bytes.Equal(old.CAKey, updated.CAKey) || !bytes.Equal(old.ManagerCert, updated.ManagerCert) || !bytes.Equal(old.ManagerKey, updated.ManagerKey) {
+		return errors.New("rotation changed CA or manager identity")
+	}
+	if err := checkPrivateParent(parent); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
 func credentialDigest(bundle Certificates) string {
 	h := sha256.New()
 	for _, item := range credentialFiles(bundle) {
@@ -212,24 +219,8 @@ func rejectPendingRotation(parentFD int) error {
 // The phase is "staged" before exchange, "exchanged" after it, or a
 // "cleanup-pending-*" phase if prior cleanup removed the other directory.
 func InspectServerRotation(ctx context.Context, parent, journalName string, old, updated Certificates, fence Fence) (Rotation, string, error) {
-	if fence == nil {
-		return Rotation{}, "", errors.New("inspection requires a fence")
-	}
-	deadline, ok := ctx.Deadline()
-	if !ok || !deadline.After(time.Now()) {
-		return Rotation{}, "", errors.New("inspection requires a future deadline")
-	}
-	if err := checkPrivateParent(parent); err != nil {
-		return Rotation{}, "", err
-	}
-	if err := ctx.Err(); err != nil {
-		return Rotation{}, "", err
-	}
-	if err := fence.Check(ctx); err != nil {
-		return Rotation{}, "", err
-	}
-	if !strings.HasPrefix(journalName, ".rotation-") || !strings.HasSuffix(journalName, ".json") || filepath.Base(journalName) != journalName {
-		return Rotation{}, "", errors.New("invalid rotation journal name")
+	if okErr := validateRotationInspection(ctx, parent, journalName, fence); okErr != nil {
+		return Rotation{}, "", okErr
 	}
 	suffix := strings.TrimSuffix(strings.TrimPrefix(journalName, ".rotation-"), ".json")
 	decoded, err := hex.DecodeString(suffix)
@@ -247,35 +238,13 @@ func InspectServerRotation(ctx context.Context, parent, journalName string, old,
 	}
 	file := os.NewFile(uintptr(journalFD), journalName)
 	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return Rotation{}, "", err
+	raw, rawErr := readRotationJournal(file)
+	if rawErr != nil {
+		return Rotation{}, "", rawErr
 	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || stat.Nlink != 1 || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
-		return Rotation{}, "", errors.New("unsafe rotation journal")
-	}
-	raw, err := io.ReadAll(io.LimitReader(file, 4097))
-	if err != nil || len(raw) > 4096 {
-		return Rotation{}, "", errors.New("invalid rotation journal")
-	}
-	var intent rotationIntent
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&intent); err != nil {
-		return Rotation{}, "", err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Rotation{}, "", errors.New("invalid trailing rotation journal data")
-	}
-	canonical, err := json.Marshal(intent)
-	if err != nil || !bytes.Equal(raw, canonical) {
-		return Rotation{}, "", errors.New("noncanonical rotation journal")
-	}
-	previous := ".tls-previous-" + suffix
-	if intent.Version != 1 || intent.Previous != previous || intent.OldDigest != credentialDigest(old) || intent.NewDigest != credentialDigest(updated) {
-		return Rotation{}, "", errors.New("rotation journal identity mismatch")
+	previous, previousErr := validateRotationIntent(old, updated, suffix, raw)
+	if previousErr != nil {
+		return Rotation{}, "", previousErr
 	}
 	result := Rotation{Current: filepath.Join(parent, "tls"), Previous: filepath.Join(parent, previous), Journal: filepath.Join(parent, journalName)}
 	_, activeOld := checkPublished(fd, "tls", old)
@@ -298,6 +267,67 @@ func InspectServerRotation(ctx context.Context, parent, journalName string, old,
 		}
 	}
 	return Rotation{}, "", errors.New("rotation directories do not match the journal")
+}
+
+func readRotationJournal(file *os.File) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.Mode().IsRegular() || stat.Nlink != 1 || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
+		return nil, errors.New("unsafe rotation journal")
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, 4097))
+	if err != nil || len(raw) > 4096 {
+		return nil, errors.New("invalid rotation journal")
+	}
+	return raw, nil
+}
+
+func validateRotationIntent(old, updated Certificates, suffix string, raw []byte) (string, error) {
+	var intent rotationIntent
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&intent); err != nil {
+		return "", err
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return "", errors.New("invalid trailing rotation journal data")
+	}
+	canonical, err := json.Marshal(intent)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return "", errors.New("noncanonical rotation journal")
+	}
+	previous := ".tls-previous-" + suffix
+	if intent.Version != 1 || intent.Previous != previous || intent.OldDigest != credentialDigest(old) || intent.NewDigest != credentialDigest(updated) {
+		return "", errors.New("rotation journal identity mismatch")
+	}
+	return previous, nil
+}
+
+func validateRotationInspection(ctx context.Context, parent, journalName string, fence Fence) error {
+	if fence == nil {
+		return errors.New("inspection requires a fence")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || !deadline.After(time.Now()) {
+		return errors.New("inspection requires a future deadline")
+	}
+	if err := checkPrivateParent(parent); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(journalName, ".rotation-") || !strings.HasSuffix(journalName, ".json") || filepath.Base(journalName) != journalName {
+		return errors.New("invalid rotation journal name")
+	}
+	return nil
 }
 
 // FinalizeServerRotation removes the inactive credential directory and intent
@@ -399,6 +429,11 @@ func checkPrivateDirectory(parentFD int, name string, expected []credentialFile)
 		return empty, err
 	}
 	dir := os.NewFile(uintptr(fd), "tls")
+	return inspectPrivateDirectory(expected, empty, fd, dir)
+}
+
+func inspectPrivateDirectory(expected []credentialFile, empty unix.Stat_t, fd int, dir *os.File) (unix.Stat_t, error) {
+	var err error
 	defer func() { _ = dir.Close() }()
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
@@ -422,16 +457,23 @@ func checkPrivateDirectory(parentFD int, name string, expected []credentialFile)
 			_ = file.Close()
 			return empty, err
 		}
-		fileStat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || !info.Mode().IsRegular() || fileStat.Nlink != 1 || int64(fileStat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 65536 {
-			_ = file.Close()
-			return empty, errors.New("unsafe published credential file")
-		}
-		raw, readErr := io.ReadAll(io.LimitReader(file, 65537))
-		closeErr := file.Close()
-		if readErr != nil || closeErr != nil || !bytes.Equal(raw, item.raw) {
-			return empty, errors.New("published credential content changed")
+		if err := validatePrivateFile(item, file, info); err != nil {
+			return empty, err
 		}
 	}
 	return stat, nil
+}
+
+func validatePrivateFile(item credentialFile, file *os.File, info os.FileInfo) error {
+	fileStat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.Mode().IsRegular() || fileStat.Nlink != 1 || int64(fileStat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 65536 {
+		_ = file.Close()
+		return errors.New("unsafe published credential file")
+	}
+	raw, readErr := io.ReadAll(io.LimitReader(file, 65537))
+	closeErr := file.Close()
+	if readErr != nil || closeErr != nil || !bytes.Equal(raw, item.raw) {
+		return errors.New("published credential content changed")
+	}
+	return nil
 }

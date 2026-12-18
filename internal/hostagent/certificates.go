@@ -158,6 +158,10 @@ func RotateServer(bundle Certificates, address string, now time.Time) (Certifica
 	if err != nil {
 		return Certificates{}, errors.New("invalid CA key pair")
 	}
+	return rotateServerCertificate(bundle, now, ip, caPair)
+}
+
+func rotateServerCertificate(bundle Certificates, now time.Time, ip netip.Addr, caPair tls.Certificate) (Certificates, error) {
 	ca, err := x509.ParseCertificate(caPair.Certificate[0])
 	if err != nil || !ca.IsCA {
 		return Certificates{}, errors.New("invalid CA certificate")

@@ -115,6 +115,10 @@ func (b *FilesystemBackend) Publish(ctx context.Context, plan InstallPlan) error
 	if err := b.Check(ctx, plan); err != nil {
 		return err
 	}
+	return publishQuadlet(b, ctx, plan)
+}
+
+func publishQuadlet(b *FilesystemBackend, ctx context.Context, plan InstallPlan) error {
 	root := b.inputs.Quadlet.Root
 	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -151,16 +155,7 @@ func (b *FilesystemBackend) Publish(ctx context.Context, plan InstallPlan) error
 }
 
 func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, fence Fence) error {
-	if filepath.Base(target) != target || target == "." || target == ".." {
-		return errors.New("invalid publication target")
-	}
-	if err := checkPrivateParent(parent); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := fence.Check(ctx); err != nil {
+	if err := validatePublicationTarget(ctx, parent, target, fence); err != nil {
 		return err
 	}
 	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
@@ -211,6 +206,22 @@ func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, 
 	}
 	if err := unix.Fsync(fd); err != nil {
 		return fmt.Errorf("file published; directory sync failed: %w", err)
+	}
+	return nil
+}
+
+func validatePublicationTarget(ctx context.Context, parent, target string, fence Fence) error {
+	if filepath.Base(target) != target || target == "." || target == ".." {
+		return errors.New("invalid publication target")
+	}
+	if err := checkPrivateParent(parent); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
 	}
 	return nil
 }

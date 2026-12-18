@@ -23,7 +23,7 @@ type fakeFence struct {
 }
 
 func (f *fakeFence) Check(context.Context) error { f.calls++; return f.err }
-func artifact(t *testing.T, dir, name string, data []byte) (string, string) {
+func artifact(t *testing.T, dir, name string, data []byte) (artifactPath, digest string) {
 	t.Helper()
 	p := filepath.Join(dir, name)
 	if err := os.WriteFile(p, data, 0o600); err != nil {
@@ -69,7 +69,7 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 			t.Fatalf("missing staged image %s", name)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(paths.Images, "k8labs-base.qcow2"), []byte("tampered"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(paths.Images, k8labsBaseQcow2File), []byte("tampered"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = agent.VerifyStaged(ctx, paths.State); err == nil {

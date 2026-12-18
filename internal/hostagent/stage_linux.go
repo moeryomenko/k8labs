@@ -52,6 +52,10 @@ func copyApproved(ctx context.Context, source, dest, want string) error {
 	if !before.Mode().IsRegular() || !ok || stat.Nlink != 1 || before.Size() <= 0 || before.Size() > 64<<30 {
 		return errors.New("artifact must be a bounded single-link regular file")
 	}
+	return copyApprovedInput(ctx, dest, want, f, before)
+}
+
+func copyApprovedInput(ctx context.Context, dest, want string, f *os.File, before os.FileInfo) error {
 	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -76,6 +80,14 @@ func copyApproved(ctx context.Context, source, dest, want string) error {
 			break
 		}
 	}
+	err = finalizeApprovedCopy(err, f, before, out)
+	if err == nil && hex.EncodeToString(h.Sum(nil)) != want {
+		err = errors.New("approved artifact digest mismatch")
+	}
+	return err
+}
+
+func finalizeApprovedCopy(err error, f *os.File, before os.FileInfo, out *os.File) error {
 	if err == nil {
 		err = out.Sync()
 	}
@@ -86,9 +98,6 @@ func copyApproved(ctx context.Context, source, dest, want string) error {
 	after, e := f.Stat()
 	if err == nil && (e != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime())) {
 		err = errors.New("artifact changed while copied")
-	}
-	if err == nil && hex.EncodeToString(h.Sum(nil)) != want {
-		err = errors.New("approved artifact digest mismatch")
 	}
 	return err
 }
@@ -114,20 +123,8 @@ func validateQCOW(path string) error {
 // root. It never replaces existing state and requires an external fencing lease.
 func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, error) {
 	var zero Paths
-	if _, ok := ctx.Deadline(); !ok {
-		return zero, errors.New("staging deadline required")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := validateStageRequest(ctx, root, in, fence); err != nil {
 		return zero, err
-	}
-	if fence == nil {
-		return zero, errors.New("staging fence required")
-	}
-	if err := fence.Check(ctx); err != nil {
-		return zero, err
-	}
-	if !filepath.IsAbs(root) || filepath.Clean(root) != root || root == "/" || len(in.Images) == 0 {
-		return zero, errors.New("invalid staging scope")
 	}
 	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil || resolved != root {
@@ -137,22 +134,14 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	if err != nil {
 		return zero, err
 	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || owner.Uid != uint32(os.Geteuid()) || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return zero, errors.New("staging root must be private")
+	if err := validateStageOwner(info); err != nil {
+		return zero, err
 	}
 	if _, err = os.Lstat(filepath.Join(root, "state")); !os.IsNotExist(err) {
 		return zero, errors.New("refusing existing staged state")
 	}
-	names := map[string]bool{}
-	for _, im := range in.Images {
-		if im.Name == "" || filepath.Base(im.Name) != im.Name || !strings.HasSuffix(im.Name, ".qcow2") || names[im.Name] || !validDigest(im.SHA256) {
-			return zero, errors.New("invalid image identity")
-		}
-		names[im.Name] = true
-	}
-	if !validDigest(in.FirmwareSHA256) {
-		return zero, errors.New("invalid firmware digest")
+	if err := validateStageImages(in); err != nil {
+		return zero, err
 	}
 	stage, err := os.MkdirTemp(root, ".stage-")
 	if err != nil {
@@ -160,22 +149,22 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 	for _, name := range []string{"images", "firmware", "vms"} {
-		if err = os.Mkdir(filepath.Join(stage, name), 0700); err != nil {
+		if err := os.Mkdir(filepath.Join(stage, name), 0o700); err != nil {
 			return zero, err
 		}
 	}
 	state := filepath.Join(root, "state")
 	records := map[string]agent.Entry{}
 	for _, im := range in.Images {
-		if err = copyApproved(ctx, im.Source, filepath.Join(stage, "images", im.Name), im.SHA256); err != nil {
+		if err := copyApproved(ctx, im.Source, filepath.Join(stage, "images", im.Name), im.SHA256); err != nil {
 			return zero, err
 		}
-		if err = validateQCOW(filepath.Join(stage, "images", im.Name)); err != nil {
+		if err := validateQCOW(filepath.Join(stage, "images", im.Name)); err != nil {
 			return zero, err
 		}
 		records["/host-state/images/"+im.Name] = agent.Entry{Path: filepath.Join(state, "images", im.Name), SHA256: im.SHA256}
 	}
-	if err = copyApproved(ctx, in.FirmwareSource, filepath.Join(stage, "firmware", "CLOUDHV.fd"), in.FirmwareSHA256); err != nil {
+	if err := copyApproved(ctx, in.FirmwareSource, filepath.Join(stage, "firmware", "CLOUDHV.fd"), in.FirmwareSHA256); err != nil {
 		return zero, err
 	}
 	manifest := agent.Manifest{Images: records, Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256}}
@@ -212,10 +201,10 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 			return zero, e
 		}
 	}
-	if err = fence.Check(ctx); err != nil {
+	if err := fence.Check(ctx); err != nil {
 		return zero, err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
 	if err = unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, state, unix.RENAME_NOREPLACE); err != nil {
@@ -237,4 +226,49 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 		return zero, fmt.Errorf("published state verification: %w", err)
 	}
 	return Paths{State: state, Images: filepath.Join(state, "images"), Firmware: filepath.Join(state, "firmware"), VMs: filepath.Join(state, "vms"), Manifest: filepath.Join(state, "manifest.json")}, nil
+}
+
+func validateStageRequest(ctx context.Context, root string, in Input, fence Fence) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("staging deadline required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if fence == nil {
+		return errors.New("staging fence required")
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root || root == "/" || len(in.Images) == 0 {
+		return errors.New("invalid staging scope")
+	}
+	return nil
+}
+
+func validateStageOwner(info os.FileInfo) error {
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	uid := os.Geteuid()
+	if uid < 0 || uint64(uid) > uint64(^uint32(0)) {
+		return errors.New("invalid effective user ID")
+	}
+	if !ok || owner.Uid != uint32(uid) || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return errors.New("staging root must be private")
+	}
+	return nil
+}
+
+func validateStageImages(in Input) error {
+	names := map[string]bool{}
+	for _, im := range in.Images {
+		if im.Name == "" || filepath.Base(im.Name) != im.Name || !strings.HasSuffix(im.Name, ".qcow2") || names[im.Name] || !validDigest(im.SHA256) {
+			return errors.New("invalid image identity")
+		}
+		names[im.Name] = true
+	}
+	if !validDigest(in.FirmwareSHA256) {
+		return errors.New("invalid firmware digest")
+	}
+	return nil
 }

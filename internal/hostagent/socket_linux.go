@@ -15,6 +15,10 @@ func CheckSocketRoot(path string) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return errors.New("invalid socket root")
 	}
+	return verifySocketDirectory(path)
+}
+
+func verifySocketDirectory(path string) error {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil || resolved != path {
 		return errors.New("socket root must not contain symlinks")

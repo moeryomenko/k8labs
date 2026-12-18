@@ -44,10 +44,14 @@ func Address(raw []byte, override string) (string, error) {
 				return "", err
 			}
 		}
-		if !address.Is4() || !prefix.Contains(address) || address == gateway || address == network || address == broadcast || address.IsUnspecified() || address.IsLoopback() || address.IsMulticast() {
-			return "", errors.New("HostAgent address must be a non-gateway IPv4 address on the Kind network")
-		}
-		return address.String(), nil
+		return validateSelectedAddress(prefix, network, broadcast, gateway, address)
 	}
 	return "", errors.New("no IPv4 subnet in the Kind network")
+}
+
+func validateSelectedAddress(prefix netip.Prefix, network, broadcast, gateway, address netip.Addr) (string, error) {
+	if !address.Is4() || !prefix.Contains(address) || address == gateway || address == network || address == broadcast || address.IsUnspecified() || address.IsLoopback() || address.IsMulticast() {
+		return "", errors.New("HostAgent address must be a non-gateway IPv4 address on the Kind network")
+	}
+	return address.String(), nil
 }

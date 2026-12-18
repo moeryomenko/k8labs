@@ -126,6 +126,10 @@ func checkPrivateParent(parent string) error {
 	if !filepath.IsAbs(parent) || filepath.Clean(parent) != parent || parent == "/" {
 		return errors.New("invalid credential parent")
 	}
+	return verifyParentPermissions(parent)
+}
+
+func verifyParentPermissions(parent string) error {
 	resolved, err := filepath.EvalSymlinks(parent)
 	if err != nil || resolved != parent {
 		return errors.New("credential parent contains symlinks")
