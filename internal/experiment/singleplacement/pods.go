@@ -10,16 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
-	"github.com/moeryomenko/k8labs/internal/experiment/fixture"
-	"github.com/moeryomenko/k8labs/internal/experiment/placement"
-	"github.com/moeryomenko/k8labs/internal/experiment/podwatch"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/fixture"
+	"github.com/moeryomenko/k8labs/internal/experiment/placement"
+	"github.com/moeryomenko/k8labs/internal/experiment/podwatch"
 )
 
 type podJournal struct {

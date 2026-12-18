@@ -7,9 +7,10 @@ import (
 	"math"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/kube"
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 type SlotEvidence struct {

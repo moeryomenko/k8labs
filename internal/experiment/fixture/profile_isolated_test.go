@@ -16,11 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/ownership"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	"sigs.k8s.io/yaml"
+
+	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
 // processProfileTransport is a test-only process supervisor. The operation key

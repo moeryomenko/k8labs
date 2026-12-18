@@ -4,13 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/kube"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 func TestP07PreflightReadOnlyTwoWorkers(t *testing.T) {

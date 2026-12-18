@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -18,6 +17,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 )
 
 // expiredReader injects the watch-expired signal, but both initial list and

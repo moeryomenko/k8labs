@@ -13,14 +13,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
-	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
-	"github.com/moeryomenko/k8labs/internal/kube"
-	"github.com/moeryomenko/k8labs/internal/ownership"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
+	"github.com/moeryomenko/k8labs/internal/kube"
+	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
 const PauseImage = "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"

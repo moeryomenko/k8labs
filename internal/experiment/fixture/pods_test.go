@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/kube"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 type recordingClient struct {

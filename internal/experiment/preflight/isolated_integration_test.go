@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/kube"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,6 +21,8 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 type recordingTransport struct {

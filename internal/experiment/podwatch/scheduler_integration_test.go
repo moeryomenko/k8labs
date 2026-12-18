@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -23,6 +22,8 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	"sigs.k8s.io/yaml"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 )
 
 // TestIsolatedSchedulerPlacement starts disposable local processes only in a
