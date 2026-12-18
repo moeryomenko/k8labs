@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -41,7 +42,7 @@ type PublicationRequest struct {
 func PublishStaged(ctx context.Context, p PublicationRequest) error {
 	return publishStaged(ctx, p, nil)
 }
-func publishStaged(ctx context.Context, p PublicationRequest, fault func(string) error) error {
+func publishStaged(ctx context.Context, p PublicationRequest, fault func(string) error) (result error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("publication requires deadline")
 	}
@@ -71,7 +72,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	for _, name := range []string{p.Cluster, filepath.Join(p.Cluster, "staging"), filepath.Join(p.Cluster, "snapshots")} {
 		info, err := root.Lstat(name)
 		if err != nil {
@@ -85,12 +86,12 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 	if err != nil {
 		return err
 	}
-	defer stage.Close()
+	defer func() { result = errors.Join(result, stage.Close()) }()
 	dest, err := root.OpenRoot(filepath.Join(p.Cluster, "snapshots"))
 	if err != nil {
 		return err
 	}
-	defer dest.Close()
+	defer func() { result = errors.Join(result, dest.Close()) }()
 	verify := func(r *os.Root) error {
 		f, err := r.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
@@ -98,15 +99,13 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		}
 		stat, err := f.Stat()
 		if err != nil {
-			f.Close()
-			return err
+			return errors.Join(err, f.Close())
 		}
 		if !stat.Mode().IsRegular() {
-			f.Close()
-			return fmt.Errorf("metadata is not a regular file")
+			return errors.Join(fmt.Errorf("metadata is not a regular file"), f.Close())
 		}
 		b, err := io.ReadAll(io.LimitReader(f, (4<<20)+1))
-		f.Close()
+		err = errors.Join(err, f.Close())
 		if err != nil {
 			return err
 		}
@@ -141,7 +140,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 			return err
 		}
 		jb, err := io.ReadAll(io.LimitReader(jfile, (4<<20)+1))
-		jfile.Close()
+		err = errors.Join(err, jfile.Close())
 		if err != nil {
 			return err
 		}
@@ -157,7 +156,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		}
 		return nil
 	}
-	inspect := func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+	inspect := func(ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error) {
 		owner, err := p.ObserveOwner(ctx)
 		if err != nil {
 			return owner, false, nil, err
@@ -177,13 +176,12 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		}
 		published, err := dest.OpenRoot(p.ID)
 		if err == nil {
-			defer published.Close()
+			defer func() { result = errors.Join(result, published.Close()) }()
 			if err = verify(published); err != nil {
 				return owner, false, nil, err
 			}
 			if candidate, e := stage.OpenRoot(p.ID); e == nil {
-				candidate.Close()
-				return owner, false, nil, fmt.Errorf("ambiguous staging and published paths")
+				return owner, false, nil, errors.Join(fmt.Errorf("ambiguous staging and published paths"), candidate.Close())
 			} else if !os.IsNotExist(e) {
 				return owner, false, nil, e
 			}
@@ -192,8 +190,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 				if e != nil {
 					return owner, false, nil, e
 				}
-				e = a.Sync()
-				a.Close()
+				e = errors.Join(a.Sync(), a.Close())
 				if e != nil {
 					return owner, false, nil, e
 				}
@@ -201,8 +198,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 				if e != nil {
 					return owner, false, nil, e
 				}
-				e = b.Sync()
-				b.Close()
+				e = errors.Join(b.Sync(), b.Close())
 				if e != nil {
 					return owner, false, nil, e
 				}
@@ -216,7 +212,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		if err != nil {
 			return owner, false, nil, err
 		}
-		defer candidate.Close()
+		defer func() { result = errors.Join(result, candidate.Close()) }()
 		if err = verify(candidate); err != nil {
 			return owner, false, nil, err
 		}
@@ -270,7 +266,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		Plan     string             `json:"plan_sha256"`
 		Owner    ownership.Identity `json:"owner"`
 	}{p.MetadataSHA256, p.PlanSHA256, p.Owner})
-	effect := reconcile.OwnedEffect{Journal: ownership.Store{Path: p.JournalPath}, Record: ownership.Record{Key: p.OperationKey, Action: "snapshot-publish", Owner: p.Owner, Before: before, Preconditions: conditions}, Inspect: inspect, Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
+	effect := reconcile.OwnedEffect{Journal: ownership.Store{Path: p.JournalPath}, Record: ownership.Record{Key: p.OperationKey, Action: "snapshot-publish", Owner: p.Owner, Before: before, Preconditions: conditions}, Inspect: inspect, Apply: func(ctx context.Context, _ string) (data json.RawMessage, result error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -284,20 +280,21 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 			return nil, err
 		}
 		if err = syncSnapshot(candidate); err != nil {
-			candidate.Close()
+			return nil, errors.Join(err, candidate.Close())
+		}
+		if err = candidate.Close(); err != nil {
 			return nil, err
 		}
-		candidate.Close()
 		sf, err := stage.Open(".")
 		if err != nil {
 			return nil, err
 		}
-		defer sf.Close()
+		defer func() { result = errors.Join(result, sf.Close()) }()
 		df, err := dest.Open(".")
 		if err != nil {
 			return nil, err
 		}
-		defer df.Close()
+		defer func() { result = errors.Join(result, df.Close()) }()
 		if err = unix.Renameat2(int(sf.Fd()), p.ID, int(df.Fd()), p.ID, unix.RENAME_NOREPLACE); err != nil {
 			return nil, err
 		}
