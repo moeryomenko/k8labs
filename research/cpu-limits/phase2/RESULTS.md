@@ -213,8 +213,8 @@ end snapshot.
 ### Phase 2 Completion
 
 1. **Re-run failed experiments** (cpu-bound-guaranteed, io-bound-guaranteed) with fixed monitoring.
-2. **Generate interactive dashboard** (`generate-dashboard.py`) with throttling timeline.
-3. **Analyze throttling patterns** (`analyze-throttling.py`) across all experiments.
+2. **Generate a throughput dashboard** with `go run ./cmd/cpu-phase2-report dashboard`.
+3. **Analyze throttling patterns** (`go run ./cmd/cpu-phase2-report throttling`) across all experiments.
 
 ### Phase 3: BPF Tracing
 

@@ -307,4 +307,4 @@ All raw data is stored in `research/cpu-limits/phase2/evidence/`:
 - `summary.json`: Aggregated results across all experiments
 - `experiment-run.log`: Full execution log
 
-Run `./analyze-throttling.py` to generate detailed analysis and comparison charts.
+Run `go run ./cmd/cpu-phase2-report throttling` from the repository root to generate a throttling comparison.
