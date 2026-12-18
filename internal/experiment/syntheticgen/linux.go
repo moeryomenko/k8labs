@@ -6,13 +6,16 @@ import (
 	"strings"
 )
 
-var linuxWorkloads = []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
-var linuxSchedulers = []string{"eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis"}
+func linuxSchedulers() []string {
+	return []string{"eevdf", "scx_bpfland", "scx_lavd", policyScxMavd, "scx_mlfq", "scx_nitosis"}
+}
 
 // LinuxRows generates deterministic synthetic factorial input; these rows are
 // never measurements or eligible confirmatory evidence. full adds the legacy
 // 12-block second throttling metric used by the migration fixture.
 func LinuxRows(injected, full bool) []map[string]string {
+	linuxWorkloads := []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
+	schedulers := linuxSchedulers()
 	blocks, seed := 6, uint32(11)
 	if full {
 		blocks, seed = 12, 23
@@ -23,7 +26,7 @@ func LinuxRows(injected, full bool) []map[string]string {
 		for block := 0; block < blocks; block++ {
 			id := fmt.Sprintf("%s-%d", workload, block)
 			for _, policy := range []string{"unlimited", modeLimited} {
-				for _, scheduler := range linuxSchedulers {
+				for _, scheduler := range schedulers {
 					value := 1000 * float64(wi+1)
 					if policy == modeLimited {
 						value *= 0.90
@@ -35,7 +38,7 @@ func LinuxRows(injected, full bool) []map[string]string {
 					rows = append(rows, map[string]string{fieldBlockId: id, valueWorkload: workload, "scheduler": scheduler, valuePolicy: policy, fieldMetric: "throughput_ops", "direction": "higher-is-better", valueKey: fmt.Sprintf("%.3f", value)})
 				}
 			}
-			for _, scheduler := range linuxSchedulers {
+			for _, scheduler := range schedulers {
 				ratio := 0.15 * math.Exp(rng.Gauss(0, 0.02))
 				if injected && scheduler == policyScxMavd {
 					ratio *= 1.30
@@ -44,6 +47,10 @@ func LinuxRows(injected, full bool) []map[string]string {
 			}
 		}
 	}
+	return addFullThrottlingRows(full, linuxWorkloads, blocks, rows)
+}
+
+func addFullThrottlingRows(full bool, linuxWorkloads []string, blocks int, rows []map[string]string) []map[string]string {
 	if full {
 		extra := make([]map[string]string, 0, len(linuxWorkloads)*blocks*6)
 		for i, row := range rows {

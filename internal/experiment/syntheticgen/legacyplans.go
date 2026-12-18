@@ -3,6 +3,8 @@ package syntheticgen
 import (
 	"fmt"
 
+	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/kernel"
 )
@@ -23,10 +25,7 @@ func LegacyCPUSchedule(blocks int, seed int64) ([][]cpulimits.Cell, error) {
 	if blocks < 1 || blocks > 10000 {
 		return nil, fmt.Errorf("invalid block count")
 	}
-	magnitude := uint64(seed)
-	if seed < 0 {
-		magnitude = uint64(-(seed + 1)) + 1
-	}
+	magnitude := legacyrand.SeedMagnitude(seed)
 	rng := New64(magnitude)
 	out := make([][]cpulimits.Cell, blocks)
 	for i := range out {
@@ -57,7 +56,7 @@ func LegacyPlans() (map[string]any, error) {
 		blocks = append(blocks, map[string]any{fieldBlock: b, "printed_seed": base + b, "order": result})
 	}
 	out["kube-sched.json"] = map[string]any{fieldBaseSeed: base, valueBlocks: blocks}
-	arms := shuffled(linuxSchedulers, base)
+	arms := shuffled(linuxSchedulers(), base)
 	blocks = []any{}
 	for b := 1; b <= 5; b++ {
 		order := append(append([]string{}, arms[b-1:]...), arms[:b-1]...)
@@ -75,18 +74,18 @@ func LegacyPlans() (map[string]any, error) {
 		levels []int
 	}{{"cpu_millis", []int{250, 500, 1000}}, {"replicas", []int{1, 2}}, {"load_rps", []int{50, 100}}}
 	cells := []map[string]int{{}}
-	ordered := []any{}
+	ordered := make([]any, 0, len(factors))
 	for _, factor := range factors {
 		ordered = append(ordered, []any{factor.name, factor.levels})
 		next := []map[string]int{}
 		for _, prior := range cells {
 			for _, level := range factor.levels {
-				copy := map[string]int{}
+				entryCopy := map[string]int{}
 				for k, v := range prior {
-					copy[k] = v
+					entryCopy[k] = v
 				}
-				copy[factor.name] = level
-				next = append(next, copy)
+				entryCopy[factor.name] = level
+				next = append(next, entryCopy)
 			}
 		}
 		cells = next
@@ -120,32 +119,9 @@ func LegacyPlans() (map[string]any, error) {
 				continue
 			}
 			scenarioNames = append(scenarioNames, cell.Scenario)
-			groups := make([]any, 0, len(cell.Groups))
-			for _, g := range cell.Groups {
-				if family == modesLabel {
-					groups = append(groups, map[string]any{nameKey: g.Name, fieldKind: g.Kind, "parent": g.Parent, "subtree": g.Subtree, valueThreads: g.Threads, "weight": g.Weight, valueWorkload: g.Workload, "cpu_max": g.CPUMax})
-				} else {
-					workloads := []any{}
-					switch g.Workload {
-					case fieldCpu:
-						workloads = append(workloads, map[string]any{fieldKind: fieldCpu, valueThreads: g.Threads})
-					case "periodic":
-						workloads = append(workloads, map[string]any{fieldKind: "periodic", valueThreads: g.Threads, "burn_us": g.BurnUS, "period_us": g.PeriodUS})
-					case workloadWakeup:
-						workloads = append(workloads, map[string]any{fieldKind: workloadWakeup, "interval_us": g.IntervalUS})
-					case workloadChurn:
-						workloads = append(workloads, map[string]any{fieldKind: workloadChurn, "rate": g.Rate, "work_us": g.BurnUS})
-					case "pingpong":
-						workloads = append(workloads, map[string]any{fieldKind: "pingpong", "burn_us": g.BurnUS})
-					case "cpu+wakeup":
-						workloads = append(workloads, map[string]any{fieldKind: fieldCpu, valueThreads: g.Threads}, map[string]any{fieldKind: workloadWakeup, "interval_us": g.IntervalUS})
-					default:
-						return nil, fmt.Errorf("unknown legacy workload %s", g.Workload)
-					}
-					groups = append(groups, map[string]any{nameKey: g.Name, "weight": g.Weight, "cpu_max": g.CPUMax, "workloads": workloads})
-				}
+			if err := encodeLegacyScenario(family, scenarios, cell); err != nil {
+				return nil, err
 			}
-			scenarios[cell.Scenario] = groups
 		}
 		if family == deltaLabel {
 			scenarioNames = []string{workloadWakeup, "slice", "fairness", "quota", workloadChurn}
@@ -175,4 +151,35 @@ func LegacyPlans() (map[string]any, error) {
 		out["sched-core-"+family+".json"] = map[string]any{fieldBaseSeed: 20261024, "plan": plan}
 	}
 	return out, nil
+}
+
+func encodeLegacyScenario(family string, scenarios map[string]any, cell kernel.Cell) error {
+	groups := make([]any, 0, len(cell.Groups))
+	for groupIndex := range cell.Groups {
+		g := &cell.Groups[groupIndex]
+		if family == modesLabel {
+			groups = append(groups, map[string]any{nameKey: g.Name, fieldKind: g.Kind, "parent": g.Parent, "subtree": g.Subtree, valueThreads: g.Threads, "weight": g.Weight, valueWorkload: g.Workload, "cpu_max": g.CPUMax})
+		} else {
+			workloads := []any{}
+			switch g.Workload {
+			case fieldCpu:
+				workloads = append(workloads, map[string]any{fieldKind: fieldCpu, valueThreads: g.Threads})
+			case "periodic":
+				workloads = append(workloads, map[string]any{fieldKind: "periodic", valueThreads: g.Threads, "burn_us": g.BurnUS, "period_us": g.PeriodUS})
+			case workloadWakeup:
+				workloads = append(workloads, map[string]any{fieldKind: workloadWakeup, "interval_us": g.IntervalUS})
+			case workloadChurn:
+				workloads = append(workloads, map[string]any{fieldKind: workloadChurn, "rate": g.Rate, "work_us": g.BurnUS})
+			case "pingpong":
+				workloads = append(workloads, map[string]any{fieldKind: "pingpong", "burn_us": g.BurnUS})
+			case "cpu+wakeup":
+				workloads = append(workloads, map[string]any{fieldKind: fieldCpu, valueThreads: g.Threads}, map[string]any{fieldKind: workloadWakeup, "interval_us": g.IntervalUS})
+			default:
+				return fmt.Errorf("unknown legacy workload %s", g.Workload)
+			}
+			groups = append(groups, map[string]any{nameKey: g.Name, "weight": g.Weight, "cpu_max": g.CPUMax, "workloads": workloads})
+		}
+	}
+	scenarios[cell.Scenario] = groups
+	return nil
 }

@@ -28,6 +28,10 @@ func Findings(ctx context.Context) (map[string]any, error) {
 	for _, name := range []string{"w1", "w2", "w3"} {
 		workers = append(workers, map[string]any{"metadata": map[string]any{nameKey: name, "labels": map[string]any{}}, commandStatus: map[string]any{"allocatable": map[string]string{fieldCpu: "2", "memory": "4Gi"}}})
 	}
+	return simulateFindings(ctx, freezeCase, workers)
+}
+
+func simulateFindings(ctx context.Context, freezeCase map[string]any, workers []any) (map[string]any, error) {
 	fit := len(workers) * 2000 / 500
 	names := make([]string, fit+3)
 	observed := make([]any, len(names))
@@ -49,7 +53,7 @@ func Findings(ctx context.Context) (map[string]any, error) {
 	start, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:00Z")
 	end, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:02Z")
 	latency := end.Sub(start)
-	legacyRows := [][]string{}
+	legacyRows := make([][]string, 0, 3)
 	for _, name := range names[:3] {
 		legacyRows = append(legacyRows, []string{"1", policyTopologySpread, name, fmt.Sprintf("%.3f", latency.Seconds()), "0", "1"})
 	}

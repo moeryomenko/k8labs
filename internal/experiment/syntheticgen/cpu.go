@@ -10,9 +10,15 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
-var CPUBlockColumns = []string{"block_id", "cell_id", "condition", "finished_at", "node", "phase", "pod_uid", "policy", "position", "protocol", "run_id", "seed", "started_at", "status", "workload", "synthetic"}
-var CPUCgroupColumns = []string{"block_id", "captured_at", "cell_id", "key", "level", "path", "protocol", "run_id", "unit", "value", "window", "synthetic"}
-var CPUMetricColumns = []string{"block_id", "cell_id", "labels_json", "metric", "protocol", "run_id", "source", "timestamp", "unit", "value", "synthetic"}
+func cpuBlockColumns() []string {
+	return []string{fieldBlockId, valueCellId, "condition", "finished_at", "node", fieldPhase, "pod_uid", valuePolicy, "position", valueProtocol, fieldRunId, fieldSeed, "started_at", commandStatus, valueWorkload, modeSynthetic}
+}
+func cpuCgroupColumns() []string {
+	return []string{fieldBlockId, "captured_at", valueCellId, "key", "level", "path", valueProtocol, fieldRunId, fieldUnit, valueKey, "window", modeSynthetic}
+}
+func cpuMetricColumns() []string {
+	return []string{fieldBlockId, valueCellId, "labels_json", fieldMetric, valueProtocol, fieldRunId, "source", "timestamp", fieldUnit, valueKey, modeSynthetic}
+}
 
 // CPUPhase generates the legacy marked synthetic pilot or confirmatory inputs.
 func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err error) {

@@ -65,12 +65,12 @@ func TestCPUPhaseMatchesCapturedSourceRows(t *testing.T) {
 				name    string
 				columns []string
 				rows    []map[string]string
-			}{{"blocks", CPUBlockColumns, blocks}, {"cgroups", CPUCgroupColumns, cgroups}, {"metrics", CPUMetricColumns, metrics}} {
+			}{{valueBlocks, cpuBlockColumns(), blocks}, {"cgroups", cpuCgroupColumns(), cgroups}, {"metrics", cpuMetricColumns(), metrics}} {
 				var out bytes.Buffer
 				if err := WriteCSV(&out, tc.columns, tc.rows); err != nil {
 					t.Fatal(err)
 				}
-				want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata/migration/reference/synthetic/cpu-limits", phase, tc.name+".csv"))
+				want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", phase, tc.name+".csv"))
 				if err != nil {
 					t.Fatal(err)
 				}

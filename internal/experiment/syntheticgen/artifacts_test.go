@@ -67,7 +67,7 @@ func compareJSON(t *testing.T, got, want []byte) {
 	}
 }
 func TestGeneratedArtifactsMatchLegacy(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "testdata/migration/reference/synthetic")
+	root := filepath.Join("..", "..", "..", "testdata", "migration", "reference", modeSynthetic)
 	for _, tc := range []struct {
 		name           string
 		injected, full bool
