@@ -333,3 +333,15 @@ https://github.com/<org>/k8labs/tree/main/research/cpu-limits/phase6
 **Contributions:** Pull requests welcome
 
 Choose your topics and dive in! 🚀
+
+## Offline monitoring examples
+
+Generate a dashboard, PromQL examples, alert examples and guide in a fresh
+directory without contacting a cluster or Prometheus:
+
+```bash
+go run ./cmd/cpu-phase6-prometheus --output-dir /tmp/cpu-prometheus-examples
+```
+
+These are illustrative artifacts, not validated production alert policy. A
+throttled-period fraction is not a fraction of wall time or a measured loss.
