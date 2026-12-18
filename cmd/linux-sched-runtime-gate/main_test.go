@@ -26,7 +26,7 @@ func TestOfflineEvidence(t *testing.T) {
 		t.Fatal(missing, err)
 	}
 	rec := record{Format: "k8labs.scheduler-runtime-observation/v1", Identity: id, Checks: map[string]observation{}}
-	for _, name := range checks {
+	for _, name := range runtimeChecks() {
 		rec.Checks[name] = observation{Status: passLabel, EvidenceSHA256: hash}
 	}
 	raw, err := json.Marshal(rec)
@@ -71,7 +71,7 @@ func TestEvidenceFiles(t *testing.T) {
 	digest := fmt.Sprintf("%x", sum)
 	rec := record{Format: "k8labs.scheduler-runtime-observation/v1", Identity: id, Checks: map[string]observation{}}
 	dir := t.TempDir()
-	for _, name := range checks {
+	for _, name := range runtimeChecks() {
 		rec.Checks[name] = observation{Status: passLabel, EvidenceSHA256: digest}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("evidence"), 0o600); err != nil {
 			t.Fatal(err)

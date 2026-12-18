@@ -7,13 +7,11 @@ import (
 	"testing"
 )
 
-var inputs = []string{"packer/variables.pkr.hcl", "versions.lock.yaml", "extensions/manifest.yaml", "packer/scripts/01-configure-system.sh", "research/linux-sched/GATES.md", "research/linux-sched/README.md"}
-
 func fixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, p := range inputs {
-		b, err := os.ReadFile(filepath.Join("../..", p))
+	for _, p := range []string{"packer/variables.pkr.hcl", "versions.lock.yaml", "extensions/manifest.yaml", "packer/scripts/01-configure-system.sh", "research/linux-sched/GATES.md", "research/linux-sched/README.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", p))
 		if err != nil {
 			t.Fatal(err)
 		}

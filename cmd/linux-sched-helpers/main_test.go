@@ -21,15 +21,15 @@ func TestQuotaAndCalibration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"quota-get", "--file", quota, "--workload", "http"}, &out); err != nil || out.String() != "750m\n" {
+	if err := run([]string{"quota-get", fileFlag, quota, workloadFlag, httpProtocol}, &out); err != nil || out.String() != "750m\n" {
 		t.Fatal(out.String(), err)
 	}
-	if err := run([]string{"quota-get", "--file", quota, "--workload", "missing"}, &out); err == nil {
+	if err := run([]string{"quota-get", fileFlag, quota, workloadFlag, "missing"}, &out); err == nil {
 		t.Fatal("accepted missing")
 	}
 	p := filepath.Join(dir, "cal.csv")
-	for _, args := range [][]string{{"http", "750m", "0.1"}, {"postgres", "1", "0.2"}, {"http", "500m", "0.3"}} {
-		if err := run([]string{"calibration-update", "--file", p, "--workload", args[0], "--limit", args[1], "--ratio", args[2]}, &out); err != nil {
+	for _, args := range [][]string{{httpProtocol, "750m", "0.1"}, {"postgres", "1", "0.2"}, {httpProtocol, "500m", "0.3"}} {
+		if err := run([]string{"calibration-update", fileFlag, p, workloadFlag, args[0], "--limit", args[1], "--ratio", args[2]}, &out); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,7 +37,7 @@ func TestQuotaAndCalibration(t *testing.T) {
 	if err != nil || strings.Count(string(data), "http,") != 1 || !strings.Contains(string(data), "http,500m,0.3,true") {
 		t.Fatal(string(data), err)
 	}
-	if err := run([]string{"calibration-update", "--file", p, "--workload", "http", "--limit", "1", "--ratio", "NaN"}, &out); err == nil {
+	if err := run([]string{"calibration-update", fileFlag, p, workloadFlag, httpProtocol, "--limit", "1", "--ratio", "NaN"}, &out); err == nil {
 		t.Fatal("accepted NaN")
 	}
 }

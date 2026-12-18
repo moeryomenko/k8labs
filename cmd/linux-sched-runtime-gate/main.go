@@ -19,7 +19,8 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-var checks = []string{"build", "verifier", "attach", "progress", "detach"}
+func runtimeChecks() []string { return []string{"build", "verifier", "attach", "progress", "detach"} }
+
 var bootRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 type identity struct {
@@ -62,53 +63,52 @@ func validIdentity(i identity) bool {
 }
 
 func rejectDuplicateKeys(data []byte) error {
-	d := json.NewDecoder(bytes.NewReader(data))
-	var value func() error
-	value = func() error {
-		tok, err := d.Token()
-		if err != nil {
-			return err
-		}
-		delim, ok := tok.(json.Delim)
-		if !ok {
-			return nil
-		}
-		switch delim {
-		case '{':
-			seen := map[string]bool{}
-			for d.More() {
-				key, err := d.Token()
-				if err != nil {
-					return err
-				}
-				s, ok := key.(string)
-				if !ok || seen[s] {
-					return fmt.Errorf("duplicate or invalid JSON key")
-				}
-				seen[s] = true
-				if err = value(); err != nil {
-					return err
-				}
-			}
-			_, err = d.Token()
-			return err
-		case '[':
-			for d.More() {
-				if err = value(); err != nil {
-					return err
-				}
-			}
-			_, err = d.Token()
-			return err
-		default:
-			return fmt.Errorf("unexpected JSON delimiter")
-		}
+	return walkJSONValue(json.NewDecoder(bytes.NewReader(data)))
+}
+
+func walkJSONValue(d *json.Decoder) error {
+	tok, err := d.Token()
+	if err != nil {
+		return err
 	}
-	return value()
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		seen := map[string]bool{}
+		for d.More() {
+			key, err := d.Token()
+			if err != nil {
+				return err
+			}
+			s, ok := key.(string)
+			if !ok || seen[s] {
+				return fmt.Errorf("duplicate or invalid JSON key")
+			}
+			seen[s] = true
+			if err := walkJSONValue(d); err != nil {
+				return err
+			}
+		}
+		_, err = d.Token()
+		return err
+	case '[':
+		for d.More() {
+			if err := walkJSONValue(d); err != nil {
+				return err
+			}
+		}
+		_, err = d.Token()
+		return err
+	default:
+		return fmt.Errorf("unexpected JSON delimiter")
+	}
 }
 func evaluate(data []byte, want identity) (result, error) {
 	r := result{Checks: map[string]string{}, Scope: "offline-unverified", Eligible: false}
-	for _, name := range checks {
+	for _, name := range runtimeChecks() {
 		r.Checks[name] = statusUnverified
 	}
 	if !validIdentity(want) {
@@ -120,35 +120,42 @@ func evaluate(data []byte, want identity) (result, error) {
 	if err := rejectDuplicateKeys(data); err != nil {
 		return r, err
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var rec record
-	if err := dec.Decode(&rec); err != nil {
+	if err := decodeRuntimeEvidence(data, want, r.Checks); err != nil {
 		return r, err
 	}
-	var extra any
-	if err := dec.Decode(&extra); err != io.EOF {
-		return r, fmt.Errorf("trailing record data")
-	}
-	if rec.Format != "k8labs.scheduler-runtime-observation/v1" || rec.Identity != want {
-		return r, fmt.Errorf("observation identity mismatch")
-	}
-	for key, entry := range rec.Checks {
-		if _, ok := r.Checks[key]; !ok {
-			return r, fmt.Errorf("unknown check %s", key)
-		}
-		if (entry.Status != passLabel && entry.Status != "fail") || !digest(entry.EvidenceSHA256) {
-			return r, fmt.Errorf("invalid check %s", key)
-		}
-		r.Checks[key] = entry.Status
-	}
 	r.ObservationsComplete = true
-	for _, name := range checks {
+	for _, name := range runtimeChecks() {
 		if r.Checks[name] != passLabel {
 			r.ObservationsComplete = false
 		}
 	}
 	return r, nil
+}
+
+func decodeRuntimeEvidence(data []byte, want identity, checks map[string]string) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var rec record
+	if err := dec.Decode(&rec); err != nil {
+		return err
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return fmt.Errorf("trailing record data")
+	}
+	if rec.Format != "k8labs.scheduler-runtime-observation/v1" || rec.Identity != want {
+		return fmt.Errorf("observation identity mismatch")
+	}
+	for key, entry := range rec.Checks {
+		if _, ok := checks[key]; !ok {
+			return fmt.Errorf("unknown check %s", key)
+		}
+		if (entry.Status != passLabel && entry.Status != "fail") || !digest(entry.EvidenceSHA256) {
+			return fmt.Errorf("invalid check %s", key)
+		}
+		checks[key] = entry.Status
+	}
+	return nil
 }
 
 func verifyFiles(data []byte, dir string, r *result) error {
@@ -178,7 +185,7 @@ func verifyFiles(data []byte, dir string, r *result) error {
 		}
 	}
 	r.ObservationsComplete = true
-	for _, name := range checks {
+	for _, name := range runtimeChecks() {
 		if r.Checks[name] != passLabel {
 			r.ObservationsComplete = false
 		}
@@ -213,10 +220,10 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = verifyFiles(data, *evidenceDir, &result); err != nil {
+	if err := verifyFiles(data, *evidenceDir, &result); err != nil {
 		return err
 	}
-	if err = json.NewEncoder(out).Encode(result); err != nil {
+	if err := json.NewEncoder(out).Encode(result); err != nil {
 		return err
 	}
 	if !result.ObservationsComplete {

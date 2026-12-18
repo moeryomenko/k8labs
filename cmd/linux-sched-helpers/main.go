@@ -69,7 +69,7 @@ func run(args []string, out io.Writer) error {
 				Limit    string `yaml:"cpu_limit"`
 			} `yaml:"quotas"`
 		}
-		if err = yaml.Unmarshal(data, &rec); err != nil {
+		if err := yaml.Unmarshal(data, &rec); err != nil {
 			return err
 		}
 		found := ""
@@ -147,10 +147,10 @@ func run(args []string, out io.Writer) error {
 			_ = w.Write(row)
 		}
 		w.Flush()
-		if err = w.Error(); err != nil {
+		if err := w.Error(); err != nil {
 			return err
 		}
-		if err = os.MkdirAll(filepath.Dir(*path), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(*path), 0o755); err != nil {
 			return err
 		}
 		return evidencefile.Publish(*path, b.Bytes(), "")
