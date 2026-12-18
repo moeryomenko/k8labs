@@ -27,8 +27,8 @@
 #
 # LIVE section (SKIPs cleanly — exit 0 for the section — when ./kubeconfig is
 #   absent or kubectl is unavailable):
-#   - after `k8labs cluster up`: kubectl get clusterrolebinding lists the bindings
-#   - after `k8labs cluster up`: kube-system pods -l k8s-app=cilium are Running
+#   - after k8labs cluster up: kubectl get clusterrolebinding lists the bindings
+#   - after k8labs cluster up: kube-system pods -l k8s-app=cilium are Running
 #     (sample assertion; full cluster checks belong to `cluster up`).
 #
 # The static section currently FAILS on this tree (no rbac/, no
@@ -160,12 +160,10 @@ else
     pass 'Taskfile.yml is retired'
 fi
 
-if [ -z "${K8LABS_UNDER_TEST:-}" ] && command -v k8labs >/dev/null 2>&1; then
+if [ -n "${K8LABS_UNDER_TEST:-}" ]; then
+    _k8labs="${K8LABS_UNDER_TEST}"
+elif command -v k8labs >/dev/null 2>&1; then
     _k8labs=k8labs
-elif [ -x "${repo_root}/target/release/k8labs" ]; then
-    _k8labs="${repo_root}/target/release/k8labs"
-elif [ -x "${repo_root}/target/debug/k8labs" ]; then
-    _k8labs="${repo_root}/target/debug/k8labs"
 else
     _k8labs=''
 fi
@@ -183,7 +181,7 @@ if [ -n "${_k8labs}" ]; then
         fail 'k8labs --help failed to run (exit non-zero)'
     fi
 else
-    skip 'k8labs binary not built; run `cargo build` to exercise the CLI surface'
+    skip 'k8labs binary unavailable; install the Go CLI to exercise the CLI surface'
 fi
 
 printf '%s\n' '--- LIVE ---'
@@ -202,15 +200,15 @@ fi
 if [ -n "${_live_skip_reason}" ]; then
     _live_status="SKIPPED (${_live_skip_reason})"
     skip "live section: ${_live_skip_reason}"
-    printf '%s\n' '      run this script after `k8labs cluster up` on a healthy cluster'
+    printf '%s\n' '      run this script after k8labs cluster up on a healthy cluster'
 else
-    # after `k8labs cluster up`: the four bindings exist in `kubectl get clusterrolebinding`
+    # after k8labs cluster up: the four bindings exist in `kubectl get clusterrolebinding`
     if _bindings=$(kubectl --kubeconfig="${_kubeconfig_path}" get clusterrolebinding 2>&1); then
         for _b in system:kubelet-bootstrap system:nodes system:admin system:kube-apiserver-proxy; do
             if printf '%s\n' "${_bindings}" | grep -qw "${_b}"; then
-                pass "clusterrolebinding ${_b} exists (after `k8labs cluster up`)"
+                pass "clusterrolebinding ${_b} exists (after k8labs cluster up)"
             else
-                fail "clusterrolebinding ${_b} missing (run `k8labs cluster up`)"
+                fail "clusterrolebinding ${_b} missing (run k8labs cluster up)"
             fi
         done
     else
@@ -222,7 +220,7 @@ else
         if printf '%s\n' "${_cilium_pods}" | grep -q 'Running'; then
             pass 'kube-system cilium pods are Running'
         else
-            fail 'no Running cilium pod in kube-system (run `k8labs cluster up`)'
+            fail 'no Running cilium pod in kube-system (run k8labs cluster up)'
         fi
     else
         fail 'kubectl get cilium pods failed — is the cluster reachable?'
