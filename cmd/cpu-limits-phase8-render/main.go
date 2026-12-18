@@ -53,6 +53,10 @@ func valuesFrom(r io.Reader) (map[string]string, error) {
 	if err != nil || start != json.Delim('{') {
 		return nil, errors.New("values must be a JSON object")
 	}
+	return decodeTemplateValues(decoder)
+}
+
+func decodeTemplateValues(decoder *json.Decoder) (map[string]string, error) {
 	values := map[string]string{}
 	for decoder.More() {
 		keyToken, err := decoder.Token()
@@ -109,12 +113,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		reader = strings.NewReader(string(raw))
 	}
+	return renderPreview(stdout, stderr, *output, *templatePath, reader)
+}
+
+func renderPreview(stdout, stderr io.Writer, output, templatePath string, reader io.Reader) int {
 	values, err := valuesFrom(reader)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "invalid values:", err)
 		return 2
 	}
-	template, err := readFile(*templatePath)
+	template, err := readFile(templatePath)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
@@ -124,14 +132,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "cannot render cell:", err)
 		return 1
 	}
-	if *output == "" {
+	if output == "" {
 		if _, err := stdout.Write(data); err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
 		return 0
 	}
-	f, err := os.OpenFile(*output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
