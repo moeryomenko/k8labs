@@ -170,24 +170,9 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 		}
 		values[group][key] = row["value"]
 	}
-	samples := []calibrationSample{}
-	for _, b := range blocks {
-		for _, level := range []string{"container_leaf", "container_scope", "pod_slice"} {
-			v := values[b.run+"\x00"+b.block+"\x00"+b.cell+"\x00"+level]
-			if v["cpu.stat.nr_periods"] == "" || v["cpu.stat.nr_throttled"] == "" {
-				continue
-			}
-			periods, throttled, periodsErr := parseThrottleCounters(v)
-			if periodsErr != nil {
-				return result, periodsErr
-			}
-			quota, quotaErr := parseCalibrationQuota(v)
-			if quotaErr != nil {
-				return result, quotaErr
-			}
-			samples = append(samples, calibrationSample{b, level, quota, float64(throttled) / float64(periods)})
-			break
-		}
+	samples, samplesErr := collectCalibrationSamples(blocks, values)
+	if samplesErr != nil {
+		return result, samplesErr
 	}
 	defaults := map[string][2]int{}
 	for _, c := range cpulimits.Cells() {
@@ -223,21 +208,48 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 				best = s
 			}
 		}
-		if best != nil && *best.quota <= fit {
-			policy.Fit = fit
-			policy.Low = *best.quota
-			policy.Status = statusPASS
-		} else {
-			reason := "pilot calibration did not produce a finite quota with a 10 to 40 percent throttled-period ratio; approved defaults remain in use"
-			if best != nil {
-				reason = "target-band quota exceeds fit policy; approved defaults remain in use"
-			}
-			policy.Limitation = &reason
-			result.Status = statusFAIL
-		}
+		setCalibrationPolicy(&result, &policy, fit, best)
 		result.Policies = append(result.Policies, policy)
 	}
 	return result, nil
+}
+
+func collectCalibrationSamples(blocks []calibrationBlock, values map[string]map[string]string) ([]calibrationSample, error) {
+	samples := []calibrationSample{}
+	for _, b := range blocks {
+		for _, level := range []string{"container_leaf", "container_scope", "pod_slice"} {
+			v := values[b.run+"\x00"+b.block+"\x00"+b.cell+"\x00"+level]
+			if v["cpu.stat.nr_periods"] == "" || v["cpu.stat.nr_throttled"] == "" {
+				continue
+			}
+			periods, throttled, periodsErr := parseThrottleCounters(v)
+			if periodsErr != nil {
+				return nil, periodsErr
+			}
+			quota, quotaErr := parseCalibrationQuota(v)
+			if quotaErr != nil {
+				return nil, quotaErr
+			}
+			samples = append(samples, calibrationSample{b, level, quota, float64(throttled) / float64(periods)})
+			break
+		}
+	}
+	return samples, nil
+}
+
+func setCalibrationPolicy(result *Calibration, policy *CalibrationPolicy, fit int, best *calibrationSample) {
+	if best != nil && *best.quota <= fit {
+		policy.Fit = fit
+		policy.Low = *best.quota
+		policy.Status = statusPASS
+	} else {
+		reason := "pilot calibration did not produce a finite quota with a 10 to 40 percent throttled-period ratio; approved defaults remain in use"
+		if best != nil {
+			reason = "target-band quota exceeds fit policy; approved defaults remain in use"
+		}
+		policy.Limitation = &reason
+		result.Status = statusFAIL
+	}
 }
 
 func parseThrottleCounters(v map[string]string) (periods, throttled int64, err error) {

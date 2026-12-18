@@ -210,13 +210,42 @@ func Build(r Request) (Plan, error) {
 	if r.Family != modesLabel && r.Family != deltaLabel {
 		return p, errors.New("unknown matrix family")
 	}
-	if r.RunID == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Rep < 1 || r.ParentWeight < 1 || r.ParentWeight > 10000 || !filepath.IsAbs(r.WorkDir) || filepath.Clean(r.WorkDir) != r.WorkDir || r.Duration <= 0 || r.Warmup < 0 || r.Duration+r.Warmup > 3600 || math.IsNaN(r.Duration) || math.IsNaN(r.Warmup) || math.IsInf(r.Duration, 0) || math.IsInf(r.Warmup, 0) {
+	if invalidMatrixIdentity(&r) || invalidMatrixDuration(&r) {
 		return p, errors.New("invalid matrix request")
 	}
 	if _, err := scenarios.ModeMultiplier(r.Mode, 1, r.CPUs); err != nil {
 		return p, err
 	}
 	p = Plan{Request: r, Parents: map[string]string{}, Configs: map[string]tuning.GroupConfig{}, Groups: []Group{}, Workloads: []worker.Workload{}}
+	add := initializeGroupBuilder(&r, &p)
+	switch r.Family {
+	case modesLabel:
+		if err := addModeGroups(r, add); err != nil {
+			return Plan{}, err
+		}
+	case deltaLabel:
+		if err := validateDeltaArm(r); err != nil {
+			return Plan{}, err
+		}
+		if err := configureDeltaGroups(&r, &p, add); err != nil {
+			return Plan{}, err
+		}
+	}
+	if err := validatePlanConfiguration(&p); err != nil {
+		return Plan{}, err
+	}
+	return p, nil
+}
+
+func invalidMatrixIdentity(r *Request) bool {
+	return r.RunID == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Rep < 1 || r.ParentWeight < 1 || r.ParentWeight > 10000 || !filepath.IsAbs(r.WorkDir) || filepath.Clean(r.WorkDir) != r.WorkDir
+}
+
+func invalidMatrixDuration(r *Request) bool {
+	return r.Duration <= 0 || r.Warmup < 0 || r.Duration+r.Warmup > 3600 || math.IsNaN(r.Duration) || math.IsNaN(r.Warmup) || math.IsInf(r.Duration, 0) || math.IsInf(r.Warmup, 0)
+}
+
+func initializeGroupBuilder(r *Request, p *Plan) func(g Group, kind string, w scenarios.DeltaWorkload) error {
 	root := matrixRootLabel
 	p.Configs[root] = tuning.GroupConfig{Weight: r.ParentWeight, CPUMax: unlimitedCPUQuota, CPUSet: r.CPUSet, Subtree: true}
 	add := func(g Group, kind string, w scenarios.DeltaWorkload) error {
@@ -237,68 +266,66 @@ func Build(r Request) (Plan, error) {
 		p.Configs[g.Name] = tuning.GroupConfig{Weight: g.Weight, CPUMax: limit, Subtree: g.Subtree}
 		p.Groups = append(p.Groups, g)
 		if kind != "" && kind != "none" {
-			return addWorkload(&p, g.Name, kind, w)
+			return addWorkload(p, g.Name, kind, w)
 		}
 		return nil
 	}
-	switch r.Family {
-	case modesLabel:
-		if err := addModeGroups(r, add); err != nil {
-			return Plan{}, err
-		}
-	case deltaLabel:
-		if err := validateDeltaArm(r); err != nil {
-			return Plan{}, err
-		}
-		groups, err := scenarios.DeltaGroups(r.Scenario)
-		if err != nil {
-			return Plan{}, err
-		}
-		for _, g := range groups {
-			if err := add(Group{Name: g.Name, Kind: fieldGroup, Weight: g.Weight, CPUMax: g.CPUMax}, "", scenarios.DeltaWorkload{}); err != nil {
-				return Plan{}, err
-			}
-			for _, w := range g.Workloads {
-				if err := addWorkload(&p, g.Name, w.Kind, w); err != nil {
-					return Plan{}, err
-				}
-			}
-		}
-		switch r.Arm {
-		case "stock", "custom":
-			p.RequireGovernorUnloaded = true
-		case modeCustomNogov:
-			p.Governor = &tuning.GovernorConfig{}
-		case modeCustomGov:
-			v := r.Governor
-			if !v.Loaded {
-				return Plan{}, errors.New("governor arm requires loaded settings")
-			}
-			p.Governor = &v
-		}
-	}
+	return add
+}
+
+func validatePlanConfiguration(p *Plan) error {
 	for name, c := range p.Configs {
 		raw, err := jsonConfig(c)
 		if err != nil {
-			return Plan{}, err
+			return err
 		}
 		if err := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, raw); err != nil {
-			return Plan{}, err
+			return err
 		}
 	}
 	if p.Governor != nil {
 		raw, err := json.Marshal(p.Governor)
 		if err != nil {
-			return Plan{}, err
+			return err
 		}
 		if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
-			return Plan{}, err
+			return err
 		}
 	}
 	if len(p.Workloads) == 0 {
-		return Plan{}, errors.New("scenario has no workloads")
+		return errors.New("scenario has no workloads")
 	}
-	return p, nil
+	return nil
+}
+
+func configureDeltaGroups(r *Request, p *Plan, add func(g Group, kind string, w scenarios.DeltaWorkload) error) error {
+	groups, err := scenarios.DeltaGroups(r.Scenario)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if err := add(Group{Name: g.Name, Kind: fieldGroup, Weight: g.Weight, CPUMax: g.CPUMax}, "", scenarios.DeltaWorkload{}); err != nil {
+			return err
+		}
+		for _, w := range g.Workloads {
+			if err := addWorkload(p, g.Name, w.Kind, w); err != nil {
+				return err
+			}
+		}
+	}
+	switch r.Arm {
+	case "stock", "custom":
+		p.RequireGovernorUnloaded = true
+	case modeCustomNogov:
+		p.Governor = &tuning.GovernorConfig{}
+	case modeCustomGov:
+		v := r.Governor
+		if !v.Loaded {
+			return errors.New("governor arm requires loaded settings")
+		}
+		p.Governor = &v
+	}
+	return nil
 }
 
 func addModeGroups(r Request, add func(g Group, kind string, w scenarios.DeltaWorkload) error) error {
