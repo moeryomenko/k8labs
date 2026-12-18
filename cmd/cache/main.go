@@ -115,7 +115,7 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, item.URL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, item.URL, http.NoBody)
 	if err != nil {
 		return err
 	}

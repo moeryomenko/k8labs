@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -72,7 +73,7 @@ func TestOfflineWarmAbsentMirrorAndPreview(t *testing.T) {
 		t.Fatal("corruption previewed as reusable")
 	}
 	after, err := os.ReadFile(filepath.Join(dest, "files/a"))
-	if err != nil || string(before) != string(after) {
+	if err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("corruption modified: %v", err)
 	}
 }
