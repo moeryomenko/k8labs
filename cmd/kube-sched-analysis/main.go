@@ -242,7 +242,7 @@ func run(input, dir string) error {
 	if e != nil {
 		return e
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	rows, e := readPods(f)
 	if e != nil {
 		return e

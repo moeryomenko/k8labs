@@ -51,7 +51,7 @@ func loadService(path string) (guest.CPUService, error) {
 	if err != nil {
 		return zero, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, 65537))
 	if err != nil {
 		return zero, err

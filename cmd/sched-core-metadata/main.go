@@ -123,7 +123,7 @@ func run(args []string) error {
 		if e != nil {
 			return e
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		v, e := port(f)
 		if e == nil && v != "" {
 			fmt.Println(v)
