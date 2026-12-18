@@ -16,12 +16,12 @@ var CPUMetricColumns = []string{"block_id", "cell_id", "labels_json", "metric", 
 
 // CPUPhase generates the legacy marked synthetic pilot or confirmatory inputs.
 func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err error) {
-	if phase != "pilot" && phase != "confirmatory" {
+	if phase != modePilot && phase != modeConfirmatory {
 		return nil, nil, nil, fmt.Errorf("invalid synthetic phase")
 	}
 	const seed = 20261024
 	rng := New(seed)
-	if phase == "confirmatory" {
+	if phase == modeConfirmatory {
 		rng = New(seed + 1)
 	}
 	orderRng := New(seed)
@@ -61,15 +61,15 @@ func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err e
 			}
 			throttled := int(math.RoundToEven(150 * ratio))
 			usage := int64(math.RoundToEven(10 * effect * noise * 1000000))
-			base := map[string]string{"protocol": "cpu-limits-v1", "run_id": "synthetic-" + phase, "block_id": fmt.Sprintf("synthetic-%02d", block), "cell_id": c.ID, "synthetic": "true"}
+			base := map[string]string{valueProtocol: "cpu-limits-v1", fieldRunId: "synthetic-" + phase, fieldBlockId: fmt.Sprintf("synthetic-%02d", block), valueCellId: c.ID, modeSynthetic: "true"}
 			row := clone(base)
-			for k, v := range map[string]string{"phase": phase, "seed": strconv.Itoa(seed), "position": strconv.Itoa(pos + 1), "workload": c.Workload, "policy": c.Policy, "condition": c.Condition, "node": "synthetic-worker", "pod_uid": fmt.Sprintf("synthetic-%s-%d-%d", phase, block, pos+1), "status": "complete", "started_at": "2026-10-24T00:00:00Z", "finished_at": "2026-10-24T00:00:15Z"} {
+			for k, v := range map[string]string{fieldPhase: phase, fieldSeed: strconv.Itoa(seed), "position": strconv.Itoa(pos + 1), valueWorkload: c.Workload, valuePolicy: c.Policy, "condition": c.Condition, "node": "synthetic-worker", "pod_uid": fmt.Sprintf("synthetic-%s-%d-%d", phase, block, pos+1), commandStatus: "complete", "started_at": "2026-10-24T00:00:00Z", "finished_at": fixtureTimestamp} {
 				row[k] = v
 			}
 			blocks = append(blocks, row)
 			cg := func(key, val, unit, window string) {
 				x := clone(base)
-				for k, v := range map[string]string{"captured_at": "2026-10-24T00:00:15Z", "window": window, "level": "container_leaf", "path": "/synthetic/" + c.ID, "key": key, "value": val, "unit": unit} {
+				for k, v := range map[string]string{"captured_at": fixtureTimestamp, "window": window, "level": "container_leaf", "path": "/synthetic/" + c.ID, "key": key, valueKey: val, fieldUnit: unit} {
 					x[k] = v
 				}
 				cgroups = append(cgroups, x)
@@ -87,7 +87,7 @@ func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err e
 			}
 			metric := func(key, val, unit string) {
 				x := clone(base)
-				for k, v := range map[string]string{"timestamp": "2026-10-24T00:00:15Z", "source": "synthetic-workload", "metric": key, "value": val, "unit": unit, "labels_json": `{"synthetic":true}`} {
+				for k, v := range map[string]string{"timestamp": fixtureTimestamp, "source": "synthetic-workload", fieldMetric: key, valueKey: val, fieldUnit: unit, "labels_json": `{"synthetic":true}`} {
 					x[k] = v
 				}
 				metrics = append(metrics, x)

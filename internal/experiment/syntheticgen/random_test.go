@@ -55,7 +55,7 @@ func TestLinuxRowsMatchCapturedInputs(t *testing.T) {
 }
 
 func TestCPUPhaseMatchesCapturedSourceRows(t *testing.T) {
-	for _, phase := range []string{"pilot", "confirmatory"} {
+	for _, phase := range []string{modePilot, modeConfirmatory} {
 		t.Run(phase, func(t *testing.T) {
 			blocks, cgroups, metrics, err := CPUPhase(phase)
 			if err != nil {

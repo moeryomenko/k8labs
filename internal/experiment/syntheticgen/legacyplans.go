@@ -44,32 +44,32 @@ func shuffled(values []string, seed uint32) []string {
 func LegacyPlans() (map[string]any, error) {
 	out := map[string]any{}
 	const base = 20261015
-	profiles := []string{"least-allocated", "most-allocated", "topology-spread"}
+	profiles := []string{policyLeastAllocated, "most-allocated", policyTopologySpread}
 	blocks := []any{}
 	for b := 1; b <= 5; b++ {
 		order := shuffled(profiles, base+uint32(b))
-		result := []string{"least-allocated"}
+		result := []string{policyLeastAllocated}
 		for _, p := range order {
-			if p != "least-allocated" {
+			if p != policyLeastAllocated {
 				result = append(result, p)
 			}
 		}
-		blocks = append(blocks, map[string]any{"block": b, "printed_seed": base + b, "order": result})
+		blocks = append(blocks, map[string]any{fieldBlock: b, "printed_seed": base + b, "order": result})
 	}
-	out["kube-sched.json"] = map[string]any{"base_seed": base, "blocks": blocks}
+	out["kube-sched.json"] = map[string]any{fieldBaseSeed: base, valueBlocks: blocks}
 	arms := shuffled(linuxSchedulers, base)
 	blocks = []any{}
 	for b := 1; b <= 5; b++ {
 		order := append(append([]string{}, arms[b-1:]...), arms[:b-1]...)
-		blocks = append(blocks, map[string]any{"block": b, "printed_seed": base + b, "order": order})
+		blocks = append(blocks, map[string]any{fieldBlock: b, "printed_seed": base + b, "order": order})
 	}
-	out["linux-sched.json"] = map[string]any{"base_seed": base, "scenario": "http", "legacy_preview_only": true, "blocks": blocks}
+	out["linux-sched.json"] = map[string]any{fieldBaseSeed: base, "scenario": "http", "legacy_preview_only": true, valueBlocks: blocks}
 	rng := New(20261024)
 	blocks = []any{}
 	for b := 1; b <= 2; b++ {
-		blocks = append(blocks, map[string]any{"block": b, "cells": sampleCells(rng)})
+		blocks = append(blocks, map[string]any{fieldBlock: b, "cells": sampleCells(rng)})
 	}
-	out["cpu-limits.json"] = map[string]any{"seed": 20261024, "blocks": blocks}
+	out["cpu-limits.json"] = map[string]any{fieldSeed: 20261024, valueBlocks: blocks}
 	factors := []struct {
 		name   string
 		levels []int
@@ -97,15 +97,15 @@ func LegacyPlans() (map[string]any, error) {
 	chosen := append([]map[string]int(nil), rest[:3]...)
 	New(17).Shuffle(len(chosen), func(i, j int) { chosen[i], chosen[j] = chosen[j], chosen[i] })
 	chosen = append([]map[string]int{baseline}, chosen...)
-	frac := map[string]any{"cells": chosen, "design": "fractional", "full_cells": 12, "planned_cells": 4, "preview": map[string]any{"estimated_cpu_millicore_seconds": 2400000, "estimated_seconds": 4800, "full_trials": 24, "planned_trials": 8}, "repetitions": 2, "seed": 17, "total_trials": 8}
+	frac := map[string]any{"cells": chosen, "design": "fractional", "full_cells": 12, "planned_cells": 4, "preview": map[string]any{"estimated_cpu_millicore_seconds": 2400000, "estimated_seconds": 4800, "full_trials": 24, "planned_trials": 8}, "repetitions": 2, fieldSeed: 17, "total_trials": 8}
 	out["cpu-limits-phase8.json"] = map[string]any{"ordered_factors": ordered, "budget_cap": 8, "default_exit": 2, "fractional": frac}
-	for _, family := range []string{"modes", "delta", "delta-steal"} {
+	for _, family := range []string{modesLabel, deltaLabel, "delta-steal"} {
 		var p kernel.Preview
 		var err error
 		switch family {
-		case "modes":
+		case modesLabel:
 			p, err = kernel.Modes(1, 20261024)
-		case "delta":
+		case deltaLabel:
 			p, err = kernel.Delta(1, 20261024)
 		default:
 			p, err = kernel.Steal(1, 20261024)
@@ -122,39 +122,39 @@ func LegacyPlans() (map[string]any, error) {
 			scenarioNames = append(scenarioNames, cell.Scenario)
 			groups := make([]any, 0, len(cell.Groups))
 			for _, g := range cell.Groups {
-				if family == "modes" {
-					groups = append(groups, map[string]any{"name": g.Name, "kind": g.Kind, "parent": g.Parent, "subtree": g.Subtree, "threads": g.Threads, "weight": g.Weight, "workload": g.Workload, "cpu_max": g.CPUMax})
+				if family == modesLabel {
+					groups = append(groups, map[string]any{nameKey: g.Name, fieldKind: g.Kind, "parent": g.Parent, "subtree": g.Subtree, valueThreads: g.Threads, "weight": g.Weight, valueWorkload: g.Workload, "cpu_max": g.CPUMax})
 				} else {
 					workloads := []any{}
 					switch g.Workload {
-					case "cpu":
-						workloads = append(workloads, map[string]any{"kind": "cpu", "threads": g.Threads})
+					case fieldCpu:
+						workloads = append(workloads, map[string]any{fieldKind: fieldCpu, valueThreads: g.Threads})
 					case "periodic":
-						workloads = append(workloads, map[string]any{"kind": "periodic", "threads": g.Threads, "burn_us": g.BurnUS, "period_us": g.PeriodUS})
-					case "wakeup":
-						workloads = append(workloads, map[string]any{"kind": "wakeup", "interval_us": g.IntervalUS})
-					case "churn":
-						workloads = append(workloads, map[string]any{"kind": "churn", "rate": g.Rate, "work_us": g.BurnUS})
+						workloads = append(workloads, map[string]any{fieldKind: "periodic", valueThreads: g.Threads, "burn_us": g.BurnUS, "period_us": g.PeriodUS})
+					case workloadWakeup:
+						workloads = append(workloads, map[string]any{fieldKind: workloadWakeup, "interval_us": g.IntervalUS})
+					case workloadChurn:
+						workloads = append(workloads, map[string]any{fieldKind: workloadChurn, "rate": g.Rate, "work_us": g.BurnUS})
 					case "pingpong":
-						workloads = append(workloads, map[string]any{"kind": "pingpong", "burn_us": g.BurnUS})
+						workloads = append(workloads, map[string]any{fieldKind: "pingpong", "burn_us": g.BurnUS})
 					case "cpu+wakeup":
-						workloads = append(workloads, map[string]any{"kind": "cpu", "threads": g.Threads}, map[string]any{"kind": "wakeup", "interval_us": g.IntervalUS})
+						workloads = append(workloads, map[string]any{fieldKind: fieldCpu, valueThreads: g.Threads}, map[string]any{fieldKind: workloadWakeup, "interval_us": g.IntervalUS})
 					default:
 						return nil, fmt.Errorf("unknown legacy workload %s", g.Workload)
 					}
-					groups = append(groups, map[string]any{"name": g.Name, "weight": g.Weight, "cpu_max": g.CPUMax, "workloads": workloads})
+					groups = append(groups, map[string]any{nameKey: g.Name, "weight": g.Weight, "cpu_max": g.CPUMax, "workloads": workloads})
 				}
 			}
 			scenarios[cell.Scenario] = groups
 		}
-		if family == "delta" {
-			scenarioNames = []string{"wakeup", "slice", "fairness", "quota", "churn"}
+		if family == deltaLabel {
+			scenarioNames = []string{workloadWakeup, "slice", "fairness", "quota", workloadChurn}
 		}
-		plan := map[string]any{"run_id": "fixture", "reps": []any{}, "scenarios": scenarios, "duration_s": 8.0, "warmup_s": 2.0}
+		plan := map[string]any{fieldRunId: "fixture", "reps": []any{}, "scenarios": scenarios, "duration_s": 8.0, "warmup_s": 2.0}
 		reps := []any{}
-		if family == "modes" {
+		if family == modesLabel {
 			modes := []string{"up", "smp", "concur", "max", "tasks"}
-			plan["modes"] = modes
+			plan[modesLabel] = modes
 			plan["cooldown_s"] = 1.0
 			for rep := 1; rep <= 3; rep++ {
 				reps = append(reps, map[string]any{"rep": rep, "mode_order": shuffled(modes, 20261024+uint32(rep))})
@@ -164,7 +164,7 @@ func LegacyPlans() (map[string]any, error) {
 			if family == "delta-steal" {
 				plan["arm"] = "custom-gov"
 			}
-			plan["block"] = "01"
+			plan[fieldBlock] = "01"
 			plan["cooldown_s"] = 0.5
 			plan["parent_weight"] = 10000
 			for rep := 1; rep <= 3; rep++ {
@@ -172,7 +172,7 @@ func LegacyPlans() (map[string]any, error) {
 			}
 		}
 		plan["reps"] = reps
-		out["sched-core-"+family+".json"] = map[string]any{"base_seed": 20261024, "plan": plan}
+		out["sched-core-"+family+".json"] = map[string]any{fieldBaseSeed: 20261024, "plan": plan}
 	}
 	return out, nil
 }

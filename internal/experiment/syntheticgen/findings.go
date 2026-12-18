@@ -26,7 +26,7 @@ func Findings(ctx context.Context) (map[string]any, error) {
 	freezeCase := map[string]any{"inputs": map[string]any{"policies_status": policyStatus, "sample_size": map[string]any{}}, "legacy_freeze_exit": 1, "legacy_dry_run_exit": 0, "legacy_planned_cells": len(cpulimits.Cells()), "required_go_behavior": "Reject the run before any side effects"}
 	workers := []any{}
 	for _, name := range []string{"w1", "w2", "w3"} {
-		workers = append(workers, map[string]any{"metadata": map[string]any{"name": name, "labels": map[string]any{}}, "status": map[string]any{"allocatable": map[string]string{"cpu": "2", "memory": "4Gi"}}})
+		workers = append(workers, map[string]any{"metadata": map[string]any{nameKey: name, "labels": map[string]any{}}, commandStatus: map[string]any{"allocatable": map[string]string{fieldCpu: "2", "memory": "4Gi"}}})
 	}
 	fit := len(workers) * 2000 / 500
 	names := make([]string, fit+3)
@@ -44,16 +44,16 @@ func Findings(ctx context.Context) (map[string]any, error) {
 		} else {
 			missing = append(missing, "'"+name+"'")
 		}
-		observed[i] = map[string]any{"metadata": map[string]any{"name": name, "uid": fmt.Sprintf("uid-%d", i), "creationTimestamp": "2026-01-01T00:00:00Z"}, "spec": spec, "status": map[string]any{"phase": phase, "conditions": []any{map[string]any{"type": "PodScheduled", "status": status, "reason": reason, "lastTransitionTime": "2026-01-01T00:00:02Z"}}}}
+		observed[i] = map[string]any{"metadata": map[string]any{nameKey: name, "uid": fmt.Sprintf("uid-%d", i), "creationTimestamp": "2026-01-01T00:00:00Z"}, "spec": spec, commandStatus: map[string]any{fieldPhase: phase, "conditions": []any{map[string]any{"type": "PodScheduled", commandStatus: status, "reason": reason, "lastTransitionTime": "2026-01-01T00:00:02Z"}}}}
 	}
 	start, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:00Z")
 	end, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:02Z")
 	latency := end.Sub(start)
 	legacyRows := [][]string{}
 	for _, name := range names[:3] {
-		legacyRows = append(legacyRows, []string{"1", "topology-spread", name, fmt.Sprintf("%.3f", latency.Seconds()), "0", "1"})
+		legacyRows = append(legacyRows, []string{"1", policyTopologySpread, name, fmt.Sprintf("%.3f", latency.Seconds()), "0", "1"})
 	}
-	result := map[string]any{"synthetic": true, "workers": workers, "existing_usage": map[string]any{}, "capacity": map[string]any{"matrix": "least-allocated", "submitted": names, "observed": observed, "legacy_outcome": "placement burst unresolved; Pods not scheduled within 0s: [" + strings.Join(missing, ", ") + "]", "legacy_rows": 0, "go_expectation_after_verified_stability": map[string]any{"bound": fit, "unschedulable": len(names) - fit}}, "clock": map[string]any{"matrix": "topology-spread", "submitted": names[:3], "observed": observed[:3], "client_unix_seconds": start.Unix(), "legacy_rows": legacyRows, "expected_ms": latency.Milliseconds()}}
+	result := map[string]any{modeSynthetic: true, "workers": workers, "existing_usage": map[string]any{}, "capacity": map[string]any{"matrix": policyLeastAllocated, "submitted": names, "observed": observed, "legacy_outcome": "placement burst unresolved; Pods not scheduled within 0s: [" + strings.Join(missing, ", ") + "]", "legacy_rows": 0, "go_expectation_after_verified_stability": map[string]any{"bound": fit, "unschedulable": len(names) - fit}}, "clock": map[string]any{"matrix": policyTopologySpread, "submitted": names[:3], "observed": observed[:3], "client_unix_seconds": start.Unix(), "legacy_rows": legacyRows, "expected_ms": latency.Milliseconds()}}
 	data, err := json.Marshal(result)
 	if err != nil {
 		return nil, err
