@@ -56,29 +56,47 @@ func ReadInventory(data []byte) (Inventory, error) {
 	}
 	seen := map[string]bool{}
 	for _, a := range v.Artifacts {
-		if a.ID == "" || !safePath(a.CachePath) || seen[a.CachePath] || len(a.SHA256) != 64 {
-			return Inventory{}, fmt.Errorf("invalid artifact %q", a.ID)
-		}
-		if _, err = hex.DecodeString(a.SHA256); err != nil || strings.ToLower(a.SHA256) != a.SHA256 {
-			return Inventory{}, fmt.Errorf("invalid artifact digest %q", a.ID)
-		}
-		u, urlErr := url.Parse(a.URL)
-		if urlErr != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
-			return Inventory{}, fmt.Errorf("invalid artifact URL %q", a.ID)
+		if err := validateInventoryArtifact(seen, a); err != nil {
+			return Inventory{}, err
 		}
 		seen[a.CachePath] = true
 	}
-	for _, im := range v.Images {
+	if err := validateInventoryImages(seen, v.Images); err != nil {
+		return Inventory{}, err
+	}
+	return Inventory{digest, v.Artifacts, v.Images}, nil
+}
+
+func validateInventoryImages(seen map[string]bool, images []Image) error {
+	for _, im := range images {
 		dig, digErr := validateInventoryImage(seen, im)
 		if digErr != nil {
-			return Inventory{}, digErr
+			return digErr
 		}
-		if _, err = hex.DecodeString(dig); err != nil {
-			return Inventory{}, fmt.Errorf("invalid image digest %q", im.ID)
+		if _, err := hex.DecodeString(dig); err != nil {
+			return fmt.Errorf("invalid image digest %q", im.ID)
 		}
 		seen[im.CachePath] = true
 	}
-	return Inventory{digest, v.Artifacts, v.Images}, nil
+	return nil
+}
+
+func validateInventoryArtifact(seen map[string]bool, a Artifact) error {
+	if a.ID == "" || !safePath(a.CachePath) || seen[a.CachePath] || len(a.SHA256) != 64 {
+		return fmt.Errorf("invalid artifact %q", a.ID)
+	}
+	if _, err := hex.DecodeString(a.SHA256); err != nil || strings.ToLower(a.SHA256) != a.SHA256 {
+		return fmt.Errorf("invalid artifact digest %q", a.ID)
+	}
+	if !validArtifactURL(a.URL) {
+		return fmt.Errorf("invalid artifact URL %q", a.ID)
+	}
+	return nil
+}
+
+func validArtifactURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
 }
 
 func validateInventoryImage(seen map[string]bool, im Image) (string, error) {

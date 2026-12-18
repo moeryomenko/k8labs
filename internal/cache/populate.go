@@ -25,13 +25,7 @@ func PopulateFromDir(root, mirror string, lock []byte) (string, error) {
 }
 
 func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if !filepath.IsAbs(root) || (mirror != "" && !filepath.IsAbs(mirror)) {
-		return "", fmt.Errorf("cache and mirror must be absolute")
-	}
-	if err := isolatedRoot(root, true); err != nil {
+	if err := validatePopulationPaths(ctx, root, mirror); err != nil {
 		return "", err
 	}
 	i, err := ReadInventory(lock)
@@ -168,6 +162,19 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 		return "", err
 	}
 	return destination, nil
+}
+
+func validatePopulationPaths(ctx context.Context, root, mirror string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !filepath.IsAbs(root) || (mirror != "" && !filepath.IsAbs(mirror)) {
+		return fmt.Errorf("cache and mirror must be absolute")
+	}
+	if err := isolatedRoot(root, true); err != nil {
+		return err
+	}
+	return nil
 }
 
 func copyMirrorFile(src *os.Root, generation, name string) error {
@@ -415,8 +422,8 @@ func PreviewPopulation(ctx context.Context, root, mirror string, lock []byte) (d
 	destination := i.Directory(root)
 	st, err := os.Lstat(destination)
 	if err == nil {
-		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
-			return "", false, fmt.Errorf("existing generation is not a real directory")
+		if err := validatePopulationDirectory(st); err != nil {
+			return "", false, err
 		}
 		lease, err := lockStore(ctx, root, false)
 		if err != nil {
@@ -432,6 +439,13 @@ func PreviewPopulation(ctx context.Context, root, mirror string, lock []byte) (d
 		return "", false, err
 	}
 	return previewColdPopulation(ctx, mirror, lock, destination)
+}
+
+func validatePopulationDirectory(st os.FileInfo) error {
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("existing generation is not a real directory")
+	}
+	return nil
 }
 
 func previewColdPopulation(ctx context.Context, mirror string, lock []byte, destination string) (path string, warm bool, resultErr error) {

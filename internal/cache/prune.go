@@ -47,8 +47,8 @@ func pruneUnderLease(ctx context.Context, root, active string, dry bool, r *os.R
 	if err != nil {
 		return nil, err
 	}
-	if !stLocks.IsDir() || stLocks.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("cache locks is not a real directory")
+	if err := validateLockDirectory(stLocks); err != nil {
+		return nil, err
 	}
 	locks, err := r.OpenRoot("locks")
 	if os.IsNotExist(err) {
@@ -58,6 +58,13 @@ func pruneUnderLease(ctx context.Context, root, active string, dry bool, r *os.R
 		return nil, err
 	}
 	return pruneLockedGenerations(ctx, root, active, dry, locks)
+}
+
+func validateLockDirectory(stLocks os.FileInfo) error {
+	if !stLocks.IsDir() || stLocks.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("cache locks is not a real directory")
+	}
+	return nil
 }
 
 func pruneLockedGenerations(ctx context.Context, root, active string, dry bool, locks *os.Root) ([]string, error) {
