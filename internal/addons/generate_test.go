@@ -17,8 +17,8 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, addon := range []string{"rbac", "coredns", "cilium"} {
-		inputs, err := discover(root, addon, addon == "cilium")
+	for _, addon := range []string{"rbac", "coredns", ciliumLabel} {
+		inputs, err := discover(root, addon, addon == ciliumLabel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 				}
 				delete(remaining, key)
 			}
-			if addon == "cilium" && sum > DefaultLimit {
+			if addon == ciliumLabel && sum > DefaultLimit {
 				t.Fatalf("oversized %s", name)
 			}
 		}
@@ -83,7 +83,7 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 }
 func TestRejectsDuplicatesOversizedAndSymlink(t *testing.T) {
 	root := t.TempDir()
-	for _, name := range []string{"rbac", "coredns", "cilium"} {
+	for _, name := range []string{"rbac", "coredns", ciliumLabel} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
 		}

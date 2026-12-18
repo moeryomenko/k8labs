@@ -30,7 +30,7 @@ func verify(ctx context.Context, reader client.Reader, expected Identity) error 
 		return errors.New("missing cluster reader or identity")
 	}
 	var ns corev1.Namespace
-	if err := reader.Get(ctx, client.ObjectKey{Name: "kube-system"}, &ns); err != nil {
+	if err := reader.Get(ctx, client.ObjectKey{Name: kubeSystemNamespace}, &ns); err != nil {
 		return err
 	}
 	if ns.UID != expected.SystemNamespaceUID {

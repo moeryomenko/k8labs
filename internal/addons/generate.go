@@ -105,13 +105,13 @@ func Generate(root string, limit int, cluster string) (map[string][]byte, error)
 		return nil, errors.New("positive cilium limit and cluster name required")
 	}
 	files := map[string][]byte{}
-	for _, addon := range []string{"rbac", "coredns", "cilium"} {
-		entries, err := discover(root, addon, addon == "cilium")
+	for _, addon := range []string{"rbac", "coredns", ciliumLabel} {
+		entries, err := discover(root, addon, addon == ciliumLabel)
 		if err != nil {
 			return nil, err
 		}
 		groups := [][]entry{}
-		if addon != "cilium" {
+		if addon != ciliumLabel {
 			groups = append(groups, entries)
 		} else {
 			var size int
@@ -131,7 +131,7 @@ func Generate(root string, limit int, cluster string) (map[string][]byte, error)
 		names := []string{}
 		for i, g := range groups {
 			name := addon + "-manifests"
-			if addon == "cilium" {
+			if addon == ciliumLabel {
 				name = fmt.Sprintf("%s-%d", name, i+1)
 			}
 			names = append(names, name)

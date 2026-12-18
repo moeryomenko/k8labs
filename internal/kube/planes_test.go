@@ -16,12 +16,12 @@ func TestPlaneBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	mk := func(id types.UID) *corev1.Namespace {
-		return &corev1.Namespace{Name: "kube-system", UID: id}
+		return &corev1.Namespace{Name: kubeSystemNamespace, UID: id}
 	}
 	a := fake.NewClientBuilder().WithScheme(s).WithObjects(mk("a")).Build()
 	b := fake.NewClientBuilder().WithScheme(s).WithObjects(mk("b")).Build()
 	ctx := context.Background()
-	if _, err := BindManagement(ctx, a, a, Identity{SystemNamespaceUID: "other"}); err == nil {
+	if _, err := BindManagement(ctx, a, a, Identity{SystemNamespaceUID: otherLabel}); err == nil {
 		t.Fatal("wrong identity accepted")
 	}
 	m, err := BindManagement(ctx, a, a, Identity{SystemNamespaceUID: "a"})

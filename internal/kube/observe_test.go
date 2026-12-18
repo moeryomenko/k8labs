@@ -14,7 +14,7 @@ func TestObserveNodesFreshIdentityAndReadiness(t *testing.T) {
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	ns := &corev1.Namespace{Name: "kube-system", UID: "c"}
+	ns := &corev1.Namespace{Name: kubeSystemNamespace, UID: "c"}
 	node := &corev1.Node{Name: "worker", UID: "n", Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ns, node).Build()
 	w, err := BindWorkload(context.Background(), c, c, Identity{SystemNamespaceUID: "c"})
