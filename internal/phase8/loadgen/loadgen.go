@@ -74,20 +74,15 @@ func (c Config) Validate() error {
 	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("invalid target URL")
 	}
+	return validateLoadMode(c)
+}
+
+func validateLoadMode(c Config) error {
 	if c.Mode != openLabel && c.Mode != closedLabel {
 		return errors.New("mode must be open or closed")
 	}
-	if c.Mix != "read-heavy" && c.Mix != "write-heavy" && c.Mix != modeBalanced && c.Mix != "cpu-heavy" {
-		return errors.New("invalid mix")
-	}
-	if c.Duration <= 0 || c.Duration > 24*time.Hour || c.Warmup < 0 || c.Warmup > 24*time.Hour || c.Timeout <= 0 || c.Timeout > 5*time.Minute {
-		return errors.New("invalid duration or timeout")
-	}
-	if c.Concurrency < 1 || c.Concurrency > 4096 {
-		return errors.New("concurrency must be 1..4096")
-	}
-	if c.Mode == openLabel && (math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
-		return errors.New("invalid or excessive offered rate")
+	if err := validateWorkloadLimits(c); err != nil {
+		return err
 	}
 	return nil
 }
@@ -154,14 +149,15 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 		if measured || late {
 			mu.Lock()
 			maxSlip = math.Max(maxSlip, o.slip)
-			if late {
+			switch {
+			case late:
 				lateCount++
 				if !o.ok {
 					lateErrors++
 				}
-			} else if len(outcomes) < 1_000_000 {
+			case len(outcomes) < 1_000_000:
 				outcomes = append(outcomes, o)
-			} else {
+			default:
 				overflow = true
 			}
 			mu.Unlock()
@@ -237,17 +233,18 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	}
 	r.LatencyMS = summarize(values)
 	var reason string
-	if r.Completed == 0 {
+	switch {
+	case r.Completed == 0:
 		reason = "no requests completed in the measured window"
-	} else if r.ErrorsAfterWindow > 0 {
+	case r.ErrorsAfterWindow > 0:
 		reason = "requests started in the measured window failed after it ended"
-	} else if overflow {
+	case overflow:
 		reason = "measurement exceeds the sample limit"
-	} else if c.Mode == openLabel && dropped {
+	case c.Mode == openLabel && dropped:
 		reason = "generator could not sustain the offered load: scheduler capacity exceeded"
-	} else if c.Mode == openLabel && r.AchievedRateRPS/c.Rate < .9 {
+	case c.Mode == openLabel && r.AchievedRateRPS/c.Rate < .9:
 		reason = fmt.Sprintf("generator could not sustain the offered load: offered %.2f rps, achieved %.2f rps (%.1f%% short)", c.Rate, r.AchievedRateRPS, (1-r.AchievedRateRPS/c.Rate)*100)
-	} else if c.Mode == openLabel && r.ErrorRatio > .5 {
+	case c.Mode == openLabel && r.ErrorRatio > .5:
 		reason = fmt.Sprintf("%d of %d requests failed; the load generator cannot characterise a failing target", r.Errors, r.Completed)
 	}
 	if c.Mode == openLabel {
@@ -270,4 +267,28 @@ func summarize(values []float64) Latency {
 		sum += v
 	}
 	return Latency{values[0], at(.5), at(.9), at(.99), at(.999), values[len(values)-1], sum / float64(len(values))}
+}
+
+func validateWorkloadLimits(c Config) error {
+	if c.Mix != "read-heavy" && c.Mix != "write-heavy" && c.Mix != modeBalanced && c.Mix != "cpu-heavy" {
+		return errors.New("invalid mix")
+	}
+	return validateLoadTiming(c)
+}
+
+func validateLoadTiming(c Config) error {
+	if c.Duration <= 0 || c.Duration > 24*time.Hour || c.Warmup < 0 || c.Warmup > 24*time.Hour || c.Timeout <= 0 || c.Timeout > 5*time.Minute {
+		return errors.New("invalid duration or timeout")
+	}
+	return validateLoadConcurrency(c)
+}
+
+func validateLoadConcurrency(c Config) error {
+	if c.Concurrency < 1 || c.Concurrency > 4096 {
+		return errors.New("concurrency must be 1..4096")
+	}
+	if c.Mode == openLabel && (math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
+		return errors.New("invalid or excessive offered rate")
+	}
+	return nil
 }

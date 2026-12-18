@@ -16,21 +16,27 @@ func EvaluateTrials(trials []phase8.Trial, capacity int) (phase8.Bracket, error)
 	if capacity < 1 {
 		return phase8.Bracket{}, errors.New("invalid node capacity")
 	}
+	var previousLimit int
 	for i, trial := range trials {
 		if trial.LimitMillicores < 1 {
 			return phase8.Bracket{}, errors.New("invalid trial limit")
 		}
-		if i > 0 && trial.LimitMillicores <= trials[i-1].LimitMillicores {
+		if i > 0 && trial.LimitMillicores <= previousLimit {
 			return phase8.Bracket{}, errors.New("trial limits must strictly increase")
 		}
 		if trial.LimitMillicores > capacity {
 			return phase8.Bracket{}, fmt.Errorf("trial limit %dm exceeds node capacity %dm", trial.LimitMillicores, capacity)
 		}
+		previousLimit = trial.LimitMillicores
 	}
 	bracket, err := phase8.EvaluateTrials(trials, capacity)
 	if err == nil {
 		return bracket, nil
 	}
+	return classifyTrials(trials, capacity, err)
+}
+
+func classifyTrials(trials []phase8.Trial, capacity int, err error) (phase8.Bracket, error) {
 	allInvalid := true
 	anyPass := false
 	for _, trial := range trials {

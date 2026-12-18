@@ -43,20 +43,7 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 		if reason == "" {
 			reason = "load generator reported the run invalid"
 		}
-		if o.CompletedRequests > 0 && o.TargetReached != nil && *o.TargetReached {
-			m := failedRequests.FindStringSubmatch(reason)
-			if m != nil {
-				n, e1 := strconv.ParseUint(m[1], 10, 64)
-				d, e2 := strconv.ParseUint(m[2], 10, 64)
-				if e1 == nil && e2 == nil && d > 0 && n <= d {
-					share := float64(n) / float64(d)
-					if share >= threshold {
-						return phase8.BreachesSLO, fmt.Sprintf("service failed %.1f%% of offered requests, at or above the %.0f%% breach threshold: %s", share*100, threshold*100, reason), nil
-					}
-				}
-			}
-		}
-		return phase8.Invalid, "load generator invalid: " + reason, nil
+		return classifyLoadFailure(o, threshold, reason)
 	}
 	if o.CompletedRequests < 1 {
 		return phase8.Invalid, "no requests completed in the measured window", nil
@@ -65,21 +52,30 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 	if required == nil {
 		required = []string{"p50_latency_ms", p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio, "cpu_usage_millicores", "throttled_ms_per_second"}
 	}
-	var missing []string
-	for _, name := range required {
-		value, ok := fields[name]
-		if !ok {
-			return "", "", fmt.Errorf("unknown required field %q", name)
-		}
-		if value == nil {
-			missing = append(missing, name)
+	return evaluateSLO(o, slo, required, fields)
+}
+
+func classifyLoadFailure(o Observation, threshold float64, reason string) (phase8.Outcome, string, error) {
+	if o.CompletedRequests > 0 && o.TargetReached != nil && *o.TargetReached {
+		m := failedRequests.FindStringSubmatch(reason)
+		if m != nil {
+			n, e1 := strconv.ParseUint(m[1], 10, 64)
+			d, e2 := strconv.ParseUint(m[2], 10, 64)
+			if e1 == nil && e2 == nil && d > 0 && n <= d {
+				share := float64(n) / float64(d)
+				if share >= threshold {
+					return phase8.BreachesSLO, fmt.Sprintf("service failed %.1f%% of offered requests, at or above the %.0f%% breach threshold: %s", share*100, threshold*100, reason), nil
+				}
+			}
 		}
 	}
-	// These four fields are always needed to evaluate objectives.
-	for _, name := range []string{p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio} {
-		if fields[name] == nil && !contains(missing, name) {
-			missing = append(missing, name)
-		}
+	return phase8.Invalid, "load generator invalid: " + reason, nil
+}
+
+func evaluateSLO(o Observation, slo SLO, required []string, fields map[string]*float64) (phase8.Outcome, string, error) {
+	missing, missingErr := collectSLOFields(required, fields)
+	if missingErr != nil {
+		return "", "", missingErr
 	}
 	if len(missing) > 0 {
 		return phase8.Invalid, "missing measurement(s): " + strings.Join(missing, ", "), nil
@@ -106,6 +102,26 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 		return phase8.BreachesSLO, strings.Join(breaches, "; "), nil
 	}
 	return phase8.MeetsSLO, "all objectives met", nil
+}
+
+func collectSLOFields(required []string, fields map[string]*float64) ([]string, error) {
+	var missing []string
+	for _, name := range required {
+		value, ok := fields[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown required field %q", name)
+		}
+		if value == nil {
+			missing = append(missing, name)
+		}
+	}
+	// These four fields are always needed to evaluate objectives.
+	for _, name := range []string{p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio} {
+		if fields[name] == nil && !contains(missing, name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing, nil
 }
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 func contains(values []string, target string) bool {

@@ -44,13 +44,13 @@ func Measure(ctx context.Context, backend CellBackend, cell Cell, slo SLO, thres
 	if backend == nil || cell.ID == "" || cell.Mix == "" || cell.LimitMillicores < 1 || cell.RequestMillicores < 1 || cell.RequestMillicores > cell.LimitMillicores {
 		return result, errors.New("invalid cell or backend")
 	}
-	if err = validateSLO(slo, threshold); err != nil {
+	if err := validateSLO(slo, threshold); err != nil {
 		return result, err
 	}
 	if _, ok := ctx.Deadline(); !ok {
 		return result, errors.New("measurement requires a deadline")
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	defer func() {
@@ -60,17 +60,17 @@ func Measure(ctx context.Context, backend CellBackend, cell Cell, slo SLO, thres
 			err = errors.Join(err, fmt.Errorf("cleanup: %w", cleanupErr))
 		}
 	}()
-	if err = backend.Prepare(ctx, cell); err != nil {
+	if err := backend.Prepare(ctx, cell); err != nil {
 		return result, err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	identity, e := backend.Ready(ctx, cell)
 	if e != nil {
 		return result, e
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	if identity.PodName == "" || identity.PodUID == "" || identity.Node == "" || identity.NodeCapacityMillicores < cell.LimitMillicores {
@@ -83,28 +83,28 @@ func Measure(ctx context.Context, backend CellBackend, cell Cell, slo SLO, thres
 	if !reached {
 		return result, errors.New("target did not become reachable")
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	before, e := backend.Sample(ctx, identity)
 	if e != nil {
 		return result, e
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	load, e := backend.Load(ctx, cell, identity)
 	if e != nil {
 		return result, e
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	after, e := backend.Sample(ctx, identity)
 	if e != nil {
 		return result, e
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	cpu, e := DeriveCPUMetrics(before, after, cell.LimitMillicores)

@@ -71,52 +71,27 @@ func AnalyzeOffline(input OfflineInput) (OfflineReport, error) {
 	if input.Format != "k8labs.phase8-pilot-input/v1" || input.NodeCapacityMillicores < 1 || input.MaxLimitMillicores > 250 || input.MaxCells < 1 || input.MaxCells > 2 {
 		return OfflineReport{}, errors.New("invalid pilot input or active budget")
 	}
+	return evaluateOfflineTrials(input)
+}
+
+func evaluateOfflineTrials(input OfflineInput) (OfflineReport, error) {
 	capLimit := min(input.NodeCapacityMillicores, input.MaxLimitMillicores)
 	limits, err := phase8.PlanLimits(input.MinLimitMillicores, capLimit, input.Growth, input.MaxCells)
 	if err != nil {
 		return OfflineReport{}, err
 	}
-	if input.SLO.MaxP99LatencyMS == nil || input.SLO.MinThroughputRPS == nil || input.SLO.MaxErrorRatio == nil || input.SLO.MinAvailabilityRatio == nil {
-		return OfflineReport{}, errors.New("missing SLO threshold")
-	}
-	slo := SLO{*input.SLO.MaxP99LatencyMS, *input.SLO.MinThroughputRPS, *input.SLO.MaxErrorRatio, *input.SLO.MinAvailabilityRatio}
-	if err = validateSLO(slo, .5); err != nil {
-		return OfflineReport{}, err
-	}
-	if len(input.Measurements) == 0 || len(input.Measurements) > len(limits) {
-		return OfflineReport{}, errors.New("invalid measurement count")
+	slo, sloErr := validateOfflineInputs(input, limits)
+	if sloErr != nil {
+		return OfflineReport{}, sloErr
 	}
 	report := OfflineReport{Format: "k8labs.phase8-pilot-report/v1", Scope: "offline supplied measurements", PlannedLimits: limits}
 	for i, m := range input.Measurements {
-		if m.LimitMillicores != limits[i] || m.Before == nil || m.After == nil || m.Load == nil || m.TargetReached == nil {
-			return OfflineReport{}, fmt.Errorf("missing or out-of-order measurement %d", i+1)
-		}
-		if !*m.TargetReached {
-			return OfflineReport{}, fmt.Errorf("target was not reached for measurement %d", i+1)
-		}
-		before, err := m.Before.sample()
-		if err != nil {
+		if err := validateOfflineMeasurement(limits, i, m); err != nil {
 			return OfflineReport{}, err
 		}
-		after, err := m.After.sample()
-		if err != nil {
-			return OfflineReport{}, err
-		}
-		if m.Load.Completed == nil || m.Load.Errors == nil || m.Load.Valid == nil {
-			return OfflineReport{}, errors.New("missing load report fields")
-		}
-		cpu, err := DeriveCPUMetrics(before, after, m.LimitMillicores)
-		if err != nil {
-			return OfflineReport{}, err
-		}
-		load := LoadReport{m.Load.P50LatencyMS, m.Load.P99LatencyMS, m.Load.AchievedRateRPS, m.Load.ErrorRatio, *m.Load.Completed, *m.Load.Errors, *m.Load.Valid, m.Load.InvalidReason}
-		obs, err := ObservationFrom(load, cpu, m.TargetReached)
-		if err != nil {
-			return OfflineReport{}, err
-		}
-		outcome, reason, err := Verdict(obs, slo, nil, .5)
-		if err != nil {
-			return OfflineReport{}, err
+		outcome, reason, outcomeErr := evaluateOfflineMeasurement(slo, m)
+		if outcomeErr != nil {
+			return OfflineReport{}, outcomeErr
 		}
 		report.Trials = append(report.Trials, phase8.Trial{LimitMillicores: m.LimitMillicores, Outcome: outcome, Reason: reason})
 		if outcome == phase8.MeetsSLO && i != len(input.Measurements)-1 {
@@ -131,4 +106,56 @@ func AnalyzeOffline(input OfflineInput) (OfflineReport, error) {
 	}
 	report.Bracket = &bracket
 	return report, nil
+}
+
+func evaluateOfflineMeasurement(slo SLO, m OfflineMeasurement) (phase8.Outcome, string, error) {
+	before, err := m.Before.sample()
+	if err != nil {
+		return "", "", err
+	}
+	after, err := m.After.sample()
+	if err != nil {
+		return "", "", err
+	}
+	if m.Load.Completed == nil || m.Load.Errors == nil || m.Load.Valid == nil {
+		return "", "", errors.New("missing load report fields")
+	}
+	cpu, err := DeriveCPUMetrics(before, after, m.LimitMillicores)
+	if err != nil {
+		return "", "", err
+	}
+	load := LoadReport{m.Load.P50LatencyMS, m.Load.P99LatencyMS, m.Load.AchievedRateRPS, m.Load.ErrorRatio, *m.Load.Completed, *m.Load.Errors, *m.Load.Valid, m.Load.InvalidReason}
+	obs, err := ObservationFrom(load, cpu, m.TargetReached)
+	if err != nil {
+		return "", "", err
+	}
+	outcome, reason, err := Verdict(obs, slo, nil, .5)
+	if err != nil {
+		return "", "", err
+	}
+	return outcome, reason, nil
+}
+
+func validateOfflineMeasurement(limits []int, i int, m OfflineMeasurement) error {
+	if m.LimitMillicores != limits[i] || m.Before == nil || m.After == nil || m.Load == nil || m.TargetReached == nil {
+		return fmt.Errorf("missing or out-of-order measurement %d", i+1)
+	}
+	if !*m.TargetReached {
+		return fmt.Errorf("target was not reached for measurement %d", i+1)
+	}
+	return nil
+}
+
+func validateOfflineInputs(input OfflineInput, limits []int) (SLO, error) {
+	if input.SLO.MaxP99LatencyMS == nil || input.SLO.MinThroughputRPS == nil || input.SLO.MaxErrorRatio == nil || input.SLO.MinAvailabilityRatio == nil {
+		return SLO{}, errors.New("missing SLO threshold")
+	}
+	slo := SLO{*input.SLO.MaxP99LatencyMS, *input.SLO.MinThroughputRPS, *input.SLO.MaxErrorRatio, *input.SLO.MinAvailabilityRatio}
+	if err := validateSLO(slo, .5); err != nil {
+		return SLO{}, err
+	}
+	if len(input.Measurements) == 0 || len(input.Measurements) > len(limits) {
+		return SLO{}, errors.New("invalid measurement count")
+	}
+	return slo, nil
 }

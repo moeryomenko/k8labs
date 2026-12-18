@@ -38,6 +38,10 @@ func (fit Fit) Predict(x float64) (float64, error) {
 	if !finite(x) || len(fit.Xs) == 0 || len(fit.Xs) != len(fit.Values) || x < fit.XMin || x > fit.XMax {
 		return 0, errors.New("x is outside measured range")
 	}
+	return interpolate(fit, x)
+}
+
+func interpolate(fit Fit, x float64) (float64, error) {
 	for i, point := range fit.Xs {
 		if !finite(point) || !finite(fit.Values[i]) {
 			return 0, errors.New("invalid fit coordinates")
@@ -101,14 +105,8 @@ func pav(values []float64, decreasing bool) ([]float64, error) {
 
 // FitMonotonic computes a monotonic curve and residual confidence bounds.
 func FitMonotonic(observations []Observation, direction string, confidence float64) (Fit, error) {
-	if direction != "lower" && direction != "higher" {
-		return Fit{}, errors.New("direction must be lower or higher")
-	}
-	if len(observations) == 0 || len(observations) > 1_000_000 {
-		return Fit{}, errors.New("invalid observation count")
-	}
-	if !finite(confidence) || confidence <= 0.5 || confidence >= 1 {
-		return Fit{}, errors.New("confidence must be between 0.5 and 1")
+	if err := validateFitInput(observations, direction, confidence); err != nil {
+		return Fit{}, err
 	}
 	ordered := append([]Observation(nil), observations...)
 	for _, v := range ordered {
@@ -126,6 +124,10 @@ func FitMonotonic(observations []Observation, direction string, confidence float
 		xs[i] = v.X
 		raw[i] = v.Value
 	}
+	return buildMonotonicFit(direction, confidence, raw, xs)
+}
+
+func buildMonotonicFit(direction string, confidence float64, raw, xs []float64) (Fit, error) {
 	values, err := pav(raw, direction == "lower")
 	if err != nil {
 		return Fit{}, err
@@ -159,18 +161,26 @@ func FitMonotonic(observations []Observation, direction string, confidence float
 	return Fit{Direction: direction, XMin: xs[0], XMax: xs[len(xs)-1], Xs: xs, Values: values, Lower: lower, Upper: upper}, nil
 }
 
+func validateFitInput(observations []Observation, direction string, confidence float64) error {
+	if direction != "lower" && direction != "higher" {
+		return errors.New("direction must be lower or higher")
+	}
+	if len(observations) == 0 || len(observations) > 1_000_000 {
+		return errors.New("invalid observation count")
+	}
+	if !finite(confidence) || confidence <= 0.5 || confidence >= 1 {
+		return errors.New("confidence must be between 0.5 and 1")
+	}
+	return nil
+}
+
 // FitResponseTable excludes invalid and dependency-bound rows and requires repeated observations at two levels.
 func FitResponseTable(rows []Row, direction string, minSamples int, confidence float64) (Fit, error) {
 	if minSamples < 2 || len(rows) > 1_000_000 {
 		return Fit{}, errors.New("invalid minimum or row count")
 	}
 	grouped := map[float64][]float64{}
-	for _, row := range rows {
-		if !row.Valid || (row.DependencyBound != "" && row.DependencyBound != "no") || row.X == nil || row.Value == nil || !finite(*row.X) || !finite(*row.Value) {
-			continue
-		}
-		grouped[*row.X] = append(grouped[*row.X], *row.Value)
-	}
+	groupResponseObservations(rows, grouped)
 	var observations []Observation
 	for x, values := range grouped {
 		if len(values) < minSamples {
@@ -212,4 +222,13 @@ func FitResponseTable(rows []Row, direction string, minSamples int, confidence f
 		fit.SampleCount += len(samples)
 	}
 	return fit, nil
+}
+
+func groupResponseObservations(rows []Row, grouped map[float64][]float64) {
+	for _, row := range rows {
+		if !row.Valid || (row.DependencyBound != "" && row.DependencyBound != "no") || row.X == nil || row.Value == nil || !finite(*row.X) || !finite(*row.Value) {
+			continue
+		}
+		grouped[*row.X] = append(grouped[*row.X], *row.Value)
+	}
 }
