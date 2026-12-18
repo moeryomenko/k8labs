@@ -56,16 +56,15 @@ type summary struct {
 	CampaignEligible bool              `json:"campaign_eligible"`
 }
 
-var systemMetrics = []string{"steal_pct_total", "steal_pct_busy", "preferred_min", "preferred_changes", "ctxt_per_s", "pingpong_non_preferred_migrations"}
-
 func systemTable(rows []map[string]any, blocks map[string]bool) []map[string]any {
+	systemMetrics := []string{"steal_pct_total", "steal_pct_busy", "preferred_min", "preferred_changes", "ctxt_per_s", "pingpong_non_preferred_migrations"}
 	type key struct{ arm, scenario string }
 	groups := map[key]map[string][]float64{}
 	for _, row := range rows {
-		if !blocks[str(row, "block")] {
+		if !blocks[str(row, blockLabel)] {
 			continue
 		}
-		k := key{str(row, "arm"), str(row, "scenario")}
+		k := key{str(row, fieldArm), str(row, scenarioLabel)}
 		for _, name := range systemMetrics {
 			if strings.HasPrefix(name, "preferred") && str(row, "preferred_first") == "" {
 				continue
@@ -92,7 +91,7 @@ func systemTable(rows []map[string]any, blocks map[string]bool) []map[string]any
 	})
 	out := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
-		row := map[string]any{"arm": k.arm, "scenario": k.scenario}
+		row := map[string]any{fieldArm: k.arm, scenarioLabel: k.scenario}
 		for _, name := range systemMetrics {
 			v := groups[k][name]
 			if len(v) == 0 {
@@ -135,18 +134,18 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 			return nil, nil, nil, e
 		}
 		var meta map[string]any
-		if e = json.Unmarshal(data, &meta); e != nil {
+		if e := json.Unmarshal(data, &meta); e != nil {
 			return nil, nil, nil, e
 		}
 		profile := str(meta, "profile")
 		if profile != "" {
 			observed.profiles[profile] = true
 		}
-		arm := str(meta, "arm")
+		arm := str(meta, fieldArm)
 		if arm == "" {
 			arm = filepath.Base(filepath.Dir(p))
 		}
-		block := str(meta, "block")
+		block := str(meta, blockLabel)
 		if block == "" {
 			block = strings.TrimPrefix(filepath.Base(filepath.Dir(filepath.Dir(p))), "block-")
 		}
@@ -165,17 +164,17 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 				_ = f.Close()
 				return nil, nil, nil, e
 			}
-			if str(row, "arm") == "" {
-				row["arm"] = arm
+			if str(row, fieldArm) == "" {
+				row[fieldArm] = arm
 			}
-			if str(row, "block") == "" {
-				row["block"] = block
+			if str(row, blockLabel) == "" {
+				row[blockLabel] = block
 			}
-			if str(row, "kind") == "system" || str(row, "group") == "system" {
+			if str(row, "kind") == "system" || str(row, fieldGroup) == "system" {
 				systems = append(systems, row)
 				continue
 			}
-			rowArm, node, kernel := str(row, "arm"), str(row, "node"), str(row, "kernel")
+			rowArm, node, kernel := str(row, fieldArm), str(row, "node"), str(row, "kernel")
 			if observed.nodes[rowArm] == nil {
 				observed.nodes[rowArm] = map[string]bool{}
 			}
@@ -186,7 +185,7 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 				_ = f.Close()
 				return nil, nil, nil, errors.New("invalid repetition")
 			}
-			r := analysis.DeltaRow{Block: str(row, "block"), Arm: str(row, "arm"), Scenario: str(row, "scenario"), Group: str(row, "group"), Repetition: int(rep), Metrics: map[string]float64{}}
+			r := analysis.DeltaRow{Block: str(row, blockLabel), Arm: str(row, fieldArm), Scenario: str(row, scenarioLabel), Group: str(row, fieldGroup), Repetition: int(rep), Metrics: map[string]float64{}}
 			for key, value := range row {
 				if n, ok := value.(float64); ok {
 					r.Metrics[key] = n
@@ -198,7 +197,7 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 			_ = f.Close()
 			return nil, nil, nil, e
 		}
-		if e = f.Close(); e != nil {
+		if e := f.Close(); e != nil {
 			return nil, nil, nil, e
 		}
 	}
@@ -223,7 +222,7 @@ func run(dir, out string, resamples int, seed uint32) error {
 	}
 	campaign := map[string]any{}
 	if raw, e := os.ReadFile(filepath.Join(dir, "campaign.json")); e == nil {
-		if e = json.Unmarshal(raw, &campaign); e != nil {
+		if e := json.Unmarshal(raw, &campaign); e != nil {
 			return e
 		}
 	}
@@ -236,13 +235,14 @@ func run(dir, out string, resamples int, seed uint32) error {
 		return e
 	}
 	specs := make([]spec, 0, len(catalog))
-	for _, m := range catalog {
+	for i := range catalog {
+		m := &catalog[i]
 		specs = append(specs, spec{DeltaSpec: analysis.DeltaSpec{Scenario: m.Scenario, Group: m.Group, Metric: m.Metric, Direction: m.Direction, Expected: m.Expected, Contrast: m.Contrast}, Feature: m.Feature, Rationale: m.Rationale})
 	}
-	scenarios := map[string]bool{}
+	scenariosList := map[string]bool{}
 	blocks := map[string]bool{}
 	for _, row := range rows {
-		scenarios[row.Scenario] = true
+		scenariosList[row.Scenario] = true
 		blocks[row.Block] = true
 	}
 	names := make([]string, 0, len(blocks))
@@ -262,8 +262,8 @@ func run(dir, out string, resamples int, seed uint32) error {
 	if observed.profiles["pilot"] {
 		s.Warnings = append(s.Warnings, "Pilot profile: no verdict is claimed.")
 	}
-	if len(observed.nodes["stock"]) > 0 && len(observed.nodes["custom"]) > 0 {
-		a, b := observed.nodes["stock"], observed.nodes["custom"]
+	if len(observed.nodes[stockLabel]) > 0 && len(observed.nodes[modeCustom]) > 0 {
+		a, b := observed.nodes[stockLabel], observed.nodes[modeCustom]
 		equal := len(a) == len(b)
 		for node := range a {
 			if !b[node] {
@@ -276,7 +276,7 @@ func run(dir, out string, resamples int, seed uint32) error {
 	}
 	stealSeen, changed := false, false
 	for _, row := range systems {
-		if str(row, "scenario") == "steal" {
+		if str(row, scenarioLabel) == "steal" {
 			stealSeen = true
 			if n, ok := row["preferred_changes"].(float64); ok && n > 0 {
 				changed = true
@@ -303,8 +303,9 @@ func run(dir, out string, resamples int, seed uint32) error {
 	sort.Strings(nodeNames)
 	s.Metadata["nodes"] = strings.Join(nodeNames, ", ")
 	s.Metadata["kernels"] = strings.Join(kernels, ", ")
-	for _, sp := range specs {
-		if !scenarios[sp.Scenario] {
+	for i := range specs {
+		sp := &specs[i]
+		if !scenariosList[sp.Scenario] {
 			continue
 		}
 		if sp.Expected == "" {
@@ -317,9 +318,9 @@ func run(dir, out string, resamples int, seed uint32) error {
 				sp.Contrast = "kernel"
 			}
 		}
-		control, treatment := "stock", "custom"
+		control, treatment := stockLabel, modeCustom
 		if sp.Contrast == "governor" {
-			control, treatment = "custom-nogov", "custom-gov"
+			control, treatment = "custom-nogov", modeCustomGov
 		}
 		subset := make([]analysis.DeltaRow, 0, len(rows))
 		present := map[string]bool{}
@@ -346,14 +347,14 @@ func run(dir, out string, resamples int, seed uint32) error {
 		}
 		s.Results = append(s.Results, result{sp.Scenario, sp.Group, sp.Metric, sp.Feature, sp.Expected, sp.Direction, r.Control, r.Treatment, len(r.Pairs), r.ControlMedian, r.TreatmentMedian, r.Ratio, r.OrientedRatio, r.CILow, r.CIHigh, r.Decision, r.Status, sp.Rationale, r.Pairs})
 	}
-	if e = os.MkdirAll(out, 0755); e != nil {
+	if e := os.MkdirAll(out, 0o755); e != nil {
 		return e
 	}
 	raw, e := json.MarshalIndent(s, "", "  ")
 	if e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(out, "summary.json"), append(raw, 10), 0644); e != nil {
+	if e := os.WriteFile(filepath.Join(out, "summary.json"), append(raw, 10), 0o600); e != nil {
 		return e
 	}
 	f, e := os.Create(filepath.Join(out, "summary.csv"))
@@ -361,8 +362,9 @@ func run(dir, out string, resamples int, seed uint32) error {
 		return e
 	}
 	w := csv.NewWriter(f)
-	e = w.Write([]string{"scenario", "group", "metric", "feature", "expected", "direction", "control", "treatment", "blocks", "control_median", "treatment_median", "ratio", "oriented_ratio", "ci_low", "ci_high", "decision", "status"})
-	for _, r := range s.Results {
+	e = w.Write([]string{scenarioLabel, fieldGroup, "metric", "feature", "expected", "direction", "control", "treatment", "blocks", "control_median", "treatment_median", "ratio", "oriented_ratio", "ci_low", "ci_high", "decision", "status"})
+	for i := range s.Results {
+		r := &s.Results[i]
 		if e != nil {
 			break
 		}
@@ -384,7 +386,8 @@ func run(dir, out string, resamples int, seed uint32) error {
 		fmt.Fprintf(&md, "- %s\n", warning)
 	}
 	fmt.Fprintln(&md, "\n| scenario | group | metric | control | treatment | ratio | decision | status |\n|---|---|---|---:|---:|---:|---|---|")
-	for _, r := range s.Results {
+	for i := range s.Results {
+		r := &s.Results[i]
 		fmt.Fprintf(&md, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", r.Scenario, r.Group, r.Metric, fmtNum(r.ControlMedian, 2), fmtNum(r.TreatmentMedian, 2), fmtNum(r.Ratio, 3), r.Decision, r.Status)
 	}
 	fmt.Fprintln(&md, "\n## System observations\n\nMedians are descriptive and have not been independently verified; missing preferred-mask observations remain null.")
@@ -392,22 +395,30 @@ func run(dir, out string, resamples int, seed uint32) error {
 		b, _ := json.Marshal(r)
 		fmt.Fprintf(&md, "\n- `%s`\n", b)
 	}
-	return os.WriteFile(filepath.Join(out, "summary.md"), []byte(md.String()), 0644)
+	return os.WriteFile(filepath.Join(out, "summary.md"), []byte(md.String()), 0o600)
 }
+func checkedSeed(seed uint) (uint32, error) {
+	if seed > math.MaxUint32 {
+		return 0, errors.New("seed exceeds uint32")
+	}
+	return uint32(seed), nil
+}
+
 func main() {
 	dir := flag.String("run-dir", "", "")
 	out := flag.String("output-dir", "", "")
 	resamples := flag.Int("resamples", 10000, "")
 	seed := flag.Uint("seed", 20261024, "")
 	flag.Parse()
-	if *dir == "" || uint64(*seed) > math.MaxUint32 {
+	seedValue, seedErr := checkedSeed(*seed)
+	if *dir == "" || seedErr != nil {
 		fmt.Fprintln(os.Stderr, "invalid run directory or seed")
 		os.Exit(2)
 	}
 	if *out == "" {
 		*out = filepath.Join(*dir, "analysis")
 	}
-	if err := run(*dir, *out, *resamples, uint32(*seed)); err != nil {
+	if err := run(*dir, *out, *resamples, seedValue); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
