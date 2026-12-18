@@ -22,7 +22,7 @@ preserves the historical implementation. Research Taskfiles remain separate.
 | `task cluster-down` | `k8labs cluster down` |
 | `task cluster-clean` | `k8labs cluster shutdown` |
 | `task kubeconfig`, `update-kubeconfig` | `k8labs cluster kubeconfig` |
-| `task smoke-test` | `k8labs cluster up` waits for the nodes itself |
+| `task smoke-test` | No qualified live replacement. `k8labs cluster up` remains guarded. |
 | `task multi-cluster-test` | `k8labs cluster up --cluster k8labs` and `--cluster k8labs-2` |
 
 ## Snapshot store
@@ -76,16 +76,14 @@ preserves the historical implementation. Research Taskfiles remain separate.
 ## Housekeeping that is not a CLI concern
 
 `task clean`, `task prune-build`, `task prune-runs`, `task run-bundle`, and
-`task node-tools` manage build scratch, run bundles, and the Python tooling
-environment. They are shell housekeeping, not lab lifecycle; run the same
-commands directly. Use `make verify` for the current Go checks.
+`task node-tools` managed build scratch, run bundles, and development tools.
+Use `make clean` for its scoped build-output cleanup, `go run ./cmd/run-bundle`
+for a run bundle, and `make verify` for the current Go checks. These commands
+are not lab lifecycle operations.
 
 ## Removed with the Taskfile
 
 - `Taskfile.yml` (the root target file).
-- The `.venv` requirement for the lifecycle path: `k8labs` shells out to the
-  real tools (`kind`, `kubectl`, `podman`, `etcdctl`, `openssl`) instead of
-  calling Python wrappers.
-
-The Python scripts under `scripts/` remain for the kernel, extension, and
-research pipelines that consume them.
+- The `.venv` requirement for development and lifecycle commands. Some
+  independently supplied kernel build tools and BCC bindings can still use
+  Python in their own environments. They are not Go CLI prerequisites.

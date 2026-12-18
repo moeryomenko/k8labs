@@ -12,7 +12,7 @@ the Cloud Hypervisor-specific firmware image below; inputs with mismatched
 hashes are rejected before launch.
 
 Prerequisites are Linux with usable `/dev/kvm`, user, network and PID
-namespaces, `unshare`, `timeout`, Python 3 and a local Go toolchain. Supply
+namespaces, `unshare`, `timeout`, `sha256sum` and a Go toolchain. Supply
 these preverified inputs as absolute paths:
 
 - CAPH v0.3.17 source archive SHA256
@@ -31,7 +31,7 @@ GOMAXPROCS=2 tests/caphvm/run.sh /absolute/path/caph.tar.gz \
 ```
 
 The script copies each input into a private temporary directory and checks its
-SHA256 before extracting only the two required regular source files into an
+SHA256 before extracting only the two required regular source files into a
 temporary Go module. It runs the harness in user, network and PID
 namespaces under a hard timeout; the PID namespace and timeout contain child
 processes if the wrapper dies. The manager owns a private socket directory,

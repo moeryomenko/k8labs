@@ -2,8 +2,10 @@
 
 These commands run from the repository root with `go run`; the current
 installer does not install these standalone tools. Building a standalone tool
-is also possible with `go build -o /chosen/path ./cmd/<name>`. Python migration
-of the research tooling remains ongoing.
+is also possible with `go build -o /chosen/path ./cmd/<name>`. The first column
+identifies retired tools for readers of older material. Those paths are not
+runnable commands in this checkout. See the [CPU research tools](../README.md#cpu-research-tools)
+for current study routes and their limits.
 
 | Earlier tool | Go command | Effects and changed preconditions |
 | --- | --- | --- |
