@@ -18,7 +18,7 @@ func StartMeasurement(path string, descriptor json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err = f.Write(descriptor); err != nil {
 		return err
 	}

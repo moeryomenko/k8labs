@@ -77,7 +77,7 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 		f := os.NewFile(uintptr(fd), path)
 		for {
 			if e = ctx.Err(); e != nil {
-				f.Close()
+				_ = f.Close()
 				lease.Release()
 				return nil, e
 			}
@@ -86,7 +86,7 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 				break
 			}
 			if !errors.Is(e, syscall.EWOULDBLOCK) && !errors.Is(e, syscall.EAGAIN) {
-				f.Close()
+				_ = f.Close()
 				lease.Release()
 				return nil, e
 			}
@@ -94,7 +94,7 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				f.Close()
+				_ = f.Close()
 				lease.Release()
 				return nil, ctx.Err()
 			case <-timer.C:

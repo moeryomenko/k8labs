@@ -200,7 +200,7 @@ func (s Store) write(j journal) (err error) {
 		return err
 	}
 	name := f.Name()
-	defer func() { f.Close(); os.Remove(name) }()
+	defer func() { _ = f.Close(); _ = os.Remove(name) }()
 	if err = f.Chmod(0600); err != nil {
 		return err
 	}
