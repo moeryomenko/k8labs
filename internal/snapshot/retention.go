@@ -147,7 +147,7 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		if e = decode(raw, &metadata); e != nil {
 			return nil, errors.Join(e, snap.Close())
 		}
-		if metadata.SchemaVersion != 2 || metadata.ID != id || metadata.Cluster != p.Cluster || metadata.Status != "complete" {
+		if metadata.SchemaVersion != 2 || metadata.ID != id || metadata.Cluster != p.Cluster || metadata.Status != statusComplete {
 			return nil, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
 		}
 		if e = validateNested(metadata); e != nil {
@@ -169,7 +169,7 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 			return nil, errors.Join(fmt.Errorf("invalid snapshot journal"), e, snap.Close())
 		}
 		var journal Journal
-		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id || journal.Cluster != p.Cluster || journal.Phase != "complete" {
+		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id || journal.Cluster != p.Cluster || journal.Phase != statusComplete {
 			return nil, errors.Join(fmt.Errorf("snapshot journal incomplete"), e, snap.Close())
 		}
 		if e = snap.Close(); e != nil {

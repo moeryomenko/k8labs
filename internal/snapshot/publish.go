@@ -121,7 +121,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		if err = decode(b, &m); err != nil {
 			return err
 		}
-		if m.SchemaVersion != 2 || m.ID != p.ID || m.Cluster != p.Cluster || m.Status != "complete" {
+		if m.SchemaVersion != 2 || m.ID != p.ID || m.Cluster != p.Cluster || m.Status != statusComplete {
 			return fmt.Errorf("snapshot identity or status mismatch")
 		}
 		if err = validateNested(m); err != nil {
@@ -152,7 +152,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		if err = decode(jb, &j); err != nil {
 			return err
 		}
-		if j.SchemaVersion != 1 || j.Cluster != p.Cluster || j.Snapshot != p.ID || j.Phase != "complete" {
+		if j.SchemaVersion != 1 || j.Cluster != p.Cluster || j.Snapshot != p.ID || j.Phase != statusComplete {
 			return fmt.Errorf("snapshot journal incomplete")
 		}
 		return nil

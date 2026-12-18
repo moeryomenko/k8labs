@@ -14,7 +14,7 @@ import (
 
 func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 	root := t.TempDir()
-	id := "2026-10-15T12-00-00Z"
+	id := fixtureSnapshotID
 	if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	fenced := false
 	checks := 0
-	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, "journal"), Cluster: "lab", ID: id, OperationKey: "select", PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Fence: func(context.Context) error { fenced = true; return nil }, VerifyInventory: func(context.Context, string) error {
+	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, journalName), Cluster: labLabel, ID: id, OperationKey: selectAction, PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Fence: func(context.Context) error { fenced = true; return nil }, VerifyInventory: func(context.Context, string) error {
 		if !fenced {
 			return errors.New("not fenced")
 		}
@@ -37,7 +37,7 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 	if err := SwitchCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	target, err := os.Readlink(filepath.Join(root, "lab", "current"))
+	target, err := os.Readlink(filepath.Join(root, labLabel, "current"))
 	if err != nil || target != "snapshots/"+id || checks < 2 {
 		t.Fatalf("target %q checks %d: %v", target, checks, err)
 	}
@@ -60,7 +60,7 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 	if err := RecoverCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(root, "lab", "current")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(root, labLabel, "current")); !os.IsNotExist(err) {
 		t.Fatalf("current not restored: %v", err)
 	}
 	records, dirty, err = (ownership.Store{Path: req.JournalPath}).Read()
@@ -70,7 +70,7 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 }
 func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 	root := t.TempDir()
-	id := "2026-10-15T12-00-00Z"
+	id := fixtureSnapshotID
 	if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 	}
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	called := false
-	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, "journal"), Cluster: "lab", ID: id, OperationKey: "select", PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { bad := owner; bad.Generation++; return bad, nil }, Fence: func(context.Context) error { called = true; return nil }, VerifyInventory: func(context.Context, string) error { return errors.New("unknown inventory") }}
+	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, journalName), Cluster: labLabel, ID: id, OperationKey: selectAction, PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { bad := owner; bad.Generation++; return bad, nil }, Fence: func(context.Context) error { called = true; return nil }, VerifyInventory: func(context.Context, string) error { return errors.New("unknown inventory") }}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := SwitchCurrent(ctx, req); err == nil || called {
@@ -90,14 +90,14 @@ func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 	if err := SwitchCurrent(ctx, req); err == nil {
 		t.Fatal("unknown inventory accepted")
 	}
-	if _, err := os.Lstat(filepath.Join(root, "lab", "current")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(root, labLabel, "current")); !os.IsNotExist(err) {
 		t.Fatalf("current was changed: %v", err)
 	}
 }
 
 func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 	root := t.TempDir()
-	id := "2026-10-15T12-00-00Z"
+	id := fixtureSnapshotID
 	if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -105,30 +105,30 @@ func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 	if err := os.Mkdir(lease, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("../../foreign", filepath.Join(root, "lab", "current")); err != nil {
+	if err := os.Symlink("../../foreign", filepath.Join(root, labLabel, "current")); err != nil {
 		t.Fatal(err)
 	}
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, "journal"), Cluster: "lab", ID: id, OperationKey: "select", PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Fence: func(context.Context) error { return nil }, VerifyInventory: func(context.Context, string) error { return nil }}
+	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, journalName), Cluster: labLabel, ID: id, OperationKey: selectAction, PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Fence: func(context.Context) error { return nil }, VerifyInventory: func(context.Context, string) error { return nil }}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := SwitchCurrent(ctx, req); err == nil {
 		t.Fatal("foreign current target accepted")
 	}
-	if target, err := os.Readlink(filepath.Join(root, "lab", "current")); err != nil || target != "../../foreign" {
+	if target, err := os.Readlink(filepath.Join(root, labLabel, "current")); err != nil || target != "../../foreign" {
 		t.Fatalf("current was changed: %q %v", target, err)
 	}
 }
 
 func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 	root := t.TempDir()
-	oldID, newID := "2026-10-15T12-00-00Z", "2026-10-15T12-00-01Z"
+	oldID, newID := fixtureSnapshotID, "2026-10-15T12-00-01Z"
 	for _, id := range []string{oldID, newID} {
 		if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink("snapshots/"+oldID, filepath.Join(root, "lab", "current")); err != nil {
+	if err := os.Symlink("snapshots/"+oldID, filepath.Join(root, labLabel, "current")); err != nil {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
@@ -137,7 +137,7 @@ func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 	}
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	checked := ""
-	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, "journal"), Cluster: "lab", ID: newID, OperationKey: "select", PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Fence: func(context.Context) error { return nil }, VerifyInventory: func(_ context.Context, id string) error { checked = id; return nil }}
+	req := CurrentRequest{Store: root, LeaseDir: lease, JournalPath: filepath.Join(root, journalName), Cluster: labLabel, ID: newID, OperationKey: selectAction, PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Fence: func(context.Context) error { return nil }, VerifyInventory: func(_ context.Context, id string) error { checked = id; return nil }}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := SwitchCurrent(ctx, req); err != nil {
@@ -146,7 +146,7 @@ func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 	if err := RecoverCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if target, err := os.Readlink(filepath.Join(root, "lab", "current")); err != nil || target != "snapshots/"+oldID || checked != oldID {
+	if target, err := os.Readlink(filepath.Join(root, labLabel, "current")); err != nil || target != "snapshots/"+oldID || checked != oldID {
 		t.Fatalf("recovery target %q checked %q: %v", target, checked, err)
 	}
 }

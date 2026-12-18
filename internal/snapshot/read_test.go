@@ -16,7 +16,7 @@ func TestVerifyFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
-	m := Metadata{Paths: Paths{Etcd: "data", KindConfig: "data", CAPIState: "data", Journal: "data"}, Files: []File{{Name: "data", Size: uint64(len(b)), SHA256: fmt.Sprintf("%x", sum)}}}
+	m := Metadata{Paths: Paths{Etcd: dataLabel, KindConfig: dataLabel, CAPIState: dataLabel, Journal: dataLabel}, Files: []File{{Name: dataLabel, Size: uint64(len(b)), SHA256: fmt.Sprintf("%x", sum)}}}
 	if err := VerifyFiles(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "file"), payload, 0600); err != nil {
 		t.Fatal(err)
 	}
-	m := Metadata{SchemaVersion: 2, ID: "s", Cluster: "c", Status: "complete", KindCluster: "kind", ToolVersion: "test", Paths: Paths{Etcd: "file", KindConfig: "file", CAPIState: "file", Journal: "file"}, Etcd: []byte(`{"file":"file","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: []byte(`{"name":"kind","node":"node","config_file":"file","config_sha256":"x"}`), Files: []File{{Name: "file", Size: uint64(len(payload)), SHA256: fmt.Sprintf("%x", sum)}}}
+	m := Metadata{SchemaVersion: 2, ID: "s", Cluster: "c", Status: statusComplete, KindCluster: fieldKind, ToolVersion: "test", Paths: Paths{Etcd: fileKey, KindConfig: fileKey, CAPIState: fileKey, Journal: fileKey}, Etcd: []byte(`{"file":"file","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: []byte(`{"name":"kind","node":"node","config_file":"file","config_sha256":"x"}`), Files: []File{{Name: fileKey, Size: uint64(len(payload)), SHA256: fmt.Sprintf("%x", sum)}}}
 	b, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -69,14 +69,14 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	if err = VerifySnapshot(store, "c", "../s"); err == nil {
 		t.Fatal("accepted traversal")
 	}
-	if err = os.Remove(filepath.Join(dir, "file")); err != nil {
+	if err = os.Remove(filepath.Join(dir, fileKey)); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err = os.WriteFile(outside, payload, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.Symlink(outside, filepath.Join(dir, "file")); err != nil {
+	if err = os.Symlink(outside, filepath.Join(dir, fileKey)); err != nil {
 		t.Fatal(err)
 	}
 	if err = VerifySnapshot(store, "c", "s"); err == nil {

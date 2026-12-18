@@ -81,7 +81,7 @@ func ReadMetadata(path string) (Metadata, error) {
 	if err = decode(b, &m); err != nil {
 		return m, err
 	}
-	if m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" || (m.Status != "complete" && m.Status != "failed") || m.Paths.Etcd == "" || m.Paths.KindConfig == "" || m.Paths.CAPIState == "" || m.Paths.Journal == "" || len(m.Etcd) == 0 || len(m.Kind) == 0 {
+	if m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" || (m.Status != statusComplete && m.Status != statusFailed) || m.Paths.Etcd == "" || m.Paths.KindConfig == "" || m.Paths.CAPIState == "" || m.Paths.Journal == "" || len(m.Etcd) == 0 || len(m.Kind) == 0 {
 		return m, fmt.Errorf("invalid snapshot v2 metadata")
 	}
 	if err = validateNested(m); err != nil {
@@ -214,7 +214,7 @@ func VerifySnapshot(store, cluster, id string) (result error) {
 	if err = decode(data, &m); err != nil {
 		return err
 	}
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster || (m.Status != "complete" && m.Status != "failed") || len(m.Etcd) == 0 || len(m.Kind) == 0 {
+	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster || (m.Status != statusComplete && m.Status != statusFailed) || len(m.Etcd) == 0 || len(m.Kind) == 0 {
 		return fmt.Errorf("invalid snapshot identity or metadata")
 	}
 	if err = validateNested(m); err != nil {
@@ -230,7 +230,7 @@ func validateNested(m Metadata) error {
 	for _, item := range []struct {
 		data json.RawMessage
 		keys []string
-	}{{m.Etcd, []string{"file", "member", "peer_url", "endpoint", "revision", "keys", "size", "server_version"}}, {m.Kind, []string{"name", "node", "config_file", "config_sha256"}}} {
+	}{{m.Etcd, []string{fileKey, "member", "peer_url", "endpoint", "revision", "keys", "size", "server_version"}}, {m.Kind, []string{"name", "node", "config_file", "config_sha256"}}} {
 		var obj map[string]json.RawMessage
 		if err := json.Unmarshal(item.data, &obj); err != nil || obj == nil {
 			return fmt.Errorf("invalid snapshot object")
@@ -283,7 +283,7 @@ func ReadPublished(store, cluster, id string) (metadata Metadata, journal Journa
 	if err = decode(b, &m); err != nil {
 		return m, j, err
 	}
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster || (m.Status != "complete" && m.Status != "failed") {
+	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster || (m.Status != statusComplete && m.Status != statusFailed) {
 		return m, j, fmt.Errorf("invalid snapshot metadata identity")
 	}
 	if err = validateNested(m); err != nil {

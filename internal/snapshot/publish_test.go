@@ -19,7 +19,7 @@ func publicationFixture(t *testing.T) (PublicationRequest, string) {
 	t.Helper()
 	base := t.TempDir()
 	store := filepath.Join(base, "store")
-	id := "2026-10-15T12-00-00Z"
+	id := fixtureSnapshotID
 	stage := filepath.Join(store, "c", "staging", id)
 	dest := filepath.Join(store, "c", "snapshots")
 	locks := filepath.Join(base, "locks")
@@ -28,10 +28,10 @@ func publicationFixture(t *testing.T) (PublicationRequest, string) {
 			t.Fatal(err)
 		}
 	}
-	journal, _ := json.Marshal(Journal{SchemaVersion: 1, Snapshot: id, Cluster: "c", Phase: "complete", Current: "completed"})
-	files := map[string][]byte{"etcd": []byte("data"), "kind": []byte("kind"), "capi": []byte("capi"), "journal": journal}
-	m := Metadata{SchemaVersion: 2, ID: id, Cluster: "c", KindCluster: "kind", Status: "complete", ToolVersion: "test", Paths: Paths{Etcd: "etcd", KindConfig: "kind", CAPIState: "capi", Journal: "journal"}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
-	for _, name := range []string{"etcd", "kind", "capi", "journal"} {
+	journal, _ := json.Marshal(Journal{SchemaVersion: 1, Snapshot: id, Cluster: "c", Phase: statusComplete, Current: "completed"})
+	files := map[string][]byte{etcdLabel: []byte(dataLabel), fieldKind: []byte(fieldKind), capiLabel: []byte(capiLabel), journalName: journal}
+	m := Metadata{SchemaVersion: 2, ID: id, Cluster: "c", KindCluster: fieldKind, Status: statusComplete, ToolVersion: "test", Paths: Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
+	for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName} {
 		b := files[name]
 		if err := os.WriteFile(filepath.Join(stage, name), b, 0600); err != nil {
 			t.Fatal(err)
@@ -142,10 +142,10 @@ func TestPublicationRejectsSymlinkAndOversize(t *testing.T) {
 				h := sha256.Sum256(b)
 				p.MetadataSHA256 = fmt.Sprintf("%x", h)
 			case "file symlink":
-				if err := os.Remove(filepath.Join(stage, "etcd")); err != nil {
+				if err := os.Remove(filepath.Join(stage, etcdLabel)); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink("kind", filepath.Join(stage, "etcd")); err != nil {
+				if err := os.Symlink(fieldKind, filepath.Join(stage, etcdLabel)); err != nil {
 					t.Fatal(err)
 				}
 			case "dot cluster":
