@@ -129,7 +129,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		defer cancel()
 		return runner(bounded, req)
 	}
-	probe, err := run(execx.Request{Path: o.Podman, Args: []string{"image", "inspect", "--format={{.Id}}", w.plan.Image}, Env: o.PodmanEnv, OutputLimit: 4096})
+	probe, err := run(execx.Request{Path: o.Podman, Args: []string{commandImage, "inspect", "--format={{.Id}}", w.plan.Image}, Env: o.PodmanEnv, OutputLimit: 4096})
 	if err != nil {
 		return zero, err
 	}
@@ -181,10 +181,10 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		return zero, errors.New("private raw copy differs")
 	}
 	argv := []string{"run", "--rm", "--pull=never", "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN,NET_RAW", "--sysctl", "net.ipv4.ip_forward=1"}
-	for _, name := range []string{"build", "packer", "extensions"} {
+	for _, name := range []string{"build", packerName, extensionsLabel} {
 		argv = append(argv, "-v", filepath.Join(w.path, name)+":/src/"+name)
 	}
-	argv = append(argv, "-w", "/src/packer", w.plan.ImageID, "packer", "build", "-var-file="+w.plan.VarFile, "-var=cloud_image_path=../build/working.raw", "-only="+w.plan.Only, ".")
+	argv = append(argv, "-w", "/src/packer", w.plan.ImageID, packerName, "build", "-var-file="+w.plan.VarFile, "-var=cloud_image_path=../build/working.raw", "-only="+w.plan.Only, ".")
 	if err = o.Lease.Check(ctx); err != nil {
 		return zero, err
 	}

@@ -110,7 +110,7 @@ func Stage(ctx context.Context, p Plan, tempRoot string) (Workspace, error) {
 	}{p.ID}); err != nil {
 		return zero, err
 	}
-	for _, name := range []string{"build", "packer", "extensions", "scripts"} {
+	for _, name := range []string{"build", packerName, extensionsLabel, "scripts"} {
 		if err = os.MkdirAll(filepath.Join(dir, name), 0700); err != nil {
 			return zero, err
 		}

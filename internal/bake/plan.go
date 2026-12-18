@@ -93,7 +93,7 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 	p = Plan{Version: 1, Image: o.BakeImage, ImageID: o.ImageID, VarFile: o.VarFile, Only: o.Only, source: root}
 	approved := map[string]string{
 		"build/fedora-cloud-base.qcow2": o.SourceSHA256,
-		"build/fedora-cloud-base.raw":   o.RawSHA256,
+		buildFedoraCloudBaseRawPath:     o.RawSHA256,
 		"build/CLOUDHV.fd":              o.FirmwareSHA256,
 		"build/cloudinit.img":           o.CIDATASHA256,
 	}
@@ -103,18 +103,18 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 			return Plan{}, errors.New("missing or invalid independently approved input digest")
 		}
 	}
-	if err := checkComponents(root, filepath.Join("packer", o.VarFile)); err != nil {
+	if err := checkComponents(root, filepath.Join(packerName, o.VarFile)); err != nil {
 		return Plan{}, err
 	}
-	vars, err := readSmall(filepath.Join(root, "packer", o.VarFile), 1<<20)
+	vars, err := readSmall(filepath.Join(root, packerName, o.VarFile), 1<<20)
 	if err != nil {
 		return Plan{}, err
 	}
 	if err = validateVars(vars, o.SourceSHA256); err != nil {
 		return Plan{}, err
 	}
-	names := []string{"versions.lock.yaml", "build/fedora-cloud-base.qcow2", "build/fedora-cloud-base.raw", "build/CLOUDHV.fd", "build/cloudinit.img"}
-	for _, dir := range []string{"packer", "extensions"} {
+	names := []string{"versions.lock.yaml", "build/fedora-cloud-base.qcow2", buildFedoraCloudBaseRawPath, "build/CLOUDHV.fd", "build/cloudinit.img"}
+	for _, dir := range []string{packerName, extensionsLabel} {
 		err = filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, e error) error {
 			if e != nil {
 				return e
@@ -160,7 +160,7 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 		if _, ok := approved[name]; ok && info.Size() == 0 {
 			return Plan{}, fmt.Errorf("empty approved input: %s", name)
 		}
-		if name == "build/fedora-cloud-base.raw" && (info.Size() > 64<<30 || info.Size()%512 != 0) {
+		if name == buildFedoraCloudBaseRawPath && (info.Size() > 64<<30 || info.Size()%512 != 0) {
 			return Plan{}, errors.New("raw input must be sector-aligned and at most 64 GiB")
 		}
 		h, e := fileHash(ctx, filepath.Join(root, name))
@@ -171,7 +171,7 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 			return Plan{}, fmt.Errorf("approved input digest mismatch: %s", name)
 		}
 		p.Files = append(p.Files, File{Path: filepath.ToSlash(name), SHA256: h})
-		if name == filepath.Join("packer", o.VarFile) {
+		if name == filepath.Join(packerName, o.VarFile) {
 			foundVars = true
 		}
 	}

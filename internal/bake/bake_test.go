@@ -45,7 +45,7 @@ func qcowFixture() []byte {
 func fixture(t *testing.T) (string, Options) {
 	t.Helper()
 	root := t.TempDir()
-	for name, data := range map[string]string{"versions.lock.yaml": "lock", "build/fedora-cloud-base.qcow2": "base", "build/fedora-cloud-base.raw": strings.Repeat("r", 512), "build/CLOUDHV.fd": "firmware", "build/cloudinit.img": "cidata", "packer/vars.pkrvars.hcl": "", "packer/base.pkr.hcl": "template", "extensions/a": "ext"} {
+	for name, data := range map[string]string{"versions.lock.yaml": "lock", "build/fedora-cloud-base.qcow2": "base", buildFedoraCloudBaseRawPath: strings.Repeat("r", 512), "build/CLOUDHV.fd": "firmware", "build/cloudinit.img": "cidata", "packer/vars.pkrvars.hcl": "", "packer/base.pkr.hcl": "template", "extensions/a": "ext"} {
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
@@ -85,10 +85,10 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("unbounded process")
 		}
-		if r.Path == "/podman" && r.Args[0] == "image" {
+		if r.Path == podmanPath && r.Args[0] == commandImage {
 			return execx.Result{Stdout: []byte(strings.TrimPrefix(opts.ImageID, "sha256:") + "\n")}, nil
 		}
-		if r.Path == "/podman" && r.Args[0] == "run" {
+		if r.Path == podmanPath && r.Args[0] == "run" {
 			sawRaw := false
 			for _, arg := range r.Args {
 				if arg == "-var=cloud_image_path=../build/working.raw" {
@@ -117,7 +117,7 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 		}
 		return execx.Result{}, errors.New("unexpected command")
 	}
-	o := RunOptions{Podman: "/podman", Lease: testLease{}}
+	o := RunOptions{Podman: podmanPath, Lease: testLease{}}
 	result, err := w.Run(ctx, o, runner)
 	if err != nil || result.Reused || calls != 2 {
 		t.Fatalf("result=%+v calls=%d err=%v", result, calls, err)
@@ -201,7 +201,7 @@ func TestMissingInputsAndInterruptedBake(t *testing.T) {
 	if _, err := PlanInputs(ctx, root, bad); err == nil {
 		t.Fatal("unapproved source image accepted")
 	}
-	if err := os.Remove(filepath.Join(root, "packer", "vars.pkrvars.hcl")); err != nil {
+	if err := os.Remove(filepath.Join(root, packerName, "vars.pkrvars.hcl")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := PlanInputs(ctx, root, opts); err == nil {
@@ -217,14 +217,14 @@ func TestMissingInputsAndInterruptedBake(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func(_ context.Context, r execx.Request) (execx.Result, error) {
-		if r.Path == "/podman" {
-			if r.Args[0] == "image" {
+		if r.Path == podmanPath {
+			if r.Args[0] == commandImage {
 				return execx.Result{Stdout: []byte(opts.ImageID)}, nil
 			}
 		}
 		return execx.Result{}, errors.New("interrupted")
 	}
-	o := RunOptions{Podman: "/podman", Lease: testLease{}}
+	o := RunOptions{Podman: podmanPath, Lease: testLease{}}
 	if _, err = w.Run(ctx, o, run); err == nil {
 		t.Fatal("interrupted bake accepted")
 	}
@@ -287,7 +287,7 @@ func TestQCOW2HeaderValidation(t *testing.T) {
 		{"unsupported feature", func(b []byte) []byte { binary.BigEndian.PutUint64(b[72:], 1); return b }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := filepath.Join(t.TempDir(), "image")
+			p := filepath.Join(t.TempDir(), commandImage)
 			if err := os.WriteFile(p, tc.change(qcowFixture()), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -300,7 +300,7 @@ func TestQCOW2HeaderValidation(t *testing.T) {
 }
 
 func TestReceiptAndMarkersRejectUnsafeFiles(t *testing.T) {
-	for _, kind := range []string{"symlink", "hardlink", "fifo", "oversized", "bad-json"} {
+	for _, kind := range []string{symlinkLabel, hardLinkName, fifoLabel, "oversized", "bad-json"} {
 		t.Run(kind, func(t *testing.T) {
 			root, o := fixture(t)
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -316,17 +316,17 @@ func TestReceiptAndMarkersRejectUnsafeFiles(t *testing.T) {
 			receipt := filepath.Join(w.Path(), ".receipt.json")
 			target := filepath.Join(w.Path(), "target")
 			switch kind {
-			case "symlink":
+			case symlinkLabel:
 				if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
 					t.Fatal(err)
 				}
 				err = os.Symlink(target, receipt)
-			case "hardlink":
+			case hardLinkName:
 				if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
 					t.Fatal(err)
 				}
 				err = os.Link(target, receipt)
-			case "fifo":
+			case fifoLabel:
 				err = syscall.Mkfifo(receipt, 0600)
 			case "oversized":
 				err = os.WriteFile(receipt, []byte(strings.Repeat("x", 4097)), 0600)
@@ -380,7 +380,7 @@ func TestNoopAndStagedTamperCannotPublish(t *testing.T) {
 				t.Fatal(err)
 			}
 			runner := func(_ context.Context, r execx.Request) (execx.Result, error) {
-				if r.Args[0] == "image" {
+				if r.Args[0] == commandImage {
 					return execx.Result{Stdout: []byte(o.ImageID)}, nil
 				}
 				if kind == "staged-tamper" {
@@ -393,7 +393,7 @@ func TestNoopAndStagedTamperCannotPublish(t *testing.T) {
 				}
 				return execx.Result{}, nil
 			}
-			if _, err = w.Run(ctx, RunOptions{Podman: "/podman", Lease: testLease{}}, runner); err == nil {
+			if _, err = w.Run(ctx, RunOptions{Podman: podmanPath, Lease: testLease{}}, runner); err == nil {
 				t.Fatal("accepted invalid runner output")
 			}
 			if _, err = os.Lstat(filepath.Join(w.Path(), ".receipt.json")); !os.IsNotExist(err) {
@@ -404,7 +404,7 @@ func TestNoopAndStagedTamperCannotPublish(t *testing.T) {
 }
 
 func TestUnsafeLocksAndLinkedWorkspaceFail(t *testing.T) {
-	for _, kind := range []string{"fifo", "hardlink", "symlink"} {
+	for _, kind := range []string{fifoLabel, hardLinkName, symlinkLabel} {
 		t.Run(kind, func(t *testing.T) {
 			root, o := fixture(t)
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -419,13 +419,13 @@ func TestUnsafeLocksAndLinkedWorkspaceFail(t *testing.T) {
 			}
 			lock := filepath.Join(w.Path(), ".bake.lock")
 			target := filepath.Join(w.Path(), "target")
-			if kind == "fifo" {
+			if kind == fifoLabel {
 				err = syscall.Mkfifo(lock, 0600)
 			} else {
 				if err = os.WriteFile(target, []byte("x"), 0600); err != nil {
 					t.Fatal(err)
 				}
-				if kind == "hardlink" {
+				if kind == hardLinkName {
 					err = os.Link(target, lock)
 				} else {
 					err = os.Symlink(target, lock)

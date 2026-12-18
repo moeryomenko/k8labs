@@ -57,7 +57,7 @@ func Flatten(m map[string]any) map[string]any {
 			add(section, 0)
 		}
 	}
-	for canonical, aliases := range map[string][]string{"uki_sha256": {"uki_hash", "uki_sha"}, "qcow2_sha256": {"qcow2_hash"}, "public_key_fingerprint": {"public_cert_fingerprint", "key_fingerprint", "fingerprint"}} {
+	for canonical, aliases := range map[string][]string{"uki_sha256": {"uki_hash", "uki_sha"}, "qcow2_sha256": {"qcow2_hash"}, fieldPublicKeyFingerprint: {"public_cert_fingerprint", "key_fingerprint", "fingerprint"}} {
 		if _, ok := out[canonical]; !ok {
 			for _, alias := range aliases {
 				if v, ok := out[alias]; ok {
@@ -149,20 +149,20 @@ func Check(manifestPath, root string) ([]string, error) {
 	}
 	flat := Flatten(m)
 	issues := []string{}
-	for _, field := range []string{"firmware_source_repo", "firmware_source_commit", "firmware_source_tag", "firmware_arch", "public_key_fingerprint"} {
+	for _, field := range []string{firmwareRepoKey, firmwareCommitKey, firmwareTagKey, fieldFirmwareArch, fieldPublicKeyFingerprint} {
 		value, ok := flat[field]
 		if !ok || value == nil || value == "" {
 			issues = append(issues, "missing required pin field: "+field)
 		}
 	}
-	expectedPins := map[string]string{"firmware_source_repo": "https://github.com/tianocore/edk2.git", "firmware_source_commit": FirmwareCommit, "firmware_source_tag": FirmwareTag, "firmware_arch": "x86_64", "public_key_fingerprint": PublicKeyFingerprint}
+	expectedPins := map[string]string{firmwareRepoKey: "https://github.com/tianocore/edk2.git", firmwareCommitKey: FirmwareCommit, firmwareTagKey: FirmwareTag, fieldFirmwareArch: "x86_64", fieldPublicKeyFingerprint: PublicKeyFingerprint}
 	for key, want := range expectedPins {
 		if value, ok := flat[key]; ok && value != want {
 			issues = append(issues, "firmware pin mismatch: "+key)
 		}
 	}
 	if section, ok := m["firmware"].(map[string]any); ok {
-		nested := map[string]string{"source_repo": "firmware_source_repo", "source_commit": "firmware_source_commit", "source_tag": "firmware_source_tag", "architecture": "firmware_arch", "public_key_fingerprint": "public_key_fingerprint"}
+		nested := map[string]string{"source_repo": firmwareRepoKey, "source_commit": firmwareCommitKey, "source_tag": firmwareTagKey, "architecture": fieldFirmwareArch, fieldPublicKeyFingerprint: fieldPublicKeyFingerprint}
 		for name, flatName := range nested {
 			if value, present := section[name]; present && value != flat[flatName] {
 				issues = append(issues, "conflicting firmware pin: "+flatName)

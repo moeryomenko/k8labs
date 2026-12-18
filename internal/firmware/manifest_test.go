@@ -15,7 +15,7 @@ func TestRepositoryFirmwareManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	flat := Flatten(m)
-	if flat["firmware_source_commit"] != FirmwareCommit || flat["firmware_source_tag"] != FirmwareTag || flat["public_key_fingerprint"] != PublicKeyFingerprint {
+	if flat[firmwareCommitKey] != FirmwareCommit || flat[firmwareTagKey] != FirmwareTag || flat[fieldPublicKeyFingerprint] != PublicKeyFingerprint {
 		t.Fatal("manifest pins differ")
 	}
 	uki, ok := m["uki"].(map[string]any)
