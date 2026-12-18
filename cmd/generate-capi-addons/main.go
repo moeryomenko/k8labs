@@ -30,23 +30,7 @@ func main() {
 			err = addons.Write(*dir, files)
 			if err == nil && *update {
 				tracked := filepath.Join(*root, "capi", "addons")
-				updates := map[string][]byte{}
-				for _, name := range []string{"rbac-crs.yaml", "coredns-crs.yaml", "cilium-crs.yaml"} {
-					info, e := os.Lstat(filepath.Join(tracked, name))
-					if e == nil {
-						if !info.Mode().IsRegular() {
-							err = fmt.Errorf("invalid tracked CRS: %s", name)
-							break
-						}
-						updates[name] = files[name]
-					} else if !os.IsNotExist(e) {
-						err = e
-						break
-					}
-				}
-				if err == nil && len(updates) > 0 {
-					err = addons.Write(tracked, updates)
-				}
+				err = publishTrackedAddons(files, tracked)
 			}
 		}
 	}
@@ -64,4 +48,26 @@ func main() {
 			fmt.Println(filepath.Join(*dir, name))
 		}
 	}
+}
+
+func publishTrackedAddons(files map[string][]byte, tracked string) error {
+	var err error
+	updates := map[string][]byte{}
+	for _, name := range []string{"rbac-crs.yaml", "coredns-crs.yaml", "cilium-crs.yaml"} {
+		info, e := os.Lstat(filepath.Join(tracked, name))
+		if e == nil {
+			if !info.Mode().IsRegular() {
+				err = fmt.Errorf("invalid tracked CRS: %s", name)
+				break
+			}
+			updates[name] = files[name]
+		} else if !os.IsNotExist(e) {
+			err = e
+			break
+		}
+	}
+	if err == nil && len(updates) > 0 {
+		err = addons.Write(tracked, updates)
+	}
+	return err
 }
