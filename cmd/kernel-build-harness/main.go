@@ -37,15 +37,15 @@ func nvr(commit string, fragment []byte) (string, error) {
 func lfs(root string) error {
 	for _, k := range []string{"K8LABS_LFS_AVAILABLE", "GIT_LFS_AVAILABLE", "K8LABS_LFS_STORAGE_AVAILABLE"} {
 		if os.Getenv(k) == "0" {
-			return fmt.Errorf("Git LFS storage is unavailable")
+			return fmt.Errorf("git LFS storage is unavailable")
 		}
 	}
 	if _, err := exec.LookPath("git-lfs"); err != nil {
-		return fmt.Errorf("Git LFS storage is unavailable")
+		return fmt.Errorf("git LFS storage is unavailable")
 	}
 	cmd := exec.Command("git", "-C", root, "lfs", "version")
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("Git LFS storage is unavailable")
+		return fmt.Errorf("git LFS storage is unavailable")
 	}
 	return nil
 }

@@ -67,7 +67,7 @@ func extract(b []byte) ([]byte, error) {
 		}
 		payload = []byte(text)
 	} else {
-		return nil, errors.New("Secret carries no value key")
+		return nil, errors.New("secret carries no value key")
 	}
 	if !utf8.Valid(payload) || len(strings.TrimSpace(string(payload))) == 0 {
 		return nil, errors.New("decoded value is empty or not UTF-8")
