@@ -12,6 +12,7 @@ import (
 )
 
 func encode(ctx context.Context, source, destination string) (err error) {
+	// #nosec G703 -- SOURCE is the exact image path selected by the caller.
 	info, err := os.Lstat(source)
 	if err != nil {
 		return err
@@ -19,6 +20,7 @@ func encode(ctx context.Context, source, destination string) (err error) {
 	if !info.Mode().IsRegular() || info.Size() != 32<<20 {
 		return fmt.Errorf("source must be a 32 MiB regular file")
 	}
+	// #nosec G703 -- SOURCE is caller-selected and the opened file is checked against Lstat.
 	in, err := os.Open(source)
 	if err != nil {
 		return err
@@ -28,6 +30,7 @@ func encode(ctx context.Context, source, destination string) (err error) {
 	if err != nil || !os.SameFile(info, opened) {
 		return fmt.Errorf("source changed while opening")
 	}
+	// #nosec G703 -- DESTINATION is caller-selected and must not already exist.
 	out, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
@@ -37,24 +40,28 @@ func encode(ctx context.Context, source, destination string) (err error) {
 			err = e
 		}
 		if err != nil {
+			// #nosec G703 -- Clean up the caller-selected destination after failed encoding.
 			_ = os.Remove(destination)
 		}
 	}()
-	if err = qcow.Encode(ctx, in, info.Size(), out); err != nil {
+	if err := qcow.Encode(ctx, in, info.Size(), out); err != nil {
 		return err
 	}
 	return out.Sync()
 }
 
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "usage: encode SOURCE.raw DESTINATION.qcow2")
-		os.Exit(2)
+		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := encode(ctx, os.Args[1], os.Args[2]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
