@@ -8,14 +8,14 @@ import (
 )
 
 func TestHistoricalParsers(t *testing.T) {
-	h, e := parse("histogram", "[0, 1) 3 |@@@| 4\nTotal scheduling events: 4\nAverage latency: 5 us\n")
+	h, e := parse(histogramLabel, "[0, 1) 3 |@@@| 4\nTotal scheduling events: 4\nAverage latency: 5 us\n")
 	if e != nil {
 		t.Fatal(e)
 	}
 	if h["buckets"].(map[string]uint64)["[0-1)"] != 4 {
 		t.Fatal(h)
 	}
-	s, e := parse("switches", "Voluntary switches (sleep): 2\nInvoluntary switches: 5\nSwitches in: 8\n")
+	s, e := parse(fieldSwitches, "Voluntary switches (sleep): 2\nInvoluntary switches: 5\nSwitches in: 8\n")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -24,9 +24,9 @@ func TestHistoricalParsers(t *testing.T) {
 		t.Fatal(v)
 	}
 	for _, x := range []string{"", "Voluntary switches: bad", "Voluntary switches: 1\nVoluntary switches: 2", "[2,1) 2 |@@|"} {
-		kind := "switches"
+		kind := fieldSwitches
 		if len(x) > 0 && x[0] == '[' {
-			kind = "histogram"
+			kind = histogramLabel
 		}
 		if _, e := parse(kind, x); e == nil {
 			t.Fatalf("accepted %q", x)
@@ -40,13 +40,13 @@ func TestReadOnlyInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"--kind", "switches", "--input", p}, &out); err != nil {
+	if err := run([]string{"--kind", fieldSwitches, "--input", p}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(p, filepath.Join(d, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"--kind", "switches", "--input", filepath.Join(d, "link")}, &out); err == nil {
+	if err := run([]string{"--kind", fieldSwitches, "--input", filepath.Join(d, "link")}, &out); err == nil {
 		t.Fatal("accepted symlink")
 	}
 }

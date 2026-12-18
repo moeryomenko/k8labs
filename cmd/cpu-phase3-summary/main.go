@@ -19,7 +19,7 @@ var histogram = regexp.MustCompile(`^\[([0-9]+),\s*([0-9]+)\)\s+([0-9]+)\s+\|@*\
 var fields = map[string]string{"Total scheduling events": "total_events", "Total latency": "total_latency_us", "Average latency": "avg_latency_us", "Voluntary switches": "voluntary", "Involuntary switches": "involuntary", "Switches in": "switches_in"}
 
 func parse(kind, text string) (map[string]any, error) {
-	if kind != "histogram" && kind != "switches" {
+	if kind != histogramLabel && kind != fieldSwitches {
 		return nil, errors.New("kind must be histogram or switches")
 	}
 	if len(text) > 16<<20 {
@@ -29,7 +29,7 @@ func parse(kind, text string) (map[string]any, error) {
 	buckets := map[string]uint64{}
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
-		if m := histogram.FindStringSubmatch(line); m != nil && kind == "histogram" {
+		if m := histogram.FindStringSubmatch(line); m != nil && kind == histogramLabel {
 			lo, e := strconv.ParseUint(m[1], 10, 64)
 			if e != nil {
 				return nil, e
@@ -69,10 +69,10 @@ func parse(kind, text string) (map[string]any, error) {
 		if !ok {
 			continue
 		}
-		if kind == "switches" && (key == "total_events" || key == "total_latency_us" || key == "avg_latency_us") {
+		if kind == fieldSwitches && (key == "total_events" || key == "total_latency_us" || key == "avg_latency_us") {
 			continue
 		}
-		if kind == "histogram" && (key == "voluntary" || key == "involuntary" || key == "switches_in") {
+		if kind == histogramLabel && (key == "voluntary" || key == "involuntary" || key == "switches_in") {
 			continue
 		}
 		if _, exists := numbers[key]; exists {

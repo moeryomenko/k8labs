@@ -71,7 +71,7 @@ func report(dir string, out io.Writer) error {
 	var b strings.Builder
 	b.WriteString("# Phase 4 CPU throttling: historical evidence\n\nThese observations describe the recorded runs. A throttled period does not by itself quantify lost CPU time or prove a causal throughput change. Missing snapshots and performance values are unavailable.\n\n| run | configuration | CPU request | CPU limit | exit | duration (s) | bogo ops/s | throttled periods | throttled time (s) | CPU use (s) |\n|---|---|---|---|---:|---:|---:|---:|---:|---:|\n")
 	for _, r := range rows {
-		exit, duration, rate, periods, throttled, usage := "unavailable", "unavailable", "unavailable", "unavailable", "unavailable", "unavailable"
+		exit, duration, rate, periods, throttled, usage := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
 		if r.Exit != nil {
 			exit = fmt.Sprint(*r.Exit)
 		}

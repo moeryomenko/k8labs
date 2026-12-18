@@ -160,7 +160,7 @@ func read(evidenceDir, bpfDir string) ([]observation, error) {
 }
 func value(x *float64) string {
 	if x == nil {
-		return "unavailable"
+		return statusUnavailable
 	}
 	return fmt.Sprintf("%.3f", *x)
 }
@@ -169,7 +169,7 @@ func md(s string) string {
 }
 func count(x *uint64) string {
 	if x == nil {
-		return "unavailable"
+		return statusUnavailable
 	}
 	return strconv.FormatUint(*x, 10)
 }
@@ -184,7 +184,7 @@ func artifacts(rows []observation) (map[string][]byte, error) {
 	height := 120 + len(rows)*48
 	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>Throttled periods by run</title><rect width="1000" height="%d" fill="white"/><text x="30" y="35">Throttled-period ratio (paired counters; descriptive only)</text>`, height, height, height)
 	for i, r := range rows {
-		events, duration, latency, switches := "unavailable", "unavailable", "unavailable", "unavailable"
+		events, duration, latency, switches := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
 		if r.BPF != nil {
 			if r.BPF.Throttle != nil {
 				events = count(r.BPF.Throttle.Events)
