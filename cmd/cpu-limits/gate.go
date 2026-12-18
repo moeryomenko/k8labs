@@ -34,14 +34,14 @@ func inspectGate(rootPath string, focused bool) gateResult {
 		return result
 	}
 	root := os.NewFile(uintptr(fd), rootPath)
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	check := func(name, path string, read bool, mode os.FileMode) string {
 		f, e := openPilot(root, path)
 		if e != nil {
 			result.Checks = append(result.Checks, gateCheck{name, "FAIL", e.Error()})
 			return ""
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		info, e := f.Stat()
 		if e != nil || info.Mode().Perm()&mode == 0 {
 			result.Checks = append(result.Checks, gateCheck{name, "FAIL", "required permission unavailable"})
@@ -97,7 +97,7 @@ func inspectGate(rootPath string, focused bool) gateResult {
 			}
 			info, e := f.Stat()
 			accessible := e == nil && info.Mode().Perm()&0111 != 0 && unix.Faccessat(int(f.Fd()), "", unix.X_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) == nil
-			f.Close()
+			_ = f.Close()
 			if accessible {
 				found = "/" + dir + "/" + name
 				break
@@ -163,7 +163,7 @@ func gateCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
+	defer func() { _ = os.Remove(file.Name()) }()
 	n, err := file.Write(data)
 	if err == nil && n != len(data) {
 		err = io.ErrShortWrite

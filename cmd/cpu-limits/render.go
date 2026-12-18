@@ -32,7 +32,7 @@ func renderCommand(args []string, out io.Writer) error {
 		return err
 	}
 	file := os.NewFile(uintptr(fd), *path)
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil {
 		return err

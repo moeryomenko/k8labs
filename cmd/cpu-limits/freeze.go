@@ -35,11 +35,11 @@ func openParent(root *os.File, relative string) (*os.File, string, error) {
 	current := os.NewFile(uintptr(fd), "data-root")
 	for _, part := range parts[:len(parts)-1] {
 		if part == "" || part == "." || part == ".." {
-			current.Close()
+			_ = current.Close()
 			return nil, "", errors.New("invalid path")
 		}
 		fd, err = unix.Openat(int(current.Fd()), part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		current.Close()
+		_ = current.Close()
 		if err != nil {
 			return nil, "", err
 		}
@@ -47,7 +47,7 @@ func openParent(root *os.File, relative string) (*os.File, string, error) {
 	}
 	name := parts[len(parts)-1]
 	if name == "" || name == "." || name == ".." {
-		current.Close()
+		_ = current.Close()
 		return nil, "", errors.New("invalid filename")
 	}
 	return current, name, nil
@@ -57,7 +57,7 @@ func openPilot(root *os.File, relative string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func openPilot(root *os.File, relative string) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), name)
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("pilot input is not a regular file")
 	}
 	return f, nil
@@ -75,7 +75,7 @@ func writeFresh(root *os.File, relative string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err
@@ -83,7 +83,7 @@ func writeFresh(root *os.File, relative string, data []byte) error {
 	f := os.NewFile(uintptr(fd), name)
 	success := false
 	defer func() {
-		f.Close()
+		_ = f.Close()
 		if !success {
 			_ = unix.Unlinkat(int(parent.Fd()), name, 0)
 		}
@@ -133,7 +133,7 @@ func freezeCommand(args []string, out io.Writer) error {
 		return err
 	}
 	dir := os.NewFile(uintptr(fd), root)
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	blocks, err := relativeToRoot(root, *blockPath)
 	if err != nil {
 		return err
@@ -150,11 +150,11 @@ func freezeCommand(args []string, out io.Writer) error {
 	blockFile, readErr := openPilot(dir, blocks)
 	var groupFile *os.File
 	if readErr == nil {
-		defer blockFile.Close()
+		defer func() { _ = blockFile.Close() }()
 		groupFile, readErr = openPilot(dir, groups)
 	}
 	if readErr == nil {
-		defer groupFile.Close()
+		defer func() { _ = groupFile.Close() }()
 		result, readErr = freeze.CalibrateCPU(blockFile, groupFile)
 	}
 	if readErr != nil {

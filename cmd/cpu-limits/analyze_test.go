@@ -45,7 +45,9 @@ func TestAnalyzeSyntheticAndUnqualifiedOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := csv.NewReader(csvFile).ReadAll()
-	csvFile.Close()
+	if closeErr := csvFile.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
 	if err != nil || len(rows) != 109 {
 		t.Fatalf("csv rows=%d err=%v", len(rows), err)
 	}

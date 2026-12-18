@@ -248,7 +248,7 @@ func dryRun(ctx context.Context, outDir string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
+	defer func() { _ = os.RemoveAll(stage) }()
 	for name, data := range artifacts {
 		if err = ctx.Err(); err != nil {
 			return err

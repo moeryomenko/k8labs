@@ -36,12 +36,20 @@ func TestCommandWritesSelectedTraceAndSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gz.Close()
+	defer func() {
+		if err := gz.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	rows, err := csv.NewReader(gz).ReadAll()
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("%v %v", rows, err)
