@@ -21,8 +21,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func scriptsUserFailed(path string) (bool, error) {
-	f, err := os.Open(path)
+func scriptsUserFailed(root *os.Root) (bool, error) {
+	f, err := root.Open("serial.log")
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -55,6 +55,10 @@ func validateNamespace() error {
 	}
 	return nil
 }
+func validFixtureDir(dir string) bool {
+	return filepath.IsAbs(dir) && filepath.Clean(dir) == dir && strings.HasPrefix(dir, "/tmp/k8labs-kvm-single.") && !strings.ContainsAny(dir, ",\x00")
+}
+
 func run() (result error) {
 	if err := validateNamespace(); err != nil {
 		return err
@@ -64,7 +68,7 @@ func run() (result error) {
 	}
 	dir := os.Args[1]
 	mode := os.Args[2]
-	if !filepath.IsAbs(dir) || !strings.HasPrefix(dir, "/tmp/k8labs-kvm-single.") || (mode != "probe" && mode != "cluster") {
+	if !validFixtureDir(dir) || (mode != "probe" && mode != "cluster") {
 		return errors.New("invalid fixture scope")
 	}
 	if _, err := unix.FcntlInt(9, unix.F_GETFD, 0); err != nil {
@@ -77,6 +81,15 @@ func run() (result error) {
 	if os.Getppid() != parent {
 		return errors.New("supervisor parent exited")
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := root.Close(); e != nil {
+			result = errors.Join(result, e)
+		}
+	}()
 	duration := 4 * time.Minute
 	if mode == "cluster" {
 		duration = 22 * time.Minute
@@ -86,6 +99,7 @@ func run() (result error) {
 	ctx, cancel := context.WithTimeout(ctx, duration)
 	defer cancel()
 	args := []string{"-accel", "kvm", "-cpu", "host", "-m", "8192M", "-smp", "6", "-nodefaults", "-no-reboot", "-nic", noneLabel, "-display", noneLabel, "-monitor", noneLabel, "-serial", "file:" + filepath.Join(dir, "serial.log"), "-serial", "file:" + filepath.Join(dir, "evidence.log"), "-smbios", "type=1,serial=K8LABS-SINGLE-DISPOSABLE-v1", driveFlag, "file=" + filepath.Join(dir, "overlay.qcow2") + ",if=none,id=osdisk,format=qcow2", deviceFlag, "virtio-blk-pci,drive=osdisk", driveFlag, "file=" + filepath.Join(dir, "seed.iso") + ",if=none,id=seed,format=raw,readonly=on", deviceFlag, "virtio-blk-pci,drive=seed", driveFlag, "file=" + filepath.Join(dir, "bundle.iso") + ",if=none,id=bundle,format=raw,readonly=on", deviceFlag, "virtio-blk-pci,drive=bundle"}
+	// #nosec G702 -- QEMU is fixed; directory validation rejects traversal and option delimiters.
 	cmd := exec.CommandContext(ctx, "/usr/bin/qemu-system-x86_64", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Pdeathsig: syscall.SIGKILL}
 	cmd.ExtraFiles = []*os.File{os.NewFile(9, "cluster-lock")}
@@ -96,7 +110,7 @@ func run() (result error) {
 		}
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
-	log, err := os.OpenFile(filepath.Join(dir, "qemu.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	log, err := root.OpenFile("qemu.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -108,7 +122,9 @@ func run() (result error) {
 		err    error
 	}
 	watchErr := make(chan watchFailure, 1)
+	watchDone := make(chan struct{})
 	go func() {
+		defer close(watchDone)
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		for {
@@ -116,7 +132,7 @@ func run() (result error) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				failed, e := scriptsUserFailed(filepath.Join(dir, "serial.log"))
+				failed, e := scriptsUserFailed(root)
 				if e != nil || failed {
 					reason := "console-monitor"
 					if failed {
@@ -130,10 +146,11 @@ func run() (result error) {
 			}
 		}
 	}()
+	defer func() { cancel(); <-watchDone }()
 	err = cmd.Run()
 	select {
 	case w := <-watchErr:
-		_ = os.WriteFile(filepath.Join(dir, "supervisor.status"), []byte("SINGLE-ERROR "+w.reason+"\n"), 0600)
+		_ = root.WriteFile("supervisor.status", []byte("SINGLE-ERROR "+w.reason+"\n"), 0o600)
 		return fmt.Errorf("guest monitor: %w", w.err)
 	default:
 	}
