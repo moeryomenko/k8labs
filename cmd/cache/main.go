@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moeryomenko/k8labs/internal/tempfile"
+
 	store "github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
@@ -88,7 +90,7 @@ func checkedDir(path string) error {
 	}
 	return nil
 }
-func download(ctx context.Context, client *http.Client, dir string, item store.Artifact) error {
+func download(ctx context.Context, client *http.Client, dir string, item store.Artifact) (result error) {
 	dest := filepath.Join(dir, filepath.FromSlash(item.CachePath))
 	if !strings.HasPrefix(dest, dir+string(filepath.Separator)) {
 		return errors.New("invalid artifact path")
@@ -130,7 +132,11 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 		return err
 	}
 	name := temp.Name()
-	defer func() { _ = os.Remove(name) }()
+	cleanup, err := tempfile.New(name, false)
+	if err != nil {
+		return errors.Join(err, temp.Close())
+	}
+	defer func() { result = errors.Join(result, cleanup.Close()) }()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(temp, h), io.LimitReader(response.Body, (64<<30)+1))
 	if err == nil && n > 64<<30 {
@@ -149,7 +155,11 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	if err != nil {
 		return err
 	}
-	return os.Rename(name, dest)
+	if err := os.Rename(name, dest); err != nil {
+		return err
+	}
+	cleanup.Published()
+	return nil
 }
 func httpClient() *http.Client {
 	return &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {

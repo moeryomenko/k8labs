@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/moeryomenko/k8labs/internal/tempfile"
+
 	analysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"golang.org/x/sys/unix"
@@ -53,12 +55,16 @@ func mappingCommand(args []string, out io.Writer) error {
 	return err
 }
 
-func publishFresh(output string, raw []byte) error {
+func publishFresh(output string, raw []byte) (result error) {
 	tmp, err := os.CreateTemp(filepath.Dir(output), ".cpu-evidence-*")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
+	cleanup, err := tempfile.New(tmp.Name(), false)
+	if err != nil {
+		return errors.Join(err, tmp.Close())
+	}
+	defer func() { result = errors.Join(result, cleanup.Close()) }()
 	if _, err = tmp.Write(raw); err != nil {
 		return errors.Join(err, tmp.Close())
 	}
@@ -71,5 +77,6 @@ func publishFresh(output string, raw []byte) error {
 	if err = unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, output, unix.RENAME_NOREPLACE); err != nil {
 		return err
 	}
+	cleanup.Published()
 	return nil
 }
