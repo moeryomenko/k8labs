@@ -317,7 +317,7 @@ func writeController(dir int, name, value string) error {
 		return err
 	}
 	f := os.NewFile(uintptr(fd), name)
-	_, err = io.WriteString(f, value)
+	_, err = f.WriteString(value)
 	if e := f.Close(); err == nil {
 		err = e
 	}
