@@ -204,11 +204,8 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 // ReadCounters obtains a fresh owned cpu.stat observation under the same
 // external fence as attachment. It does not interpret counter resets.
 func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.CPUStat, error) {
-	if err := ctx.Err(); err != nil {
+	if err := validateCounterTarget(a, ctx, group); err != nil {
 		return nil, err
-	}
-	if !token.MatchString(group) || !filepath.IsAbs(a.Root) || filepath.Clean(a.Root) != a.Root {
-		return nil, errors.New("invalid cgroup scope")
 	}
 	resolved, err := filepath.EvalSymlinks(a.Root)
 	if err != nil || resolved != a.Root {
@@ -230,13 +227,34 @@ func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.
 	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return nil, err
 	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR {
-		return nil, errors.New("cgroup directory changed")
+	if err := validateCounterDirectory(&opened, &current); err != nil {
+		return nil, err
 	}
 	fd, err := unix.Openat(dir, "cpu.stat", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
+	return readCounterFile(a, ctx, group, fd)
+}
+
+func validateCounterDirectory(opened, current *unix.Stat_t) error {
+	if opened.Dev != current.Dev || opened.Ino != current.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return errors.New("cgroup directory changed")
+	}
+	return nil
+}
+
+func validateCounterTarget(a CgroupAttacher, ctx context.Context, group string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !token.MatchString(group) || !filepath.IsAbs(a.Root) || filepath.Clean(a.Root) != a.Root {
+		return errors.New("invalid cgroup scope")
+	}
+	return nil
+}
+
+func readCounterFile(a CgroupAttacher, ctx context.Context, group string, fd int) (tuning.CPUStat, error) {
 	f := os.NewFile(uintptr(fd), "cpu.stat")
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {

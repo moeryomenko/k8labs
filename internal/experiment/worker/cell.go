@@ -78,7 +78,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if dispatch == nil || nilValue(c.Session.Env) || !token.MatchString(c.Session.BootID) || !token.MatchString(c.Node) || !token.MatchString(c.RunID) || !token.MatchString(c.ID) || !token.MatchString(c.Group) || !filepath.IsAbs(c.Session.Store.Path) || filepath.Clean(c.Session.Store.Path) != c.Session.Store.Path || c.CleanupTimeout <= 0 || c.CleanupTimeout > time.Minute {
+	if dispatch == nil || nilValue(c.Session.Env) || invalidCellIdentity(&c) || invalidCellStorage(&c) {
 		return errors.New("invalid cell configuration")
 	}
 	if err := c.Session.Owner.Validate(); err != nil {
@@ -97,51 +97,12 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return e
 	}
-	switch c.Mode {
-	case "up", "smp", "concur", "max", "tasks":
-	default:
-		return errors.New("invalid cell mode")
+	groups, seenGroups, groupsErr := validateOwnedGroups(&c)
+	if groupsErr != nil {
+		return groupsErr
 	}
-	groups := c.Groups
-	if len(groups) == 0 {
-		groups = []string{c.Group}
-	}
-	if len(groups) > 32 {
-		return errors.New("too many owned groups")
-	}
-	seenGroups := map[string]bool{}
-	for _, group := range groups {
-		if !token.MatchString(group) || seenGroups[group] {
-			return errors.New("invalid or duplicate owned group")
-		}
-		seenGroups[group] = true
-	}
-	if !seenGroups[c.Group] {
-		return errors.New("default group is not owned")
-	}
-	if c.RequireGovernorUnloaded && c.Governor != nil {
-		return errors.New("contradictory governor policy")
-	}
-	for name, config := range c.Configs {
-		if !seenGroups[name] {
-			return errors.New("configuration for unowned group")
-		}
-		data, e := json.Marshal(config)
-		if e != nil {
-			return e
-		}
-		if e := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); e != nil {
-			return e
-		}
-	}
-	if c.Governor != nil {
-		data, e := json.Marshal(c.Governor)
-		if e != nil {
-			return e
-		}
-		if e := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, data); e != nil {
-			return e
-		}
+	if err := validateCellConfiguration(&c, seenGroups); err != nil {
+		return err
 	}
 	lease, err := ownership.AcquireLease(ctx, c.LeaseDir, []ownership.Scope{{Level: ownership.Node, Name: c.Node}, {Level: ownership.Run, Name: c.RunID}})
 	if err != nil {
@@ -158,6 +119,94 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if e != nil {
 		return e
 	}
+	if err := validateCellPreconditions(&c, ctx, records, dirty); err != nil {
+		return err
+	}
+	if err := verifyGroupsAbsent(&c, ctx, groups); err != nil {
+		return err
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), c.CleanupTimeout)
+		defer cancel()
+		if e := c.Session.Restore(cleanup); e != nil {
+			err = errors.Join(err, fmt.Errorf("restore cell: %w", e))
+		}
+	}()
+	mode, err := json.Marshal(c.Mode)
+	if err != nil {
+		return err
+	}
+	if err := c.Session.Apply(ctx, c.ID+"/mode", tuning.Resource{Kind: tuning.Mode}, mode); err != nil {
+		return err
+	}
+	if err := applyCellConfiguration(&c, ctx, groups); err != nil {
+		return err
+	}
+	descriptor, err := json.Marshal(map[string]string{"run_id": c.RunID, "cell_id": c.ID, "boot_id": c.Session.BootID})
+	if err != nil {
+		return err
+	}
+	if err := ownership.StartMeasurement(marker, descriptor); err != nil {
+		return err
+	}
+	return dispatch(ctx, c.ID)
+}
+
+func invalidCellIdentity(c *Cell) bool {
+	return !token.MatchString(c.Session.BootID) || !token.MatchString(c.Node) || !token.MatchString(c.RunID) || !token.MatchString(c.ID) || !token.MatchString(c.Group)
+}
+
+func invalidCellStorage(c *Cell) bool {
+	return !filepath.IsAbs(c.Session.Store.Path) || filepath.Clean(c.Session.Store.Path) != c.Session.Store.Path || c.CleanupTimeout <= 0 || c.CleanupTimeout > time.Minute
+}
+
+func validateOwnedGroups(c *Cell) (groups []string, seenGroups map[string]bool, err error) {
+	switch c.Mode {
+	case "up", "smp", "concur", "max", "tasks":
+	default:
+		return nil, nil, errors.New("invalid cell mode")
+	}
+	groups = c.Groups
+	if len(groups) == 0 {
+		groups = []string{c.Group}
+	}
+	if len(groups) > 32 {
+		return nil, nil, errors.New("too many owned groups")
+	}
+	seenGroups = map[string]bool{}
+	for _, group := range groups {
+		if !token.MatchString(group) || seenGroups[group] {
+			return nil, nil, errors.New("invalid or duplicate owned group")
+		}
+		seenGroups[group] = true
+	}
+	if !seenGroups[c.Group] {
+		return nil, nil, errors.New("default group is not owned")
+	}
+	return groups, seenGroups, nil
+}
+
+func verifyGroupsAbsent(c *Cell, ctx context.Context, groups []string) error {
+	for _, group := range groups {
+		o, e := c.Session.Env.Inspect(ctx, tuning.Resource{Kind: tuning.Cgroup, Name: group})
+		if e != nil {
+			return e
+		}
+		if e := c.Session.Owner.Match(o.Owner); e != nil {
+			return e
+		}
+		if o.BootID != c.Session.BootID {
+			return errors.New("group boot identity changed")
+		}
+		var state string
+		if json.Unmarshal(o.Value, &state) != nil || state != statusAbsent {
+			return errors.New("owned group must be absent before cell")
+		}
+	}
+	return nil
+}
+
+func validateCellPreconditions(c *Cell, ctx context.Context, records []ownership.Record, dirty bool) error {
 	if dirty {
 		return errors.New("journal is dirty")
 	}
@@ -183,36 +232,10 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 			return errors.New("governor must be unloaded")
 		}
 	}
-	for _, group := range groups {
-		o, e := c.Session.Env.Inspect(ctx, tuning.Resource{Kind: tuning.Cgroup, Name: group})
-		if e != nil {
-			return e
-		}
-		if e := c.Session.Owner.Match(o.Owner); e != nil {
-			return e
-		}
-		if o.BootID != c.Session.BootID {
-			return errors.New("group boot identity changed")
-		}
-		var state string
-		if json.Unmarshal(o.Value, &state) != nil || state != statusAbsent {
-			return errors.New("owned group must be absent before cell")
-		}
-	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), c.CleanupTimeout)
-		defer cancel()
-		if e := c.Session.Restore(cleanup); e != nil {
-			err = errors.Join(err, fmt.Errorf("restore cell: %w", e))
-		}
-	}()
-	mode, err := json.Marshal(c.Mode)
-	if err != nil {
-		return err
-	}
-	if err := c.Session.Apply(ctx, c.ID+"/mode", tuning.Resource{Kind: tuning.Mode}, mode); err != nil {
-		return err
-	}
+	return nil
+}
+
+func applyCellConfiguration(c *Cell, ctx context.Context, groups []string) error {
 	for _, group := range groups {
 		if err := c.Session.Apply(ctx, c.ID+"/group/"+group, tuning.Resource{Kind: tuning.Cgroup, Name: group}, json.RawMessage(`"present"`)); err != nil {
 			return err
@@ -239,12 +262,33 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	descriptor, err := json.Marshal(map[string]string{"run_id": c.RunID, "cell_id": c.ID, "boot_id": c.Session.BootID})
-	if err != nil {
-		return err
+	return nil
+}
+
+func validateCellConfiguration(c *Cell, seenGroups map[string]bool) error {
+	if c.RequireGovernorUnloaded && c.Governor != nil {
+		return errors.New("contradictory governor policy")
 	}
-	if err := ownership.StartMeasurement(marker, descriptor); err != nil {
-		return err
+	for name, config := range c.Configs {
+		if !seenGroups[name] {
+			return errors.New("configuration for unowned group")
+		}
+		data, e := json.Marshal(config)
+		if e != nil {
+			return e
+		}
+		if e := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); e != nil {
+			return e
+		}
 	}
-	return dispatch(ctx, c.ID)
+	if c.Governor != nil {
+		data, e := json.Marshal(c.Governor)
+		if e != nil {
+			return e
+		}
+		if e := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, data); e != nil {
+			return e
+		}
+	}
+	return nil
 }
