@@ -29,11 +29,8 @@ type RetentionRequest struct {
 // PlanRetention inspects a fenced isolated store and returns candidates only;
 // it never deletes or changes current. No live source is wired to this API.
 func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, result error) {
-	if err := validateRetentionRequest(ctx, p); err != nil {
+	if err := validateRetentionScope(ctx, p); err != nil {
 		return nil, err
-	}
-	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
-		return nil, fmt.Errorf("invalid cluster")
 	}
 	resolved, err := filepath.EvalSymlinks(p.Store)
 	if err != nil {
@@ -169,30 +166,48 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id || journal.Cluster != p.Cluster || journal.Phase != statusComplete {
 			return nil, errors.Join(fmt.Errorf("snapshot journal incomplete"), e, snap.Close())
 		}
-		if e := snap.Close(); e != nil {
-			return nil, e
-		}
-		var dependencies []struct {
-			Machine  string `json:"machine"`
-			Overlay  string `json:"overlay"`
-			Snapshot string `json:"snapshot"`
-		}
-		if len(metadata.Dependencies) > 0 && string(metadata.Dependencies) != "null" {
-			if e := decode(metadata.Dependencies, &dependencies); e != nil {
-				return nil, e
-			}
-		}
-		item := lab.Snapshot{ID: id, Complete: true, Current: id == current, Pinned: pinned[id]}
-		for _, d := range dependencies {
-			if d.Machine == "" || d.Overlay == "" || d.Snapshot == "" {
-				return nil, fmt.Errorf("invalid snapshot dependency")
-			}
-			item.Dependencies = append(item.Dependencies, d.Snapshot)
+		item, itemErr := readSnapshotDependencies(pinned, current, id, snap, &metadata)
+		if itemErr != nil {
+			return nil, itemErr
 		}
 		snapshots = append(snapshots, item)
 		delete(pinned, id)
 	}
 	return validateRetentionReferences(p, pinned, current, snapshots)
+}
+
+func validateRetentionScope(ctx context.Context, p RetentionRequest) error {
+	if err := validateRetentionRequest(ctx, p); err != nil {
+		return err
+	}
+	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
+		return fmt.Errorf("invalid cluster")
+	}
+	return nil
+}
+
+func readSnapshotDependencies(pinned map[string]bool, current, id string, snap *os.Root, metadata *Metadata) (lab.Snapshot, error) {
+	if e := snap.Close(); e != nil {
+		return lab.Snapshot{}, e
+	}
+	var dependencies []struct {
+		Machine  string `json:"machine"`
+		Overlay  string `json:"overlay"`
+		Snapshot string `json:"snapshot"`
+	}
+	if len(metadata.Dependencies) > 0 && string(metadata.Dependencies) != "null" {
+		if e := decode(metadata.Dependencies, &dependencies); e != nil {
+			return lab.Snapshot{}, e
+		}
+	}
+	item := lab.Snapshot{ID: id, Complete: true, Current: id == current, Pinned: pinned[id]}
+	for _, d := range dependencies {
+		if d.Machine == "" || d.Overlay == "" || d.Snapshot == "" {
+			return lab.Snapshot{}, fmt.Errorf("invalid snapshot dependency")
+		}
+		item.Dependencies = append(item.Dependencies, d.Snapshot)
+	}
+	return item, nil
 }
 
 func validateRetentionReferences(p RetentionRequest, pinned map[string]bool, current string, snapshots []lab.Snapshot) ([]string, error) {

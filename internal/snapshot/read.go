@@ -81,13 +81,17 @@ func ReadMetadata(path string) (Metadata, error) {
 	if err := decode(b, &m); err != nil {
 		return m, err
 	}
-	if m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" || (m.Status != statusComplete && m.Status != statusFailed) || m.Paths.Etcd == "" || m.Paths.KindConfig == "" || m.Paths.CAPIState == "" || m.Paths.Journal == "" || len(m.Etcd) == 0 || len(m.Kind) == 0 {
+	if invalidMetadataIdentity(&m) || len(m.Kind) == 0 {
 		return m, fmt.Errorf("invalid snapshot v2 metadata")
 	}
 	if err := validateNested(m); err != nil {
 		return m, err
 	}
 	return m, nil
+}
+
+func invalidMetadataIdentity(m *Metadata) bool {
+	return m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" || (m.Status != statusComplete && m.Status != statusFailed) || m.Paths.Etcd == "" || m.Paths.KindConfig == "" || m.Paths.CAPIState == "" || m.Paths.Journal == "" || len(m.Etcd) == 0
 }
 func ReadJournal(path string) (Journal, error) {
 	var j Journal
@@ -116,7 +120,7 @@ func VerifyFiles(dir string, m Metadata) (result error) {
 func verifyRoot(root *os.Root, m Metadata) error {
 	seen := map[string]bool{}
 	for _, entry := range m.Files {
-		if entry.Name == "" || filepath.IsAbs(entry.Name) || filepath.Clean(entry.Name) != entry.Name || entry.Name == ".." || strings.HasPrefix(entry.Name, "../") || seen[entry.Name] || entry.Size == 0 {
+		if invalidSnapshotEntry(entry) || seen[entry.Name] || entry.Size == 0 {
 			return fmt.Errorf("invalid snapshot file %q", entry.Name)
 		}
 		seen[entry.Name] = true
@@ -131,23 +135,34 @@ func verifyRoot(root *os.Root, m Metadata) error {
 		if !stat.Mode().IsRegular() {
 			return errors.Join(fmt.Errorf("not a regular snapshot file: %s", entry.Name), f.Close())
 		}
-		h := sha256.New()
-		n, copyErr := io.Copy(h, f)
-		closeErr := f.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		if n < 0 {
-			return fmt.Errorf("invalid snapshot byte count: %s", entry.Name)
-		}
-		if uint64(n) != entry.Size || hex.EncodeToString(h.Sum(nil)) != entry.SHA256 {
-			return fmt.Errorf("snapshot checksum mismatch: %s", entry.Name)
+		if err := verifySnapshotFile(entry, f); err != nil {
+			return err
 		}
 	}
 	return validateRequiredSnapshotFiles(m, seen)
+}
+
+func invalidSnapshotEntry(entry File) bool {
+	return entry.Name == "" || filepath.IsAbs(entry.Name) || filepath.Clean(entry.Name) != entry.Name || entry.Name == ".." || strings.HasPrefix(entry.Name, "../")
+}
+
+func verifySnapshotFile(entry File, f *os.File) error {
+	h := sha256.New()
+	n, copyErr := io.Copy(h, f)
+	closeErr := f.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if n < 0 {
+		return fmt.Errorf("invalid snapshot byte count: %s", entry.Name)
+	}
+	if uint64(n) != entry.Size || hex.EncodeToString(h.Sum(nil)) != entry.SHA256 {
+		return fmt.Errorf("snapshot checksum mismatch: %s", entry.Name)
+	}
+	return nil
 }
 
 func validateRequiredSnapshotFiles(m Metadata, seen map[string]bool) error {
@@ -191,7 +206,7 @@ func validateSnapshotContents(m Metadata, seen map[string]bool, required []strin
 
 // VerifySnapshot checks one published directory through a confined root.
 func VerifySnapshot(store, cluster, id string) (result error) {
-	if id == "" || id == "." || id == ".." || filepath.Base(id) != id || cluster == "" || filepath.Base(cluster) != cluster || cluster == ".." {
+	if invalidSnapshotIdentity(cluster, id) {
 		return fmt.Errorf("invalid snapshot identity")
 	}
 	outer, err := os.OpenRoot(store)
@@ -222,6 +237,10 @@ func VerifySnapshot(store, cluster, id string) (result error) {
 		return closeErr
 	}
 	return validateSnapshotMetadata(cluster, id, root, data)
+}
+
+func invalidSnapshotIdentity(cluster, id string) bool {
+	return id == "" || id == "." || id == ".." || filepath.Base(id) != id || cluster == "" || filepath.Base(cluster) != cluster || cluster == ".."
 }
 
 func validateSnapshotMetadata(cluster, id string, root *os.Root, data []byte) error {
