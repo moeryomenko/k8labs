@@ -17,7 +17,7 @@ import (
 
 func TestSystemProbesUseReadOnlyInputs(t *testing.T) {
 	dir := t.TempDir()
-	root := filepath.Join(dir, "agent")
+	root := filepath.Join(dir, commandAgent)
 	if err := os.MkdirAll(filepath.Join(root, "tls"), 0700); err != nil {
 		t.Fatal(err)
 	}

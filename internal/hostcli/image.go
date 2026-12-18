@@ -26,17 +26,17 @@ func RegisterImage(root *cobra.Command) { RegisterImageWith(root, nil, nil) }
 func RegisterImageWith(root *cobra.Command, builder ImageBuilder, timing TimingFunc) {
 	var image *cobra.Command
 	for _, c := range root.Commands() {
-		if c.Name() == "image" {
+		if c.Name() == commandImage {
 			image = c
 			break
 		}
 	}
 	if image == nil {
-		image = &cobra.Command{Use: "image"}
+		image = &cobra.Command{Use: commandImage}
 		root.AddCommand(image)
 	}
 	var opts ImageBuildOptions
-	build := &cobra.Command{Use: "build", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	build := &cobra.Command{Use: commandBuild, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		if timing != nil {
 			started := time.Now()
 			defer timing(c, "image build", started)

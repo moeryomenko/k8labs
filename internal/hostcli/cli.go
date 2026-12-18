@@ -54,10 +54,10 @@ func flagString(c *cobra.Command, name string) string {
 }
 func flagBool(c *cobra.Command, name string) bool { return flagString(c, name) == "true" }
 func preview(c *cobra.Command) error {
-	if flagBool(c, "json") {
+	if flagBool(c, jsonFormat) {
 		return errors.New("JSON preview unavailable")
 	}
-	if f := c.Flags().Lookup("output"); f != nil && f.Value.String() == "json" {
+	if f := c.Flags().Lookup("output"); f != nil && f.Value.String() == jsonFormat {
 		return errors.New("JSON preview unavailable")
 	}
 	if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed {
@@ -134,11 +134,11 @@ func RegisterWithTiming(root *cobra.Command, timing TimingFunc) {
 // RegisterWith injects read-only probes for isolated tests.
 func RegisterWith(root *cobra.Command, p Probes) { register(root, p, nil) }
 func register(root *cobra.Command, p Probes, timing TimingFunc) {
-	agent := &cobra.Command{Use: "agent", Short: "Inspect HostAgent"}
-	network := &cobra.Command{Use: "network", Short: "Inspect the host network"}
+	agent := &cobra.Command{Use: commandAgent, Short: "Inspect HostAgent"}
+	network := &cobra.Command{Use: networkCommand, Short: "Inspect the host network"}
 	var agentOutput, networkOutput string
-	status := &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if agentOutput != "" && agentOutput != "table" && agentOutput != "json" {
+	status := &cobra.Command{Use: commandStatus, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		if agentOutput != "" && agentOutput != "table" && agentOutput != jsonFormat {
 			return errors.New("invalid output format")
 		}
 		if flagBool(c, "dry-run") {
@@ -148,7 +148,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 		if err != nil {
 			return err
 		}
-		if agentOutput == "json" || flagBool(c, "json") {
+		if agentOutput == jsonFormat || flagBool(c, jsonFormat) {
 			return writeJSON(c.OutOrStdout(), r)
 		}
 		return renderAgent(c.OutOrStdout(), r)
@@ -157,7 +157,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	agent.AddCommand(status)
 	var timeout uint64
 	var rpc bool
-	health := &cobra.Command{Use: "health", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	health := &cobra.Command{Use: healthCommand, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		if timeout > uint64(math.MaxInt64/int64(time.Second)) {
 			return errors.New("timeout too large")
 		}
@@ -234,8 +234,8 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	agent.AddCommand(logs)
 	registerAgentPlan(agent)
 	registerBootstrapPlan(root)
-	netStatus := &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if networkOutput != "" && networkOutput != "table" && networkOutput != "json" {
+	netStatus := &cobra.Command{Use: commandStatus, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		if networkOutput != "" && networkOutput != "table" && networkOutput != jsonFormat {
 			return errors.New("invalid output format")
 		}
 		if flagBool(c, "dry-run") {
@@ -245,7 +245,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 		if err != nil {
 			return err
 		}
-		if networkOutput == "json" || flagBool(c, "json") {
+		if networkOutput == jsonFormat || flagBool(c, jsonFormat) {
 			return writeJSON(c.OutOrStdout(), r)
 		}
 		return renderNetwork(c.OutOrStdout(), r)
@@ -255,7 +255,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	for _, item := range []struct {
 		parent *cobra.Command
 		name   string
-	}{{agent, "install"}, {agent, "start"}, {network, "setup"}, {network, "teardown"}} {
+	}{{agent, "install"}, {agent, commandStart}, {network, "setup"}, {network, commandTeardown}} {
 		name := item.name
 		cmd := &cobra.Command{Use: name, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 			if !flagBool(c, "dry-run") {
@@ -266,9 +266,9 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 		switch name {
 		case "install":
 			cmd.Flags().Bool("force-tls", false, "regenerate TLS")
-		case "start":
+		case commandStart:
 			cmd.Flags().Bool("reinstall", false, "reinstall first")
-		case "setup", "teardown":
+		case "setup", commandTeardown:
 			cmd.Flags().Bool("force", false, "force operation")
 		}
 		item.parent.AddCommand(cmd)

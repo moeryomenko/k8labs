@@ -31,7 +31,7 @@ func registerBootstrapPlan(root *cobra.Command) {
 		if flagBool(c, "dry-run") {
 			return errors.New("bootstrap-plan reads fixtures and cannot run with --dry-run")
 		}
-		if flagBool(c, "json") {
+		if flagBool(c, jsonFormat) {
 			return errors.New("bootstrap-plan does not produce JSON")
 		}
 		defer func() { clear(in.Material.ManagerKey); in.Material.ManagerKey = nil }()

@@ -45,7 +45,7 @@ func TestBootstrapPlanFromExplicitFixtures(t *testing.T) {
 	if _, err := execute(t, probes, args...); err == nil {
 		t.Fatal("exposed private key accepted")
 	}
-	if _, err := execute(t, probes, "--dry-run", "cluster", "bootstrap-plan"); err == nil {
+	if _, err := execute(t, probes, dryRunFlag, "cluster", "bootstrap-plan"); err == nil {
 		t.Fatal("dry-run fixture read accepted")
 	}
 }

@@ -73,7 +73,7 @@ func registerAgentPlan(parent *cobra.Command) {
 		if flagBool(c, "dry-run") {
 			return errors.New("agent plan reads a fixture and cannot run with --dry-run")
 		}
-		if flagBool(c, "json") {
+		if flagBool(c, jsonFormat) {
 			return errors.New("agent plan does not produce JSON")
 		}
 		raw, err := readInspection(inspection)
@@ -89,7 +89,7 @@ func registerAgentPlan(parent *cobra.Command) {
 	}
 	command.Flags().StringVar(&inspection, "network-inspection", "", "absolute path to a Kind network inspection JSON fixture")
 	command.Flags().StringVar(&address, "address", "", "optional agent IPv4 override")
-	command.Flags().StringVar(&in.Image, "image", "", "digest-pinned provider image")
+	command.Flags().StringVar(&in.Image, commandImage, "", "digest-pinned provider image")
 	command.Flags().StringVar(&in.Root, "root", "", "absolute host-agent root")
 	command.Flags().StringVar(&in.RuntimeDir, "runtime-dir", "", "absolute user runtime directory")
 	command.Flags().StringVar(&in.UnitDir, "unit-dir", "", "absolute systemd user unit directory")

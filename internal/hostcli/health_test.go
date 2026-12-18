@@ -13,14 +13,14 @@ import (
 
 func TestRPCDryRunDoesNotReadConfiguration(t *testing.T) {
 	p := &fakeProbes{}
-	out, err := execute(t, p, "--dry-run", "--config", filepath.Join(t.TempDir(), "absent"), "--cluster", "missing", "agent", "health", "--rpc")
+	out, err := execute(t, p, dryRunFlag, "--config", filepath.Join(t.TempDir(), "absent"), "--cluster", "missing", commandAgent, healthCommand, "--rpc")
 	if err != nil || !strings.Contains(out, "no observations") || p.calls != 0 {
 		t.Fatalf("out=%q calls=%d err=%v", out, p.calls, err)
 	}
 }
 func TestRPCRejectsUnexpectedSettingsBeforeCredentials(t *testing.T) {
 	dir := t.TempDir()
-	root := filepath.Join(dir, "agent")
+	root := filepath.Join(dir, commandAgent)
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -90,19 +90,19 @@ func (p *failedAgentProbe) Agent(context.Context, Options) (AgentReport, error) 
 }
 
 func TestLocalHealthProbeErrorProducesNoOutput(t *testing.T) {
-	out, err := execute(t, &failedAgentProbe{}, "agent", "health")
+	out, err := execute(t, &failedAgentProbe{}, commandAgent, healthCommand)
 	if err == nil || err.Error() != "agent error: HostAgent settings are missing" || out != "" {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 }
 
 func TestRPCOfflineRejectsBeforeProbe(t *testing.T) {
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.PersistentFlags().Bool("offline", false, "")
 	root.PersistentFlags().Bool("dry-run", false, "")
 	p := &fakeProbes{}
 	RegisterWith(root, p)
-	root.SetArgs([]string{"--offline", "agent", "health", "--rpc"})
+	root.SetArgs([]string{"--offline", commandAgent, healthCommand, "--rpc"})
 	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "offline mode") || p.calls != 0 {
 		t.Fatalf("offline probe: calls=%d err=%v", p.calls, err)
 	}
