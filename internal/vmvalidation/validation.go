@@ -1,0 +1,281 @@
+// Package vmvalidation provides offline preflight and an injected qualification harness.
+package vmvalidation
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+const KernelNVR = "kernel-7.3.0-65.fc46"
+const CertFingerprint = "81b6f09f7be0746ca177e07fdc1503d44803dcf6e701b85c7777ba7f3dc017a4"
+
+var Schedulers = []string{"eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis"}
+
+type Artifacts struct {
+	Firmware        string `json:"firmware"`
+	FirmwarePresent bool   `json:"firmware_present"`
+	UKI             string `json:"uki"`
+	UKIPresent      bool   `json:"uki_present"`
+	QCOW2           string `json:"qcow2"`
+	QCOW2Present    bool   `json:"qcow2_present"`
+}
+type Report struct {
+	Status        string    `json:"status"`
+	Errors        []string  `json:"errors"`
+	EnvironmentOK bool      `json:"environment_ok"`
+	Artifacts     Artifacts `json:"artifacts"`
+	Kernel        string    `json:"pinned_kernel_nvr"`
+	Fingerprint   string    `json:"expected_lab_cert_fingerprint"`
+	Schedulers    []string  `json:"schedulers"`
+}
+
+func Preflight(root string, kvmExists, hypervisorExists bool) Report {
+	a := Artifacts{Firmware: filepath.Join(root, "build/firmware/k8labs-cloudhv-secureboot.fd"), UKI: filepath.Join(root, "build/uki/EFI/BOOT/BOOTX64.EFI"), QCOW2: filepath.Join(root, "build/k8labs-custom-kernel.qcow2")}
+	regular := func(p string) bool { i, e := os.Lstat(p); return e == nil && i.Mode().IsRegular() }
+	a.FirmwarePresent = regular(a.Firmware)
+	a.UKIPresent = regular(a.UKI)
+	a.QCOW2Present = regular(a.QCOW2)
+	r := Report{Status: "PASS", Errors: []string{}, EnvironmentOK: kvmExists && hypervisorExists, Artifacts: a, Kernel: KernelNVR, Fingerprint: CertFingerprint, Schedulers: append([]string(nil), Schedulers...)}
+	if !kvmExists {
+		r.Errors = append(r.Errors, "KVM device missing: /dev/kvm")
+	}
+	if !hypervisorExists {
+		r.Errors = append(r.Errors, "Cloud Hypervisor not found on PATH: cloud-hypervisor")
+	}
+	if !a.FirmwarePresent {
+		r.Errors = append(r.Errors, "custom firmware artifact missing: build/firmware/k8labs-cloudhv-secureboot.fd")
+	}
+	if !a.UKIPresent {
+		r.Errors = append(r.Errors, "signed UKI artifact missing: build/uki/EFI/BOOT/BOOTX64.EFI")
+	}
+	if !a.QCOW2Present {
+		r.Errors = append(r.Errors, "custom QCOW2 image missing: build/k8labs-custom-kernel.qcow2")
+	}
+	if len(r.Errors) > 0 {
+		r.Status = "FAIL"
+	}
+	return r
+}
+
+// Fence must establish exclusive ownership and isolated namespace guarantees.
+type Fence interface{ Check(context.Context) error }
+type Request struct {
+	Binary, Firmware, Disk, Workspace, Nonce string
+	Args                                     []string
+}
+type ProcessResult struct {
+	ExitCode int
+	Serial   string
+}
+type Runner func(context.Context, Request) (ProcessResult, error)
+type Inputs struct {
+	Binary, Firmware, RawDisk               string
+	BinarySHA256, FirmwareSHA256, RawSHA256 string
+	TempRoot                                string
+	Fence                                   Fence
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(b)
+}
+
+func openInput(ctx context.Context, path, expected string) (*os.File, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(expected) != 64 || strings.ToLower(expected) != expected {
+		return nil, errors.New("invalid pinned input")
+	}
+	if _, err := hex.DecodeString(expected); err != nil {
+		return nil, err
+	}
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !info.Mode().IsRegular() || !ok || stat.Nlink != 1 || info.Size() == 0 || info.Size() > 64<<30 {
+		f.Close()
+		return nil, errors.New("input must be a bounded, single-link regular file")
+	}
+	h := sha256.New()
+	if _, err = io.Copy(h, contextReader{ctx: ctx, reader: f}); err != nil || hex.EncodeToString(h.Sum(nil)) != expected {
+		f.Close()
+		return nil, errors.New("pinned input digest mismatch")
+	}
+	after, e := f.Stat()
+	current, pathErr := os.Lstat(path)
+	if e != nil || pathErr != nil || !os.SameFile(info, after) || !os.SameFile(after, current) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
+		f.Close()
+		return nil, errors.New("pinned input changed while read")
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// RunQualified only accepts injected, already-qualified process/fence adapters.
+// A zero process exit alone never constitutes boot evidence.
+func RunQualified(ctx context.Context, in Inputs, run Runner) (ProcessResult, error) {
+	var zero ProcessResult
+	if _, ok := ctx.Deadline(); !ok {
+		return zero, errors.New("overall deadline required")
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	if in.Fence == nil || run == nil {
+		return zero, errors.New("qualified fence and runner required")
+	}
+	if err := in.Fence.Check(ctx); err != nil {
+		return zero, err
+	}
+	if !filepath.IsAbs(in.TempRoot) || filepath.Clean(in.TempRoot) != in.TempRoot {
+		return zero, errors.New("invalid temporary root")
+	}
+	resolved, err := filepath.EvalSymlinks(in.TempRoot)
+	if err != nil || resolved != in.TempRoot {
+		return zero, errors.New("temporary root contains a link")
+	}
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return zero, err
+	}
+	rel, err := filepath.Rel(tmp, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return zero, errors.New("temporary root outside system temp")
+	}
+	binary, err := openInput(ctx, in.Binary, in.BinarySHA256)
+	if err != nil {
+		return zero, err
+	}
+	defer binary.Close()
+	binaryInfo, err := binary.Stat()
+	if err != nil || binaryInfo.Mode().Perm()&0111 == 0 {
+		return zero, errors.New("pinned binary is not executable")
+	}
+	firmware, err := openInput(ctx, in.Firmware, in.FirmwareSHA256)
+	if err != nil {
+		return zero, err
+	}
+	defer firmware.Close()
+	raw, err := openInput(ctx, in.RawDisk, in.RawSHA256)
+	if err != nil {
+		return zero, err
+	}
+	defer raw.Close()
+	info, err := raw.Stat()
+	if err != nil || info.Size() == 0 || info.Size()%512 != 0 {
+		return zero, errors.New("invalid raw disk geometry")
+	}
+	var magic [4]byte
+	if _, err = io.ReadFull(raw, magic[:]); err != nil {
+		return zero, err
+	}
+	if string(magic[:]) == "QFI\xfb" {
+		return zero, errors.New("QCOW2 is not a Cloud Hypervisor raw disk")
+	}
+	if _, err = raw.Seek(0, io.SeekStart); err != nil {
+		return zero, err
+	}
+	workspace, err := os.MkdirTemp(in.TempRoot, "vm-validation-")
+	if err != nil {
+		return zero, err
+	}
+	defer os.RemoveAll(workspace)
+	copyInput := func(source *os.File, name, expected string, mode os.FileMode) (string, error) {
+		path := filepath.Join(workspace, name)
+		dst, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		if e != nil {
+			return "", e
+		}
+		h := sha256.New()
+		_, e = io.Copy(io.MultiWriter(dst, h), contextReader{ctx: ctx, reader: source})
+		if e == nil {
+			e = dst.Sync()
+		}
+		closeErr := dst.Close()
+		if e == nil {
+			e = closeErr
+		}
+		if e != nil {
+			return "", e
+		}
+		if hex.EncodeToString(h.Sum(nil)) != expected {
+			return "", errors.New("pinned input changed while copied")
+		}
+		return path, nil
+	}
+	binaryCopy, err := copyInput(binary, "cloud-hypervisor", in.BinarySHA256, 0700)
+	if err != nil {
+		return zero, err
+	}
+	firmwareCopy, err := copyInput(firmware, "firmware.fd", in.FirmwareSHA256, 0600)
+	if err != nil {
+		return zero, err
+	}
+	disk, err := copyInput(raw, "disk.raw", in.RawSHA256, 0600)
+	if err != nil {
+		return zero, err
+	}
+	if err = in.Fence.Check(ctx); err != nil {
+		return zero, err
+	}
+	var nonce [16]byte
+	if _, err = rand.Read(nonce[:]); err != nil {
+		return zero, err
+	}
+	token := hex.EncodeToString(nonce[:])
+	request := Request{Binary: binaryCopy, Firmware: firmwareCopy, Disk: disk, Workspace: workspace, Nonce: token, Args: []string{"--cpus", "boot=2", "--memory", "size=1024M", "--firmware", firmwareCopy, "--disk", "path=" + disk + ",image_type=raw"}}
+	bounded, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	result, err := run(bounded, request)
+	if err != nil {
+		return result, err
+	}
+	if bounded.Err() != nil {
+		return result, bounded.Err()
+	}
+	if result.ExitCode != 0 {
+		return result, fmt.Errorf("Cloud Hypervisor exited with status %d", result.ExitCode)
+	}
+	if len(result.Serial) > 1<<20 {
+		return result, errors.New("serial evidence too large")
+	}
+	witness := "K8LABS-BOOT-READY:" + token
+	found := false
+	for _, line := range strings.Split(result.Serial, "\n") {
+		if strings.TrimSpace(line) == witness {
+			found = true
+		}
+	}
+	if !found {
+		return result, errors.New("missing serial boot witness")
+	}
+	return result, nil
+}
