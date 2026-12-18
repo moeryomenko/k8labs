@@ -2,11 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	analysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	analysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
 )
 
 func TestAttachTraceChecksIdentityAndPreservesInteger(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"math"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 type event struct {

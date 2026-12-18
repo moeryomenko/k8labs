@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"math"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 type Cell struct {

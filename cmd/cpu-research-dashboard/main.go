@@ -7,8 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"html/template"
 	"io"
 	"math"
@@ -18,6 +16,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 type cgroup struct {

@@ -9,12 +9,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/cputrace"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"os"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cputrace"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 type pids []uint64

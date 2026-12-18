@@ -1,10 +1,11 @@
 package evidencefile
 
 import (
-	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestReadRejectsUnsafeAndOversize(t *testing.T) {

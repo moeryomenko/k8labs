@@ -4,8 +4,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 	"io"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
 // scheduleCommand emits order only; dispatch still requires independent admission.

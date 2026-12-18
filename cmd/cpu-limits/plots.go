@@ -4,9 +4,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/cpuplot"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"io"
 )
 
 func plotsCommand(args []string, out io.Writer) error {

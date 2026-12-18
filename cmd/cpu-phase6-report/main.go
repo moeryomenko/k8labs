@@ -6,12 +6,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 type evidence struct {

@@ -1,10 +1,11 @@
 package cpulimits_test
 
 import (
-	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
-	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 	"math"
 	"testing"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
+	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 )
 
 func TestHistoricalOrderMatchesFrozenPreview(t *testing.T) {

@@ -2,6 +2,7 @@ package cpulimits
 
 import (
 	"fmt"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
 )
 

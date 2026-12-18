@@ -3,11 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
 func pilotFixture(t *testing.T) (string, string, string, string) {

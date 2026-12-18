@@ -6,9 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"os"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 func artifacts() (map[string][]byte, error) {

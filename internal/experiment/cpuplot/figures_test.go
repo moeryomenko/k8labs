@@ -3,9 +3,10 @@ package cpuplot
 import (
 	"bytes"
 	"encoding/xml"
-	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 	"strings"
 	"testing"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 )
 
 func TestSyntheticFiguresAreDeterministicAndHonest(t *testing.T) {
