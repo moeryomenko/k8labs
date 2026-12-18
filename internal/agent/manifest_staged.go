@@ -38,12 +38,12 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 		return err
 	}
 	root := os.NewFile(uintptr(fd), stateDir)
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	manifest, err := openStaged(int(root.Fd()), "manifest.json", false)
 	if err != nil {
 		return err
 	}
-	defer manifest.Close()
+	defer func() { _ = manifest.Close() }()
 	info, err := manifest.Stat()
 	if err != nil {
 		return err
@@ -80,12 +80,12 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 	if err != nil {
 		return err
 	}
-	defer images.Close()
+	defer func() { _ = images.Close() }()
 	firmware, err := openStaged(int(root.Fd()), "firmware", true)
 	if err != nil {
 		return err
 	}
-	defer firmware.Close()
+	defer func() { _ = firmware.Close() }()
 	for key, entry := range parsed.Images {
 		const prefix = "/host-state/images/"
 		if !strings.HasPrefix(key, prefix) {
@@ -120,18 +120,18 @@ func openStaged(dir int, name string, directory bool) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), name)
 	info, err := f.Stat()
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	if directory {
 		if !info.IsDir() {
-			f.Close()
+			_ = f.Close()
 			return nil, errors.New("staging path is not a directory")
 		}
 	} else {
 		st, ok := info.Sys().(*syscall.Stat_t)
 		if !info.Mode().IsRegular() || !ok || st.Nlink != 1 || info.Size() == 0 {
-			f.Close()
+			_ = f.Close()
 			return nil, errors.New("staging file must be nonempty, regular and unlinked")
 		}
 	}
@@ -146,7 +146,7 @@ func verifyStagedFile(ctx context.Context, dir int, name, digest string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	before, err := f.Stat()
 	if err != nil {
 		return err

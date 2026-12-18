@@ -60,7 +60,7 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 	if err != nil {
 		return result, err
 	}
-	defer unix.Close(rfd)
+	defer func() { _ = unix.Close(rfd) }()
 	open := func(path string) (*os.File, error) {
 		if !filepath.IsLocal(path) {
 			return nil, errors.New("path escapes inventory root")
@@ -81,7 +81,7 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 			return result, e
 		}
 		info, e := f.Stat()
-		f.Close()
+		_ = f.Close()
 		if e != nil || !info.IsDir() {
 			return result, errors.New("invalid VM directory")
 		}
@@ -117,29 +117,29 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 			}
 			info, e := f.Stat()
 			if e != nil || !info.Mode().IsRegular() {
-				f.Close()
+				_ = f.Close()
 				return VerifiedInventory{}, errors.New("disk is not regular")
 			}
 			header := make([]byte, 24)
 			_, e = io.ReadFull(f, header)
 			if e != nil || string(header[:4]) != "QFI\xfb" {
-				f.Close()
+				_ = f.Close()
 				return VerifiedInventory{}, errors.New("unknown disk format")
 			}
 			version := binary.BigEndian.Uint32(header[4:8])
 			offset := binary.BigEndian.Uint64(header[8:16])
 			size := binary.BigEndian.Uint32(header[16:20])
 			if version != 2 && version != 3 || (offset == 0) != (size == 0) || size > 4096 || offset > uint64(info.Size()) || uint64(size) > uint64(info.Size())-offset {
-				f.Close()
+				_ = f.Close()
 				return VerifiedInventory{}, errors.New("invalid qcow2 backing header")
 			}
 			if size == 0 {
-				f.Close()
+				_ = f.Close()
 				break
 			}
 			name := make([]byte, size)
 			_, e = f.ReadAt(name, int64(offset))
-			f.Close()
+			_ = f.Close()
 			if e != nil || strings.ContainsRune(string(name), 0) || filepath.IsAbs(string(name)) {
 				return VerifiedInventory{}, errors.New("invalid backing path")
 			}

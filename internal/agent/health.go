@@ -60,7 +60,7 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 	if err != nil {
 		return nil, fmt.Errorf("HostAgent transport: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	result, err := agentv1.NewHostAgentClient(conn).Health(ctx, &agentv1.HealthRequest{ProtocolMajor: HostAgentProtocol})
 	if err != nil {
 		return nil, fmt.Errorf("HostAgent health RPC: %w", err)
