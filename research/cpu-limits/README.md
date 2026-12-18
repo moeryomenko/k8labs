@@ -16,6 +16,28 @@ confirmatory execution. `go run ./cmd/cpu-limits report` also accepts the
 summary, optional gates, environment, sample-size, mapping and figure inputs;
 its output must be a fresh path.
 
+The observer uses the Go `cpu-limits-observer` binary and an explicit,
+runner-supplied inventory. Build the binary with `go build -trimpath -o
+cpu-limits-observer ./cmd/cpu-limits-observer`, then provision the verified
+binary at `/var/lib/cpu-limits/bin/cpu-limits-observer` on each selected node.
+The node-local `/var/lib/cpu-limits/observer/expected.json` is produced by
+`cpu-limits-inventory` using an explicit kubeconfig and context. Its JSON has
+`run_id`, `namespace`, `node`, and `targets` containing `uid`, `name`,
+`cell_id`, and `block_id`. The publisher verifies Pod identity and readiness
+before atomic publication, and refuses to remove a target until its Pod name
+is absent. The observer rechecks the inventory against the API on every
+request and reports `X-K8labs-Qualification: unqualified`.
+
+The collector uses Pod networking and the Service on port 9100; the included
+NetworkPolicy permits ingress from the same namespace when the CNI enforces
+NetworkPolicy. `observers/apply.sh` refuses both apply and delete until an
+ownership-safe deployment lifecycle is qualified; it never uses an ambient
+kubectl context. The manifest expects a `cpu-limits-collector` ConfigMap with
+the explicit `run-id`. The current runner does not yet provision the binary or
+publish inventory to nodes. An authenticated node channel, ownership fencing,
+collection continuity and live qualification remain required before running
+a campaign.
+
 [![Research Status](https://img.shields.io/badge/status-investigation%20complete-brightgreen)]()
 [![Evidence Files](https://img.shields.io/badge/evidence%20files-32%20JSON-green)]()
 [![Documentation](https://img.shields.io/badge/docs-comprehensive-brightgreen)]()

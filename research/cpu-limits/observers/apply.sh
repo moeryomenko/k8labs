@@ -5,8 +5,6 @@ IFS=$'\n\t'
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "${script_dir}/../../.." && pwd -P)"
-manifest="${script_dir}/collector-daemonset.yaml"
-test_file="${repo_root}/research/cpu-limits/tests/test_observer_manifest.py"
 
 usage() {
   printf 'Usage: %s {apply|delete|test}\n' "$(basename -- "$0")" >&2
@@ -17,28 +15,15 @@ if [[ "$#" -ne 1 ]]; then
   exit 64
 fi
 
-namespace="cpu-limits"
-configmap="cpu-limits-collector"
-
 case "$1" in
-  apply)
-    kubectl create namespace "${namespace}" --dry-run=client -o yaml \
-      | kubectl apply -f -
-    kubectl -n "${namespace}" create configmap "${configmap}" \
-      --from-file=collector.py="${script_dir}/collector.py" \
-      --from-file=cgroup_probe.py="${script_dir}/../experiments/cgroup_probe.py" \
-      --dry-run=client -o yaml \
-      | kubectl apply -f -
-    exec kubectl apply -f "${manifest}"
-    ;;
-  delete)
-    kubectl delete --ignore-not-found -f "${manifest}"
-    kubectl -n "${namespace}" delete configmap "${configmap}" --ignore-not-found
+  apply|delete)
+    printf 'ERROR: observer deployment and deletion are unavailable until ownership-safe lifecycle is qualified\n' >&2
+    exit 1
     ;;
   test)
     bash -n "${BASH_SOURCE[0]}"
     cd -- "${repo_root}"
-    exec uv run pytest -q "${test_file}"
+    exec go test -count=1 ./cmd/cpu-limits-observer ./internal/experiment/cpuobserver
     ;;
   *)
     usage

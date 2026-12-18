@@ -51,15 +51,14 @@ spec:
     spec:
       serviceAccountName: cpu-limits-collector
       hostPID: true
-      hostNetwork: true
-      dnsPolicy: ClusterFirstWithHostNet
+      hostNetwork: false
+      dnsPolicy: ClusterFirst
       nodeSelector:
         cpu-limits/research: collector
       containers:
         - name: collector
-          # Fedora carries the kernel tooling used by the runtime gate and the
-          # trace capture. The collector itself is standard-library Python and
-          # arrives through the ConfigMap, so no private image is required.
+          # The verified Go binary and runner inventory must be provisioned
+          # on each selected node before this DaemonSet can become ready.
           image: registry.fedoraproject.org/fedora@sha256:4a78eff1423dcce55cf68b8fd66e7cdca61c85978283db3ecc3089a8419fbbc0
           imagePullPolicy: IfNotPresent
           command:
@@ -67,17 +66,20 @@ spec:
             - -c
             - |
               set -eu
-              dnf install -y -q python3 bpftrace perf libbpf-tools procps-ng
+              dnf install -y -q bpftrace perf libbpf-tools procps-ng
               mkdir -p /var/tmp/linux-sched
               printf '%s\n' '#!/bin/sh' \
                 'LUA_PATH="/opt/linux-sched/bin/?.lua;/var/tmp/linux-sched/?.lua;;" exec /opt/linux-sched/bin/wrk2 "$@"' \
                 > /usr/local/bin/wrk2
               chmod 0755 /usr/local/bin/wrk2
-              exec python3 /opt/cpu-limits/collector.py \
+              exec /opt/cpu-limits/cpu-limits-observer \
                 --cgroup-root /host/sys/fs/cgroup \
                 --node "$NODE_NAME" \
-                --host 0.0.0.0 \
-                --port 9100
+                --namespace "$POD_NAMESPACE" \
+                --run-id "$RUN_ID" \
+                --inventory /var/lib/cpu-limits/observer/expected.json \
+                --listen 0.0.0.0:9100 \
+                --allow-pod-network
           env:
             - name: NODE_NAME
               valueFrom:
@@ -87,13 +89,18 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: RUN_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: cpu-limits-collector
+                  key: run-id
           ports:
             - name: metrics
               containerPort: 9100
               protocol: TCP
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: 9100
             initialDelaySeconds: 20
             periodSeconds: 10
@@ -152,8 +159,11 @@ spec:
             - name: tools
               mountPath: /opt/linux-sched/bin
               readOnly: true
-            - name: collector
-              mountPath: /opt/cpu-limits
+            - name: collector-bin
+              mountPath: /opt/cpu-limits/cpu-limits-observer
+              readOnly: true
+            - name: collector-inventory
+              mountPath: /var/lib/cpu-limits/observer
               readOnly: true
       volumes:
         - name: cgroup
@@ -192,10 +202,14 @@ spec:
           hostPath:
             path: /var/lib/linux-sched/bin
             type: Directory
-        - name: collector
-          configMap:
-            name: cpu-limits-collector
-            defaultMode: 0444
+        - name: collector-bin
+          hostPath:
+            path: /var/lib/cpu-limits/bin/cpu-limits-observer
+            type: File
+        - name: collector-inventory
+          hostPath:
+            path: /var/lib/cpu-limits/observer
+            type: Directory
 ---
 apiVersion: v1
 kind: Service
@@ -213,3 +227,20 @@ spec:
       port: 9100
       targetPort: 9100
       protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cpu-limits-collector-ingress
+  namespace: cpu-limits
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cpu-limits-collector
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 9100
