@@ -17,7 +17,7 @@ func TestShuffleGolden(t *testing.T) {
 func TestQuotaAndCalibration(t *testing.T) {
 	dir := t.TempDir()
 	quota := filepath.Join(dir, "quota.yaml")
-	if err := os.WriteFile(quota, []byte("quotas:\n  - workload: http\n    cpu_limit: 750m\n"), 0600); err != nil {
+	if err := os.WriteFile(quota, []byte("quotas:\n  - workload: http\n    cpu_limit: 750m\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

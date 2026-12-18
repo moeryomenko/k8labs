@@ -31,10 +31,10 @@ func TestHistoricalReferenceReports(t *testing.T) {
 	for _, row := range f.Rows {
 		lines = append(lines, string(row))
 	}
-	if err = os.WriteFile(matrix, []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+	if err = os.WriteFile(matrix, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(meta, f.Meta, 0600); err != nil {
+	if err = os.WriteFile(meta, f.Meta, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "out")
@@ -117,7 +117,7 @@ func TestHistoricalReferenceReports(t *testing.T) {
 			t.Errorf("missing heading %q", heading)
 		}
 	}
-	if err = os.WriteFile(matrix, []byte(strings.Join(lines[:len(lines)-1], "\n")+"\n"), 0600); err != nil {
+	if err = os.WriteFile(matrix, []byte(strings.Join(lines[:len(lines)-1], "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = run(matrix, meta, filepath.Join(dir, "truncated")); err == nil {

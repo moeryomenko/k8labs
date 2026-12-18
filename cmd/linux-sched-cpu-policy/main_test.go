@@ -84,7 +84,7 @@ func TestCLIAndInvalidTemplates(t *testing.T) {
 	}
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "in"), filepath.Join(dir, "out")
-	if err = os.WriteFile(in, data, 0600); err != nil {
+	if err = os.WriteFile(in, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = run([]string{"--manifest", in, "--policy", modeLimited, "--cpu-limit", "750m", "--output", out}, &bytes.Buffer{}); err != nil {

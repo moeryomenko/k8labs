@@ -18,10 +18,10 @@ func fixture(t *testing.T) string {
 			t.Fatal(err)
 		}
 		out := filepath.Join(root, p)
-		if err = os.MkdirAll(filepath.Dir(out), 0700); err != nil {
+		if err = os.MkdirAll(filepath.Dir(out), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(out, b, 0600); err != nil {
+		if err = os.WriteFile(out, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,7 +50,7 @@ func TestRealAndNegativeArtifacts(t *testing.T) {
 			if !strings.Contains(string(b), tc.from) {
 				t.Fatal("fixture missing marker")
 			}
-			if err = os.WriteFile(p, []byte(strings.ReplaceAll(string(b), tc.from, tc.to)), 0600); err != nil {
+			if err = os.WriteFile(p, []byte(strings.ReplaceAll(string(b), tc.from, tc.to)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err = check(root); err == nil {

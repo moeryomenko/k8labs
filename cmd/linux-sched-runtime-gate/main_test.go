@@ -73,7 +73,7 @@ func TestEvidenceFiles(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range checks {
 		rec.Checks[name] = observation{Status: passLabel, EvidenceSHA256: digest}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("evidence"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("evidence"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,7 +94,7 @@ func TestEvidenceFiles(t *testing.T) {
 	if err = verifyFiles(raw, dir, &r); err != nil || r.ObservationsComplete || r.Checks["detach"] != statusUnverified {
 		t.Fatal(r, err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "detach"), []byte("changed"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "detach"), []byte("changed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = verifyFiles(raw, dir, &r); err == nil {

@@ -12,7 +12,7 @@ import (
 )
 
 func check(root string) error {
-	base := filepath.Join(root, "research/linux-sched")
+	base := filepath.Join(root, "research", "linux-sched")
 	otel := filepath.Join(base, "otel")
 	read := func(path string) (string, error) { b, err := evidencefile.Read(path, 4<<20); return string(b), err }
 	paths := []string{"k8s/alloy-daemonset.yaml", "k8s/alloy-config.alloy.tmpl", "host/compose.yaml", "profiles.sh", "check.sh", "k8s/alloy-configmap.yaml", "host/provision-volume.sh"}

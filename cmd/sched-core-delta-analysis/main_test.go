@@ -15,7 +15,7 @@ func campaign(t *testing.T, profile string) string {
 	for _, block := range []string{"01", "02", "03"} {
 		for _, arm := range []string{"stock", "custom"} {
 			dir := filepath.Join(root, "block-"+block, arm)
-			if err := os.MkdirAll(dir, 0700); err != nil {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			meta := map[string]any{"run_id": "synthetic", "arm": arm, "block": block, "profile": profile}
@@ -23,7 +23,7 @@ func campaign(t *testing.T, profile string) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(filepath.Join(dir, "run.json"), raw, 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(dir, "run.json"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			value := 1000.0
@@ -35,12 +35,12 @@ func campaign(t *testing.T, profile string) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(filepath.Join(dir, "matrix.jsonl"), append(raw, '\n'), 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(dir, "matrix.jsonl"), append(raw, '\n'), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "campaign.json"), []byte(`{"run_id":"synthetic","blocks":3}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "campaign.json"), []byte(`{"run_id":"synthetic","blocks":3}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -63,10 +63,10 @@ func TestHistoricalCampaignGolden(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range f.Files {
 		path := filepath.Join(dir, name)
-		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(path, []byte(body), 0600); err != nil {
+		if err = os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -184,11 +184,11 @@ func TestGovernorContrastUsesCustomVariants(t *testing.T) {
 	for _, b := range []string{"01", "02", "03"} {
 		for _, arm := range []string{"custom-nogov", "custom-gov"} {
 			dir := filepath.Join(root, "block-"+b, arm)
-			if err := os.MkdirAll(dir, 0700); err != nil {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			meta, _ := json.Marshal(map[string]string{"block": b, "arm": arm, "profile": "full"})
-			if err := os.WriteFile(filepath.Join(dir, "run.json"), meta, 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "run.json"), meta, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			value := 1000.0
@@ -196,7 +196,7 @@ func TestGovernorContrastUsesCustomVariants(t *testing.T) {
 				value = 800
 			}
 			row, _ := json.Marshal(map[string]any{"block": b, "arm": arm, "scenario": "steal", "group": "pair", "kind": "group", "rep": 1, "p99_us": value})
-			if err := os.WriteFile(filepath.Join(dir, "matrix.jsonl"), append(row, '\n'), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "matrix.jsonl"), append(row, '\n'), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}

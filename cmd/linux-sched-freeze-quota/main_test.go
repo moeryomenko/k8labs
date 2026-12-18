@@ -33,8 +33,8 @@ func TestFreeze(t *testing.T) {
 }
 func TestCLI(t *testing.T) {
 	dir := t.TempDir()
-	in, out := filepath.Join(dir, "cal.csv"), filepath.Join(dir, "sub/out.json")
-	if err := os.WriteFile(in, []byte(good), 0600); err != nil {
+	in, out := filepath.Join(dir, "cal.csv"), filepath.Join(dir, "sub", "out.json")
+	if err := os.WriteFile(in, []byte(good), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
@@ -55,7 +55,7 @@ func TestPublicationProtectsInputAndSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "input")
 	out := filepath.Join(dir, "out")
-	if err := os.WriteFile(in, []byte(good), 0600); err != nil {
+	if err := os.WriteFile(in, []byte(good), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := evidencefile.Publish(in, []byte("bad"), in); err == nil {
@@ -75,7 +75,7 @@ func TestPublicationProtectsInputAndSymlinks(t *testing.T) {
 	if err := evidencefile.Publish(hard, []byte("bad"), in); err == nil {
 		t.Fatal("accepted input hardlink")
 	}
-	if err := os.WriteFile(out, []byte("old"), 0600); err != nil {
+	if err := os.WriteFile(out, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := evidencefile.Publish(out, []byte("new"), in); err != nil {

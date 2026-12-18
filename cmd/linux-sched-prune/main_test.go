@@ -12,11 +12,11 @@ import (
 func makeBlock(t *testing.T, root, scenario string, n int) {
 	t.Helper()
 	dir := filepath.Join(root, scenario, fmt.Sprintf("block-%02d", n))
-	if err := os.MkdirAll(filepath.Join(dir, "observer-eevdf"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "observer-eevdf"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, data := range map[string]string{"metadata.json": "record", "perf.data.gz": "bulk", "observer-eevdf/runqlat.txt": "small", "observer-eevdf/sched-trace.csv.gz": "bulk"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,7 +43,7 @@ func TestPlanAndApply(t *testing.T) {
 	if err := run([]string{"--data-root", root, "--keep-blocks", "2"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, "pilot/http/block-01/perf.data.gz")
+	path := filepath.Join(root, "pilot", "http", "block-01", "perf.data.gz")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
@@ -54,11 +54,11 @@ func TestPlanAndApply(t *testing.T) {
 		t.Fatal("old file not removed")
 	}
 	for _, name := range []string{"metadata.json", "observer-eevdf/runqlat.txt"} {
-		if _, err := os.Stat(filepath.Join(root, "pilot/http/block-01", name)); err != nil {
+		if _, err := os.Stat(filepath.Join(root, "pilot", "http", "block-01", name)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(root, "pilot/http/block-03/perf.data.gz")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "pilot", "http", "block-03", "perf.data.gz")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -73,7 +73,7 @@ func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside")
-	if err := os.WriteFile(outside, []byte("keep"), 0600); err != nil {
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(block, "perf.data.link")); err != nil {
@@ -96,7 +96,7 @@ func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 	if err = os.Rename(target, target+".old"); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(target, []byte("replacement"), 0600); err != nil {
+	if err = os.WriteFile(target, []byte("replacement"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = removeCandidate(r, p.files[0]); err == nil {

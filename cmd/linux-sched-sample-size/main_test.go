@@ -34,7 +34,7 @@ func TestRejectInvalidPilot(t *testing.T) {
 func TestCLI(t *testing.T) {
 	d := t.TempDir()
 	in, out := filepath.Join(d, "pilot"), filepath.Join(d, "out")
-	if err := os.WriteFile(in, []byte(pilot), 0600); err != nil {
+	if err := os.WriteFile(in, []byte(pilot), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer

@@ -27,24 +27,24 @@ func TestHistogramAndSVG(t *testing.T) {
 func TestPlots(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "data")
-	if err := os.MkdirAll(root, 0700); err != nil {
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	csv := "block_id,scheduler,workload,metric,value,direction\n1,eevdf,postgres,tps,101,higher-is-better\n1,scx_lavd,postgres,tps,121,higher-is-better\n2,eevdf,postgres,tps,102,higher-is-better\n2,scx_lavd,postgres,tps,122,higher-is-better\n3,eevdf,postgres,tps,1,higher-is-better\n"
-	if err := os.WriteFile(filepath.Join(root, "blocks.csv"), []byte(csv), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "blocks.csv"), []byte(csv), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	block := filepath.Join(root, "postgres", "block-01")
 	for _, arm := range []string{"eevdf", "scx_lavd"} {
 		p := filepath.Join(block, "observer-"+arm)
-		if err := os.MkdirAll(p, 0700); err != nil {
+		if err := os.MkdirAll(p, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(p, "runqlat.txt"), []byte(histdata), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(p, "runqlat.txt"), []byte(histdata), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(block, "runqlat.txt"), []byte(histdata), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(block, "runqlat.txt"), []byte(histdata), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -81,10 +81,10 @@ func TestLegacyRunQueueFallback(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "postgres", "block-01")
 	out := t.TempDir()
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "runqlat.txt"), []byte(histdata), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "runqlat.txt"), []byte(histdata), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	paths, err := runq(root, out)

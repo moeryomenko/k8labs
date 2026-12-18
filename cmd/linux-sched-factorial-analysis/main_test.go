@@ -69,7 +69,7 @@ func TestCLI(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		fmt.Fprintf(&b, "b%d,eevdf,http,tps,100,unlimited\nb%d,scx_lavd,http,tps,120,unlimited\n", i, i)
 	}
-	if err := os.WriteFile(in, []byte(b.String()), 0600); err != nil {
+	if err := os.WriteFile(in, []byte(b.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -83,7 +83,7 @@ func TestCLI(t *testing.T) {
 		}
 	}
 	sample := filepath.Join(dir, "sample.json")
-	if err := os.WriteFile(sample, []byte(`{"schema_version":1,"scenarios":[{"scenario":"http","metric":"tps","confirmatory_blocks":12}]}`), 0600); err != nil {
+	if err := os.WriteFile(sample, []byte(`{"schema_version":1,"scenarios":[{"scenario":"http","metric":"tps","confirmatory_blocks":12}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run([]string{"--blocks", in, "--output-dir", filepath.Join(dir, "out"), "--sample-size", sample}, &out); err != nil {

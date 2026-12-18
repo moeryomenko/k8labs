@@ -56,7 +56,7 @@ func TestDirectionsAndSafety(t *testing.T) {
 func TestCLI(t *testing.T) {
 	d := t.TempDir()
 	in := filepath.Join(d, "blocks.csv")
-	if err := os.WriteFile(in, []byte(pilot), 0600); err != nil {
+	if err := os.WriteFile(in, []byte(pilot), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
