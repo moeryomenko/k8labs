@@ -1,0 +1,440 @@
+package cache
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
+)
+
+// PopulateFromDir publishes a verified generation from a pre-existing local
+// mirror. It never downloads and refuses non-regular files and symlinks.
+// root and mirror must be absolute isolated stores selected by the caller.
+func PopulateFromDir(root, mirror string, lock []byte) (string, error) {
+	return PopulateContext(context.Background(), root, mirror, lock)
+}
+
+func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(root) || (mirror != "" && !filepath.IsAbs(mirror)) {
+		return "", fmt.Errorf("cache and mirror must be absolute")
+	}
+	if err := isolatedRoot(root, true); err != nil {
+		return "", err
+	}
+	i, err := ReadInventory(lock)
+	if err != nil {
+		return "", err
+	}
+	if err := checkLocksDirectory(root); err != nil {
+		return "", err
+	}
+	destination := i.Directory(root)
+	if _, err := os.Lstat(destination); os.IsNotExist(err) {
+		if mirror == "" {
+			return "", fmt.Errorf("cold cache requires a local mirror")
+		}
+		if err := ValidateMirror(mirror, lock); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	} else if _, err := os.Lstat(filepath.Join(root, ".populate.lock")); err != nil {
+		return "", fmt.Errorf("existing generation lacks a valid lease: %w", err)
+	}
+	if err = os.MkdirAll(root, 0700); err != nil {
+		return "", err
+	}
+	rootHandle, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer rootHandle.Close()
+	lease, err := lockStore(ctx, root, true)
+	if err != nil {
+		return "", err
+	}
+	defer lease.Close()
+	if err = rootHandle.Mkdir("locks", 0700); err != nil && !os.IsExist(err) {
+		return "", err
+	}
+	stLocks, err := rootHandle.Lstat("locks")
+	if err != nil || !stLocks.IsDir() || stLocks.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("cache locks is not a real directory")
+	}
+	locks, err := rootHandle.OpenRoot("locks")
+	if err != nil {
+		return "", err
+	}
+	defer locks.Close()
+	if st, e := locks.Lstat(i.Digest); e == nil {
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("existing generation is not a real directory")
+		}
+		if err := verifyWarm(root, i); err != nil {
+			return "", err
+		}
+		return destination, nil
+	} else if !os.IsNotExist(e) {
+		return "", e
+	}
+	if mirror == "" {
+		return "", fmt.Errorf("cold cache requires a local mirror")
+	}
+	if err = ValidateMirror(mirror, lock); err != nil {
+		return "", err
+	}
+	src, err := os.OpenRoot(mirror)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+	work, err := os.MkdirTemp(root, ".populate-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(work)
+	generation := i.Directory(work)
+	if err = os.MkdirAll(generation, 0700); err != nil {
+		return "", err
+	}
+	copyOne := func(name string) error {
+		if err := requireRegular(src, name); err != nil {
+			return err
+		}
+		f, err := src.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if !st.Mode().IsRegular() {
+			return fmt.Errorf("non-regular input %s", name)
+		}
+		dest := filepath.Join(generation, filepath.FromSlash(name))
+		if err = os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+			return err
+		}
+		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(out, f)
+		if copyErr == nil {
+			copyErr = out.Sync()
+		}
+		closeErr := out.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
+	}
+	for _, a := range i.Artifacts {
+		if err = copyOne(a.CachePath); err != nil {
+			return "", err
+		}
+	}
+	for _, im := range i.Images {
+		err = fs.WalkDir(src.FS(), im.CachePath, func(p string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return fmt.Errorf("non-regular OCI input %s", p)
+			}
+			return copyOne(p)
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	canonical, err := lockfile.Canonical(lock)
+	if err != nil {
+		return "", err
+	}
+	write := func(name string, data []byte) error {
+		f, err := os.OpenFile(filepath.Join(generation, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		if err == nil {
+			err = f.Sync()
+		}
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		return closeErr
+	}
+	if err = write("lock.json", canonical); err != nil {
+		return "", err
+	}
+	a := make([]artifactEntry, 0, len(i.Artifacts))
+	var checks strings.Builder
+	for _, v := range i.Artifacts {
+		a = append(a, artifactEntry(v))
+		fmt.Fprintf(&checks, "%s  %s\n", v.SHA256, v.CachePath)
+	}
+	images := make([]imageEntry, 0, len(i.Images))
+	for _, v := range i.Images {
+		ref, digest, _ := strings.Cut(v.Reference, "@")
+		slash := strings.LastIndex(ref, "/")
+		if tag := strings.LastIndex(ref, ":"); tag > slash {
+			ref = ref[:tag]
+		}
+		images = append(images, imageEntry{v.ID, v.CachePath, ref + "@" + digest, digest, v.Platform})
+	}
+	writeJSON := func(name string, value any) error {
+		b, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		return write(name, append(b, '\n'))
+	}
+	if err = writeJSON("artifacts.json", a); err != nil {
+		return "", err
+	}
+	if err = writeJSON("oci-images.json", images); err != nil {
+		return "", err
+	}
+	if err = write("checksums.txt", []byte(checks.String())); err != nil {
+		return "", err
+	}
+	if err = writeJSON("complete.json", struct {
+		Schema    int    `json:"schema_version"`
+		Digest    string `json:"lock_sha256"`
+		Artifacts int    `json:"artifact_count"`
+		Images    int    `json:"oci_image_count"`
+	}{1, i.Digest, len(a), len(images)}); err != nil {
+		return "", err
+	}
+	if err := verifyWarm(work, i); err != nil {
+		return "", fmt.Errorf("mirror validation failed: %w", err)
+	}
+	if err = syncDirs(generation); err != nil {
+		return "", err
+	}
+	relative, err := filepath.Rel(root, generation)
+	if err != nil {
+		return "", err
+	}
+	if err = ctx.Err(); err != nil {
+		return "", err
+	}
+	if err = rootHandle.Rename(relative, filepath.Join("locks", i.Digest)); err != nil {
+		return "", err
+	}
+	dir, err := os.Open(filepath.Join(root, "locks"))
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	if err = dir.Sync(); err != nil {
+		return "", err
+	}
+	return destination, nil
+}
+func syncDirs(root string) error {
+	var dirs []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, e error) error {
+		if e != nil {
+			return e
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, dir := range slices.Backward(dirs) {
+		f, err := os.Open(dir)
+		if err != nil {
+			return err
+		}
+		err = f.Sync()
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	return nil
+}
+
+// ValidateMirror checks required local inputs without creating a cache.
+func ValidateMirror(mirror string, lock []byte) error {
+	if !filepath.IsAbs(mirror) {
+		return fmt.Errorf("mirror must be absolute")
+	}
+	if err := isolatedRoot(mirror, false); err != nil {
+		return err
+	}
+	i, err := ReadInventory(lock)
+	if err != nil {
+		return err
+	}
+	r, err := os.OpenRoot(mirror)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	for _, a := range i.Artifacts {
+		if err := requireRegular(r, a.CachePath); err != nil {
+			return err
+		}
+		f, err := r.OpenFile(a.CachePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		st, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return err
+		}
+		if !st.Mode().IsRegular() {
+			f.Close()
+			return fmt.Errorf("non-regular artifact %s", a.ID)
+		}
+		h := sha256.New()
+		_, err = io.Copy(h, f)
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
+			return fmt.Errorf("artifact checksum mismatch: %s", a.ID)
+		}
+	}
+	for _, im := range i.Images {
+		if err := verifyImage(r, im); err != nil {
+			return fmt.Errorf("OCI %s: %w", im.ID, err)
+		}
+	}
+	known, err := knownFiles(r, i)
+	if err != nil {
+		return err
+	}
+	allowedDirs := map[string]bool{}
+	for file := range known {
+		for dir := filepath.ToSlash(filepath.Dir(file)); dir != "."; dir = filepath.ToSlash(filepath.Dir(dir)) {
+			allowedDirs[dir] = true
+		}
+	}
+	for _, im := range i.Images {
+		err = fs.WalkDir(r.FS(), im.CachePath, func(p string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				if !allowedDirs[p] {
+					return fmt.Errorf("unknown mirror directory %s", p)
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() || !known[p] {
+				return fmt.Errorf("unknown or linked mirror file %s", p)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PreviewPopulation verifies a warm generation or a cold local mirror without writes.
+// A cold preview is advisory: another process may change the store afterwards.
+func PreviewPopulation(ctx context.Context, root, mirror string, lock []byte) (string, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	if err := isolatedRoot(root, true); err != nil {
+		return "", false, err
+	}
+	i, err := ReadInventory(lock)
+	if err != nil {
+		return "", false, err
+	}
+	if err := checkLocksDirectory(root); err != nil {
+		return "", false, err
+	}
+	destination := i.Directory(root)
+	st, err := os.Lstat(destination)
+	if err == nil {
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+			return "", false, fmt.Errorf("existing generation is not a real directory")
+		}
+		lease, err := lockStore(ctx, root, false)
+		if err != nil {
+			return "", false, err
+		}
+		defer lease.Close()
+		if err := verifyWarm(root, i); err != nil {
+			return "", false, err
+		}
+		return destination, true, nil
+	}
+	if !os.IsNotExist(err) {
+		return "", false, err
+	}
+	if mirror == "" {
+		return "", false, fmt.Errorf("cold cache requires a local mirror")
+	}
+	if err := ValidateMirror(mirror, lock); err != nil {
+		return "", false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	return destination, false, nil
+}
+
+func verifyWarm(root string, i Inventory) error {
+	if err := rejectGenerationLinks(root, i.Digest); err != nil {
+		return err
+	}
+	if problems := i.Verify(root); len(problems) != 0 {
+		return fmt.Errorf("existing generation does not verify: %s", strings.Join(problems, "; "))
+	}
+	outer, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer outer.Close()
+	generation, err := outer.OpenRoot(filepath.Join("locks", i.Digest))
+	if err != nil {
+		return err
+	}
+	defer generation.Close()
+	if err = rejectExtraFiles(generation, i); err != nil {
+		return fmt.Errorf("existing generation has unknown data: %w", err)
+	}
+	return nil
+}
