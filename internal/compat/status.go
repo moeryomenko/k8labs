@@ -72,7 +72,7 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 	listing, err := readKind(ctx, c.Global.Tools.Kind)
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			msg := fmt.Sprintf("failed to run `%s`: No such file or directory (os error 2)", c.Global.Tools.Kind)
+			msg := fmt.Sprintf("failed to run %#q: No such file or directory (os error 2)", c.Global.Tools.Kind)
 			return fmt.Errorf("command error: %s\n  caused by: %s", msg, msg)
 		}
 		return fmt.Errorf("kind inventory unavailable: %w", err)
@@ -114,19 +114,7 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	state := "absent"
-	if facts.Kind {
-		state = "kind-up"
-	}
-	if facts.CAPI && facts.Workload {
-		state = "workload-unverified"
-		if facts.ReadyKnown {
-			state = "workload-up"
-		}
-	}
-	if facts.CAPI && facts.Workload && facts.ReadyKnown && facts.Expected > 0 && facts.Ready >= facts.Expected {
-		state = statusComplete
-	}
+	state := classifyClusterState(facts)
 	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
 	dir := filepath.Join(store, name, "snapshots")
 	entries, err := os.ReadDir(dir)
@@ -189,15 +177,20 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "cluster %s: %s\n  context: %s\n  Kind cluster: %s\n  management apiserver: %s\n  CAPI controllers: %s\n  workload cluster: %s\n  workload nodes: %s\n", name, state, contextName, present(facts.Kind, "present", "absent"), present(facts.API, "reachable", "unreachable"), present(facts.CAPI, "ready", "not ready"), present(facts.Workload, "applied", "not applied"), nodeStatus); err != nil {
 		return err
 	}
-	if current != nil {
+	return printClusterSnapshots(cmd, nodes, snapshots, current)
+}
+
+func printClusterSnapshots(cmd *cobra.Command, nodes *string, snapshots []string, current *string) error {
+	switch {
+	case current != nil:
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  snapshots: %d (%s is current)\n", len(snapshots), *current); err != nil {
 			return err
 		}
-	} else if len(snapshots) == 0 {
+	case len(snapshots) == 0:
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "  snapshots: none"); err != nil {
 			return err
 		}
-	} else {
+	default:
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  snapshots: %d (no current link)\n", len(snapshots)); err != nil {
 			return err
 		}
@@ -208,4 +201,21 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		}
 	}
 	return nil
+}
+
+func classifyClusterState(facts statusFacts) string {
+	state := "absent"
+	if facts.Kind {
+		state = "kind-up"
+	}
+	if facts.CAPI && facts.Workload {
+		state = "workload-unverified"
+		if facts.ReadyKnown {
+			state = "workload-up"
+		}
+	}
+	if facts.CAPI && facts.Workload && facts.ReadyKnown && facts.Expected > 0 && facts.Ready >= facts.Expected {
+		state = statusComplete
+	}
+	return state
 }

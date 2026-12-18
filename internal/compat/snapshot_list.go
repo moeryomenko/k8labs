@@ -99,7 +99,11 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 	pins := snapshot.ScanPins(snapDir, []string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")}, ids)
 	entries := make([]snapshotEntry, 0, len(ids))
 	summaries := make([]snapshotSummary, 0, len(ids))
-	now := uint64(time.Now().Unix())
+	nowSeconds := time.Now().Unix()
+	if nowSeconds < 0 {
+		return fmt.Errorf("system time precedes Unix epoch")
+	}
+	now := uint64(nowSeconds)
 	for id := range ids {
 		entry := snapshotEntry{ID: id, Current: current != nil && *current == id, Problems: []string{}, PinnedBy: []string{}}
 		for _, pin := range pins.Pins {
@@ -108,30 +112,12 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 			}
 		}
 		t, _ := time.Parse("2006-01-02T15-04-05Z", id)
-		entry.Created = uint64(t.Unix())
-		m, j, e := snapshot.ReadPublished(store, name, id)
-		if e != nil {
-			entry.Problems = append(entry.Problems, e.Error())
-		} else {
-			entry.Created = m.CreatedAt
-			entry.Status = &m.Status
-			for _, f := range m.Files {
-				entry.Size += f.Size
-			}
-			if e = snapshot.VerifySnapshot(store, name, id); e != nil {
-				entry.Problems = append(entry.Problems, e.Error())
-			} else {
-				entry.Verified = true
-			}
-			entry.JournalPhase = &j.Phase
-			entry.JournalComplete = j.Phase == statusComplete
-			if len(m.Dependencies) > 0 && string(m.Dependencies) != "null" && string(m.Dependencies) != "[]" {
-				entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
-			}
+		created := t.Unix()
+		if created < 0 {
+			return fmt.Errorf("snapshot %s predates Unix epoch", id)
 		}
-		if entry.Created < now {
-			entry.Age = now - entry.Created
-		}
+		entry.Created = uint64(created)
+		entry = inspectPublishedSnapshot(name, store, now, id, entry)
 		entries = append(entries, entry)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Created > entries[j].Created })
@@ -181,35 +167,9 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 	}
 	for _, e := range entries {
 		status := "unreadable"
-		if e.Status != nil {
-			status = *e.Status
-			if status == statusComplete && (!e.JournalComplete || !e.Verified || len(e.Problems) > 0) {
-				status += " (untrusted)"
-			}
-		}
-		var notes []string
-		mark := " "
-		if e.Current {
-			mark = "*"
-			notes = append(notes, "current")
-		}
-		if len(e.PinnedBy) > 0 {
-			notes = append(notes, fmt.Sprintf("pinned by %d overlay(s)", len(e.PinnedBy)))
-		}
-		if !e.JournalComplete {
-			if e.JournalPhase == nil {
-				notes = append(notes, "journal unreadable")
-			} else {
-				notes = append(notes, "journal "+*e.JournalPhase)
-			}
-		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s %-21s  %-18s  %10s  %10s  %s\n", mark, e.ID, status, formatBytes(e.Size), formatAge(e.Age), strings.Join(notes, ", ")); err != nil {
+		status = snapshotEntryStatus(e, status)
+		if err := printSnapshotEntry(cmd, e, status); err != nil {
 			return err
-		}
-		for _, p := range e.Problems {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "        - %s\n", p); err != nil {
-				return err
-			}
 		}
 	}
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "* marks the restore point `current` names"); err != nil {
@@ -220,6 +180,71 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 	}
 	for _, p := range append(dangling, pins.Problems...) {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: overlay %s\n", p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func inspectPublishedSnapshot(name, store string, now uint64, id string, entry snapshotEntry) snapshotEntry {
+	m, j, e := snapshot.ReadPublished(store, name, id)
+	if e != nil {
+		entry.Problems = append(entry.Problems, e.Error())
+	} else {
+		entry.Created = m.CreatedAt
+		entry.Status = &m.Status
+		for _, f := range m.Files {
+			entry.Size += f.Size
+		}
+		if e = snapshot.VerifySnapshot(store, name, id); e != nil {
+			entry.Problems = append(entry.Problems, e.Error())
+		} else {
+			entry.Verified = true
+		}
+		entry.JournalPhase = &j.Phase
+		entry.JournalComplete = j.Phase == statusComplete
+		if len(m.Dependencies) > 0 && string(m.Dependencies) != "null" && string(m.Dependencies) != "[]" {
+			entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
+		}
+	}
+	if entry.Created < now {
+		entry.Age = now - entry.Created
+	}
+	return entry
+}
+
+func snapshotEntryStatus(e snapshotEntry, status string) string {
+	if e.Status != nil {
+		status = *e.Status
+		if status == statusComplete && (!e.JournalComplete || !e.Verified || len(e.Problems) > 0) {
+			status += " (untrusted)"
+		}
+	}
+	return status
+}
+
+func printSnapshotEntry(cmd *cobra.Command, e snapshotEntry, status string) error {
+	var notes []string
+	mark := " "
+	if e.Current {
+		mark = "*"
+		notes = append(notes, "current")
+	}
+	if len(e.PinnedBy) > 0 {
+		notes = append(notes, fmt.Sprintf("pinned by %d overlay(s)", len(e.PinnedBy)))
+	}
+	if !e.JournalComplete {
+		if e.JournalPhase == nil {
+			notes = append(notes, "journal unreadable")
+		} else {
+			notes = append(notes, "journal "+*e.JournalPhase)
+		}
+	}
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s %-21s  %-18s  %10s  %10s  %s\n", mark, e.ID, status, formatBytes(e.Size), formatAge(e.Age), strings.Join(notes, ", ")); err != nil {
+		return err
+	}
+	for _, p := range e.Problems {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "        - %s\n", p); err != nil {
 			return err
 		}
 	}

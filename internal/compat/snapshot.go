@@ -46,21 +46,8 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 	var ids []string
 	if len(args) == 1 {
 		id := args[0]
-		if id == "" || id == "." || id == ".." || filepath.Base(id) != id {
-			return fmt.Errorf("invalid snapshot id")
-		}
-		if _, err := time.Parse("2006-01-02T15-04-05Z", id); err != nil {
-			return fmt.Errorf("snapshot error: snapshot %s does not exist", id)
-		}
-		info, statErr := os.Lstat(filepath.Join(store, name, "snapshots", id))
-		if os.IsNotExist(statErr) {
-			return fmt.Errorf("snapshot error: snapshot %s does not exist", id)
-		}
-		if statErr != nil {
-			return statErr
-		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("snapshot error: snapshot %s is not a real directory", id)
+		if err := validateSnapshotSelection(name, store, id); err != nil {
+			return err
 		}
 		ids = []string{id}
 	} else {
@@ -122,6 +109,26 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 	}
 	if len(damaged) > 0 {
 		return damageErr
+	}
+	return nil
+}
+
+func validateSnapshotSelection(name, store, id string) error {
+	if id == "" || id == "." || id == ".." || filepath.Base(id) != id {
+		return fmt.Errorf("invalid snapshot id")
+	}
+	if _, err := time.Parse("2006-01-02T15-04-05Z", id); err != nil {
+		return fmt.Errorf("snapshot error: snapshot %s does not exist", id)
+	}
+	info, statErr := os.Lstat(filepath.Join(store, name, "snapshots", id))
+	if os.IsNotExist(statErr) {
+		return fmt.Errorf("snapshot error: snapshot %s does not exist", id)
+	}
+	if statErr != nil {
+		return statErr
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("snapshot error: snapshot %s is not a real directory", id)
 	}
 	return nil
 }

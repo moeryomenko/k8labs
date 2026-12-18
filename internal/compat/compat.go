@@ -85,6 +85,10 @@ func list(cmd *cobra.Command, args []string) error {
 	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
+	return writeCompatibilityList(cmd, entries, output, wantJSON)
+}
+
+func writeCompatibilityList(cmd *cobra.Command, entries []listEntry, output string, wantJSON bool) error {
 	if output == jsonFormat || wantJSON {
 		b, err := json.MarshalIndent(entries, "", "  ")
 		if err != nil {
@@ -154,6 +158,46 @@ func Register(root *cobra.Command) {
 	if root.PersistentFlags().Lookup("config") == nil {
 		root.PersistentFlags().String("config", "", "path to configuration")
 	}
+	registerCompatibilityCommands(root)
+	snapshotGroup := &cobra.Command{Use: commandSnapshot, Short: "Inspect snapshots"}
+	snapList := &cobra.Command{Use: commandList, Short: "List snapshots", Args: cobra.NoArgs, RunE: listSnapshots}
+	outputFlag(snapList.Flags())
+	snapshotGroup.AddCommand(snapList)
+	snapshotGroup.AddCommand(&cobra.Command{Use: "verify [snapshot]", Short: "Verify snapshot checksums", Args: cobra.MaximumNArgs(1), RunE: verifySnapshots})
+	root.AddCommand(snapshotGroup)
+	cacheGroup := &cobra.Command{Use: commandCache, Short: "Inspect the artifact cache"}
+	verify := &cobra.Command{Use: verifyCommand, Short: "Verify the cache", Args: cobra.NoArgs, RunE: verifyCache}
+	outputFlag(verify.Flags())
+	cacheGroup.AddCommand(verify)
+	populate := &cobra.Command{Use: "populate", Args: cobra.NoArgs, RunE: populateCache}
+	populate.Flags().String("source-dir", "", "verified local mirror directory")
+	populate.Flags().String("isolated-root", "", "explicit isolated cache root")
+	populate.Flags().Bool("force", false, "force refresh (unsupported)")
+	cacheGroup.AddCommand(populate)
+	prune := &cobra.Command{Use: "prune", Args: cobra.NoArgs, RunE: pruneCache}
+	prune.Flags().String("isolated-root", "", "explicit isolated cache root")
+	cacheGroup.AddCommand(prune)
+	root.AddCommand(cacheGroup)
+	imageGroup := &cobra.Command{Use: commandImage, Short: "Inspect workload images"}
+	for _, entry := range []struct {
+		name string
+		fn   func(*cobra.Command, []string) error
+	}{{commandList, imageList}, {commandStatus, imageStatus}} {
+		cmd := &cobra.Command{Use: entry.name, Args: cobra.NoArgs, RunE: entry.fn}
+		outputFlag(cmd.Flags())
+		imageGroup.AddCommand(cmd)
+	}
+	root.AddCommand(imageGroup)
+	validator := &cobra.Command{Use: commandValidate, Args: cobra.NoArgs, RunE: validateConfigured}
+	validator.PersistentFlags().Bool("deep", false, "check host inputs")
+	validator.PersistentFlags().String("addons-dir", "", "addon manifests")
+	outputFlag(validator.PersistentFlags())
+	validator.Flags().String("manifest", "", "manifest path")
+	validator.AddCommand(&cobra.Command{Use: "manifests [paths...]", Args: cobra.ArbitraryArgs, RunE: validateManifests})
+	root.AddCommand(validator)
+}
+
+func registerCompatibilityCommands(root *cobra.Command) {
 	if root.PersistentFlags().Lookup(jsonFormat) == nil {
 		root.PersistentFlags().Bool(jsonFormat, false, "emit JSON")
 	}
@@ -202,40 +246,4 @@ func Register(root *cobra.Command) {
 	adopt.Flags().String("namespace", "", "namespace")
 	cluster.AddCommand(adopt)
 	root.AddCommand(cluster)
-	snapshotGroup := &cobra.Command{Use: commandSnapshot, Short: "Inspect snapshots"}
-	snapList := &cobra.Command{Use: commandList, Short: "List snapshots", Args: cobra.NoArgs, RunE: listSnapshots}
-	outputFlag(snapList.Flags())
-	snapshotGroup.AddCommand(snapList)
-	snapshotGroup.AddCommand(&cobra.Command{Use: "verify [snapshot]", Short: "Verify snapshot checksums", Args: cobra.MaximumNArgs(1), RunE: verifySnapshots})
-	root.AddCommand(snapshotGroup)
-	cacheGroup := &cobra.Command{Use: commandCache, Short: "Inspect the artifact cache"}
-	verify := &cobra.Command{Use: verifyCommand, Short: "Verify the cache", Args: cobra.NoArgs, RunE: verifyCache}
-	outputFlag(verify.Flags())
-	cacheGroup.AddCommand(verify)
-	populate := &cobra.Command{Use: "populate", Args: cobra.NoArgs, RunE: populateCache}
-	populate.Flags().String("source-dir", "", "verified local mirror directory")
-	populate.Flags().String("isolated-root", "", "explicit isolated cache root")
-	populate.Flags().Bool("force", false, "force refresh (unsupported)")
-	cacheGroup.AddCommand(populate)
-	prune := &cobra.Command{Use: "prune", Args: cobra.NoArgs, RunE: pruneCache}
-	prune.Flags().String("isolated-root", "", "explicit isolated cache root")
-	cacheGroup.AddCommand(prune)
-	root.AddCommand(cacheGroup)
-	imageGroup := &cobra.Command{Use: commandImage, Short: "Inspect workload images"}
-	for _, entry := range []struct {
-		name string
-		fn   func(*cobra.Command, []string) error
-	}{{commandList, imageList}, {commandStatus, imageStatus}} {
-		cmd := &cobra.Command{Use: entry.name, Args: cobra.NoArgs, RunE: entry.fn}
-		outputFlag(cmd.Flags())
-		imageGroup.AddCommand(cmd)
-	}
-	root.AddCommand(imageGroup)
-	validator := &cobra.Command{Use: commandValidate, Args: cobra.NoArgs, RunE: validateConfigured}
-	validator.PersistentFlags().Bool("deep", false, "check host inputs")
-	validator.PersistentFlags().String("addons-dir", "", "addon manifests")
-	outputFlag(validator.PersistentFlags())
-	validator.Flags().String("manifest", "", "manifest path")
-	validator.AddCommand(&cobra.Command{Use: "manifests [paths...]", Args: cobra.ArbitraryArgs, RunE: validateManifests})
-	root.AddCommand(validator)
 }

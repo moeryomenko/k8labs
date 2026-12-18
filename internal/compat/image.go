@@ -19,7 +19,7 @@ type imageFile struct {
 	SizeBytes *int64 `json:"size_bytes"`
 }
 
-func imageInputs(cmd *cobra.Command) (config.Config, string, string, error) {
+func imageInputs(cmd *cobra.Command) (configuration config.Config, workingDir, homeDir string, resultErr error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return config.Config{}, "", "", err
@@ -69,6 +69,11 @@ func imageList(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	return listImageEntries(cmd, dir, entries)
+}
+
+func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) error {
+	var err error
 	names := []string{}
 	for _, e := range entries {
 		if filepath.Ext(e.Name()) == ".qcow2" {

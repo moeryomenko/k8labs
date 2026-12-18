@@ -51,7 +51,7 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 	cacheRoot = config.ExpandPath(cacheRoot, cwd, home)
 	directory := inv.Directory(cacheRoot)
 	var problems []string
-	if _, err = os.Stat(directory); os.IsNotExist(err) {
+	if _, err = os.Stat(directory); os.IsNotExist(err) { // #nosec G703 -- cache root is explicitly configured and inventory validates the digest.
 		problems = []string{fmt.Sprintf("cache directory is missing: %s", directory)}
 	} else if err != nil {
 		return err
@@ -78,7 +78,8 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 	if !report.OK {
 		reportErr = fmt.Errorf("cache error: cache %s is not usable: %d problem(s)", directory, len(problems))
 	}
-	if output == jsonFormat || wantJSON {
+	switch {
+	case output == jsonFormat || wantJSON:
 		b, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
 			return err
@@ -86,11 +87,11 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
 			return errors.Join(reportErr, err)
 		}
-	} else if report.OK {
+	case report.OK:
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "artifact cache ready: %s\n  lock %s pins %d artifact(s) and %d OCI image(s)\n", directory, inv.Digest, len(inv.Artifacts), len(inv.Images)); err != nil {
 			return err
 		}
-	} else {
+	default:
 		for _, p := range problems {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", p)
 		}
@@ -135,11 +136,15 @@ func populateCache(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("cache error: --isolated-root is required for local population")
 	}
 	root = config.ExpandPath(root, cwd, home)
-	if err = rejectActiveOverlap(c, cwd, home, root); err != nil {
+	if err := rejectActiveOverlap(c, cwd, home, root); err != nil {
 		return err
 	}
 
-	_, err = cache.ReadInventory(b)
+	return populateFromInventory(cmd, mirror, b, root)
+}
+
+func populateFromInventory(cmd *cobra.Command, mirror string, b []byte, root string) error {
+	_, err := cache.ReadInventory(b)
 	if err != nil {
 		return err
 	}
@@ -208,13 +213,17 @@ func pruneCache(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("cache error: --isolated-root is required for pruning")
 	}
 	root = config.ExpandPath(root, cwd, home)
-	if err = rejectActiveOverlap(c, cwd, home, root); err != nil {
+	if err := rejectActiveOverlap(c, cwd, home, root); err != nil {
 		return err
 	}
 	b, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, cwd, home))
 	if err != nil {
 		return err
 	}
+	return pruneFromInventory(cmd, root, b)
+}
+
+func pruneFromInventory(cmd *cobra.Command, root string, b []byte) error {
 	inv, err := cache.ReadInventory(b)
 	if err != nil {
 		return err

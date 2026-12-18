@@ -279,7 +279,7 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
 		Register(root)
-		argv := []string{"--config", cfg, "--quiet", "cluster", "status", "--output", "json"}
+		argv := append(make([]string, 0, 7+len(extra)), configFlag, cfg, quietFlag, commandCluster, commandStatus, outputFlagName, jsonFormat)
 		root.SetArgs(append(argv, extra...))
 		err := root.Execute()
 		return out.String(), err
@@ -392,7 +392,7 @@ func TestValidationAcceptsSupportedManifest(t *testing.T) {
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "--quiet", "validate", "manifests", filepath.Join(rootPath, "capi/cluster.yaml")})
+	root.SetArgs([]string{configFlag, cfg, quietFlag, commandValidate, "manifests", filepath.Join(rootPath, "capi", "cluster.yaml")})
 	err = root.Execute()
 	if err != nil {
 		t.Fatalf("unexpected result %v", err)
@@ -411,7 +411,7 @@ func TestValidationChecksAdditionalManifestSeparately(t *testing.T) {
 	dir := t.TempDir()
 	configFile := filepath.Join(dir, "config.yaml")
 	body := strings.Replace(string(original), "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
-	body = strings.Replace(body, "manifest: capi/cluster.yaml", "manifest: "+filepath.Join(rootPath, "capi/cluster.yaml"), 1)
+	body = strings.Replace(body, "manifest: capi/cluster.yaml", "manifest: "+filepath.Join(rootPath, capiLabel, "cluster.yaml"), 1)
 	if err := os.WriteFile(configFile, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ func TestSnapshotVerifyRejectsExistingInvalidID(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	store := filepath.Join(tmp, "store")
-	if err = os.MkdirAll(filepath.Join(store, "k8labs", "snapshots", "proof"), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Join(store, labName, "snapshots", "proof"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.ReadFile(filepath.Join(rootPath, "k8labs.yaml"))
