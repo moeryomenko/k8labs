@@ -191,31 +191,8 @@ func replay(raw []byte) (map[string]any, error) {
 		if name == "" {
 			return nil, errors.New("missing observation name")
 		}
-		allowed := map[string][]string{version71: {"no-limit", "light", "moderate", "heavy"}, version72: {"besteffort", "burstable", "guaranteed"}, version73: {"unlimited", "limited"}}
-		known := false
-		for _, candidate := range allowed[d.Topic] {
-			if name == candidate {
-				known = true
-				break
-			}
-		}
-		if !known {
-			return nil, errors.New("unknown observation name")
-		}
-		key := name
-		if d.Topic == version72 {
-			if i < len(d.Control) {
-				key = "control/" + name
-			} else {
-				key = "contention/" + name
-			}
-		}
-		if seen[key] {
-			return nil, errors.New("duplicate observation")
-		}
-		seen[key] = true
-		if r.Status == "" && (d.Topic != version72 || i < len(d.Control)) {
-			return nil, errors.New("missing observation status")
+		if err := validateObservationIdentity(d.Topic, len(d.Control), seen, i, r, name); err != nil {
+			return nil, err
 		}
 		row := map[string]any{"name": name, "status": r.Status}
 		if len(r.Error) > 4096 || len(r.LoadError) > 4096 {
@@ -246,25 +223,8 @@ func replay(raw []byte) (map[string]any, error) {
 				row[name] = *value
 			}
 		}
-		if len(r.BurnerCPU) > 0 && string(r.BurnerCPU) != "null" {
-			if d.Topic == version73 {
-				var values []*float64
-				if err := json.Unmarshal(r.BurnerCPU, &values); err != nil || len(values) > 128 {
-					return nil, errors.New("invalid burner CPU observations")
-				}
-				for _, v := range values {
-					if !validFloat(v) {
-						return nil, errors.New("invalid burner CPU observation")
-					}
-				}
-				row["burner_cpu_seconds"] = values
-			} else {
-				var value float64
-				if err := json.Unmarshal(r.BurnerCPU, &value); err != nil || !validFloat(&value) {
-					return nil, errors.New("invalid burner CPU observation")
-				}
-				row["burner_cpu_seconds"] = value
-			}
+		if err := addBurnerCPU(d.Topic, r, row); err != nil {
+			return nil, err
 		}
 		if err := addResourceSettings(r, row); err != nil {
 			return nil, err
@@ -299,6 +259,60 @@ func replay(raw []byte) (map[string]any, error) {
 		}
 	}
 	return result, nil
+}
+
+func validateObservationIdentity(topic string, controlCount int, seen map[string]bool, i int, r *record, name string) error {
+	allowed := map[string][]string{version71: {"no-limit", "light", "moderate", "heavy"}, version72: {"besteffort", "burstable", "guaranteed"}, version73: {"unlimited", "limited"}}
+	known := false
+	for _, candidate := range allowed[topic] {
+		if name == candidate {
+			known = true
+			break
+		}
+	}
+	if !known {
+		return errors.New("unknown observation name")
+	}
+	key := name
+	if topic == version72 {
+		if i < controlCount {
+			key = "control/" + name
+		} else {
+			key = "contention/" + name
+		}
+	}
+	if seen[key] {
+		return errors.New("duplicate observation")
+	}
+	seen[key] = true
+	if r.Status == "" && (topic != version72 || i < controlCount) {
+		return errors.New("missing observation status")
+	}
+	return nil
+}
+
+func addBurnerCPU(topic string, r *record, row map[string]any) error {
+	if len(r.BurnerCPU) > 0 && string(r.BurnerCPU) != "null" {
+		if topic == version73 {
+			var values []*float64
+			if err := json.Unmarshal(r.BurnerCPU, &values); err != nil || len(values) > 128 {
+				return errors.New("invalid burner CPU observations")
+			}
+			for _, v := range values {
+				if !validFloat(v) {
+					return errors.New("invalid burner CPU observation")
+				}
+			}
+			row["burner_cpu_seconds"] = values
+		} else {
+			var value float64
+			if err := json.Unmarshal(r.BurnerCPU, &value); err != nil || !validFloat(&value) {
+				return errors.New("invalid burner CPU observation")
+			}
+			row["burner_cpu_seconds"] = value
+		}
+	}
+	return nil
 }
 
 func addLoadMeasurements(r *record, row map[string]any) error {

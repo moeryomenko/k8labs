@@ -164,11 +164,11 @@ func measure(ctx context.Context, c config, client *http.Client) (report, error)
 	close(jobs)
 	wg.Wait()
 	r.Duration = round(time.Since(start).Seconds(), 3)
+	close(results)
 	return summarizeLoadSamples(ctx, r, results)
 }
 
-func summarizeLoadSamples(ctx context.Context, r report, results chan sample) (report, error) {
-	close(results)
+func summarizeLoadSamples(ctx context.Context, r report, results <-chan sample) (report, error) {
 	if err := ctx.Err(); err != nil {
 		return report{}, err
 	}
