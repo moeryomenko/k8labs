@@ -69,7 +69,7 @@ func run(args []string, out io.Writer) error {
 			var assumptions cpuincidents.Assumptions
 			dec := json.NewDecoder(bytes.NewReader(raw))
 			dec.DisallowUnknownFields()
-			if err = dec.Decode(&assumptions); err != nil {
+			if err := dec.Decode(&assumptions); err != nil {
 				return err
 			}
 			result, err = cpuincidents.Simulate(plan, assumptions)

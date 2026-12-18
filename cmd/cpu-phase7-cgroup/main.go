@@ -20,8 +20,6 @@ import (
 	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 )
 
-var names = []string{"cpu.max", "cpu.max.burst", "cpu.weight", "cpu.weight.nice", "cpu.stat", "cpu.pressure", "cpu.idle", "cpu.uclamp.min", "cpu.uclamp.max"}
-
 type observation struct {
 	Supported bool   `json:"supported"`
 	Raw       string `json:"raw,omitempty"`
@@ -39,35 +37,9 @@ func parse(name, text string) (any, error) {
 	case "cpu.pressure":
 		return collector.ParsePressure(strings.NewReader(text))
 	case "cpu.max":
-		f := strings.Fields(text)
-		if len(f) != 2 {
-			return nil, errors.New("invalid cpu.max")
-		}
-		period, e := strconv.ParseUint(f[1], 10, 64)
-		if e != nil || period < 1000 || period > 1000000 {
-			return nil, errors.New("invalid CPU period")
-		}
-		var quota *uint64
-		var cores *float64
-		if f[0] != "max" {
-			q, e := strconv.ParseUint(f[0], 10, 64)
-			if e != nil || q < 1000 {
-				return nil, errors.New("invalid CPU quota")
-			}
-			quota = &q
-			c := float64(q) / float64(period)
-			cores = &c
-		}
-		return map[string]any{"quota": quota, "period": period, "cpu_cores": cores}, nil
+		return parseCPUMax(text)
 	case "cpu.uclamp.min", "cpu.uclamp.max":
-		if text == "max" {
-			return text, nil
-		}
-		v, e := strconv.ParseFloat(text, 64)
-		if e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
-			return nil, errors.New("invalid uclamp")
-		}
-		return v, nil
+		return parseUclamp(text)
 	case "cpu.weight.nice":
 		v, e := strconv.ParseInt(text, 10, 64)
 		if e != nil || v < -20 || v > 19 {
@@ -75,18 +47,56 @@ func parse(name, text string) (any, error) {
 		}
 		return v, nil
 	default:
-		v, e := strconv.ParseUint(text, 10, 64)
-		if e != nil {
-			return nil, e
-		}
-		if name == "cpu.weight" && (v < 1 || v > 10000) {
-			return nil, errors.New("invalid weight")
-		}
-		if name == "cpu.idle" && v > 1 {
-			return nil, errors.New("invalid idle")
-		}
-		return v, nil
+		return parseCPUScalar(name, text)
 	}
+}
+
+func parseCPUScalar(name, text string) (any, error) {
+	v, e := strconv.ParseUint(text, 10, 64)
+	if e != nil {
+		return nil, e
+	}
+	if name == "cpu.weight" && (v < 1 || v > 10000) {
+		return nil, errors.New("invalid weight")
+	}
+	if name == "cpu.idle" && v > 1 {
+		return nil, errors.New("invalid idle")
+	}
+	return v, nil
+}
+
+func parseUclamp(text string) (any, error) {
+	if text == "max" {
+		return text, nil
+	}
+	v, e := strconv.ParseFloat(text, 64)
+	if e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
+		return nil, errors.New("invalid uclamp")
+	}
+	return v, nil
+}
+
+func parseCPUMax(text string) (any, error) {
+	f := strings.Fields(text)
+	if len(f) != 2 {
+		return nil, errors.New("invalid cpu.max")
+	}
+	period, e := strconv.ParseUint(f[1], 10, 64)
+	if e != nil || period < 1000 || period > 1000000 {
+		return nil, errors.New("invalid CPU period")
+	}
+	var quota *uint64
+	var cores *float64
+	if f[0] != "max" {
+		q, e := strconv.ParseUint(f[0], 10, 64)
+		if e != nil || q < 1000 {
+			return nil, errors.New("invalid CPU quota")
+		}
+		quota = &q
+		c := float64(q) / float64(period)
+		cores = &c
+	}
+	return map[string]any{"quota": quota, "period": period, "cpu_cores": cores}, nil
 }
 func readAt(dir int, name string) (value string, err error) {
 	fd, err := unix.Openat2(dir, name, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
@@ -123,7 +133,7 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 	}
 	defer func() { err = errors.Join(err, unix.Close(rootFD)) }()
 	var rootBefore unix.Stat_t
-	if err = unix.Fstat(rootFD, &rootBefore); err != nil {
+	if err := unix.Fstat(rootFD, &rootBefore); err != nil {
 		return nil, err
 	}
 	openGroup := func() (int, error) {
@@ -135,11 +145,11 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 	}
 	defer func() { err = errors.Join(err, unix.Close(groupFD)) }()
 	var before unix.Stat_t
-	if err = unix.Fstat(groupFD, &before); err != nil {
+	if err := unix.Fstat(groupFD, &before); err != nil {
 		return nil, err
 	}
 	if hook != nil {
-		if err = hook(); err != nil {
+		if err := hook(); err != nil {
 			return nil, err
 		}
 	}
@@ -152,7 +162,7 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 		return nil, e
 	}
 	out := map[string]observation{}
-	for _, name := range names {
+	for _, name := range []string{"cpu.max", "cpu.max.burst", "cpu.weight", "cpu.weight.nice", "cpu.stat", "cpu.pressure", "cpu.idle", "cpu.uclamp.min", "cpu.uclamp.max"} {
 		value, e := readAt(groupFD, name)
 		if errors.Is(e, os.ErrNotExist) {
 			out[name] = observation{}

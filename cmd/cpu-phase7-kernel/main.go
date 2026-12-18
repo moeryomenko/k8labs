@@ -73,7 +73,7 @@ type bucket struct {
 	latency [3][]float64
 }
 
-func rounded(v float64, n float64) float64 { return math.Round(v*n) / n }
+func rounded(v, n float64) float64 { return math.Round(v*n) / n }
 func reduce(rows []row) ([]summary, error) {
 	if len(rows) == 0 || len(rows) > 100000 {
 		return nil, errors.New("empty or excessive matrix")
@@ -87,7 +87,8 @@ func reduce(rows []row) ([]summary, error) {
 		elapsed      float64
 	}
 	identities := map[string]identity{}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		groups, e := scenarios.ModeGroups(r.Scenario)
 		if e != nil {
 			return nil, e
@@ -148,7 +149,8 @@ func reduce(rows []row) ([]summary, error) {
 		}
 	}
 	buckets := map[key]*bucket{}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		k := key{r.Arm, r.Scenario, r.Mode, r.Group}
 		b := buckets[k]
 		if b == nil {
@@ -245,11 +247,11 @@ func run(args []string, out io.Writer) error {
 			if len(line) == 0 {
 				continue
 			}
-			if err = evidencefile.ValidateJSON(line, 1<<20); err != nil {
+			if err := evidencefile.ValidateJSON(line, 1<<20); err != nil {
 				return err
 			}
 			var r row
-			if err = json.Unmarshal(line, &r); err != nil {
+			if err := json.Unmarshal(line, &r); err != nil {
 				return err
 			}
 			rows = append(rows, r)
@@ -257,7 +259,7 @@ func run(args []string, out io.Writer) error {
 				return errors.New("too many rows")
 			}
 		}
-		if err = scan.Err(); err != nil {
+		if err := scan.Err(); err != nil {
 			return err
 		}
 	}

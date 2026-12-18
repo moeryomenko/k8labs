@@ -30,9 +30,9 @@ func TestInspectRootedFixture(t *testing.T) {
 	if !files["cpu.max"].Supported || files["cpu.idle"].Supported {
 		t.Fatal(files)
 	}
-	max := files["cpu.max"].Value.(map[string]any)
-	if *max["quota"].(*uint64) != 50000 || *max["cpu_cores"].(*float64) != 0.5 {
-		t.Fatal(max)
+	maxValue := files["cpu.max"].Value.(map[string]any)
+	if *maxValue["quota"].(*uint64) != 50000 || *maxValue["cpu_cores"].(*float64) != 0.5 {
+		t.Fatal(maxValue)
 	}
 	var out bytes.Buffer
 	if err = run([]string{"--root", root, "--group", "group"}, &out); err != nil {
