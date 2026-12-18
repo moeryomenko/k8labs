@@ -44,11 +44,8 @@ func ModeShares(rows []ModeRow) ([]ModeShare, error) {
 	totals := map[group]int64{}
 	indexed := map[item]int64{}
 	for _, r := range rows {
-		if r.Scenario == "" || r.Group == "" || r.Repetition < 1 || r.UsageUS < 0 || (r.Mode != "up" && r.Mode != "smp" && r.Mode != "concur" && r.Mode != "max" && r.Mode != "tasks") || (r.Kind != "group" && r.Kind != "parent" && r.Kind != "child") {
-			return nil, errors.New("invalid mode row")
-		}
-		if r.Kind == childLabel && r.Parent == "" {
-			return nil, errors.New("child missing parent")
+		if err := validateModeRow(r); err != nil {
+			return nil, err
 		}
 		parent := ""
 		if r.Kind == childLabel {
@@ -86,22 +83,40 @@ func ModeShares(rows []ModeRow) ([]ModeShare, error) {
 	}
 	sort.Slice(result, func(i, j int) bool {
 		a, b := result[i], result[j]
-		if a.Scenario != b.Scenario {
-			return a.Scenario < b.Scenario
-		}
-		if a.Mode != b.Mode {
-			return a.Mode < b.Mode
-		}
-		if a.Repetition != b.Repetition {
-			return a.Repetition < b.Repetition
-		}
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		if a.Parent != b.Parent {
-			return a.Parent < b.Parent
-		}
-		return a.Group < b.Group
+		return modeShareLess(a, b)
 	})
 	return result, nil
+}
+
+func modeShareLess(a, b ModeShare) bool {
+	if a.Scenario != b.Scenario {
+		return a.Scenario < b.Scenario
+	}
+	if a.Mode != b.Mode {
+		return a.Mode < b.Mode
+	}
+	if a.Repetition != b.Repetition {
+		return a.Repetition < b.Repetition
+	}
+	if a.Kind != b.Kind {
+		return a.Kind < b.Kind
+	}
+	if a.Parent != b.Parent {
+		return a.Parent < b.Parent
+	}
+	return a.Group < b.Group
+}
+
+func validateModeRow(r ModeRow) error {
+	if invalidModeIdentity(r) || (r.Kind != "group" && r.Kind != "parent" && r.Kind != childLabel) {
+		return errors.New("invalid mode row")
+	}
+	if r.Kind == childLabel && r.Parent == "" {
+		return errors.New("child missing parent")
+	}
+	return nil
+}
+
+func invalidModeIdentity(r ModeRow) bool {
+	return r.Scenario == "" || r.Group == "" || r.Repetition < 1 || r.UsageUS < 0 || (r.Mode != "up" && r.Mode != "smp" && r.Mode != "concur" && r.Mode != "max" && r.Mode != "tasks")
 }

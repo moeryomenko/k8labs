@@ -6,7 +6,7 @@ import (
 )
 
 func TestModesNestedSharesDoNotDoubleCount(t *testing.T) {
-	rows := []ModeRow{}
+	rows := make([]ModeRow, 0, 8)
 	for _, mode := range []string{"smp", "max"} {
 		rows = append(rows, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: "guaranteed", Kind: "parent", UsageUS: 100}, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: modeBurstable, Kind: "parent", UsageUS: 300}, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: "a", Kind: childLabel, Parent: modeBurstable, UsageUS: 100}, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: "b", Kind: childLabel, Parent: modeBurstable, UsageUS: 200})
 	}

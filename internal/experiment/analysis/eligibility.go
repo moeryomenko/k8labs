@@ -167,7 +167,7 @@ func ParseConfirmatoryEvidence(raw []byte) (ConfirmatoryEvidence, error) {
 // contamination, foreign identities or incomplete evidence. The expected
 // cell/source set is read from the frozen design embedded in the input.
 func ValidateConfirmatoryEvidence(input ConfirmatoryEvidence) error {
-	if input.Format != "k8labs.confirmatory-evidence/v1" || input.RunID == "" || input.BlockID == "" || input.AttemptID == "" || !validSHA(input.DesignSHA256) || !validSHA(input.BindingSHA256) || !json.Valid(input.Design) || sha(input.Design) != input.DesignSHA256 {
+	if invalidConfirmatoryIdentity(input) {
 		return errors.New("invalid evidence identity or frozen design digest")
 	}
 	var design confirmatoryDesign
@@ -193,25 +193,48 @@ func ValidateConfirmatoryEvidence(input ConfirmatoryEvidence) error {
 			required[key] = true
 		}
 	}
+	return validateConfirmatoryRecords(input, allowed, required)
+}
+
+func validateConfirmatoryRecords(input ConfirmatoryEvidence, allowed, required map[string]bool) error {
 	seen := map[string]bool{}
-	for _, r := range input.Records {
-		if r.RunID != input.RunID || r.BlockID != input.BlockID || r.AttemptID != input.AttemptID || r.CellID == "" {
-			return errors.New("foreign or mixed attempt evidence")
+	for i := range input.Records {
+		r := &input.Records[i]
+		if err := validateConfirmatoryRecord(input, allowed, r); err != nil {
+			return err
 		}
-		if r.Phase != modeConfirmatory || r.Synthetic == nil || *r.Synthetic || r.Status != "complete" || !allowed[r.Source] {
-			return errors.New("evidence is incomplete, synthetic, non-confirmatory or has unknown provenance")
-		}
-		key := r.CellID + "\x00" + r.Source
-		if !required[key] || seen[key] {
-			return errors.New("unexpected or duplicate cell source")
-		}
-		seen[key] = true
-		if !validSHA(r.SHA256) || !json.Valid(r.Payload) || sha(r.Payload) != r.SHA256 || checkPayload(r.Payload) != nil {
-			return fmt.Errorf("invalid evidence payload for %s/%s", r.CellID, r.Source)
+		if err := recordConfirmatoryPayload(required, seen, r); err != nil {
+			return err
 		}
 	}
 	if len(seen) != len(required) {
 		return errors.New("confirmatory block is incomplete")
 	}
 	return nil
+}
+
+func recordConfirmatoryPayload(required, seen map[string]bool, r *ConfirmatoryRecord) error {
+	key := r.CellID + "\x00" + r.Source
+	if !required[key] || seen[key] {
+		return errors.New("unexpected or duplicate cell source")
+	}
+	seen[key] = true
+	if !validSHA(r.SHA256) || !json.Valid(r.Payload) || sha(r.Payload) != r.SHA256 || checkPayload(r.Payload) != nil {
+		return fmt.Errorf("invalid evidence payload for %s/%s", r.CellID, r.Source)
+	}
+	return nil
+}
+
+func validateConfirmatoryRecord(input ConfirmatoryEvidence, allowed map[string]bool, r *ConfirmatoryRecord) error {
+	if r.RunID != input.RunID || r.BlockID != input.BlockID || r.AttemptID != input.AttemptID || r.CellID == "" {
+		return errors.New("foreign or mixed attempt evidence")
+	}
+	if r.Phase != modeConfirmatory || r.Synthetic == nil || *r.Synthetic || r.Status != "complete" || !allowed[r.Source] {
+		return errors.New("evidence is incomplete, synthetic, non-confirmatory or has unknown provenance")
+	}
+	return nil
+}
+
+func invalidConfirmatoryIdentity(input ConfirmatoryEvidence) bool {
+	return input.Format != "k8labs.confirmatory-evidence/v1" || input.RunID == "" || input.BlockID == "" || input.AttemptID == "" || !validSHA(input.DesignSHA256) || !validSHA(input.BindingSHA256) || !json.Valid(input.Design) || sha(input.Design) != input.DesignSHA256
 }

@@ -60,20 +60,9 @@ func AnalyzeDelta(rows []DeltaRow, s DeltaSpec, seed uint32) (DeltaResult, error
 
 // AnalyzeDeltaWithResamples permits a bounded caller-selected bootstrap count.
 func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamples int) (DeltaResult, error) {
-	if resamples < 1 || resamples > 1000000 {
-		return DeltaResult{}, errors.New("invalid bootstrap count")
-	}
-	if s.Scenario == "" || s.Group == "" || s.Metric == "" || (s.Direction != "higher" && s.Direction != "lower" && s.Direction != "equivalent") || (s.Expected != "improve" && s.Expected != "regress" && s.Expected != "equivalent" && s.Expected != "descriptive") {
-		return DeltaResult{}, errors.New("invalid delta specification")
-	}
-	control, treatment := "stock", "custom"
-	if s.Contrast == "governor" {
-		if s.Scenario != "steal" {
-			return DeltaResult{}, errors.New("governor contrast requires steal")
-		}
-		control, treatment = "custom-nogov", "custom-gov"
-	} else if s.Contrast != kernelLabel || s.Scenario == "steal" {
-		return DeltaResult{}, errors.New("invalid scenario contrast")
+	control, treatment, controlErr := validateDeltaInputs(s, resamples)
+	if controlErr != nil {
+		return DeltaResult{}, controlErr
 	}
 	type key struct{ block, arm string }
 	groups := map[key][]float64{}
@@ -86,7 +75,7 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		if r.Scenario != s.Scenario || r.Group != s.Group {
 			continue
 		}
-		if r.Block == "" || r.Repetition < 1 || (r.Arm != control && r.Arm != treatment) {
+		if invalidDeltaRowIdentity(control, treatment, r) {
 			return DeltaResult{}, errors.New("invalid delta row identity")
 		}
 		k := key{r.Block, r.Arm}
@@ -202,4 +191,31 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		}
 	}
 	return result, nil
+}
+
+func invalidDeltaRowIdentity(control, treatment string, r DeltaRow) bool {
+	return r.Block == "" || r.Repetition < 1 || (r.Arm != control && r.Arm != treatment)
+}
+
+func validateDeltaInputs(s DeltaSpec, resamples int) (controlArm, treatmentArm string, validationErr error) {
+	if resamples < 1 || resamples > 1000000 {
+		return "", "", errors.New("invalid bootstrap count")
+	}
+	if invalidDeltaSpec(s) {
+		return "", "", errors.New("invalid delta specification")
+	}
+	control, treatment := "stock", "custom"
+	if s.Contrast == "governor" {
+		if s.Scenario != "steal" {
+			return "", "", errors.New("governor contrast requires steal")
+		}
+		control, treatment = "custom-nogov", "custom-gov"
+	} else if s.Contrast != kernelLabel || s.Scenario == "steal" {
+		return "", "", errors.New("invalid scenario contrast")
+	}
+	return control, treatment, nil
+}
+
+func invalidDeltaSpec(s DeltaSpec) bool {
+	return s.Scenario == "" || s.Group == "" || s.Metric == "" || (s.Direction != "higher" && s.Direction != "lower" && s.Direction != equivalentLabel) || (s.Expected != "improve" && s.Expected != "regress" && s.Expected != equivalentLabel && s.Expected != modeDescriptive)
 }

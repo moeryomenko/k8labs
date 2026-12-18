@@ -77,7 +77,7 @@ func TestDeltaHistoricalReference(t *testing.T) {
 
 func TestDeltaBlockFloorAndEquivalenceBand(t *testing.T) {
 	makeRows := func(values []float64) []DeltaRow {
-		var rows []DeltaRow
+		rows := make([]DeltaRow, 0, 2*len(values))
 		for i, v := range values {
 			block := string(rune('a' + i))
 			rows = append(rows, DeltaRow{Block: block, Arm: "stock", Scenario: modeQuota, Group: modeLimited, Repetition: 1, Metrics: map[string]float64{fieldCpu: 100}}, DeltaRow{Block: block, Arm: "custom", Scenario: modeQuota, Group: modeLimited, Repetition: 1, Metrics: map[string]float64{fieldCpu: v}})

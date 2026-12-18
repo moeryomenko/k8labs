@@ -138,42 +138,18 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 		return FactorialResult{}, errors.New("missing factorial rows")
 	}
 	groups := map[groupKey]map[string]map[string]map[string]float64{}
-	for _, r := range rows {
-		if r.Phase != "" && r.Phase != modeConfirmatory {
-			return FactorialResult{}, errors.New("non-confirmatory factorial observation")
+	for i := range rows {
+		r := &rows[i]
+		if err := validateFactorialMetadata(historical, r); err != nil {
+			return FactorialResult{}, err
 		}
-		if r.Synthetic != nil && !*r.Synthetic {
-			return FactorialResult{}, errors.New("non-synthetic observation in synthetic factorial evidence")
+		value, valueErr := parseFactorialObservation(r)
+		if valueErr != nil {
+			return FactorialResult{}, valueErr
 		}
-		if !historical {
-			switch r.Scheduler {
-			case "eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis":
-			default:
-				return FactorialResult{}, errors.New("unknown scheduler arm")
-			}
+		if err := recordFactorialObservation(groups, r, value); err != nil {
+			return FactorialResult{}, err
 		}
-		if (r.Policy != modeUnlimited && r.Policy != modeLimited && (!historical || r.Policy != "")) || (r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
-			return FactorialResult{}, errors.New("unsupported policy or direction")
-		}
-		value, e := strconv.ParseFloat(r.Value, 64)
-		if e != nil || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) || r.Block == "" || r.Workload == "" || r.Metric == "" || r.Scheduler == "" {
-			return FactorialResult{}, errors.New("invalid factorial row")
-		}
-		k := groupKey{r.Workload, r.Metric, r.Direction}
-		if groups[k] == nil {
-			groups[k] = map[string]map[string]map[string]float64{}
-		}
-		if groups[k][r.Scheduler] == nil {
-			groups[k][r.Scheduler] = map[string]map[string]float64{}
-		}
-		if groups[k][r.Scheduler][r.Policy] == nil {
-			groups[k][r.Scheduler][r.Policy] = map[string]float64{}
-		}
-		p := groups[k][r.Scheduler][r.Policy]
-		if _, ok := p[r.Block]; ok {
-			return FactorialResult{}, errors.New("duplicate factorial observation")
-		}
-		p[r.Block] = value
 	}
 	keys := make([]groupKey, 0, len(groups))
 	for k := range groups {
@@ -220,11 +196,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 		}
 		for _, arm := range arms {
 			policies := byArm[arm]
-			capable := arm == "scx_lavd" || arm == "scx_mavd"
-			if historical {
-				normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(arm)), "scx_")
-				capable = normalized == "lavd" || normalized == "mavd"
-			}
+			capable := supportsBandwidthControl(historical, arm)
 			if throttle && !capable {
 				result.Skipped = append(result.Skipped, FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "scheduler cannot honour cpu.max"})
 				continue
@@ -264,7 +236,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 						}{name, "performance", schedulerUnlimitedLabel, .05})
 					}
 				}
-				if capable && (!historical || (control[modeLimited] != nil && control[modeUnlimited] != nil && policies[modeLimited] != nil && policies[modeUnlimited] != nil)) {
+				if supportsBandwidthComparison(historical, control, policies, capable) {
 					modes = append(modes, struct {
 						policy, contrast, family string
 						effect                   float64
@@ -361,7 +333,8 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 	sizes := map[string]int{schedulerUnlimitedLabel: 25, "quota_interaction": 10, fieldThrottling: 20}
 	for family, size := range sizes {
 		indices := []int{}
-		for i, c := range cs {
+		for i := range cs {
+			c := &cs[i]
 			if c.Family == family && !c.Descriptive && c.Decision != "incomplete" {
 				indices = append(indices, i)
 			}
@@ -388,20 +361,89 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				if value < tCritical(1-0.05/(sided*float64(size-pos)), c.df) {
 					break
 				}
-				if equiv {
+				switch {
+				case equiv:
 					if c.Decision == statusInconclusive {
 						c.Decision = equivalentLabel
 					}
-				} else if c.mean >= math.Log(1+c.Effect) {
+				case c.mean >= math.Log(1+c.Effect):
 					c.Decision = "improvement"
-				} else if c.mean <= -math.Log(1+c.Effect) {
+				case c.mean <= -math.Log(1+c.Effect):
 					c.Decision = "regression"
 				}
 			}
 		}
 	}
-	for _, c := range cs {
+	for i := range cs {
+		c := &cs[i]
 		result.Verdicts = append(result.Verdicts, c.FactorialVerdict)
 	}
 	return result, nil
+}
+
+func supportsBandwidthComparison(historical bool, control, policies map[string]map[string]float64, capable bool) bool {
+	return capable && (!historical || (control[modeLimited] != nil && control[modeUnlimited] != nil && policies[modeLimited] != nil && policies[modeUnlimited] != nil))
+}
+
+func validateFactorialMetadata(historical bool, r *FactorialRow) error {
+	if err := validateFactorialProvenance(historical, r); err != nil {
+		return err
+	}
+	if (r.Policy != modeUnlimited && r.Policy != modeLimited && (!historical || r.Policy != "")) || (r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
+		return errors.New("unsupported policy or direction")
+	}
+	return nil
+}
+
+func supportsBandwidthControl(historical bool, arm string) bool {
+	capable := arm == "scx_lavd" || arm == "scx_mavd"
+	if historical {
+		normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(arm)), "scx_")
+		capable = normalized == "lavd" || normalized == "mavd"
+	}
+	return capable
+}
+
+func recordFactorialObservation(groups map[groupKey]map[string]map[string]map[string]float64, r *FactorialRow, value float64) error {
+	k := groupKey{r.Workload, r.Metric, r.Direction}
+	if groups[k] == nil {
+		groups[k] = map[string]map[string]map[string]float64{}
+	}
+	if groups[k][r.Scheduler] == nil {
+		groups[k][r.Scheduler] = map[string]map[string]float64{}
+	}
+	if groups[k][r.Scheduler][r.Policy] == nil {
+		groups[k][r.Scheduler][r.Policy] = map[string]float64{}
+	}
+	p := groups[k][r.Scheduler][r.Policy]
+	if _, ok := p[r.Block]; ok {
+		return errors.New("duplicate factorial observation")
+	}
+	p[r.Block] = value
+	return nil
+}
+
+func validateFactorialProvenance(historical bool, r *FactorialRow) error {
+	if r.Phase != "" && r.Phase != modeConfirmatory {
+		return errors.New("non-confirmatory factorial observation")
+	}
+	if r.Synthetic != nil && !*r.Synthetic {
+		return errors.New("non-synthetic observation in synthetic factorial evidence")
+	}
+	if !historical {
+		switch r.Scheduler {
+		case "eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis":
+		default:
+			return errors.New("unknown scheduler arm")
+		}
+	}
+	return nil
+}
+
+func parseFactorialObservation(r *FactorialRow) (float64, error) {
+	value, e := strconv.ParseFloat(r.Value, 64)
+	if e != nil || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) || r.Block == "" || r.Workload == "" || r.Metric == "" || r.Scheduler == "" {
+		return 0, errors.New("invalid factorial row")
+	}
+	return value, nil
 }

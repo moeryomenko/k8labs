@@ -26,17 +26,8 @@ func Pair(observations []Observation, control, treatment string, lowerIsBetter b
 		return Paired{}, errors.New("invalid arms")
 	}
 	blocks := map[string]map[string]float64{}
-	for _, o := range observations {
-		if o.Block == "" || (o.Arm != control && o.Arm != treatment) || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value <= 0 {
-			return Paired{}, errors.New("invalid observation")
-		}
-		if blocks[o.Block] == nil {
-			blocks[o.Block] = map[string]float64{}
-		}
-		if _, ok := blocks[o.Block][o.Arm]; ok {
-			return Paired{}, fmt.Errorf("duplicate observation in %s", o.Block)
-		}
-		blocks[o.Block][o.Arm] = o.Value
+	if err := indexObservations(observations, control, treatment, blocks); err != nil {
+		return Paired{}, err
 	}
 	names := make([]string, 0, len(blocks))
 	for name, b := range blocks {
@@ -62,6 +53,22 @@ func Pair(observations []Observation, control, treatment string, lowerIsBetter b
 	}
 	result.GeometricMean = math.Exp(sum / float64(len(names)))
 	return result, nil
+}
+
+func indexObservations(observations []Observation, control, treatment string, blocks map[string]map[string]float64) error {
+	for _, o := range observations {
+		if o.Block == "" || (o.Arm != control && o.Arm != treatment) || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value <= 0 {
+			return errors.New("invalid observation")
+		}
+		if blocks[o.Block] == nil {
+			blocks[o.Block] = map[string]float64{}
+		}
+		if _, ok := blocks[o.Block][o.Arm]; ok {
+			return fmt.Errorf("duplicate observation in %s", o.Block)
+		}
+		blocks[o.Block][o.Arm] = o.Value
+	}
+	return nil
 }
 
 // Bootstrap returns geometric means using caller-frozen paired resample indices.
