@@ -1,12 +1,14 @@
 package addons
 
 import (
+	"bytes"
 	"encoding/base64"
-	"go.yaml.in/yaml/v3"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
@@ -36,7 +38,7 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 			for key, value := range doc.Data {
 				sum += len(value)
 				payload, err := base64.StdEncoding.DecodeString(value)
-				if err != nil || string(payload) != string(remaining[key]) {
+				if err != nil || !bytes.Equal(payload, remaining[key]) {
 					t.Fatalf("payload mismatch %s/%s", name, key)
 				}
 				delete(remaining, key)

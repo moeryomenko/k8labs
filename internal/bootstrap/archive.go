@@ -80,7 +80,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 				return "", e
 			}
 			h, e := tr.Next()
-			if e == io.EOF {
+			if errors.Is(e, io.EOF) {
 				break
 			}
 			if e != nil {

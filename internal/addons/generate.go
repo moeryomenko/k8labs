@@ -165,7 +165,7 @@ func decodeDocument(raw []byte, target *any) error {
 		return err
 	}
 	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return errors.New("extra YAML document")
 	}
 	return nil

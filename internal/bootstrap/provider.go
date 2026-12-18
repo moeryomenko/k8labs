@@ -19,7 +19,7 @@ func documents(raw []byte) ([]map[string]any, error) {
 	for {
 		var m map[string]any
 		err := dec.Decode(&m)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

@@ -3,10 +3,11 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/addons"
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/moeryomenko/k8labs/internal/addons"
 )
 
 func main() {
