@@ -28,13 +28,18 @@ type MetricRow struct {
 	LabelsJSON string `json:"labels_json"`
 }
 
-var requiredMetrics = map[string]dto.MetricType{"container_cpu_usage_seconds_total": dto.MetricType_COUNTER, "container_cpu_cfs_periods_total": dto.MetricType_COUNTER, "container_cpu_cfs_throttled_periods_total": dto.MetricType_COUNTER, "container_cpu_cfs_throttled_seconds_total": dto.MetricType_COUNTER, "container_memory_working_set_bytes": dto.MetricType_GAUGE, "container_pressure_cpu_waiting_seconds_total": dto.MetricType_COUNTER}
-var optionalMetrics = map[string]dto.MetricType{"k8labs_cgroup_cpu_weight": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_max_quota": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_max_period": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_usage_seconds_total": dto.MetricType_COUNTER}
+func requiredMetricsDefinition() map[string]dto.MetricType {
+	return map[string]dto.MetricType{"container_cpu_usage_seconds_total": dto.MetricType_COUNTER, "container_cpu_cfs_periods_total": dto.MetricType_COUNTER, "container_cpu_cfs_throttled_periods_total": dto.MetricType_COUNTER, "container_cpu_cfs_throttled_seconds_total": dto.MetricType_COUNTER, "container_memory_working_set_bytes": dto.MetricType_GAUGE, "container_pressure_cpu_waiting_seconds_total": dto.MetricType_COUNTER}
+}
+func optionalMetricsDefinition() map[string]dto.MetricType {
+	return map[string]dto.MetricType{"k8labs_cgroup_cpu_weight": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_max_quota": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_max_period": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_usage_seconds_total": dto.MetricType_COUNTER}
+}
 
 // ParseExposition selects one exact identity from bounded Prometheus text.
 // It rejects missing required series, ambiguous matches and nonfinite values.
 // It does not establish source freshness, authorization or capture continuity.
 func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, error) {
+	requiredMetrics, optionalMetrics := requiredMetricsDefinition(), optionalMetricsDefinition()
 	if len(raw) == 0 || len(raw) > 8<<20 || at.IsZero() {
 		return nil, errors.New("invalid exposition or timestamp")
 	}
@@ -65,15 +70,8 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 		}
 		for _, sample := range family.Metric {
 			labels := map[string]string{}
-			for _, pair := range sample.Label {
-				if pair.Name == nil || pair.Value == nil {
-					return nil, errors.New("invalid metric label")
-				}
-				key := pair.GetName()
-				if _, exists := labels[key]; exists {
-					return nil, errors.New("duplicate metric label")
-				}
-				labels[key] = pair.GetValue()
+			if err := collectMetricLabels(sample, labels); err != nil {
+				return nil, err
 			}
 			match := true
 			for k, v := range expected {
@@ -88,23 +86,9 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 			if found[name] {
 				return nil, fmt.Errorf("ambiguous metric %s", name)
 			}
-			var value float64
-			switch typ {
-			case dto.MetricType_COUNTER:
-				if sample.Counter == nil || sample.Counter.Value == nil {
-					return nil, errors.New("missing counter value")
-				}
-				value = sample.Counter.GetValue()
-			case dto.MetricType_GAUGE:
-				if sample.Gauge == nil || sample.Gauge.Value == nil {
-					return nil, errors.New("missing gauge value")
-				}
-				value = sample.Gauge.GetValue()
-			default:
-				return nil, errors.New("unsupported metric type")
-			}
-			if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
-				return nil, fmt.Errorf("invalid metric value for %s", name)
+			value, valueErr := readMetricValue(name, typ, sample)
+			if valueErr != nil {
+				return nil, valueErr
 			}
 			encoded, err := json.Marshal(labels)
 			if err != nil {
@@ -130,4 +114,40 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Metric < rows[j].Metric })
 	return rows, nil
+}
+
+func collectMetricLabels(sample *dto.Metric, labels map[string]string) error {
+	for _, pair := range sample.Label {
+		if pair.Name == nil || pair.Value == nil {
+			return errors.New("invalid metric label")
+		}
+		key := pair.GetName()
+		if _, exists := labels[key]; exists {
+			return errors.New("duplicate metric label")
+		}
+		labels[key] = pair.GetValue()
+	}
+	return nil
+}
+
+func readMetricValue(name string, typ dto.MetricType, sample *dto.Metric) (float64, error) {
+	var value float64
+	switch typ {
+	case dto.MetricType_COUNTER:
+		if sample.Counter == nil || sample.Counter.Value == nil {
+			return 0, errors.New("missing counter value")
+		}
+		value = sample.Counter.GetValue()
+	case dto.MetricType_GAUGE:
+		if sample.Gauge == nil || sample.Gauge.Value == nil {
+			return 0, errors.New("missing gauge value")
+		}
+		value = sample.Gauge.GetValue()
+	default:
+		return 0, errors.New("unsupported metric type")
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+		return 0, fmt.Errorf("invalid metric value for %s", name)
+	}
+	return value, nil
 }

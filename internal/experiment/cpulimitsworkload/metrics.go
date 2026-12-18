@@ -64,38 +64,8 @@ func ParseLoad(source, text string) (map[string]Measurement, error) {
 			}
 			break
 		}
-		rows := histogram.FindAllStringSubmatch(text, -1)
-		if len(rows) == 0 {
-			return nil, fmt.Errorf("missing latency histogram")
-		}
-		best := [2]float64{math.Inf(1), math.Inf(1)}
-		minPercentile, maxPercentile := 1.0, 0.0
-		lastPercentile, lastValue := -1.0, -1.0
-		for _, row := range rows {
-			val, e := observed(row[1])
-			if e != nil {
-				return nil, e
-			}
-			percentile, e := observed(row[2])
-			if e != nil || percentile > 1 {
-				return nil, fmt.Errorf("invalid percentile")
-			}
-			if percentile < lastPercentile || val < lastValue {
-				return nil, fmt.Errorf("nonmonotonic histogram")
-			}
-			lastPercentile, lastValue = percentile, val
-			minPercentile = math.Min(minPercentile, percentile)
-			maxPercentile = math.Max(maxPercentile, percentile)
-			for i, target := range []float64{.5, .99} {
-				diff := math.Abs(percentile - target)
-				if diff < best[i] {
-					best[i] = diff
-					out[[]string{"latency_p50_ms", "latency_p99_ms"}[i]] = Measurement{val, "ms"}
-				}
-			}
-		}
-		if minPercentile > .5 || maxPercentile < .99 {
-			return nil, fmt.Errorf("incomplete latency histogram")
+		if err := parseLatencyHistogram(text, out); err != nil {
+			return nil, err
 		}
 	case workloadStressNg:
 		m := bogoInline.FindStringSubmatch(text)
@@ -124,4 +94,41 @@ func ParseLoad(source, text string) (map[string]Measurement, error) {
 		return nil, fmt.Errorf("unknown load source %q", source)
 	}
 	return out, nil
+}
+
+func parseLatencyHistogram(text string, out map[string]Measurement) error {
+	rows := histogram.FindAllStringSubmatch(text, -1)
+	if len(rows) == 0 {
+		return fmt.Errorf("missing latency histogram")
+	}
+	best := [2]float64{math.Inf(1), math.Inf(1)}
+	minPercentile, maxPercentile := 1.0, 0.0
+	lastPercentile, lastValue := -1.0, -1.0
+	for _, row := range rows {
+		val, e := observed(row[1])
+		if e != nil {
+			return e
+		}
+		percentile, e := observed(row[2])
+		if e != nil || percentile > 1 {
+			return fmt.Errorf("invalid percentile")
+		}
+		if percentile < lastPercentile || val < lastValue {
+			return fmt.Errorf("nonmonotonic histogram")
+		}
+		lastPercentile, lastValue = percentile, val
+		minPercentile = math.Min(minPercentile, percentile)
+		maxPercentile = math.Max(maxPercentile, percentile)
+		for i, target := range []float64{.5, .99} {
+			diff := math.Abs(percentile - target)
+			if diff < best[i] {
+				best[i] = diff
+				out[[]string{"latency_p50_ms", "latency_p99_ms"}[i]] = Measurement{val, "ms"}
+			}
+		}
+	}
+	if minPercentile > .5 || maxPercentile < .99 {
+		return fmt.Errorf("incomplete latency histogram")
+	}
+	return nil
 }

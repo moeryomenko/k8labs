@@ -19,17 +19,16 @@ type CgroupLevel struct {
 	CPUStat map[string]uint64 `json:"cpu_stat"`
 }
 
-var requiredCounters = []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"}
-
 // CounterDeltas pairs all levels of the same Pod and cell. Missing levels,
 // duplicate paths, changed kind, absent counters and counter resets fail closed.
 func CounterDeltas(before, after Probe) ([]CgroupLevel, error) {
-	if before.Protocol != "cpu-limits-v1" || before.Protocol != after.Protocol || before.RunID == "" || before.RunID != after.RunID || before.BlockID < 1 || before.BlockID != after.BlockID || before.CellID == "" || before.CellID != after.CellID || before.Node == "" || before.Node != after.Node || before.PodUID == "" || before.PodUID != after.PodUID {
+	if probeIdentityMismatch(before, after) || before.PodUID == "" || before.PodUID != after.PodUID {
 		return nil, fmt.Errorf("mismatched probe identity")
 	}
 	if len(before.Levels) == 0 || len(before.Levels) != len(after.Levels) {
 		return nil, fmt.Errorf("missing cgroup levels")
 	}
+	requiredCounters := []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"}
 	old := make(map[string]CgroupLevel, len(before.Levels))
 	for _, level := range before.Levels {
 		if level.Path == "" || level.Kind == "" {
@@ -40,6 +39,14 @@ func CounterDeltas(before, after Probe) ([]CgroupLevel, error) {
 		}
 		old[level.Path] = level
 	}
+	return calculateLevelDeltas(after, requiredCounters, old)
+}
+
+func probeIdentityMismatch(before, after Probe) bool {
+	return before.Protocol != "cpu-limits-v1" || before.Protocol != after.Protocol || before.RunID == "" || before.RunID != after.RunID || before.BlockID < 1 || before.BlockID != after.BlockID || before.CellID == "" || before.CellID != after.CellID || before.Node == "" || before.Node != after.Node
+}
+
+func calculateLevelDeltas(after Probe, requiredCounters []string, old map[string]CgroupLevel) ([]CgroupLevel, error) {
 	out := make([]CgroupLevel, 0, len(after.Levels))
 	for _, level := range after.Levels {
 		prior, ok := old[level.Path]

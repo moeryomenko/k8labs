@@ -35,7 +35,7 @@ func RenderCell(source []byte, cellID, node, runID, fit, low string) ([]byte, er
 		return nil, err
 	}
 	var doc map[string]any
-	if err = yaml.Unmarshal(raw, &doc); err != nil {
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return nil, err
 	}
 	meta, ok := doc["metadata"].(map[string]any)

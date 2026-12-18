@@ -14,7 +14,7 @@ import (
 func fixtureExposition() string {
 	labels := `{cell_id="cell",pod_uid="uid",node="node",namespace="ns",pod="pod",container="app",level="container_scope",qos="Burstable"}`
 	var b strings.Builder
-	for name, typ := range requiredMetrics {
+	for name, typ := range requiredMetricsDefinition() {
 		kind := "counter"
 		if typ.String() == "GAUGE" {
 			kind = "gauge"

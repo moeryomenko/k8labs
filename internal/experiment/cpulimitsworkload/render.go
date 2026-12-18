@@ -3,7 +3,7 @@
 package cpulimitsworkload
 
 import (
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- Existing pod names use SHA-1 for deterministic shortening.
 	"errors"
 	"fmt"
 	"io"
@@ -30,24 +30,42 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 	default:
 		return nil, fmt.Errorf("unknown workload %q", workload)
 	}
-	if len(validation.IsDNS1123Subdomain(node)) != 0 || len(validation.IsValidLabelValue(runID)) != 0 || runID == "" {
-		return nil, fmt.Errorf("invalid node or run ID")
+	if err := validateResourceInputs(policy, node, runID, fitCPU, lowCPU); err != nil {
+		return nil, err
 	}
-	quantities := make([]resource.Quantity, 0, 2)
-	for _, q := range []string{fitCPU, lowCPU} {
-		v, err := resource.ParseQuantity(q)
-		if err != nil || v.Sign() <= 0 {
-			return nil, fmt.Errorf("invalid CPU quantity %q", q)
+	resources, resourcesErr := resourcesForPolicy(policy, fitCPU, lowCPU)
+	if resourcesErr != nil {
+		return nil, resourcesErr
+	}
+	template, templateErr := selectWorkloadTemplate(source, workload)
+	if templateErr != nil {
+		return nil, templateErr
+	}
+	return substituteWorkloadTemplate(workload, policy, node, runID, resources, template)
+}
+
+func selectWorkloadTemplate(source []byte, workload string) (string, error) {
+	docs := regexp.MustCompile(`(?m)^---\s*$`).Split(string(source), -1)
+	template := ""
+	if len(docs) == 1 {
+		template = docs[0]
+	} else {
+		for _, doc := range docs {
+			if strings.Contains(doc, "app.kubernetes.io/name: "+workload) {
+				if template != "" {
+					return "", fmt.Errorf("ambiguous workload template")
+				}
+				template = doc
+			}
 		}
-		quantities = append(quantities, v)
 	}
-	if quantities[1].Cmp(quantities[0]) > 0 {
-		return nil, errors.New("low CPU exceeds fit CPU")
+	if template == "" {
+		return "", fmt.Errorf("missing workload template")
 	}
-	minimumRequest := resource.MustParse(tenthCPU)
-	if policy == workloadBurstableLow && quantities[1].Cmp(minimumRequest) < 0 {
-		return nil, errors.New("burstable request exceeds CPU limit")
-	}
+	return template, nil
+}
+
+func resourcesForPolicy(policy, fitCPU, lowCPU string) (string, error) {
 	resources := "resources: {}"
 	switch policy {
 	case "best-effort":
@@ -62,25 +80,34 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 	case workloadBurstableLow:
 		resources = cpuResources(lowCPU, tenthCPU)
 	default:
-		return nil, fmt.Errorf("unknown policy %q", policy)
+		return "", fmt.Errorf("unknown policy %q", policy)
 	}
-	docs := regexp.MustCompile(`(?m)^---\s*$`).Split(string(source), -1)
-	template := ""
-	if len(docs) == 1 {
-		template = docs[0]
-	} else {
-		for _, doc := range docs {
-			if strings.Contains(doc, "app.kubernetes.io/name: "+workload) {
-				if template != "" {
-					return nil, fmt.Errorf("ambiguous workload template")
-				}
-				template = doc
-			}
+	return resources, nil
+}
+
+func validateResourceInputs(policy, node, runID, fitCPU, lowCPU string) error {
+	if len(validation.IsDNS1123Subdomain(node)) != 0 || len(validation.IsValidLabelValue(runID)) != 0 || runID == "" {
+		return fmt.Errorf("invalid node or run ID")
+	}
+	quantities := make([]resource.Quantity, 0, 2)
+	for _, q := range []string{fitCPU, lowCPU} {
+		v, err := resource.ParseQuantity(q)
+		if err != nil || v.Sign() <= 0 {
+			return fmt.Errorf("invalid CPU quantity %q", q)
 		}
+		quantities = append(quantities, v)
 	}
-	if template == "" {
-		return nil, fmt.Errorf("missing workload template")
+	if quantities[1].Cmp(quantities[0]) > 0 {
+		return errors.New("low CPU exceeds fit CPU")
 	}
+	minimumRequest := resource.MustParse(tenthCPU)
+	if policy == workloadBurstableLow && quantities[1].Cmp(minimumRequest) < 0 {
+		return errors.New("burstable request exceeds CPU limit")
+	}
+	return nil
+}
+
+func substituteWorkloadTemplate(workload, policy, node, runID, resources, template string) ([]byte, error) {
 	allowed := map[string]bool{namePlaceholder: true, valueNODE: true, valueRUNID: true, valueWORKLOAD: true, "__RESOURCES__": true}
 	for _, p := range placeholder.FindAllString(template, -1) {
 		if !allowed[p] {
@@ -109,6 +136,10 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 	for _, pair := range [][2]string{{namePlaceholder, name}, {valueNODE, node}, {valueRUNID, runID}, {valueWORKLOAD, workload}} {
 		template = strings.Replace(template, pair[0], pair[1], 1)
 	}
+	return validateRenderedTemplate(template)
+}
+
+func validateRenderedTemplate(template string) ([]byte, error) {
 	if placeholder.MatchString(template) {
 		return nil, fmt.Errorf("unresolved placeholder")
 	}
@@ -130,7 +161,7 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 func podName(workload, policy, runID string) string {
 	name := "cl-" + workload + "-" + policy + "-" + strings.Trim(normalizeName.ReplaceAllString(strings.ToLower(runID), "-"), "-")
 	if len(name) > 63 {
-		h := sha1.Sum([]byte(name))
+		h := sha1.Sum([]byte(name)) // #nosec G401 -- Preserve existing pod names; this is not authentication.
 		name = fmt.Sprintf("%s-%x", name[:54], h[:4])
 	}
 	return name
