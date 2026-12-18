@@ -317,22 +317,9 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil || design.Replacement.Rule != "whole-block-once" || design.Replacement.MaxReplacements != 1 {
 		return result, errors.New("frozen design does not permit whole-block replacement")
 	}
-	var cells []string
-	found := false
-	for _, block := range design.Blocks {
-		if block.ID != original.BlockID {
-			continue
-		}
-		if found {
-			return result, errors.New("duplicate block identity")
-		}
-		found = true
-		for _, cell := range block.OrderedCells {
-			cells = append(cells, cell.ID)
-		}
-	}
-	if !found {
-		return result, errors.New("block missing from frozen design")
+	cells, cellsErr := frozenBlockCells(&original, &design)
+	if cellsErr != nil {
+		return result, cellsErr
 	}
 	if err := Validate(original, cells); err != nil {
 		return result, err
@@ -370,22 +357,8 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err := binding.Check(frozen, observed); err != nil {
 		return result, err
 	}
-	expected := map[string]bool{}
-	for _, id := range cells {
-		expected[id] = true
-	}
-	restored := map[string]bool{}
-	for i := range records {
-		record := &records[i]
-		if !expected[record.Key] || record.Action != "simulated-profile" || record.Cleanup != "verified" || record.Owner.Match(owner) != nil {
-			return result, errors.New("fixture cleanup not verified for original block")
-		}
-		restored[record.Key] = true
-	}
-	for _, cell := range original.Cells {
-		if !restored[cell.ID] {
-			return result, errors.New("started cell lacks verified cleanup")
-		}
+	if err := validateOriginalCleanup(&original, cells, records, owner); err != nil {
+		return result, err
 	}
 	for _, item := range []struct {
 		name string
@@ -436,4 +409,46 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return Reservation{}, err
 	}
 	return result, nil
+}
+
+func frozenBlockCells(original *Attempt, design *replacementDesign) ([]string, error) {
+	var cells []string
+	found := false
+	for _, block := range design.Blocks {
+		if block.ID != original.BlockID {
+			continue
+		}
+		if found {
+			return nil, errors.New("duplicate block identity")
+		}
+		found = true
+		for _, cell := range block.OrderedCells {
+			cells = append(cells, cell.ID)
+		}
+	}
+	if !found {
+		return nil, errors.New("block missing from frozen design")
+	}
+	return cells, nil
+}
+
+func validateOriginalCleanup(original *Attempt, cells []string, records []ownership.Record, owner ownership.Identity) error {
+	expected := map[string]bool{}
+	for _, id := range cells {
+		expected[id] = true
+	}
+	restored := map[string]bool{}
+	for i := range records {
+		record := &records[i]
+		if !expected[record.Key] || record.Action != "simulated-profile" || record.Cleanup != "verified" || record.Owner.Match(owner) != nil {
+			return errors.New("fixture cleanup not verified for original block")
+		}
+		restored[record.Key] = true
+	}
+	for _, cell := range original.Cells {
+		if !restored[cell.ID] {
+			return errors.New("started cell lacks verified cleanup")
+		}
+	}
+	return nil
 }

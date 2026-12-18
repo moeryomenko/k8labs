@@ -62,11 +62,8 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err := parseStrictJSON(data[attemptJsonFile], &old); err != nil {
 		return "", err
 	}
-	if old.RunID != runID || old.BlockID != blockID || old.AttemptID != reserved.OriginalAttemptID || old.DesignDigest != reserved.DesignDigest || old.BindingDigest != reserved.BindingDigest {
-		return "", errors.New("original identity changed")
-	}
-	if old.AttemptID != "1" || !old.CleanupVerified || (old.State != statusInterrupted && old.State != valueInvalid) {
-		return "", errors.New("original attempt is not cleanly closed")
+	if err := validateOriginalAttempt(runID, blockID, &reserved, &old); err != nil {
+		return "", err
 	}
 	var design replacementDesign
 	if err := parseJSON(data[valueDesignJson], &design); err != nil {
@@ -75,22 +72,8 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil || design.Replacement.Rule != "whole-block-once" || design.Replacement.MaxReplacements != 1 {
 		return "", errors.New("frozen design does not permit replacement")
 	}
-	var ordered []string
-	found := false
-	for _, block := range design.Blocks {
-		if block.ID != blockID {
-			continue
-		}
-		if found {
-			return "", errors.New("duplicate block identity")
-		}
-		found = true
-		for _, cell := range block.OrderedCells {
-			ordered = append(ordered, cell.ID)
-		}
-	}
-	if !found || !reflect.DeepEqual(ordered, reserved.OrderedCells) {
-		return "", errors.New("reservation order differs from frozen design")
+	if err := validateReservedBlockOrder(blockID, &reserved, &design); err != nil {
+		return "", err
 	}
 	if err := Validate(old, reserved.OrderedCells); err != nil {
 		return "", err
@@ -252,4 +235,35 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		return "", err
 	}
 	return filepath.Join(rootPath, dest), nil
+}
+
+func validateReservedBlockOrder(blockID string, reserved *Reservation, design *replacementDesign) error {
+	var ordered []string
+	found := false
+	for _, block := range design.Blocks {
+		if block.ID != blockID {
+			continue
+		}
+		if found {
+			return errors.New("duplicate block identity")
+		}
+		found = true
+		for _, cell := range block.OrderedCells {
+			ordered = append(ordered, cell.ID)
+		}
+	}
+	if !found || !reflect.DeepEqual(ordered, reserved.OrderedCells) {
+		return errors.New("reservation order differs from frozen design")
+	}
+	return nil
+}
+
+func validateOriginalAttempt(runID, blockID string, reserved *Reservation, old *Attempt) error {
+	if old.RunID != runID || old.BlockID != blockID || old.AttemptID != reserved.OriginalAttemptID || old.DesignDigest != reserved.DesignDigest || old.BindingDigest != reserved.BindingDigest {
+		return errors.New("original identity changed")
+	}
+	if old.AttemptID != "1" || !old.CleanupVerified || (old.State != statusInterrupted && old.State != valueInvalid) {
+		return errors.New("original attempt is not cleanly closed")
+	}
+	return nil
 }
