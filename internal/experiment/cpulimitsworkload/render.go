@@ -1,0 +1,147 @@
+// Package cpulimitsworkload renders the frozen CPU-limits workload templates.
+// Rendering is offline; callers are responsible for admission and execution.
+package cpulimitsworkload
+
+import (
+	"crypto/sha1"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/validation"
+)
+
+var placeholder = regexp.MustCompile(`__[A-Z][A-Z0-9_]*__`)
+var resourceLine = regexp.MustCompile(`(?m)^([ \t]*)__RESOURCES__:[ \t]*(?:\{\})?[ \t]*$`)
+var normalizeName = regexp.MustCompile(`[^a-z0-9.-]+`)
+
+// Render renders exactly one Pod from an existing, bounded multi-document template.
+// CPU quantities must be positive. The returned manifest has not been admitted.
+func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string) ([]byte, error) {
+	if len(source) == 0 || len(source) > 4<<20 {
+		return nil, fmt.Errorf("invalid template size")
+	}
+	switch workload {
+	case "cpu-bound", "io-bound", "memory-bound", "hybrid":
+	default:
+		return nil, fmt.Errorf("unknown workload %q", workload)
+	}
+	if len(validation.IsDNS1123Subdomain(node)) != 0 || len(validation.IsValidLabelValue(runID)) != 0 || runID == "" {
+		return nil, fmt.Errorf("invalid node or run ID")
+	}
+	quantities := make([]resource.Quantity, 0, 2)
+	for _, q := range []string{fitCPU, lowCPU} {
+		v, err := resource.ParseQuantity(q)
+		if err != nil || v.Sign() <= 0 {
+			return nil, fmt.Errorf("invalid CPU quantity %q", q)
+		}
+		quantities = append(quantities, v)
+	}
+	if quantities[1].Cmp(quantities[0]) > 0 {
+		return nil, errors.New("low CPU exceeds fit CPU")
+	}
+	minimumRequest := resource.MustParse("100m")
+	if policy == "burstable-low" && quantities[1].Cmp(minimumRequest) < 0 {
+		return nil, errors.New("burstable request exceeds CPU limit")
+	}
+	resources := "resources: {}"
+	switch policy {
+	case "best-effort":
+	case "fit":
+		resources = cpuResources(fitCPU, fitCPU)
+	case "request-low":
+		resources = cpuResources("", "100m")
+	case "request-high":
+		resources = cpuResources("", fitCPU)
+	case "guaranteed-low":
+		resources = cpuResources(lowCPU, lowCPU)
+	case "burstable-low":
+		resources = cpuResources(lowCPU, "100m")
+	default:
+		return nil, fmt.Errorf("unknown policy %q", policy)
+	}
+	docs := regexp.MustCompile(`(?m)^---\s*$`).Split(string(source), -1)
+	template := ""
+	if len(docs) == 1 {
+		template = docs[0]
+	} else {
+		for _, doc := range docs {
+			if strings.Contains(doc, "app.kubernetes.io/name: "+workload) {
+				if template != "" {
+					return nil, fmt.Errorf("ambiguous workload template")
+				}
+				template = doc
+			}
+		}
+	}
+	if template == "" {
+		return nil, fmt.Errorf("missing workload template")
+	}
+	allowed := map[string]bool{"__NAME__": true, "__NODE__": true, "__RUN_ID__": true, "__WORKLOAD__": true, "__RESOURCES__": true}
+	for _, p := range placeholder.FindAllString(template, -1) {
+		if !allowed[p] {
+			return nil, fmt.Errorf("unknown placeholder %s", p)
+		}
+	}
+	for _, p := range []string{"__NAME__", "__NODE__", "__RUN_ID__", "__WORKLOAD__"} {
+		if strings.Count(template, p) != 1 {
+			return nil, fmt.Errorf("invalid placeholder count for %s", p)
+		}
+	}
+	matches := resourceLine.FindAllStringSubmatchIndex(template, -1)
+	if len(matches) == 0 || len(matches) != strings.Count(template, "__RESOURCES__") {
+		return nil, fmt.Errorf("invalid resources placeholder")
+	}
+	for i := len(matches) - 1; i >= 0; i-- {
+		m := matches[i]
+		indent := template[m[2]:m[3]]
+		block := indent + strings.ReplaceAll(resources, "\n", "\n"+indent)
+		template = template[:m[0]] + block + template[m[1]:]
+	}
+	name := podName(workload, policy, runID)
+	if len(validation.IsDNS1123Subdomain(name)) != 0 {
+		return nil, fmt.Errorf("invalid generated name")
+	}
+	for _, pair := range [][2]string{{"__NAME__", name}, {"__NODE__", node}, {"__RUN_ID__", runID}, {"__WORKLOAD__", workload}} {
+		template = strings.Replace(template, pair[0], pair[1], 1)
+	}
+	if placeholder.MatchString(template) {
+		return nil, fmt.Errorf("unresolved placeholder")
+	}
+	var doc map[string]any
+	dec := yaml.NewDecoder(strings.NewReader(template))
+	if err := dec.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("invalid YAML: %w", err)
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return nil, fmt.Errorf("template must contain one document")
+	}
+	if doc["apiVersion"] != "v1" || doc["kind"] != "Pod" {
+		return nil, fmt.Errorf("template is not a Pod")
+	}
+	return []byte(template), nil
+}
+
+func podName(workload, policy, runID string) string {
+	name := "cl-" + workload + "-" + policy + "-" + strings.Trim(normalizeName.ReplaceAllString(strings.ToLower(runID), "-"), "-")
+	if len(name) > 63 {
+		h := sha1.Sum([]byte(name))
+		name = fmt.Sprintf("%s-%x", name[:54], h[:4])
+	}
+	return name
+}
+func cpuResources(limit, request string) string {
+	s := "resources:"
+	if limit != "" {
+		s += "\n  limits:\n    cpu: " + fmt.Sprintf("%q", limit)
+	}
+	if request != "" {
+		s += "\n  requests:\n    cpu: " + fmt.Sprintf("%q", request)
+	}
+	return s
+}
