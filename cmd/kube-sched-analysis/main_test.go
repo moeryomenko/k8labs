@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"os"
@@ -60,7 +61,7 @@ func TestHistoricalSummaryGolden(t *testing.T) {
 			if !reflect.DeepEqual(a, b) {
 				t.Fatalf("%s differs from historical reference", name)
 			}
-		} else if string(got) != string(want) {
+		} else if !bytes.Equal(got, want) {
 			t.Fatalf("%s differs from historical reference", name)
 		}
 	}

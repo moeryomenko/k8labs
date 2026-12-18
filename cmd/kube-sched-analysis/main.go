@@ -78,7 +78,7 @@ func readPods(r io.Reader) ([]pod, error) {
 	var rows []pod
 	for {
 		a, e := c.Read()
-		if e == io.EOF {
+		if errors.Is(e, io.EOF) {
 			break
 		}
 		if e != nil {
