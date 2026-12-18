@@ -172,7 +172,11 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 			}
 			result = errors.Join(result, signalAll())
 			// The worker's exit status after cancellation is expected.
-			_ = <-done
+			waitErr := <-done
+			var exitErr *exec.ExitError
+			if waitErr != nil && !errors.As(waitErr, &exitErr) {
+				result = errors.Join(result, waitErr)
+			}
 		}
 	}
 	if e := ctx.Err(); e != nil && result == nil {
