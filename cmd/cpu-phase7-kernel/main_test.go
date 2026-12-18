@@ -12,7 +12,7 @@ import (
 func TestHistoricalMatrix(t *testing.T) {
 	dir := filepath.Join("..", "..", "research", "cpu-limits", "evidence", "phase7", "kernel-comparison")
 	var out bytes.Buffer
-	err := run([]string{"--input", filepath.Join(dir, "cfs-rows-20261026T212246Z.jsonl"), "--input", filepath.Join(dir, "scx_lavd-performance-rows-20261026T212246Z.jsonl")}, &out)
+	err := run([]string{inputFlag, filepath.Join(dir, "cfs-rows-20261026T212246Z.jsonl"), inputFlag, filepath.Join(dir, "scx_lavd-performance-rows-20261026T212246Z.jsonl")}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,14 +50,14 @@ func TestRejectInvalidAndUnqualifiedInputs(t *testing.T) {
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := run([]string{"--input", path}, &bytes.Buffer{}); err == nil {
+		if err := run([]string{inputFlag, path}, &bytes.Buffer{}); err == nil {
 			t.Fatal("accepted invalid data")
 		}
 	}
 	if err := os.Symlink(path, filepath.Join(dir, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"--input", filepath.Join(dir, "link")}, &bytes.Buffer{}); err == nil {
+	if err := run([]string{inputFlag, filepath.Join(dir, "link")}, &bytes.Buffer{}); err == nil {
 		t.Fatal("accepted symlink")
 	}
 }

@@ -10,7 +10,7 @@ func TestHistoricalPlans(t *testing.T) {
 	for _, tc := range []struct {
 		topic       string
 		rate, count int
-	}{{"7.1", 12000, 4}, {"7.2", 4000, 3}, {"7.3", 3000, 2}} {
+	}{{version71, 12000, 4}, {version72, 4000, 3}, {version73, 3000, 2}} {
 		p, e := plan(tc.topic)
 		if e != nil || p["historical_rate_rps"] != tc.rate || len(p["arms"].([]arm)) != tc.count || p["live_dispatch_available"] != false {
 			t.Fatalf("%v %v", p, e)
@@ -50,7 +50,7 @@ func TestReplayRejectsInvalid(t *testing.T) {
 		t.Fatal("live operation accepted")
 	}
 	var out bytes.Buffer
-	if err := run([]string{"--plan", "--topic", "7.2"}, &out); err != nil || !json.Valid(out.Bytes()) {
+	if err := run([]string{"--plan", "--topic", version72}, &out); err != nil || !json.Valid(out.Bytes()) {
 		t.Fatal(err)
 	}
 }

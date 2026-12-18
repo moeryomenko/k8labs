@@ -30,15 +30,15 @@ func plan(topic string) (map[string]any, error) {
 	var arms []arm
 	rate, duration := 0, 0
 	switch topic {
-	case "7.1":
+	case version71:
 		rate, duration = 12000, 60
-		arms = []arm{{Name: "no-limit", Request: "50m"}, {Name: "light", Request: "50m", Limit: "120m"}, {Name: "moderate", Request: "50m", Limit: "100m"}, {Name: "heavy", Request: "50m", Limit: "70m"}}
-	case "7.2":
+		arms = []arm{{Name: "no-limit", Request: fiftyMilliCPU}, {Name: "light", Request: fiftyMilliCPU, Limit: "120m"}, {Name: "moderate", Request: fiftyMilliCPU, Limit: tenthCPU}, {Name: "heavy", Request: fiftyMilliCPU, Limit: "70m"}}
+	case version72:
 		rate, duration = 4000, 60
-		arms = []arm{{Name: "besteffort"}, {Name: "burstable", Request: "500m", MemoryRequest: "128Mi", MemoryLimit: "512Mi"}, {Name: "guaranteed", Request: "1000m", Limit: "1000m", MemoryRequest: "512Mi", MemoryLimit: "512Mi"}}
-	case "7.3":
+		arms = []arm{{Name: "besteffort"}, {Name: "burstable", Request: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: memory512Mi}, {Name: "guaranteed", Request: "1000m", Limit: "1000m", MemoryRequest: memory512Mi, MemoryLimit: memory512Mi}}
+	case version73:
 		rate, duration = 3000, 45
-		arms = []arm{{Name: "unlimited", Request: "250m", Limit: "500m", MemoryRequest: "128Mi", MemoryLimit: "256Mi", Burners: 4, BurnerRequest: "100m"}, {Name: "limited", Request: "250m", Limit: "500m", MemoryRequest: "128Mi", MemoryLimit: "256Mi", Burners: 4, BurnerRequest: "100m", BurnerLimit: "200m"}}
+		arms = []arm{{Name: "unlimited", Request: "250m", Limit: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: "256Mi", Burners: 4, BurnerRequest: tenthCPU}, {Name: "limited", Request: "250m", Limit: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: "256Mi", Burners: 4, BurnerRequest: tenthCPU, BurnerLimit: "200m"}}
 	default:
 		return nil, errors.New("topic must be 7.1, 7.2 or 7.3")
 	}
@@ -165,11 +165,11 @@ func replay(raw []byte) (map[string]any, error) {
 	}
 	var records []record
 	switch d.Topic {
-	case "7.1":
+	case version71:
 		records = d.Results
-	case "7.2":
+	case version72:
 		records = append(append([]record(nil), d.Control...), d.Contention.Records...)
-	case "7.3":
+	case version73:
 		records = d.Scenarios
 	}
 	if len(records) == 0 || len(records) > 64 {
@@ -181,16 +181,16 @@ func replay(raw []byte) (map[string]any, error) {
 	conditions := map[string]record{}
 	for i, r := range records {
 		name := r.Config
-		if d.Topic == "7.2" {
+		if d.Topic == version72 {
 			name = r.Class
 		}
-		if d.Topic == "7.3" {
+		if d.Topic == version73 {
 			name = r.Scenario
 		}
 		if name == "" {
 			return nil, errors.New("missing observation name")
 		}
-		allowed := map[string][]string{"7.1": {"no-limit", "light", "moderate", "heavy"}, "7.2": {"besteffort", "burstable", "guaranteed"}, "7.3": {"unlimited", "limited"}}
+		allowed := map[string][]string{version71: {"no-limit", "light", "moderate", "heavy"}, version72: {"besteffort", "burstable", "guaranteed"}, version73: {"unlimited", "limited"}}
 		known := false
 		for _, candidate := range allowed[d.Topic] {
 			if name == candidate {
@@ -202,7 +202,7 @@ func replay(raw []byte) (map[string]any, error) {
 			return nil, errors.New("unknown observation name")
 		}
 		key := name
-		if d.Topic == "7.2" {
+		if d.Topic == version72 {
 			if i < len(d.Control) {
 				key = "control/" + name
 			} else {
@@ -213,7 +213,7 @@ func replay(raw []byte) (map[string]any, error) {
 			return nil, errors.New("duplicate observation")
 		}
 		seen[key] = true
-		if r.Status == "" && (d.Topic != "7.2" || i < len(d.Control)) {
+		if r.Status == "" && (d.Topic != version72 || i < len(d.Control)) {
 			return nil, errors.New("missing observation status")
 		}
 		row := map[string]any{"name": name, "status": r.Status}
@@ -226,10 +226,10 @@ func replay(raw []byte) (map[string]any, error) {
 		if r.LoadError != "" {
 			row["load_error"] = r.LoadError
 		}
-		if d.Topic == "7.2" && i >= len(d.Control) {
+		if d.Topic == version72 && i >= len(d.Control) {
 			row["status"] = d.Contention.Status
 			row["section"] = "contention"
-		} else if d.Topic == "7.2" {
+		} else if d.Topic == version72 {
 			row["section"] = "control"
 			row["reported_qos"] = r.ReportedQoS
 			row["derived_qos"] = r.DerivedQoS
@@ -257,7 +257,7 @@ func replay(raw []byte) (map[string]any, error) {
 			}
 		}
 		if len(r.BurnerCPU) > 0 && string(r.BurnerCPU) != "null" {
-			if d.Topic == "7.3" {
+			if d.Topic == version73 {
 				var values []*float64
 				if err := json.Unmarshal(r.BurnerCPU, &values); err != nil || len(values) > 128 {
 					return nil, errors.New("invalid burner CPU observations")
@@ -350,7 +350,7 @@ func replay(raw []byte) (map[string]any, error) {
 				return nil, errors.New("invalid load observation")
 			}
 			row["load"] = l
-			if d.Topic == "7.3" && r.Status == "ok" {
+			if d.Topic == version73 && r.Status == "ok" {
 				arms[name] = l
 				conditions[name] = r
 			}
@@ -358,7 +358,7 @@ func replay(raw []byte) (map[string]any, error) {
 		observed = append(observed, row)
 	}
 	result := map[string]any{"topic": d.Topic, "scope": "historical input; provenance and continuity unverified", "campaign_verdict": false, "observations": observed}
-	if d.Topic == "7.3" {
+	if d.Topic == version73 {
 		a, b := arms["unlimited"], arms["limited"]
 		if a != nil && b != nil && matched(conditions["unlimited"].Rate, conditions["limited"].Rate) && matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
 			result["limited_vs_unlimited"] = map[string]any{"p50_change_pct": percent(a.Latency.P50, b.Latency.P50), "p99_change_pct": percent(a.Latency.P99, b.Latency.P99), "p999_change_pct": percent(a.Latency.P999, b.Latency.P999), "throughput_change_pct": percent(a.Achieved, b.Achieved)}
