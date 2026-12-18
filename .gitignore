@@ -4,7 +4,7 @@ build/base/
 *.qcow2
 *.iso
 
-# Python virtual environment — created by uv sync
+# Local virtual environments
 .venv/
 
 # Local HostAgent configuration and generated mTLS material

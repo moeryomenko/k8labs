@@ -87,8 +87,6 @@ not establish a production lab deployment.
 
 ```sh
 make verify
-uv run pytest -q
-uv run ruff check scripts tests
 ```
 
 The verification script runs Go tests, race tests, synthetic smoke and frozen CLI
@@ -97,5 +95,21 @@ fixtures; Go downloads verified dependencies as needed. The standalone compariso
 fixture cases, three corrected image JSON results and invalid snapshot ID
 rejection. See [GO-EXPERIMENTS.md](docs/GO-EXPERIMENTS.md) for synthetic
 examples and their limits.
+`make lint` is a separate optional diagnostic.
 The [Taskfile mapping](docs/TASKFILE-MIGRATION.md) is historical, not a claim
 that every mapped live operation is enabled.
+
+## CPU research tools
+
+From the repository root, `go run ./cmd/cpu-phase45-plan --workload phase4`
+prints a historical workload preview. `go run ./cmd/cpu-phase7-incidents --plan`
+previews the spike, ramp, eviction and drain scenarios. Neither command
+launches workloads. See [Phase 4–6 Go tools](research/cpu-limits/phase4/GO-TOOLS.md)
+for analysis of caller-supplied records and [Phase 8](research/cpu-limits/phase8/README.md)
+for the reference service, load generator and offline pilot. The Phase 7 load
+generator is limited to loopback targets. A preview or synthetic simulation is
+not a qualified live campaign.
+
+Building a custom kernel or using BCC tracing may require external Python-based
+build tools or bindings in their respective environments. Those dependencies
+are separate from the Go CLI and its development checks.
