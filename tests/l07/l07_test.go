@@ -19,7 +19,9 @@ import (
 	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
-var owner = ownership.Identity{Installation: "disposable-l07", Network: "none", ClusterUID: "cluster", OwnerUID: "fixture", Generation: 1}
+func fixtureOwner() ownership.Identity {
+	return ownership.Identity{Installation: "disposable-l07", Network: "none", ClusterUID: "cluster", OwnerUID: "fixture", Generation: 1}
+}
 
 type message struct {
 	Action, Key string
@@ -44,7 +46,7 @@ func (a socketAdapter) rpc(ctx context.Context, action, key string) (message, er
 			return out, e
 		}
 	}
-	if e = json.NewEncoder(c).Encode(message{Action: action, Key: key}); e != nil {
+	if e := json.NewEncoder(c).Encode(message{Action: action, Key: key}); e != nil {
 		return out, e
 	}
 	e = json.NewDecoder(c).Decode(&out)
@@ -58,14 +60,14 @@ func (a socketAdapter) rpc(ctx context.Context, action, key string) (message, er
 }
 func (a socketAdapter) Observe(ctx context.Context, _ lab.Goal) (lab.Observation, error) {
 	m, e := a.rpc(ctx, "inspect", "")
-	return lab.Observation{Known: true, Owner: owner, Absent: !m.Present, Healthy: m.Present}, e
+	return lab.Observation{Known: true, Owner: fixtureOwner(), Absent: !m.Present, Healthy: m.Present}, e
 }
-func (a socketAdapter) Intent(context.Context, lab.Decision) (json.RawMessage, json.RawMessage, error) {
+func (a socketAdapter) Intent(context.Context, lab.Decision) (before, after json.RawMessage, resultErr error) {
 	return json.RawMessage(`{"absent":true}`), json.RawMessage(`{"generation":1}`), nil
 }
-func (a socketAdapter) InspectEffect(ctx context.Context, _ lab.Decision) (ownership.Identity, bool, json.RawMessage, error) {
+func (a socketAdapter) InspectEffect(ctx context.Context, _ lab.Decision) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
 	m, e := a.rpc(ctx, "inspect", "")
-	return owner, m.Present, json.RawMessage(`{"observed":true}`), e
+	return fixtureOwner(), m.Present, json.RawMessage(`{"observed":true}`), e
 }
 func (a socketAdapter) ApplyEffect(ctx context.Context, _ lab.Decision, key string) (json.RawMessage, error) {
 	_, e := a.rpc(ctx, "apply", key)
@@ -75,9 +77,9 @@ func (a socketAdapter) ApplyEffect(ctx context.Context, _ lab.Decision, key stri
 	return json.RawMessage(`{"ack":true}`), e
 }
 func (a socketAdapter) Fence(ctx context.Context) error { _, e := a.rpc(ctx, "fence", ""); return e }
-func (a socketAdapter) Inspect(ctx context.Context, _ ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (a socketAdapter) Inspect(ctx context.Context, _ ownership.Record) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
 	m, e := a.rpc(ctx, "inspect", "")
-	return owner, !m.Present, json.RawMessage(`{"present":false}`), e
+	return fixtureOwner(), !m.Present, json.RawMessage(`{"present":false}`), e
 }
 func (a socketAdapter) Restore(ctx context.Context, r ownership.Record, key string) error {
 	if key != "restore/"+r.Key {
@@ -87,7 +89,7 @@ func (a socketAdapter) Restore(ctx context.Context, r ownership.Record, key stri
 	return e
 }
 func executor(root string, a socketAdapter) lab.Executor {
-	return lab.Executor{LeaseDir: root, JournalPath: filepath.Join(root, "journal"), PlanDigest: strings.Repeat("a", 64), OperationKey: "run-01", Owner: owner, Adapter: a}
+	return lab.Executor{LeaseDir: root, JournalPath: filepath.Join(root, "journal"), PlanDigest: strings.Repeat("a", 64), OperationKey: "run-01", Owner: fixtureOwner(), Adapter: a}
 }
 
 func TestL07Process(t *testing.T) {
@@ -161,7 +163,7 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 				case "apply":
 					applies++
 					keys = append(keys, m.Key)
-					f, e := os.OpenFile(effect, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+					f, e := os.OpenFile(effect, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 					if e != nil {
 						serverErr <- e
 						return
@@ -229,12 +231,12 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 73 {
 		t.Fatalf("crash: %v", err)
 	}
-	if b, e := os.ReadFile(filepath.Join(root, "effect")); e != nil || string(b) != "run-01/create" {
+	if b, e := os.ReadFile(filepath.Join(root, "effect")); e != nil || string(b) != createOperationKey {
 		t.Fatalf("durable effect %q %v", b, e)
 	}
 	store := ownership.Store{Path: filepath.Join(root, "journal")}
 	records, dirty, err := store.Read()
-	if err != nil || dirty || len(records) != 1 || records[0].Key != "run-01/create" || records[0].State != ownership.Intent {
+	if err != nil || dirty || len(records) != 1 || records[0].Key != createOperationKey || records[0].State != ownership.Intent {
 		t.Fatalf("intent: %+v %v %v", records, dirty, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -258,7 +260,7 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if applies != 1 || !fenced || len(keys) != 2 || keys[0] != "run-01/create" || keys[1] != "restore/run-01/create" {
+	if applies != 1 || !fenced || len(keys) != 2 || keys[0] != createOperationKey || keys[1] != "restore/run-01/create" {
 		t.Fatalf("applies=%d fenced=%v keys=%v", applies, fenced, keys)
 	}
 	select {
