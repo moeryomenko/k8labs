@@ -49,7 +49,7 @@ func emit(c *cobra.Command, v any) error {
 
 // Register adds offline collector reducers to an existing experiment parent.
 func Register(experiment *cobra.Command) {
-	group := &cobra.Command{Use: "collector", Short: "Reduce captured observations offline"}
+	group := &cobra.Command{Use: valueCollector, Short: "Reduce captured observations offline"}
 	experiment.AddCommand(group)
 	var source, raw string
 	var duration, warmup float64

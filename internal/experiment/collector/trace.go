@@ -40,7 +40,7 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 	if err != nil {
 		return out, err
 	}
-	expected := []string{"ts_ns", "cpu", "pid", "comm", "event", "target_pid", "target_comm", "prio"}
+	expected := []string{"ts_ns", fieldCpu, "pid", "comm", "event", "target_pid", "target_comm", "prio"}
 	for i, v := range expected {
 		if header[i] != v {
 			return out, errors.New("invalid trace header")

@@ -39,7 +39,7 @@ func (f *fake) Cleanup(context.Context, Identity) (bool, error) {
 	return !f.cleanupFail, nil
 }
 func fixture() (Request, []Snapshot) {
-	id := Identity{RunID: "run", PodUID: "uid", PodName: "pod", Node: "node", Container: "app"}
+	id := Identity{RunID: "run", PodUID: uidKey, PodName: "pod", Node: "node", Container: "app"}
 	r := Request{ExperimentID: "exp", WorkloadName: "workload", WorkloadType: "cpu-bound", QoS: "Burstable", Identity: id}
 	rows := []Snapshot{}
 	for i := 1; i <= 3; i++ {
@@ -63,11 +63,11 @@ func TestCollectFixtureAndFenceFailures(t *testing.T) {
 			t.Fatalf("fence %d accepted: %+v %v", stage, result, err)
 		}
 	}
-	for _, mode := range []string{"uid", "counter", "cleanup", "begin", "cpu-max", "cpu-drift", "node-missing", "node-regression"} {
+	for _, mode := range []string{uidKey, "counter", "cleanup", "begin", "cpu-max", "cpu-drift", "node-missing", "node-regression"} {
 		_, rows = fixture()
 		f = &fake{rows: rows}
 		switch mode {
-		case "uid":
+		case uidKey:
 			f.rows[1].Identity.PodUID = "other"
 		case "counter":
 			f.rows[1].CPUStat = "usage_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\n"

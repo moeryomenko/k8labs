@@ -20,11 +20,11 @@ func TestOfflineMetric(t *testing.T) {
 	Register(cmd)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"collector", "metric", "--source", "wrk2-p99-ms", "--raw", p, "--duration", "30"})
+	cmd.SetArgs([]string{valueCollector, "metric", "--source", "wrk2-p99-ms", rawFlag, p, "--duration", "30"})
 	if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), `"Value": 2`) {
 		t.Fatalf("%s %v", out.String(), err)
 	}
-	cmd.SetArgs([]string{"collector", "metric", "--source", "wrk2-p99-ms", "--raw", "relative", "--duration", "30"})
+	cmd.SetArgs([]string{valueCollector, "metric", "--source", "wrk2-p99-ms", rawFlag, "relative", "--duration", "30"})
 	if err := cmd.Execute(); err == nil {
 		t.Fatal("relative path accepted")
 	}
@@ -54,7 +54,7 @@ func TestOfflineTrace(t *testing.T) {
 	Register(cmd)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"collector", "trace", "--raw", trace, "--quality", quality, "--pids", "42"})
+	cmd.SetArgs([]string{valueCollector, "trace", rawFlag, trace, "--quality", quality, "--pids", "42"})
 	if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), "20") {
 		t.Fatalf("%s %v", out.String(), err)
 	}

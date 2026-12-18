@@ -62,12 +62,12 @@ func ParseProcStat(r io.Reader) (ProcStat, error) {
 			ctxt = true
 			continue
 		}
-		if key != "cpu" && !strings.HasPrefix(key, "cpu") {
+		if key != fieldCpu && !strings.HasPrefix(key, fieldCpu) {
 			continue
 		}
 		id := -1
-		if key != "cpu" {
-			n, e := strconv.Atoi(strings.TrimPrefix(key, "cpu"))
+		if key != fieldCpu {
+			n, e := strconv.Atoi(strings.TrimPrefix(key, fieldCpu))
 			if e != nil || n < 0 {
 				continue
 			}
