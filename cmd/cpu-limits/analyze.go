@@ -22,6 +22,7 @@ func analyzeCommand(args []string, out io.Writer) error {
 	cgroups := f.String("cgroups", "", "")
 	dest := f.String("output-dir", "", "")
 	synthetic := f.Bool("synthetic", false, "")
+	trace := f.String("trace-rows", "", "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -76,7 +77,20 @@ func analyzeCommand(args []string, out io.Writer) error {
 			Contrasts  []analysis.Contrast `json:"contrasts"`
 		}{"cpu-limits-v1", "UNQUALIFIED", false, *phase, cells, contrasts}
 	}
-	raw, err := json.MarshalIndent(value, "", "  ")
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	var summary map[string]json.RawMessage
+	if err = json.Unmarshal(encoded, &summary); err != nil {
+		return err
+	}
+	if *trace != "" {
+		if err = attachTrace(*trace, cells, summary); err != nil {
+			return err
+		}
+	}
+	raw, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
 		return err
 	}
