@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -16,14 +17,83 @@ type cgroup struct {
 	CPUStat string `json:"cpu_stat"`
 	CPUMax  string `json:"cpu_max"`
 }
+
+// cgroupField distinguishes an explicit missing snapshot from an omitted key.
+type cgroupField struct {
+	Present bool
+	Value   *cgroup
+}
+
+func (f *cgroupField) UnmarshalJSON(raw []byte) error {
+	f.Present = true
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		f.Value = nil
+		return nil
+	}
+	var value cgroup
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return err
+	}
+	f.Value = &value
+	return nil
+}
+
+// snapshots requires both keys and validates any independently recorded
+// snapshot even when its counterpart is explicitly unavailable.
+func snapshots(before, after cgroupField, required []string) (*cgroup, *cgroup, error) {
+	if !before.Present || !after.Present {
+		return nil, nil, errors.New("omitted cgroup snapshot")
+	}
+	if before.Value == nil || after.Value == nil {
+		for _, snapshot := range []*cgroup{before.Value, after.Value} {
+			if snapshot == nil {
+				continue
+			}
+			counters, err := parseCPUStat(snapshot.CPUStat)
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, key := range required {
+				if _, ok := counters[key]; !ok {
+					return nil, nil, fmt.Errorf("missing counter %s", key)
+				}
+			}
+			if snapshot.CPUMax != "" {
+				if _, _, err = parseCPUMax(snapshot.CPUMax); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+	}
+	return before.Value, after.Value, nil
+}
+func parseCPUMax(raw string) (quota *uint64, period uint64, err error) {
+	fields := strings.Fields(raw)
+	if len(fields) != 2 {
+		return nil, 0, errors.New("invalid cpu.max")
+	}
+	period, err = strconv.ParseUint(fields[1], 10, 64)
+	if err != nil || period == 0 {
+		return nil, 0, errors.New("invalid cpu.max period")
+	}
+	if fields[0] == "max" {
+		return nil, period, nil
+	}
+	value, err := strconv.ParseUint(fields[0], 10, 64)
+	if err != nil || value == 0 {
+		return nil, 0, errors.New("invalid cpu.max quota")
+	}
+	return &value, period, nil
+}
+
 type quickExperiment struct {
 	Qualification string            `json:"qualification"`
 	Name          string            `json:"workload_name"`
 	QoS           string            `json:"qos_class"`
 	Workload      string            `json:"workload_type"`
 	Duration      float64           `json:"duration_seconds"`
-	Baseline      *cgroup           `json:"baseline_cgroup"`
-	Final         *cgroup           `json:"final_cgroup"`
+	Baseline      cgroupField       `json:"baseline_cgroup"`
+	Final         cgroupField       `json:"final_cgroup"`
 	Samples       []json.RawMessage `json:"cgroup_samples"`
 }
 
@@ -71,18 +141,19 @@ func quickReport(path string, out io.Writer) error {
 		if row.Qualification != "" {
 			fmt.Fprintf(&b, "  Input qualification: %s\n", row.Qualification)
 		}
-		if (row.Baseline == nil) != (row.Final == nil) {
-			return errors.New("one-sided cgroup evidence")
-		}
-		if row.Baseline == nil {
-			fmt.Fprintln(&b, "  Cgroup data: unavailable")
-			continue
-		}
-		before, e := parseCPUStat(row.Baseline.CPUStat)
+		baseline, final, e := snapshots(row.Baseline, row.Final, []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"})
 		if e != nil {
 			return e
 		}
-		after, e := parseCPUStat(row.Final.CPUStat)
+		if baseline == nil || final == nil {
+			fmt.Fprintln(&b, "  Cgroup data: unavailable")
+			continue
+		}
+		before, e := parseCPUStat(baseline.CPUStat)
+		if e != nil {
+			return e
+		}
+		after, e := parseCPUStat(final.CPUStat)
 		if e != nil {
 			return e
 		}
@@ -106,22 +177,14 @@ func quickReport(path string, out io.Writer) error {
 		} else {
 			fmt.Fprintf(&b, "  Throttle Events: %d/%d periods (%.1f%%)\n", delta["nr_throttled"], delta["nr_periods"], 100*float64(delta["nr_throttled"])/float64(delta["nr_periods"]))
 		}
-		fields := strings.Fields(row.Final.CPUMax)
-		if len(fields) != 2 {
-			return errors.New("invalid cpu.max")
+		quota, period, e := parseCPUMax(final.CPUMax)
+		if e != nil {
+			return e
 		}
-		period, e := strconv.ParseUint(fields[1], 10, 64)
-		if e != nil || period == 0 {
-			return errors.New("invalid cpu.max period")
-		}
-		if fields[0] == "max" {
+		if quota == nil {
 			fmt.Fprintln(&b, "  CPU Limit: unlimited")
 		} else {
-			quota, e := strconv.ParseUint(fields[0], 10, 64)
-			if e != nil || quota == 0 {
-				return errors.New("invalid cpu.max quota")
-			}
-			fmt.Fprintf(&b, "  CPU Limit: %.1f cores\n", float64(quota)/float64(period))
+			fmt.Fprintf(&b, "  CPU Limit: %.1f cores\n", float64(*quota)/float64(period))
 		}
 		fmt.Fprintf(&b, "  Samples: %d\n", len(row.Samples))
 	}

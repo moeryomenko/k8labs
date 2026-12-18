@@ -62,3 +62,22 @@ func TestGuideEscapesEvidenceAndRejectsOneSided(t *testing.T) {
 		}
 	}
 }
+
+func TestGuideReportsMixedExplicitMissingFinal(t *testing.T) {
+	dir := t.TempDir()
+	valid := `{"workload_type":"cpu-bound","qos_class":"burstable","experiment_id":"valid","baseline_cgroup":{"cpu_stat":"nr_periods 10\nnr_throttled 2\nthrottled_usec 20"},"final_cgroup":{"cpu_stat":"nr_periods 30\nnr_throttled 7\nthrottled_usec 1000020"}}`
+	missing := `{"workload_type":"cpu-bound","qos_class":"guaranteed","experiment_id":"missing","baseline_cgroup":{"cpu_stat":"nr_periods 14\nnr_throttled 13\nthrottled_usec 70000"},"final_cgroup":null}`
+	for name, data := range map[string]string{"a.json": valid, "b.json": missing} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := guide(dir, &out); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "5/20") || !strings.Contains(text, "| missing | cpu-bound | guaranteed | unavailable | unavailable | unavailable | unavailable | unavailable |") {
+		t.Fatal(text)
+	}
+}

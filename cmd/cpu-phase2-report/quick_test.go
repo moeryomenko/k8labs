@@ -37,3 +37,32 @@ func TestQuickRejectsIncompleteEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestQuickReportsExplicitMissingFinalAlongsideValidRow(t *testing.T) {
+	valid := `{"workload_name":"cpu-burstable","qos_class":"burstable","workload_type":"cpu-bound","duration_seconds":120,"baseline_cgroup":{"cpu_stat":"usage_usec 100\nnr_periods 10\nnr_throttled 2\nthrottled_usec 20","cpu_max":"50000 100000"},"final_cgroup":{"cpu_stat":"usage_usec 2000100\nnr_periods 30\nnr_throttled 7\nthrottled_usec 1000020","cpu_max":"50000 100000"}}`
+	missing := `{"workload_name":"cpu-guaranteed","qos_class":"guaranteed","workload_type":"cpu-bound","duration_seconds":120,"baseline_cgroup":{"cpu_stat":"usage_usec 912345\nnr_periods 14\nnr_throttled 13\nthrottled_usec 70000","cpu_max":"50000 100000"},"final_cgroup":null}`
+	path := filepath.Join(t.TempDir(), "summary.json")
+	if err := os.WriteFile(path, []byte("["+valid+","+missing+"]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := quickReport(path, &out); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "Experiment: cpu-burstable") || !strings.Contains(text, "Throttle Events: 5/20 periods (25.0%)") || !strings.Contains(text, "Experiment: cpu-guaranteed\n  QoS Class: guaranteed\n  Workload Type: cpu-bound\n  Duration: 120.0s\n  Cgroup data: unavailable") {
+		t.Fatal(text)
+	}
+}
+func TestQuickRejectsMalformedExplicitMissingPair(t *testing.T) {
+	for _, data := range []string{`[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1"},"final_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null,"final_cgroup":17}]`} {
+		path := filepath.Join(t.TempDir(), "summary.json")
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := quickReport(path, &out); err == nil || out.Len() != 0 {
+			t.Fatalf("accepted %s", data)
+		}
+	}
+}

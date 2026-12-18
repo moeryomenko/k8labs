@@ -17,8 +17,8 @@ import (
 
 type guideEvidence struct {
 	evidence
-	BaselineCgroup *cgroup `json:"baseline_cgroup"`
-	FinalCgroup    *cgroup `json:"final_cgroup"`
+	BaselineCgroup cgroupField `json:"baseline_cgroup"`
+	FinalCgroup    cgroupField `json:"final_cgroup"`
 }
 
 func md(s string) string {
@@ -81,15 +81,16 @@ func guide(dir string, out io.Writer) error {
 			}
 			rate = fmt.Sprintf("%.2f", v)
 		}
-		if (r.BaselineCgroup == nil) != (r.FinalCgroup == nil) {
-			return errors.New("one-sided cgroup snapshots")
+		baseline, final, e := snapshots(r.BaselineCgroup, r.FinalCgroup, []string{"nr_periods", "nr_throttled", "throttled_usec"})
+		if e != nil {
+			return e
 		}
-		if r.BaselineCgroup != nil && r.FinalCgroup != nil {
-			before, e := parseCPUStat(r.BaselineCgroup.CPUStat)
+		if baseline != nil && final != nil {
+			before, e := parseCPUStat(baseline.CPUStat)
 			if e != nil {
 				return e
 			}
-			after, e := parseCPUStat(r.FinalCgroup.CPUStat)
+			after, e := parseCPUStat(final.CPUStat)
 			if e != nil {
 				return e
 			}
