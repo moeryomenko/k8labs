@@ -135,7 +135,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = evidencefile.PublishDir(*dest, map[string][]byte{"trace-summary.json": data, "filtered-trace.csv.gz": compressed}); err != nil {
+	if err := evidencefile.PublishDir(*dest, map[string][]byte{"trace-summary.json": data, "filtered-trace.csv.gz": compressed}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "wrote unqualified trace summary and filtered CSV")

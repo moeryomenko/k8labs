@@ -63,7 +63,7 @@ type pilotOutput struct {
 	Cells         []pilotCell `json:"cells"`
 }
 
-var blockPattern = regexp.MustCompile(`^block-[0-9]{1,6}$`)
+var blockPattern = regexp.MustCompile(`^block-\d{1,6}$`)
 var safeUID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$`)
 
 func strictJSON(raw []byte, out any) error {
@@ -83,7 +83,7 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		return err
 	}
 	var mapping bindingFile
-	if err = strictJSON(raw, &mapping); err != nil {
+	if err := strictJSON(raw, &mapping); err != nil {
 		return err
 	}
 	if len(mapping.Cells) == 0 || len(mapping.Cells) > 1000 {
@@ -123,17 +123,8 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		var status cellStatus
-		if err = strictJSON(raw, &status); err != nil {
+		if err := validateCellStatus(binding, raw); err != nil {
 			return err
-		}
-		start, e := time.Parse(time.RFC3339Nano, status.Started)
-		if e != nil {
-			return errors.New("invalid start time")
-		}
-		end, e := time.Parse(time.RFC3339Nano, status.Finished)
-		if e != nil || end.Before(start) || status.Status != "complete" || status.Teardown != "complete" || status.PodUID != binding.PodUID || !bytes.Equal(bytes.TrimSpace(status.Error), []byte("null")) {
-			return errors.New("incomplete or mismatched cell status")
 		}
 		trace, err := evidencefile.ReadBeneath(root, filepath.Join(base, "trace", "raw", "sched-trace.csv"), 64<<20)
 		if err != nil {
@@ -147,23 +138,8 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		expectedBlock, _ := strconv.Atoi(strings.TrimPrefix(binding.Block, "block-"))
-		for _, event := range events {
-			if protocol := event.Value("protocol"); protocol != "" && protocol != "cpu-limits-v1" {
-				return errors.New("trace protocol mismatch")
-			}
-			if run := event.Value("run_id"); run != "" && run != binding.RunID {
-				return errors.New("trace run mismatch")
-			}
-			if cell := event.Value("cell_id"); cell != "" && cell != binding.CellID {
-				return errors.New("trace cell mismatch")
-			}
-			if block := event.Value("block_id"); block != "" {
-				n, e := strconv.Atoi(block)
-				if e != nil || n != expectedBlock {
-					return errors.New("trace block mismatch")
-				}
-			}
+		if err := validateTraceIdentities(binding, events); err != nil {
+			return err
 		}
 		totalEvents += len(events)
 		if totalEvents > 1000000 {
@@ -206,11 +182,49 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		return err
 	}
 	files["pilot-trace.json"] = append(data, '\n')
-	if err = evidencefile.PublishDir(dest, files); err != nil {
+	if err := evidencefile.PublishDir(dest, files); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d unqualified trace rows for %d cells\n", len(result.Rows), len(result.Cells))
 	return err
+}
+
+func validateTraceIdentities(binding binding, events []cputrace.Event) error {
+	expectedBlock, _ := strconv.Atoi(strings.TrimPrefix(binding.Block, "block-"))
+	for _, event := range events {
+		if protocol := event.Value("protocol"); protocol != "" && protocol != "cpu-limits-v1" {
+			return errors.New("trace protocol mismatch")
+		}
+		if run := event.Value("run_id"); run != "" && run != binding.RunID {
+			return errors.New("trace run mismatch")
+		}
+		if cell := event.Value("cell_id"); cell != "" && cell != binding.CellID {
+			return errors.New("trace cell mismatch")
+		}
+		if block := event.Value("block_id"); block != "" {
+			n, e := strconv.Atoi(block)
+			if e != nil || n != expectedBlock {
+				return errors.New("trace block mismatch")
+			}
+		}
+	}
+	return nil
+}
+
+func validateCellStatus(binding binding, raw []byte) error {
+	var status cellStatus
+	if err := strictJSON(raw, &status); err != nil {
+		return err
+	}
+	start, e := time.Parse(time.RFC3339Nano, status.Started)
+	if e != nil {
+		return errors.New("invalid start time")
+	}
+	end, e := time.Parse(time.RFC3339Nano, status.Finished)
+	if e != nil || end.Before(start) || status.Status != "complete" || status.Teardown != "complete" || status.PodUID != binding.PodUID || !bytes.Equal(bytes.TrimSpace(status.Error), []byte("null")) {
+		return errors.New("incomplete or mismatched cell status")
+	}
+	return nil
 }
 func pilotCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("pilot", flag.ContinueOnError)

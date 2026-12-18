@@ -11,7 +11,7 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
-func pilotFixture(t *testing.T) (string, string, string, string) {
+func pilotFixture(t *testing.T) (fixtureRoot, bindingData, baseTime, cellID string) {
 	t.Helper()
 	root := t.TempDir()
 	cell := cpulimits.Cells()[0].ID

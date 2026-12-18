@@ -54,7 +54,8 @@ type row struct {
 }
 
 var stress = regexp.MustCompile(`cpu\s+[0-9]+\s+[0-9.]+\s+[0-9.]+\s+[0-9.]+\s+([0-9.]+)\s+[0-9.]+`)
-var page = template.Must(template.New("dashboard").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CPU research observations</title><style>body{font-family:sans-serif;max-width:76rem;margin:auto;padding:2rem;color:#17233b}table{border-collapse:collapse;width:100%}td,th{padding:.6rem;border-bottom:1px solid #ccd;text-align:left}.bar{height:1rem;background:#287da1}</style></head><body><h1>CPU research observations</h1><p>Historical Phase 2 and Phase 4 records are shown separately. Missing observations are unavailable. Configured limits are inputs, not verified quota readback; these records do not establish causal effects.</p><table><thead><tr><th>Phase</th><th>Run</th><th>Workload</th><th>QoS or configured limit</th><th>Successful throughput (bogo ops/s)</th><th>Relative within phase and workload</th><th>Paired throttled-period ratio</th></tr></thead><tbody>{{range .}}<tr><td>{{.Phase}}</td><td>{{.ID}}</td><td>{{.Workload}}</td><td>{{.Setting}}</td><td>{{.Rate}}</td><td>{{if .HasRate}}<div class="bar" style="width:{{printf "%.2f" .Width}}%"></div>{{else}}unavailable{{end}}</td><td>{{.Throttle}}</td></tr>{{end}}</tbody></table><p>Throttled periods and throttled time are different quantities. Do not compare unlike workloads as if their rates were interchangeable.</p></body></html>`))
+
+const pageHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CPU research observations</title><style>body{font-family:sans-serif;max-width:76rem;margin:auto;padding:2rem;color:#17233b}table{border-collapse:collapse;width:100%}td,th{padding:.6rem;border-bottom:1px solid #ccd;text-align:left}.bar{height:1rem;background:#287da1}</style></head><body><h1>CPU research observations</h1><p>Historical Phase 2 and Phase 4 records are shown separately. Missing observations are unavailable. Configured limits are inputs, not verified quota readback; these records do not establish causal effects.</p><table><thead><tr><th>Phase</th><th>Run</th><th>Workload</th><th>QoS or configured limit</th><th>Successful throughput (bogo ops/s)</th><th>Relative within phase and workload</th><th>Paired throttled-period ratio</th></tr></thead><tbody>{{range .}}<tr><td>{{.Phase}}</td><td>{{.ID}}</td><td>{{.Workload}}</td><td>{{.Setting}}</td><td>{{.Rate}}</td><td>{{if .HasRate}}<div class="bar" style="width:{{printf "%.2f" .Width}}%"></div>{{else}}unavailable{{end}}</td><td>{{.Throttle}}</td></tr>{{end}}</tbody></table><p>Throttled periods and throttled time are different quantities. Do not compare unlike workloads as if their rates were interchangeable.</p></body></html>`
 
 func ratio(a, z map[string]uint64) (string, error) {
 	if (len(a) == 0) != (len(z) == 0) {
@@ -112,7 +113,7 @@ func readDir(dir, phase string) ([]row, error) {
 		var rate *float64
 		if phase == "Phase 2" {
 			var r phase2
-			if e = json.Unmarshal(raw, &r); e != nil {
+			if e := json.Unmarshal(raw, &r); e != nil {
 				return nil, e
 			}
 			if r.ID == "" || r.Workload == "" || r.QoS == "" {
@@ -147,7 +148,7 @@ func readDir(dir, phase string) ([]row, error) {
 			}
 		} else {
 			var r phase4
-			if e = json.Unmarshal(raw, &r); e != nil {
+			if e := json.Unmarshal(raw, &r); e != nil {
 				return nil, e
 			}
 			if r.ID == "" || r.Workload == "" || r.Config.Name == "" || r.Config.Limit == "" {
@@ -200,7 +201,8 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows := append(a, b...)
+	rows := a
+	rows = append(rows, b...)
 	if len(rows) == 0 {
 		return errors.New("no individual evidence")
 	}
@@ -210,23 +212,27 @@ func run(args []string, out io.Writer) error {
 		}
 		return rows[i].ID < rows[j].ID
 	})
-	max := map[string]float64{}
+	maxValue := map[string]float64{}
 	for _, r := range rows {
 		key := r.Phase + "\x00" + r.Workload
-		if r.HasRate && r.Width > max[key] {
-			max[key] = r.Width
+		if r.HasRate && r.Width > maxValue[key] {
+			maxValue[key] = r.Width
 		}
 	}
 	for i := range rows {
 		key := rows[i].Phase + "\x00" + rows[i].Workload
-		if max[key] > 0 {
-			rows[i].Width = 100 * rows[i].Width / max[key]
+		if maxValue[key] > 0 {
+			rows[i].Width = 100 * rows[i].Width / maxValue[key]
 		} else {
 			rows[i].Width = 0
 		}
 	}
 	var buf bytes.Buffer
-	if err = page.Execute(&buf, rows); err != nil {
+	page, err := template.New("dashboard").Parse(pageHTML)
+	if err != nil {
+		return err
+	}
+	if err := page.Execute(&buf, rows); err != nil {
 		return err
 	}
 	n, err := out.Write(buf.Bytes())
