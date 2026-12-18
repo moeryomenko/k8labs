@@ -21,7 +21,7 @@ func TestSyntheticCampaignJoins108Cells(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		readers = append(readers, f)
 	}
 	cells, e := Join(readers[0], readers[1], readers[2])
@@ -101,7 +101,7 @@ func TestPilotSampleSizeFixture(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		readers = append(readers, f)
 	}
 	cells, e := JoinPhase(readers[0], readers[1], readers[2], "pilot")
@@ -142,7 +142,7 @@ func TestS07PhaseUnknownCellAndMissingPair(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		readers = append(readers, f)
 	}
 	cells, e := Join(readers[0], readers[1], readers[2])
@@ -222,7 +222,7 @@ func TestSyntheticCompatibilityExports(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				defer f.Close()
+				defer func() { _ = f.Close() }()
 				fs = append(fs, f)
 			}
 			cells, e := JoinPhase(fs[0], fs[1], fs[2], phase)
@@ -274,7 +274,7 @@ func TestCSVCompatibilityExport(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		files = append(files, f)
 	}
 	cells, e := Join(files[0], files[1], files[2])

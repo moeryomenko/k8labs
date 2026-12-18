@@ -119,7 +119,11 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer log.Close()
+	t.Cleanup(func() {
+		if err := log.Close(); err != nil {
+			t.Errorf("close scheduler log: %v", err)
+		}
+	})
 	process := exec.Command(scheduler, "--config="+configPath, "--secure-port=0", "--v=3")
 	process.Stdout, process.Stderr = log, log
 	if err = process.Start(); err != nil {

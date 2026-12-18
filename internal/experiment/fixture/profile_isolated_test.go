@@ -46,7 +46,7 @@ func (p *processProfileTransport) Observe(ctx context.Context) (ProfileState, er
 	if err != nil {
 		return ProfileState{}, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return ProfileState{}, fmt.Errorf("scheduler configz status %d", response.StatusCode)
 	}

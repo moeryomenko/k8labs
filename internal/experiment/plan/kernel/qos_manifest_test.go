@@ -16,7 +16,7 @@ func TestHistoricalQoSManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	dec := yaml.NewYAMLOrJSONDecoder(f, 4096)
 	jobs := map[string]batchv1.Job{}
 	namespaces := 0
