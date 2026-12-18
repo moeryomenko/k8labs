@@ -64,7 +64,7 @@ func main() {
 		fail("guest readiness/boot identity timed out")
 	}
 	s := guest.SSH{Binary: "/usr/bin/ssh", KnownHosts: filepath.Join(d, "known_hosts"), PrivateKey: filepath.Join(d, "client"), Target: "root@127.0.0.1", Run: execx.Run}
-	request := guest.Request{Version: guest.Version, Method: guest.Inspect, Identity: guest.Identity{RunID: "kvmssh", AttemptID: "identity", OperationID: "identity", BootID: boot}, Deadline: time.Now().Add(90 * time.Second), Operation: "identity"}
+	request := guest.Request{Version: guest.Version, Method: guest.Inspect, Identity: guest.Identity{RunID: "kvmssh", AttemptID: identityLabel, OperationID: identityLabel, BootID: boot}, Deadline: time.Now().Add(90 * time.Second), Operation: identityLabel}
 	call := func(transport guest.SSH, r guest.Request) (guest.Response, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
