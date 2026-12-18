@@ -57,6 +57,10 @@ func verifiedReady(p corev1.Pod, expectedImage string) bool {
 	if p.Status.Phase != corev1.PodRunning || len(p.Spec.Containers) != 1 || p.Spec.Containers[0].Image != expectedImage || len(p.Status.ContainerStatuses) != 1 || !p.Status.ContainerStatuses[0].Ready {
 		return false
 	}
+	return verifiedImageAndReady(p)
+}
+
+func verifiedImageAndReady(p corev1.Pod) bool {
 	imageID := p.Status.ContainerStatuses[0].ImageID
 	if !strings.HasSuffix(imageID, pauseRoot) && !strings.HasSuffix(imageID, pauseManifest) && !strings.HasSuffix(imageID, pauseID) {
 		return false
@@ -73,6 +77,10 @@ func (r podRun) verifyNodes(ctx context.Context) error {
 	if r.Nodes == nil || len(r.ExpectedNodes) != 4 || r.ControlPlane == "" {
 		return errors.New("missing exact node binding")
 	}
+	return validateNodePopulation(r, ctx)
+}
+
+func validateNodePopulation(r podRun, ctx context.Context) error {
 	list, err := r.Nodes.List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return err
@@ -80,36 +88,52 @@ func (r podRun) verifyNodes(ctx context.Context) error {
 	if len(list.Items) != 4 {
 		return errors.New("unexpected node population")
 	}
-	for _, node := range list.Items {
-		uid, ok := r.ExpectedNodes[node.Name]
-		if !ok || uid == "" || uid != node.UID {
-			return fmt.Errorf("node identity changed: %s", node.Name)
-		}
-		_, control := node.Labels[controlPlaneLabel]
-		if control != (node.Name == r.ControlPlane) {
-			return fmt.Errorf("node role changed: %s", node.Name)
-		}
-		if control && (len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != controlPlaneLabel || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
-			return errors.New("control-plane taint differs")
+	for nodeIndex := range list.Items {
+		node := &list.Items[nodeIndex]
+		control, controlErr := validateNodeIdentity(r, node)
+		if controlErr != nil {
+			return controlErr
 		}
 		if !control {
 			if node.Spec.Unschedulable || r.WorkerBootIDs[node.Name] == "" || r.WorkerBootIDs[node.Name] != node.Status.NodeInfo.BootID {
 				return fmt.Errorf("worker state changed: %s", node.Name)
 			}
-			ready := false
-			for _, condition := range node.Status.Conditions {
-				if condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue {
-					ready = true
-				}
+			if err := validateWorkerReadiness(node); err != nil {
+				return err
 			}
-			if !ready {
-				return fmt.Errorf("worker not ready: %s", node.Name)
-			}
-			for _, taint := range node.Spec.Taints {
-				if taint.Effect == corev1.TaintEffectNoSchedule || taint.Effect == corev1.TaintEffectNoExecute {
-					return fmt.Errorf("worker tainted: %s", node.Name)
-				}
-			}
+		}
+	}
+	return nil
+}
+
+func validateNodeIdentity(r podRun, node *corev1.Node) (bool, error) {
+	uid, ok := r.ExpectedNodes[node.Name]
+	if !ok || uid == "" || uid != node.UID {
+		return false, fmt.Errorf("node identity changed: %s", node.Name)
+	}
+	_, control := node.Labels[controlPlaneLabel]
+	if control != (node.Name == r.ControlPlane) {
+		return false, fmt.Errorf("node role changed: %s", node.Name)
+	}
+	if control && (len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != controlPlaneLabel || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
+		return false, errors.New("control-plane taint differs")
+	}
+	return control, nil
+}
+
+func validateWorkerReadiness(node *corev1.Node) error {
+	ready := false
+	for _, condition := range node.Status.Conditions {
+		if condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue {
+			ready = true
+		}
+	}
+	if !ready {
+		return fmt.Errorf("worker not ready: %s", node.Name)
+	}
+	for _, taint := range node.Spec.Taints {
+		if taint.Effect == corev1.TaintEffectNoSchedule || taint.Effect == corev1.TaintEffectNoExecute {
+			return fmt.Errorf("worker tainted: %s", node.Name)
 		}
 	}
 	return nil
@@ -227,10 +251,10 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 	if r.Pods == nil || r.Namespaces == nil || r.CPUMillicores < 1 || len(r.Workers) != 3 || !filepath.IsAbs(r.Directory) {
 		return result, errors.New("invalid pod run")
 	}
-	if err = r.verifyNamespace(ctx); err != nil {
+	if err := r.verifyNamespace(ctx); err != nil {
 		return result, err
 	}
-	if err = r.verifyNodes(ctx); err != nil {
+	if err := r.verifyNodes(ctx); err != nil {
 		return result, err
 	}
 	list, err := r.Pods.List(ctx, metav1.ListOptions{})
@@ -254,10 +278,10 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 	if err != nil {
 		return result, err
 	}
-	if err = evidence.WriteNewBytes(filepath.Join(r.Directory, "pods-intent.json"), append(marker, 10)); err != nil {
+	if err := evidence.WriteNewBytes(filepath.Join(r.Directory, "pods-intent.json"), append(marker, 10)); err != nil {
 		return result, err
 	}
-	if err = r.journal(j); err != nil {
+	if err := r.journal(j); err != nil {
 		return result, err
 	}
 	defer func() {
@@ -273,11 +297,11 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 		}
 	}()
 	for _, name := range names {
-		if err = r.verifyNamespace(ctx); err != nil {
+		if err := r.verifyNamespace(ctx); err != nil {
 			return result, err
 		}
 		j.Names = append(j.Names, name)
-		if err = r.journal(j); err != nil {
+		if err := r.journal(j); err != nil {
 			return result, err
 		}
 		pod := &corev1.Pod{Name: name, Namespace: r.Namespace, Labels: map[string]string{fixture.RunLabel: r.RunID, fixture.OwnerLabel: r.OwnerID}, Spec: corev1.PodSpec{SchedulerName: r.Scheduler, AutomountServiceAccountToken: new(false), RestartPolicy: corev1.RestartPolicyNever, TerminationGracePeriodSeconds: new(int64(0)), Affinity: workerAffinity(r.Workers), Containers: []corev1.Container{{Name: "pause", Image: r.Image, ImagePullPolicy: corev1.PullNever, Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: *resource.NewMilliQuantity(r.CPUMillicores, resource.DecimalSI), corev1.ResourceMemory: *resource.NewQuantity(MemoryBytes, resource.BinarySI)}}}}}}
@@ -296,11 +320,11 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 			return result, errors.New("create returned no UID")
 		}
 		j.Created[name] = created.UID
-		if err = r.journal(j); err != nil {
+		if err := r.journal(j); err != nil {
 			return result, err
 		}
 	}
-	if err = stream.Bind(j.Created); err != nil {
+	if err := stream.Bind(j.Created); err != nil {
 		return result, err
 	}
 	return r.observe(ctx, stream, names, j.Created)
@@ -344,27 +368,9 @@ func (r podRun) observe(ctx context.Context, stream *podwatch.Session, names []s
 		for _, worker := range r.Workers {
 			counts[worker] = 0
 		}
-		bound := 0
-		if ready {
-			for _, name := range names {
-				p := states[name]
-				if p.Spec.NodeName != "" {
-					if _, ok := counts[p.Spec.NodeName]; !ok {
-						return placement.Result{}, errors.New("pod bound to foreign worker")
-					}
-					counts[p.Spec.NodeName]++
-					scheduled := false
-					for _, c := range p.Status.Conditions {
-						if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionTrue {
-							scheduled = true
-							break
-						}
-					}
-					if scheduled && verifiedReady(p, r.Image) {
-						bound++
-					}
-				}
-			}
+		bound, boundErr := countReadyBindings(r, names, states, ready, counts)
+		if boundErr != nil {
+			return placement.Result{}, boundErr
 		}
 		if bound != 12 {
 			ready = false
@@ -390,7 +396,7 @@ func (r podRun) observe(ctx context.Context, stream *podwatch.Session, names []s
 				return placement.Result{}, e
 			}
 			var pod placement.Pod
-			if e = json.Unmarshal(b, &pod); e != nil {
+			if e := json.Unmarshal(b, &pod); e != nil {
 				return placement.Result{}, e
 			}
 			snapshot = append(snapshot, pod)
@@ -418,31 +424,61 @@ func (r podRun) observe(ctx context.Context, stream *podwatch.Session, names []s
 		if len(observations) < 2 || observations[len(observations)-1].At-observations[0].At < 10*time.Second {
 			continue
 		}
-		created := make(map[string]string, len(uids))
-		for name, uid := range uids {
-			created[name] = string(uid)
-		}
-		result, e := placement.WatchWithControlPlane(created, r.Workers, observations, true)
-		if e != nil {
-			return result, e
-		}
-		if result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
-			return result, errors.New("unexpected capacity result")
-		}
-		result.Simulated = false
-		readyRecords := make(map[string]any)
+		return writePlacementEvidence(r, names, uids, states, observations)
+	}
+}
+
+func countReadyBindings(r podRun, names []string, states map[string]corev1.Pod, ready bool, counts map[string]int) (int, error) {
+	bound := 0
+	if ready {
 		for _, name := range names {
-			pod := states[name]
-			if pod.Spec.NodeName != "" {
-				readyRecords[name] = map[string]any{"uid": pod.UID, "node": pod.Spec.NodeName, "phase": pod.Status.Phase, "image": pod.Spec.Containers[0].Image, "image_id": pod.Status.ContainerStatuses[0].ImageID, "ready": true}
+			p := states[name]
+			if p.Spec.NodeName != "" {
+				if _, ok := counts[p.Spec.NodeName]; !ok {
+					return 0, errors.New("pod bound to foreign worker")
+				}
+				counts[p.Spec.NodeName]++
+				scheduled := false
+				for _, c := range p.Status.Conditions {
+					if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionTrue {
+						scheduled = true
+						break
+					}
+				}
+				if scheduled && verifiedReady(p, r.Image) {
+					bound++
+				}
 			}
 		}
-		if e = evidence.WriteJSON(filepath.Join(r.Directory, "ready.json"), readyRecords); e != nil {
-			return result, e
-		}
-		if e = evidence.WriteJSON(filepath.Join(r.Directory, "observations.json"), map[string]any{"snapshots": observations, "result": result}); e != nil {
-			return result, e
-		}
-		return result, nil
 	}
+	return bound, nil
+}
+
+func writePlacementEvidence(r podRun, names []string, uids map[string]types.UID, states map[string]corev1.Pod, observations []placement.Observation) (placement.Result, error) {
+	created := make(map[string]string, len(uids))
+	for name, uid := range uids {
+		created[name] = string(uid)
+	}
+	result, e := placement.WatchWithControlPlane(created, r.Workers, observations, true)
+	if e != nil {
+		return result, e
+	}
+	if result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
+		return result, errors.New("unexpected capacity result")
+	}
+	result.Simulated = false
+	readyRecords := make(map[string]any)
+	for _, name := range names {
+		pod := states[name]
+		if pod.Spec.NodeName != "" {
+			readyRecords[name] = map[string]any{"uid": pod.UID, "node": pod.Spec.NodeName, "phase": pod.Status.Phase, "image": pod.Spec.Containers[0].Image, "image_id": pod.Status.ContainerStatuses[0].ImageID, "ready": true}
+		}
+	}
+	if e := evidence.WriteJSON(filepath.Join(r.Directory, "ready.json"), readyRecords); e != nil {
+		return result, e
+	}
+	if e := evidence.WriteJSON(filepath.Join(r.Directory, "observations.json"), map[string]any{"snapshots": observations, "result": result}); e != nil {
+		return result, e
+	}
+	return result, nil
 }

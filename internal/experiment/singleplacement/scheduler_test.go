@@ -14,7 +14,7 @@ func TestSchedulerProfilesMatchCheckedInYAML(t *testing.T) {
 	config := schedulerConfiguration("/explicit/kubeconfig")
 	profiles := config["profiles"].([]any)
 	for i, name := range []string{"least-allocated", "most-allocated"} {
-		raw, err := os.ReadFile(filepath.Join("../../../research/kube-sched/profiles", name+".yaml"))
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "research", "kube-sched", "profiles", name+".yaml"))
 		if err != nil {
 			t.Fatal(err)
 		}

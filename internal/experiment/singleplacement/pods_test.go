@@ -24,8 +24,9 @@ import (
 
 func TestCancellationCleansOnlyAttemptedPod(t *testing.T) {
 	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
-	objects := []runtime.Object{&corev1.Namespace{Name: "qualification", UID: "ns-uid", Labels: labels}}
 	expected := map[string]types.UID{controlLabel: "cp-uid", "w1": "uid-1", "w2": "uid-2", "w3": "uid-3"}
+	objects := make([]runtime.Object, 1, 1+len(expected))
+	objects[0] = &corev1.Namespace{Name: valueQualification, UID: namespaceUID, Labels: labels}
 	boots := map[string]string{}
 	for name, uid := range expected {
 		node := &corev1.Node{Name: name, UID: uid, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{BootID: bootLabel}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
@@ -132,8 +133,9 @@ func TestCleanupDoesNotTreatMissingUnacknowledgedCreateAsClean(t *testing.T) {
 
 func TestUnacknowledgedCreateLeavesCleanupJournalUnverified(t *testing.T) {
 	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
-	objects := []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "qualification", UID: "ns-uid", Labels: labels}}}
 	identities := map[string]types.UID{controlLabel: "cp", "w1": "1", "w2": "2", "w3": "3"}
+	objects := make([]runtime.Object, 1, 1+len(identities))
+	objects[0] = &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: valueQualification, UID: namespaceUID, Labels: labels}}
 	boots := map[string]string{}
 	for name, uid := range identities {
 		node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name, UID: uid}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{BootID: bootLabel}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}

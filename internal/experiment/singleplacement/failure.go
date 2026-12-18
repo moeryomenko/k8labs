@@ -21,7 +21,7 @@ func writeFailure(dir, stage string, requireEmpty bool) error {
 	default:
 		return errors.New("unknown qualification failure stage")
 	}
-	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
+	if invalidFailureDirectory(dir) {
 		return errors.New("invalid artifact directory")
 	}
 	info, err := os.Lstat(dir)
@@ -48,4 +48,8 @@ func writeFailure(dir, stage string, requireEmpty bool) error {
 		return err
 	}
 	return evidence.WriteNewBytes(filepath.Join(dir, "failure.json"), append(data, '\n'))
+}
+
+func invalidFailureDirectory(dir string) bool {
+	return !filepath.IsAbs(dir) || filepath.Clean(dir) != dir
 }

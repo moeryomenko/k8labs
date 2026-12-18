@@ -41,7 +41,7 @@ type scheduler struct {
 	mu                                                                     sync.Mutex
 }
 
-func loopbackCertificate(dir string) (string, string, *x509.CertPool, error) {
+func loopbackCertificate(dir string) (resultCert, resultKey string, resultRoots *x509.CertPool, resultErr error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return "", "", nil, err
@@ -61,7 +61,7 @@ func loopbackCertificate(dir string) (string, string, *x509.CertPool, error) {
 		return "", "", nil, err
 	}
 	certPath, keyPath := filepath.Join(dir, "scheduler-tls.crt"), filepath.Join(dir, "scheduler-tls.key")
-	if err = os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
 		return "", "", nil, err
 	}
 	if err = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
@@ -142,7 +142,7 @@ func (s *scheduler) Start(ctx context.Context) error {
 		return err
 	}
 	addr := listener.Addr().String()
-	if err = listener.Close(); err != nil {
+	if err := listener.Close(); err != nil {
 		return err
 	}
 	config := schedulerConfiguration(s.kubeconfig)
@@ -174,10 +174,10 @@ func (s *scheduler) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(s.binary, "--config="+s.configPath, "--bind-address=127.0.0.1", "--secure-port="+port, "--tls-cert-file="+s.certPath, "--tls-private-key-file="+s.keyPath, "--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez")
+	cmd := exec.Command(s.binary, "--config="+s.configPath, "--bind-address=127.0.0.1", "--secure-port="+port, "--tls-cert-file="+s.certPath, "--tls-private-key-file="+s.keyPath, "--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez") // #nosec G204 -- The caller selects the scheduler binary; generated arguments are not shell interpreted.
 	cmd.Stdout = io.Discard
 	cmd.Stderr = &cappedWriter{target: s.log, remaining: 1 << 20}
-	if err = cmd.Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -250,7 +250,7 @@ func (s *scheduler) Verify(ctx context.Context) error {
 			} `json:"profiles"`
 		} `json:"componentconfig"`
 	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
 		return err
 	}
 	got := map[string]string{}
@@ -259,22 +259,25 @@ func (s *scheduler) Verify(ctx context.Context) error {
 			return errors.New("scheduler score plugin weight differs")
 		}
 		for _, cfg := range p.PluginConfig {
-			if cfg.Name == policyNodeResourcesFit {
-				if _, exists := got[p.Name]; exists {
-					return errors.New("duplicate scheduler config")
-				}
-				weights := map[string]int{}
-				for _, r := range cfg.Args.Scoring.Resources {
-					if _, duplicate := weights[r.Name]; duplicate {
-						return errors.New("duplicate scheduler resource")
-					}
-					weights[r.Name] = r.Weight
-				}
-				if len(weights) != 2 || weights["cpu"] != 1 || weights["memory"] != 1 {
-					return errors.New("scheduler scoring weights differ")
-				}
-				got[p.Name] = cfg.Args.Scoring.Type
+			if cfg.Name != policyNodeResourcesFit {
+				continue
 			}
+
+			if _, exists := got[p.Name]; exists {
+				return errors.New("duplicate scheduler config")
+			}
+			weights := map[string]int{}
+			for _, r := range cfg.Args.Scoring.Resources {
+				if _, duplicate := weights[r.Name]; duplicate {
+					return errors.New("duplicate scheduler resource")
+				}
+				weights[r.Name] = r.Weight
+			}
+			if len(weights) != 2 || weights["cpu"] != 1 || weights["memory"] != 1 {
+				return errors.New("scheduler scoring weights differ")
+			}
+			got[p.Name] = cfg.Args.Scoring.Type
+
 		}
 	}
 	if len(got) != 2 || got[LeastScheduler] != "LeastAllocated" || got[MostScheduler] != "MostAllocated" {
@@ -284,6 +287,27 @@ func (s *scheduler) Verify(ctx context.Context) error {
 }
 
 func (s *scheduler) Close() error {
+	err := stopSchedulerAndRemoveConfig(s)
+	for _, path := range []string{s.certPath, s.keyPath} {
+		if path != "" {
+			if e := os.Remove(path); e != nil && !errors.Is(e, os.ErrNotExist) {
+				err = errors.Join(err, e)
+			}
+		}
+	}
+	if s.log != nil {
+		if e := s.log.Close(); e != nil {
+			err = errors.Join(err, e)
+		}
+		s.log = nil
+	}
+	if s.client != nil {
+		s.client.CloseIdleConnections()
+	}
+	return err
+}
+
+func stopSchedulerAndRemoveConfig(s *scheduler) error {
 	s.mu.Lock()
 	cmd, done := s.cmd, s.done
 	s.cmd = nil
@@ -303,22 +327,6 @@ func (s *scheduler) Close() error {
 		if e := os.Remove(s.configPath); e != nil && !errors.Is(e, os.ErrNotExist) {
 			err = errors.Join(err, e)
 		}
-	}
-	for _, path := range []string{s.certPath, s.keyPath} {
-		if path != "" {
-			if e := os.Remove(path); e != nil && !errors.Is(e, os.ErrNotExist) {
-				err = errors.Join(err, e)
-			}
-		}
-	}
-	if s.log != nil {
-		if e := s.log.Close(); e != nil {
-			err = errors.Join(err, e)
-		}
-		s.log = nil
-	}
-	if s.client != nil {
-		s.client.CloseIdleConnections()
 	}
 	return err
 }

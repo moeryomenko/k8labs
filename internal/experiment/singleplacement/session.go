@@ -67,7 +67,7 @@ type Session struct {
 // NewSession has no effects. Callers must register Close before Execute.
 // Execute and Close must not be called concurrently.
 func NewSession(cfg Settings) (*Session, error) {
-	if cfg.Client == nil || cfg.Workload.Reader == nil || cfg.Workload.Identity.SystemNamespaceUID == "" || len(cfg.Workers) != 3 || cfg.ControlPlane.Name == "" || cfg.ControlPlane.UID == "" || cfg.Namespace == "" || cfg.NamespaceUID == "" || cfg.RunID == "" || cfg.OwnerID == "" || cfg.Image != PauseImage {
+	if invalidSessionConfig(cfg) || cfg.Image != PauseImage {
 		return nil, errors.New("incomplete explicit qualification identity")
 	}
 	if len(validation.IsDNS1123Label(cfg.Namespace)) > 0 || len(validation.IsValidLabelValue(cfg.RunID)) > 0 || len(validation.IsValidLabelValue(cfg.OwnerID)) > 0 {
@@ -79,6 +79,10 @@ func NewSession(cfg Settings) (*Session, error) {
 		}
 	}
 	return &Session{cfg: cfg, scheduler: &scheduler{binary: cfg.SchedulerBinary, kubeconfig: cfg.Kubeconfig, directory: cfg.ArtifactDir}}, nil
+}
+
+func invalidSessionConfig(cfg Settings) bool {
+	return cfg.Client == nil || cfg.Workload.Reader == nil || cfg.Workload.Identity.SystemNamespaceUID == "" || len(cfg.Workers) != 3 || cfg.ControlPlane.Name == "" || cfg.ControlPlane.UID == "" || cfg.Namespace == "" || cfg.NamespaceUID == "" || cfg.RunID == "" || cfg.OwnerID == ""
 }
 
 // Close stops the owned external scheduler before releasing the run lease.
@@ -187,11 +191,11 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	sort.Strings(names)
 	base := podRun{Pods: s.cfg.Client.CoreV1().Pods(s.cfg.Namespace), Namespaces: s.cfg.Client.CoreV1().Namespaces(), Nodes: s.cfg.Client.CoreV1().Nodes(), Namespace: s.cfg.Namespace, NamespaceUID: s.cfg.NamespaceUID, RunID: s.cfg.RunID, OwnerID: s.cfg.OwnerID, Workers: names, ExpectedNodes: expected, WorkerBootIDs: boot, ControlPlane: s.cfg.ControlPlane.Name, Image: s.cfg.Image}
 	stage = fieldNamespace
-	if err = base.verifyNamespace(ctx); err != nil {
+	if err := base.verifyNamespace(ctx); err != nil {
 		return summary, err
 	}
 	stage = nodesLabel
-	if err = base.verifyNodes(ctx); err != nil {
+	if err := base.verifyNodes(ctx); err != nil {
 		return summary, err
 	}
 	stage = "default-scheduler"
@@ -216,7 +220,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	}
 	bindingBytes = append(bindingBytes, 10)
 	bindingHash := evidence.Hash(bindingBytes)
-	if err = evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "binding.json"), bindingBytes); err != nil {
+	if err := evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "binding.json"), bindingBytes); err != nil {
 		return summary, err
 	}
 	claimHash := sha256.Sum256([]byte(string(s.cfg.Workload.Identity.SystemNamespaceUID) + "\x00" + s.cfg.RunID))
@@ -230,12 +234,12 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		return summary, fmt.Errorf("prior qualification requires recovery: %w", err)
 	}
 	stage = "scheduler-start"
-	if err = s.scheduler.Start(ctx); err != nil {
+	if err := s.scheduler.Start(ctx); err != nil {
 		return summary, err
 	}
 	for _, pair := range []struct{ name, scheduler string }{{leastLabel, LeastScheduler}, {valueMost, MostScheduler}} {
 		stage = pair.name
-		if err = s.scheduler.Verify(ctx); err != nil {
+		if err := s.scheduler.Verify(ctx); err != nil {
 			return summary, err
 		}
 		fresh, e := preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
@@ -247,7 +251,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 			return summary, errors.New("free capacity changed before burst")
 		}
 		dir := filepath.Join(s.cfg.ArtifactDir, pair.name)
-		if e = os.Mkdir(dir, 0700); e != nil {
+		if e := os.Mkdir(dir, 0o700); e != nil {
 			return summary, e
 		}
 		run := base
@@ -263,22 +267,22 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		if result.Simulated || result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
 			return summary, errors.New("incomplete qualification result")
 		}
-		if e = s.scheduler.Verify(ctx); e != nil {
+		if e := s.scheduler.Verify(ctx); e != nil {
 			return summary, e
 		}
 	}
 	stage = "restore"
-	if err = s.scheduler.Close(); err != nil {
+	if err := s.scheduler.Close(); err != nil {
 		return summary, err
 	}
 	final, err := s.defaultScheduler(ctx)
 	if err != nil || final != initial {
 		return summary, errors.New("default scheduler changed")
 	}
-	if err = base.verifyNamespace(ctx); err != nil {
+	if err := base.verifyNamespace(ctx); err != nil {
 		return summary, err
 	}
-	if err = base.verifyNodes(ctx); err != nil {
+	if err := base.verifyNodes(ctx); err != nil {
 		return summary, err
 	}
 	remaining, err := base.Pods.List(ctx, metav1.ListOptions{})
@@ -293,7 +297,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	if err != nil {
 		return summary, err
 	}
-	if err = evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "result.json"), append(raw, 10)); err != nil {
+	if err := evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "result.json"), append(raw, 10)); err != nil {
 		return summary, err
 	}
 	return summary, nil

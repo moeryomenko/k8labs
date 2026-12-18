@@ -20,7 +20,7 @@ func SelectCPU(slots []preflight.SlotEvidence) (int64, error) {
 	seen := make(map[string]bool)
 	var smallest int64
 	for _, slot := range slots {
-		if slot.Worker == "" || seen[slot.Worker] || slot.CPUMillicores < 4 || slot.MemoryBytes < 5*MemoryBytes || slot.PodSlots < 5 {
+		if invalidWorkerSlot(seen, slot) {
 			return 0, fmt.Errorf("worker capacity insufficient: %s", slot.Worker)
 		}
 		seen[slot.Worker] = true
@@ -35,4 +35,8 @@ func SelectCPU(slots []preflight.SlotEvidence) (int64, error) {
 		}
 	}
 	return request, nil
+}
+
+func invalidWorkerSlot(seen map[string]bool, slot preflight.SlotEvidence) bool {
+	return slot.Worker == "" || seen[slot.Worker] || slot.CPUMillicores < 4 || slot.MemoryBytes < 5*MemoryBytes || slot.PodSlots < 5
 }
