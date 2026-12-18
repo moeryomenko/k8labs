@@ -48,7 +48,8 @@ func DiscoveryReady(d Discovery, requirements []RequiredResource) (bool, error) 
 			cache[gv] = list
 		}
 		found := false
-		for _, item := range list.APIResources {
+		for i := range list.APIResources {
+			item := &list.APIResources[i]
 			if item.Name != need.Resource.Resource {
 				continue
 			}

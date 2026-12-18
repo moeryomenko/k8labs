@@ -55,6 +55,10 @@ func (b Bootstrap) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.
 	if err != nil {
 		return reconcile.Observation{}, err
 	}
+	return nextBootstrapStep(facts)
+}
+
+func nextBootstrapStep(facts BootstrapFacts) (reconcile.Observation, error) {
 	stages := []struct {
 		name         string
 		state        StageState

@@ -29,7 +29,8 @@ func ObserveNodes(ctx context.Context, w Workload) ([]NodeObservation, error) {
 		return nil, err
 	}
 	out := make([]NodeObservation, 0, len(list.Items))
-	for _, node := range list.Items {
+	for i := range list.Items {
+		node := &list.Items[i]
 		if node.Name == "" || node.UID == "" {
 			return nil, errors.New("unknown node identity")
 		}

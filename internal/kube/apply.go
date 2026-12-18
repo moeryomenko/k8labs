@@ -104,7 +104,7 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 		if err != nil {
 			return nil, owner, err
 		}
-		if err = r.Owner.Match(owner); err != nil {
+		if err := r.Owner.Match(owner); err != nil {
 			return nil, owner, err
 		}
 		return obj, owner, nil
@@ -113,7 +113,7 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 	if err != nil {
 		return err
 	}
-	if err = r.ValidateDesired(current, r.Desired); err != nil {
+	if err := r.ValidateDesired(current, r.Desired); err != nil {
 		return err
 	}
 	before, err := r.JournalProjection(current)
@@ -130,7 +130,8 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 	if dirty {
 		return errors.New("journal is dirty")
 	}
-	for _, record := range records {
+	for i := range records {
+		record := &records[i]
 		if record.Key == r.Key {
 			before = record.Before
 			break
@@ -161,7 +162,7 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 		if obj.GetGeneration() != r.TargetGeneration {
 			return nil, errors.New("resource generation changed")
 		}
-		if e = r.ValidateDesired(obj, r.Desired); e != nil {
+		if e := r.ValidateDesired(obj, r.Desired); e != nil {
 			return nil, e
 		}
 		desired, ok := r.Desired.DeepCopyObject().(client.Object)
