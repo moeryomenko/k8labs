@@ -21,34 +21,40 @@ matrix, the offline suite, and the stored pilot analysis.
 ```sh
 task cpu-limits-plan
 task cpu-limits-validate
-task cpu-limits-test
-uv run pytest -q research/cpu-limits/tests
-uv run ruff check research/cpu-limits
-find research/cpu-limits -type f -name '*.py' -print0 | xargs -0 -r python3 -m py_compile
+go test -count=1 ./cmd/cpu-limits ./internal/experiment/analysis/cpulimits ./internal/experiment/cpuplot
+go test -race -count=1 ./cmd/cpu-limits ./internal/experiment/analysis/cpulimits ./internal/experiment/cpuplot
+bats research/cpu-limits/tests/test-cpu-limits.bats
 find research/cpu-limits -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
 find research/cpu-limits -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
 ```
 
-Regenerate the stored pilot analysis in a temporary directory. The comparison
-commands must produce no output.
+The recorded pilot inputs are not shipped with this repository. Historical
+byte-for-byte regeneration is not currently supported by the Go analyzer:
+the Go output adds qualification labels and refuses trace rows without explicit
+run, block and cell identity. The original implementation and recipe remain
+available at source revision `47460535d30e8da2c6b230708bbc82291a438dd5` in a
+separate checkout. Do not treat synthetic output as the recorded pilot.
+
+The following offline checks use the shipped synthetic fixture. The Go tests
+above check its 108 joined cells and 16 contrast values against the frozen
+reference. Each subsequent comparison checks independently generated artifacts
+and must produce no output.
 
 ```sh
-output_dir="$(mktemp -d /tmp/opencode/cpu-limits-release.XXXXXX)"
-PYTHONHASHSEED=4 PYTHONPATH=research/cpu-limits python3 research/cpu-limits/analysis/analyze.py \
-  --phase pilot \
-  --blocks build/research/cpu-limits/pilot/blocks.csv \
-  --cgroups build/research/cpu-limits/pilot/cgroups.csv \
-  --metrics build/research/cpu-limits/pilot/metrics.csv \
-  --trace-rows build/research/cpu-limits/pilot/analysis/trace-rows.json \
-  --output-dir "$output_dir"
-cmp build/research/cpu-limits/pilot/analysis/summary.csv "$output_dir/summary.csv"
-cmp build/research/cpu-limits/pilot/analysis/summary.json "$output_dir/summary.json"
-cmp build/research/cpu-limits/pilot/analysis/summary.md "$output_dir/summary.md"
+output_dir="$(mktemp -d /tmp/cpu-limits-release.XXXXXX)"
+fixture="testdata/migration/reference/synthetic/cpu-limits/confirmatory"
+go run ./cmd/cpu-limits analyze --synthetic --phase confirmatory \
+  --blocks "$fixture/blocks.csv" --metrics "$fixture/metrics.csv" \
+  --cgroups "$fixture/cgroups.csv" --output-dir "$output_dir/analysis"
+go run ./cmd/cpu-limits analyze --synthetic --phase confirmatory \
+  --blocks "$fixture/blocks.csv" --metrics "$fixture/metrics.csv" \
+  --cgroups "$fixture/cgroups.csv" --output-dir "$output_dir/analysis-repeat"
+diff -r "$output_dir/analysis" "$output_dir/analysis-repeat"
 go run ./cmd/cpu-limits plots \
-  --summary "$output_dir/summary.json" \
+  --input "$output_dir/analysis/summary.json" \
   --output-dir "$output_dir/plots"
 go run ./cmd/cpu-limits plots \
-  --summary "$output_dir/summary.json" \
+  --input "$output_dir/analysis/summary.json" \
   --output-dir "$output_dir/plots-repeat"
 diff -r "$output_dir/plots" "$output_dir/plots-repeat"
 go run ./cmd/cpu-limits design --plan --blocks 2 --seed 20261024 --json > "$output_dir/plan.json"
@@ -63,29 +69,14 @@ The Go figures are deterministic but differ from the historical figures. In
 particular, per-cell p99 values are not presented as raw latency samples, and
 the figures label the input as unqualified.
 
-## Reproduce a new live campaign
+## New live campaign
 
-A new live run needs a Ready worker, `build/kubeconfig`, a collector Pod, and
-a local port forward to the collector metrics endpoint. Set the worker and
-collector values before the commands below.
-
-```sh
-export CPU_LIMITS_NODE="k8labs-md-custom-4vcpu-qq498-zlz6p-6n655"
-export CPU_LIMITS_COLLECTOR_POD="<collector-pod-name>"
-export CPU_LIMITS_COLLECTOR_URL="http://127.0.0.1:9100/metrics"
-
-KUBECONFIG=build/kubeconfig research/cpu-limits/observers/apply.sh apply
-kubectl --kubeconfig build/kubeconfig -n cpu-limits port-forward pod/$CPU_LIMITS_COLLECTOR_POD 9100:9100
-task cpu-limits-gate
-task cpu-limits-pilot
-task cpu-limits-freeze
-task cpu-limits-sample-size
-```
-
-Keep the port-forward command running in a separate terminal. Stop after the
-freeze and sample-size records. Do not run `task cpu-limits-confirm` for this
-release. Both records have status `FAIL`, so the confirmatory campaign remains
-blocked.
+Live deployment and cell dispatch are currently unavailable. The observer
+apply/delete script and block runner fail closed until ownership-safe lifecycle,
+an authenticated node inventory channel, cleanup, and collection continuity
+are qualified. The sample-size task emits an unqualified descriptive artifact,
+not an authorization to run confirmatory cells. The recorded campaign remains
+blocked; its historical failure records are unchanged.
 
 ## Data paths and retention
 
