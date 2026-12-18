@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"testing"
@@ -22,7 +23,7 @@ func TestHistoricalQoSManifest(t *testing.T) {
 	namespaces := 0
 	for {
 		var raw map[string]any
-		if err = dec.Decode(&raw); err == io.EOF {
+		if err = dec.Decode(&raw); errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

@@ -118,7 +118,7 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 		return nil, fmt.Errorf("invalid YAML: %w", err)
 	}
 	var extra any
-	if err := dec.Decode(&extra); err != io.EOF {
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("template must contain one document")
 	}
 	if doc["apiVersion"] != "v1" || doc["kind"] != "Pod" {

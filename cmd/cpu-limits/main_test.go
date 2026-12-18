@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -116,7 +117,7 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 	cells := 0
 	for {
 		token, e := decoder.Token()
-		if e == io.EOF {
+		if errors.Is(e, io.EOF) {
 			break
 		}
 		if e != nil {

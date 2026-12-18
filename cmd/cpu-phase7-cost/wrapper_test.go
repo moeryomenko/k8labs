@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestWrapperFreshOutput(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 	after, err := os.ReadFile(out)
-	if err != nil || string(before) != string(after) {
+	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("existing output changed")
 	}
 }
