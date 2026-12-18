@@ -1,0 +1,480 @@
+{
+  "capacity": {
+    "go_expectation_after_verified_stability": {
+      "bound": 12,
+      "unschedulable": 3
+    },
+    "legacy_outcome": "placement burst unresolved; Pods not scheduled within 0s: ['sched-probe-b1-12', 'sched-probe-b1-13', 'sched-probe-b1-14']",
+    "legacy_rows": 0,
+    "matrix": "least-allocated",
+    "observed": [
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-0",
+          "uid": "uid-0"
+        },
+        "spec": {
+          "nodeName": "w1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-1",
+          "uid": "uid-1"
+        },
+        "spec": {
+          "nodeName": "w2"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-2",
+          "uid": "uid-2"
+        },
+        "spec": {
+          "nodeName": "w3"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-3",
+          "uid": "uid-3"
+        },
+        "spec": {
+          "nodeName": "w1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-4",
+          "uid": "uid-4"
+        },
+        "spec": {
+          "nodeName": "w2"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-5",
+          "uid": "uid-5"
+        },
+        "spec": {
+          "nodeName": "w3"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-6",
+          "uid": "uid-6"
+        },
+        "spec": {
+          "nodeName": "w1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-7",
+          "uid": "uid-7"
+        },
+        "spec": {
+          "nodeName": "w2"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-8",
+          "uid": "uid-8"
+        },
+        "spec": {
+          "nodeName": "w3"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-9",
+          "uid": "uid-9"
+        },
+        "spec": {
+          "nodeName": "w1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-10",
+          "uid": "uid-10"
+        },
+        "spec": {
+          "nodeName": "w2"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-11",
+          "uid": "uid-11"
+        },
+        "spec": {
+          "nodeName": "w3"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-12",
+          "uid": "uid-12"
+        },
+        "spec": {},
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Unschedulable",
+              "status": "False",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Pending"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-13",
+          "uid": "uid-13"
+        },
+        "spec": {},
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Unschedulable",
+              "status": "False",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Pending"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-14",
+          "uid": "uid-14"
+        },
+        "spec": {},
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Unschedulable",
+              "status": "False",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Pending"
+        }
+      }
+    ],
+    "submitted": [
+      "sched-probe-b1-0",
+      "sched-probe-b1-1",
+      "sched-probe-b1-2",
+      "sched-probe-b1-3",
+      "sched-probe-b1-4",
+      "sched-probe-b1-5",
+      "sched-probe-b1-6",
+      "sched-probe-b1-7",
+      "sched-probe-b1-8",
+      "sched-probe-b1-9",
+      "sched-probe-b1-10",
+      "sched-probe-b1-11",
+      "sched-probe-b1-12",
+      "sched-probe-b1-13",
+      "sched-probe-b1-14"
+    ]
+  },
+  "clock": {
+    "client_unix_seconds": 1767225600,
+    "expected_ms": 2000,
+    "legacy_rows": [
+      [
+        "1",
+        "topology-spread",
+        "sched-probe-b1-0",
+        "2.000",
+        "0",
+        "1"
+      ],
+      [
+        "1",
+        "topology-spread",
+        "sched-probe-b1-1",
+        "2.000",
+        "0",
+        "1"
+      ],
+      [
+        "1",
+        "topology-spread",
+        "sched-probe-b1-2",
+        "2.000",
+        "0",
+        "1"
+      ]
+    ],
+    "matrix": "topology-spread",
+    "observed": [
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-0",
+          "uid": "uid-0"
+        },
+        "spec": {
+          "nodeName": "w1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-1",
+          "uid": "uid-1"
+        },
+        "spec": {
+          "nodeName": "w2"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      },
+      {
+        "metadata": {
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "name": "sched-probe-b1-2",
+          "uid": "uid-2"
+        },
+        "spec": {
+          "nodeName": "w3"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-01-01T00:00:02Z",
+              "reason": "Scheduled",
+              "status": "True",
+              "type": "PodScheduled"
+            }
+          ],
+          "phase": "Running"
+        }
+      }
+    ],
+    "submitted": [
+      "sched-probe-b1-0",
+      "sched-probe-b1-1",
+      "sched-probe-b1-2"
+    ]
+  },
+  "existing_usage": {},
+  "synthetic": true,
+  "workers": [
+    {
+      "metadata": {
+        "labels": {},
+        "name": "w1"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "2",
+          "memory": "4Gi"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "labels": {},
+        "name": "w2"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "2",
+          "memory": "4Gi"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "labels": {},
+        "name": "w3"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "2",
+          "memory": "4Gi"
+        }
+      }
+    }
+  ]
+}

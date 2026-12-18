@@ -1,0 +1,591 @@
+{
+  "blocks": [
+    {
+      "block": 1,
+      "cells": [
+        {
+          "cell_id": "solo-memory-bound-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-io-bound-fit",
+          "condition": "solo",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-cpu-bound-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "guaranteed-low",
+          "request_millicores": 500,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-fit",
+          "condition": "solo",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-cpu-bound-fit",
+          "condition": "contention",
+          "limit_millicores": 2000,
+          "policy": "fit",
+          "request_millicores": 2000,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 250,
+          "policy": "guaranteed-low",
+          "request_millicores": 250,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-io-bound-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 1000,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-cpu-bound-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-cpu-bound-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-memory-bound-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 250,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-fit",
+          "condition": "contention",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-hybrid-fit",
+          "condition": "contention",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-hybrid-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 1000,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-io-bound-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 1000,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-fit",
+          "condition": "contention",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-io-bound-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 250,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "solo-io-bound-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-memory-bound-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "guaranteed-low",
+          "request_millicores": 500,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-memory-bound-fit",
+          "condition": "solo",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-cpu-bound-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 2000,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-cpu-bound-fit",
+          "condition": "solo",
+          "limit_millicores": 2000,
+          "policy": "fit",
+          "request_millicores": 2000,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "guaranteed-low",
+          "request_millicores": 500,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        }
+      ]
+    },
+    {
+      "block": 2,
+      "cells": [
+        {
+          "cell_id": "solo-memory-bound-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-cpu-bound-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "guaranteed-low",
+          "request_millicores": 500,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-memory-bound-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-memory-bound-fit",
+          "condition": "solo",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-fit",
+          "condition": "contention",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-memory-bound-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "guaranteed-low",
+          "request_millicores": 500,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-memory-bound-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-io-bound-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 250,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-fit",
+          "condition": "contention",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-cpu-bound-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 2000,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-cpu-bound-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-hybrid-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 1000,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-hybrid-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-io-bound-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 1000,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 250,
+          "policy": "guaranteed-low",
+          "request_millicores": 250,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-fit",
+          "condition": "solo",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "solo-io-bound-request-low",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-fit",
+          "condition": "contention",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-cpu-bound-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "contention-hybrid-guaranteed-low",
+          "condition": "contention",
+          "limit_millicores": 500,
+          "policy": "guaranteed-low",
+          "request_millicores": 500,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-memory-bound-request-low",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-low",
+          "request_millicores": 100,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-fit",
+          "condition": "solo",
+          "limit_millicores": 2000,
+          "policy": "fit",
+          "request_millicores": 2000,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-io-bound-best-effort",
+          "condition": "solo",
+          "limit_millicores": null,
+          "policy": "best-effort",
+          "request_millicores": null,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "solo-cpu-bound-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "contention-io-bound-burstable-low",
+          "condition": "contention",
+          "limit_millicores": 250,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "io-bound"
+        },
+        {
+          "cell_id": "contention-memory-bound-request-high",
+          "condition": "contention",
+          "limit_millicores": null,
+          "policy": "request-high",
+          "request_millicores": 1000,
+          "workload": "memory-bound"
+        },
+        {
+          "cell_id": "solo-hybrid-burstable-low",
+          "condition": "solo",
+          "limit_millicores": 500,
+          "policy": "burstable-low",
+          "request_millicores": 100,
+          "workload": "hybrid"
+        },
+        {
+          "cell_id": "contention-cpu-bound-fit",
+          "condition": "contention",
+          "limit_millicores": 2000,
+          "policy": "fit",
+          "request_millicores": 2000,
+          "workload": "cpu-bound"
+        },
+        {
+          "cell_id": "solo-io-bound-fit",
+          "condition": "solo",
+          "limit_millicores": 1000,
+          "policy": "fit",
+          "request_millicores": 1000,
+          "workload": "io-bound"
+        }
+      ]
+    }
+  ],
+  "seed": 20261024
+}

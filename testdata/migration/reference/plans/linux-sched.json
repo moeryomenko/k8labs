@@ -1,0 +1,67 @@
+{
+  "base_seed": 20261015,
+  "blocks": [
+    {
+      "block": 1,
+      "order": [
+        "scx_lavd",
+        "eevdf",
+        "scx_mlfq",
+        "scx_mavd",
+        "scx_nitosis",
+        "scx_bpfland"
+      ],
+      "printed_seed": 20261016
+    },
+    {
+      "block": 2,
+      "order": [
+        "eevdf",
+        "scx_mlfq",
+        "scx_mavd",
+        "scx_nitosis",
+        "scx_bpfland",
+        "scx_lavd"
+      ],
+      "printed_seed": 20261017
+    },
+    {
+      "block": 3,
+      "order": [
+        "scx_mlfq",
+        "scx_mavd",
+        "scx_nitosis",
+        "scx_bpfland",
+        "scx_lavd",
+        "eevdf"
+      ],
+      "printed_seed": 20261018
+    },
+    {
+      "block": 4,
+      "order": [
+        "scx_mavd",
+        "scx_nitosis",
+        "scx_bpfland",
+        "scx_lavd",
+        "eevdf",
+        "scx_mlfq"
+      ],
+      "printed_seed": 20261019
+    },
+    {
+      "block": 5,
+      "order": [
+        "scx_nitosis",
+        "scx_bpfland",
+        "scx_lavd",
+        "eevdf",
+        "scx_mlfq",
+        "scx_mavd"
+      ],
+      "printed_seed": 20261020
+    }
+  ],
+  "legacy_preview_only": true,
+  "scenario": "http"
+}

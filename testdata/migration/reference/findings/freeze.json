@@ -1,0 +1,10 @@
+{
+  "inputs": {
+    "policies_status": "FAIL",
+    "sample_size": {}
+  },
+  "legacy_dry_run_exit": 0,
+  "legacy_freeze_exit": 1,
+  "legacy_planned_cells": 36,
+  "required_go_behavior": "Reject the run before any side effects"
+}

@@ -1,0 +1,58 @@
+{
+  "base_seed": 20261024,
+  "plan": {
+    "arm": "custom-gov",
+    "block": "01",
+    "cooldown_s": 0.5,
+    "duration_s": 8.0,
+    "parent_weight": 10000,
+    "reps": [
+      {
+        "rep": 1,
+        "scenario_order": [
+          "steal"
+        ]
+      },
+      {
+        "rep": 2,
+        "scenario_order": [
+          "steal"
+        ]
+      },
+      {
+        "rep": 3,
+        "scenario_order": [
+          "steal"
+        ]
+      }
+    ],
+    "run_id": "fixture",
+    "scenarios": {
+      "steal": [
+        {
+          "cpu_max": "",
+          "name": "pair",
+          "weight": 400,
+          "workloads": [
+            {
+              "burn_us": 20,
+              "kind": "pingpong"
+            }
+          ]
+        },
+        {
+          "cpu_max": "",
+          "name": "burn",
+          "weight": 100,
+          "workloads": [
+            {
+              "kind": "cpu",
+              "threads": 2
+            }
+          ]
+        }
+      ]
+    },
+    "warmup_s": 2.0
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "base_seed": 20261015,
+  "blocks": [
+    {
+      "block": 1,
+      "order": [
+        "least-allocated",
+        "topology-spread",
+        "most-allocated"
+      ],
+      "printed_seed": 20261016
+    },
+    {
+      "block": 2,
+      "order": [
+        "least-allocated",
+        "topology-spread",
+        "most-allocated"
+      ],
+      "printed_seed": 20261017
+    },
+    {
+      "block": 3,
+      "order": [
+        "least-allocated",
+        "topology-spread",
+        "most-allocated"
+      ],
+      "printed_seed": 20261018
+    },
+    {
+      "block": 4,
+      "order": [
+        "least-allocated",
+        "most-allocated",
+        "topology-spread"
+      ],
+      "printed_seed": 20261019
+    },
+    {
+      "block": 5,
+      "order": [
+        "least-allocated",
+        "topology-spread",
+        "most-allocated"
+      ],
+      "printed_seed": 20261020
+    }
+  ]
+}

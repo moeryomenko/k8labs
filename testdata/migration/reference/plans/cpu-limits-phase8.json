@@ -1,0 +1,64 @@
+{
+  "budget_cap": 8,
+  "default_exit": 2,
+  "fractional": {
+    "cells": [
+      {
+        "cpu_millis": 250,
+        "load_rps": 50,
+        "replicas": 1
+      },
+      {
+        "cpu_millis": 1000,
+        "load_rps": 50,
+        "replicas": 1
+      },
+      {
+        "cpu_millis": 500,
+        "load_rps": 50,
+        "replicas": 1
+      },
+      {
+        "cpu_millis": 250,
+        "load_rps": 100,
+        "replicas": 1
+      }
+    ],
+    "design": "fractional",
+    "full_cells": 12,
+    "planned_cells": 4,
+    "preview": {
+      "estimated_cpu_millicore_seconds": 2400000,
+      "estimated_seconds": 4800,
+      "full_trials": 24,
+      "planned_trials": 8
+    },
+    "repetitions": 2,
+    "seed": 17,
+    "total_trials": 8
+  },
+  "ordered_factors": [
+    [
+      "cpu_millis",
+      [
+        250,
+        500,
+        1000
+      ]
+    ],
+    [
+      "replicas",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "load_rps",
+      [
+        50,
+        100
+      ]
+    ]
+  ]
+}
