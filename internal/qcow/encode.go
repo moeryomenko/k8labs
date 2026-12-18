@@ -169,7 +169,7 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 	if n > 0 {
 		return errors.New("raw input has trailing data")
 	}
-	if e != io.EOF {
+	if !errors.Is(e, io.EOF) {
 		if e == nil {
 			return io.ErrNoProgress
 		}
@@ -192,10 +192,10 @@ func readExactly(ctx context.Context, r io.Reader, b []byte) error {
 		n, err := readOnce(ctx, r, b)
 		b = b[n:]
 		if err != nil {
-			if err == io.EOF && len(b) > 0 {
+			if errors.Is(err, io.EOF) && len(b) > 0 {
 				return io.ErrUnexpectedEOF
 			}
-			if len(b) == 0 && err == io.EOF {
+			if len(b) == 0 && errors.Is(err, io.EOF) {
 				return nil
 			}
 			return err

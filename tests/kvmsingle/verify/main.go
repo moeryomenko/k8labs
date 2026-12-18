@@ -65,7 +65,7 @@ func readDir(root *os.Root, name string) ([]os.DirEntry, error) {
 	}
 	defer func() { _ = f.Close() }()
 	entries, err := f.ReadDir(20)
-	if err != nil && err != io.EOF {
+	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
 	if len(entries) >= 20 {
