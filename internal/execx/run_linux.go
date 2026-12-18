@@ -64,13 +64,18 @@ func Run(ctx context.Context, req Request) (Result, error) {
 	if !filepath.IsAbs(req.Path) || req.OutputLimit <= 0 {
 		return out, errors.New("absolute executable and positive output limit required")
 	}
+	return runProcess(ctx, req)
+}
+
+func runProcess(ctx context.Context, req Request) (Result, error) {
+	var out Result
 	if req.Dir != "" && !filepath.IsAbs(req.Dir) {
 		return out, errors.New("working directory must be absolute")
 	}
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	cmd := exec.CommandContext(ctx, req.Path, req.Args...)
+	cmd := exec.CommandContext(ctx, req.Path, req.Args...) // #nosec G204 -- executing the caller-selected absolute path is this API's purpose.
 	cmd.Env = append([]string{}, req.Env...)
 	cmd.Dir = req.Dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
