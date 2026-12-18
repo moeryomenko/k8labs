@@ -1,0 +1,3272 @@
+{
+  "cells": [
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-cpu-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.651881,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 865.188115
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1535841333333334,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 865.188115,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-cpu-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "200000",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.973398,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 997.339772
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.3324466,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 997.339772,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-cpu-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.94748,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 894.747958
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1929973333333332,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 894.747958,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-cpu-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.970085,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 997.008523
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 997.008523,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-cpu-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.66578,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 966.577976
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 966.577976,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-hybrid-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.707118,
+      "latency_p99_ms": 29.431849,
+      "metrics": {
+        "latency_p99_ms": 29.431849,
+        "synthetic": true,
+        "throughput": 435.355906
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1609490666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 435.355906,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-hybrid-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.232134,
+      "latency_p99_ms": 25.580334,
+      "metrics": {
+        "latency_p99_ms": 25.580334,
+        "synthetic": true,
+        "throughput": 511.60668
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6821422666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 511.60668,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-hybrid-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.900798,
+      "latency_p99_ms": 28.092405,
+      "metrics": {
+        "latency_p99_ms": 28.092405,
+        "synthetic": true,
+        "throughput": 445.039887
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1867730666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 445.039887,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-hybrid-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.076247,
+      "latency_p99_ms": 24.694263,
+      "metrics": {
+        "latency_p99_ms": 24.694263,
+        "synthetic": true,
+        "throughput": 503.812356
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 503.812356,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-hybrid-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.690954,
+      "latency_p99_ms": 26.288395,
+      "metrics": {
+        "latency_p99_ms": 26.288395,
+        "synthetic": true,
+        "throughput": 484.547693
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 484.547693,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-io-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.538412,
+      "latency_p99_ms": 13.853562,
+      "metrics": {
+        "latency_p99_ms": 13.853562,
+        "synthetic": true,
+        "throughput": 683.072965
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.2769098666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 683.072965,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-io-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.218088,
+      "latency_p99_ms": 12.261706,
+      "metrics": {
+        "latency_p99_ms": 12.261706,
+        "synthetic": true,
+        "throughput": 817.447057
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6812058666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 817.447057,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-io-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "250",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.852219,
+      "latency_p99_ms": 13.41076,
+      "metrics": {
+        "latency_p99_ms": 13.41076,
+        "synthetic": true,
+        "throughput": 708.177555
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.3605917333333335,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 708.177555,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-io-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.222357,
+      "latency_p99_ms": 12.025123,
+      "metrics": {
+        "latency_p99_ms": 12.025123,
+        "synthetic": true,
+        "throughput": 817.788527
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 817.788527,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-io-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.574438,
+      "latency_p99_ms": 12.466716,
+      "metrics": {
+        "latency_p99_ms": 12.466716,
+        "synthetic": true,
+        "throughput": 765.955055
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 765.955055,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-memory-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.695955,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 521.757327
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1594606666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 521.757327,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-memory-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.023485,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 601.409104
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6682323333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 601.409104,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-memory-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.883806,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 533.028348
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1845074666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 533.028348,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-memory-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.13904,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 608.342386
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 608.342386,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "contention-memory-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.675513,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 580.530805
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 580.530805,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-cpu-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.542337,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 954.233726
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 954.233726,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-cpu-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.695901,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 869.590114
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1594534666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 869.590114,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-cpu-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "200000",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.017346,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 1001.734589
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.33391153333333334,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 1001.734589,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-cpu-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.476702,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 947.670205
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 947.670205,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-hybrid-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.483457,
+      "latency_p99_ms": 26.831874,
+      "metrics": {
+        "latency_p99_ms": 26.831874,
+        "synthetic": true,
+        "throughput": 474.17287
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 474.17287,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-hybrid-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.626372,
+      "latency_p99_ms": 29.158911,
+      "metrics": {
+        "latency_p99_ms": 29.158911,
+        "synthetic": true,
+        "throughput": 431.318615
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1501829333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 431.318615,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-hybrid-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.02808,
+      "latency_p99_ms": 25.0702,
+      "metrics": {
+        "latency_p99_ms": 25.0702,
+        "synthetic": true,
+        "throughput": 501.404004
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6685386666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 501.404004,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-hybrid-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.721368,
+      "latency_p99_ms": 26.370898,
+      "metrics": {
+        "latency_p99_ms": 26.370898,
+        "synthetic": true,
+        "throughput": 486.068387
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 486.068387,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-io-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.529,
+      "latency_p99_ms": 12.94115,
+      "metrics": {
+        "latency_p99_ms": 12.94115,
+        "synthetic": true,
+        "throughput": 762.32002
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 762.32002,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-io-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.608202,
+      "latency_p99_ms": 13.966797,
+      "metrics": {
+        "latency_p99_ms": 13.966797,
+        "synthetic": true,
+        "throughput": 688.656196
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.2955205333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 688.656196,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-io-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.080195,
+      "latency_p99_ms": 12.096234,
+      "metrics": {
+        "latency_p99_ms": 12.096234,
+        "synthetic": true,
+        "throughput": 806.415582
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.672013,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 806.415582,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-io-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.388962,
+      "latency_p99_ms": 12.225211,
+      "metrics": {
+        "latency_p99_ms": 12.225211,
+        "synthetic": true,
+        "throughput": 751.116987
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 751.116987,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-memory-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.381218,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 562.873086
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 562.873086,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-memory-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.467959,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 508.077531
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1290612,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 508.077531,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-memory-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.95515,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 597.308997
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6636766666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 597.308997,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-01",
+      "cell_id": "solo-memory-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.704142,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 582.248518
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 582.248518,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-cpu-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.602858,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 860.285762
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1470477333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 860.285762,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-cpu-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "200000",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.138593,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 1013.859329
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.3379531,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 1013.859329,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-cpu-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.020907,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 902.090748
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.2027876,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 902.090748,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-cpu-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.088359,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 1008.835867
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 1008.835867,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-cpu-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.518133,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 951.813299
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 951.813299,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-hybrid-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.673977,
+      "latency_p99_ms": 29.319826,
+      "metrics": {
+        "latency_p99_ms": 29.319826,
+        "synthetic": true,
+        "throughput": 433.698864
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1565302666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 433.698864,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-hybrid-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.979117,
+      "latency_p99_ms": 24.947792,
+      "metrics": {
+        "latency_p99_ms": 24.947792,
+        "synthetic": true,
+        "throughput": 498.955832
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6652744666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 498.955832,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-hybrid-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.786471,
+      "latency_p99_ms": 27.731571,
+      "metrics": {
+        "latency_p99_ms": 27.731571,
+        "synthetic": true,
+        "throughput": 439.323549
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1715294666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 439.323549,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-hybrid-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.147556,
+      "latency_p99_ms": 24.869024,
+      "metrics": {
+        "latency_p99_ms": 24.869024,
+        "synthetic": true,
+        "throughput": 507.377819
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 507.377819,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-hybrid-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.66144,
+      "latency_p99_ms": 26.208334,
+      "metrics": {
+        "latency_p99_ms": 26.208334,
+        "synthetic": true,
+        "throughput": 483.072007
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 483.072007,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-io-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.652629,
+      "latency_p99_ms": 14.038879,
+      "metrics": {
+        "latency_p99_ms": 14.038879,
+        "synthetic": true,
+        "throughput": 692.210352
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.3073677333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 692.210352,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-io-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.967441,
+      "latency_p99_ms": 11.960929,
+      "metrics": {
+        "latency_p99_ms": 11.960929,
+        "synthetic": true,
+        "throughput": 797.395284
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6644960666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 797.395284,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-io-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "250",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.812358,
+      "latency_p99_ms": 13.350371,
+      "metrics": {
+        "latency_p99_ms": 13.350371,
+        "synthetic": true,
+        "throughput": 704.988614
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.3499621333333334,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 704.988614,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-io-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.146949,
+      "latency_p99_ms": 11.936417,
+      "metrics": {
+        "latency_p99_ms": 11.936417,
+        "synthetic": true,
+        "throughput": 811.755924
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 811.755924,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-io-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.740248,
+      "latency_p99_ms": 12.682614,
+      "metrics": {
+        "latency_p99_ms": 12.682614,
+        "synthetic": true,
+        "throughput": 779.219823
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 779.219823,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-memory-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.605557,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 516.333426
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1474076,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 516.333426,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-memory-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.943192,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 596.591529
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6628794666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 596.591529,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-memory-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.810859,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 528.65157
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1747812,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 528.65157,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-memory-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.003918,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 600.235078
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 600.235078,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "contention-memory-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.508014,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 570.48085
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 570.48085,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-cpu-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.522009,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 952.200869
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 952.200869,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-cpu-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.552356,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 855.235594
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1403141333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 855.235594,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-cpu-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "200000",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.905904,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 990.590426
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.3301968,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 990.590426,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-cpu-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.591933,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 959.193281
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 959.193281,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-hybrid-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.266726,
+      "latency_p99_ms": 26.218667,
+      "metrics": {
+        "latency_p99_ms": 26.218667,
+        "synthetic": true,
+        "throughput": 463.336286
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 463.336286,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-hybrid-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.505459,
+      "latency_p99_ms": 28.750201,
+      "metrics": {
+        "latency_p99_ms": 28.750201,
+        "synthetic": true,
+        "throughput": 425.272971
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1340612,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 425.272971,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-hybrid-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.990978,
+      "latency_p99_ms": 24.977445,
+      "metrics": {
+        "latency_p99_ms": 24.977445,
+        "synthetic": true,
+        "throughput": 499.548906
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6660652,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 499.548906,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-hybrid-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.710065,
+      "latency_p99_ms": 26.340236,
+      "metrics": {
+        "latency_p99_ms": 26.340236,
+        "synthetic": true,
+        "throughput": 485.503238
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 485.503238,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-io-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.440539,
+      "latency_p99_ms": 12.821012,
+      "metrics": {
+        "latency_p99_ms": 12.821012,
+        "synthetic": true,
+        "throughput": 755.243101
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 755.243101,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-io-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.575526,
+      "latency_p99_ms": 13.91378,
+      "metrics": {
+        "latency_p99_ms": 13.91378,
+        "synthetic": true,
+        "throughput": 686.042091
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.286806933333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 686.042091,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-io-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.001275,
+      "latency_p99_ms": 12.00153,
+      "metrics": {
+        "latency_p99_ms": 12.00153,
+        "synthetic": true,
+        "throughput": 800.102002
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6667516666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 800.102002,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-io-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.623423,
+      "latency_p99_ms": 12.530499,
+      "metrics": {
+        "latency_p99_ms": 12.530499,
+        "synthetic": true,
+        "throughput": 769.873851
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 769.873851,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-memory-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.366727,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 562.003612
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 562.003612,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-memory-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.535289,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 512.117343
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1380385333333334,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 512.117343,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-memory-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.085096,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 605.105781
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6723397333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 605.105781,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-02",
+      "cell_id": "solo-memory-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.657312,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 579.438692
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 579.438692,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-cpu-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.543553,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 854.355265
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1391404,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 854.355265,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-cpu-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "200000",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.064441,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 1006.444144
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.33548136666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 1006.444144,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-cpu-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.953469,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 895.346941
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1937958666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 895.346941,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-cpu-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.896412,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 989.641235
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 989.641235,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-cpu-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.811028,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 981.102763
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 981.102763,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-hybrid-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.691067,
+      "latency_p99_ms": 29.377593,
+      "metrics": {
+        "latency_p99_ms": 29.377593,
+        "synthetic": true,
+        "throughput": 434.553353
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1588089333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 434.553353,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-hybrid-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.028021,
+      "latency_p99_ms": 25.070053,
+      "metrics": {
+        "latency_p99_ms": 25.070053,
+        "synthetic": true,
+        "throughput": 501.401068
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6685347333333334,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 501.401068,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-hybrid-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.919022,
+      "latency_p99_ms": 28.149924,
+      "metrics": {
+        "latency_p99_ms": 28.149924,
+        "synthetic": true,
+        "throughput": 445.951093
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1892029333333334,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 445.951093,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-hybrid-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.166369,
+      "latency_p99_ms": 24.915128,
+      "metrics": {
+        "latency_p99_ms": 24.915128,
+        "synthetic": true,
+        "throughput": 508.31844
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 508.31844,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-hybrid-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.395167,
+      "latency_p99_ms": 25.486022,
+      "metrics": {
+        "latency_p99_ms": 25.486022,
+        "synthetic": true,
+        "throughput": 469.758359
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 469.758359,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-io-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.614917,
+      "latency_p99_ms": 13.977691,
+      "metrics": {
+        "latency_p99_ms": 13.977691,
+        "synthetic": true,
+        "throughput": 689.19337
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.2973112,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 689.19337,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-io-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.007236,
+      "latency_p99_ms": 12.008683,
+      "metrics": {
+        "latency_p99_ms": 12.008683,
+        "synthetic": true,
+        "throughput": 800.57885
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6671490666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 800.57885,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-io-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "250",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.923626,
+      "latency_p99_ms": 13.518939,
+      "metrics": {
+        "latency_p99_ms": 13.518939,
+        "synthetic": true,
+        "throughput": 713.890113
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.3796336,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 713.890113,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-io-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.152963,
+      "latency_p99_ms": 11.943492,
+      "metrics": {
+        "latency_p99_ms": 11.943492,
+        "synthetic": true,
+        "throughput": 812.237069
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 812.237069,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-io-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.695415,
+      "latency_p99_ms": 12.624239,
+      "metrics": {
+        "latency_p99_ms": 12.624239,
+        "synthetic": true,
+        "throughput": 775.633232
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 775.633232,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-memory-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 8.59988,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 515.99277
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1466506666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 515.99277,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-memory-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.892877,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 593.572596
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6595251333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 593.572596,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-memory-bound-guaranteed-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "500",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.04213,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 542.52781
+      },
+      "policy": "guaranteed-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.2056173333333333,
+      "synthetic": true,
+      "throttled_period_ratio": 0.32,
+      "throttled_time_seconds": 1.44,
+      "throughput": 542.52781,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-memory-bound-request-high",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 10.08642,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 605.185173
+      },
+      "policy": "request-high",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 605.185173,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "contention-memory-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "contention",
+      "cpu_usage_seconds": 9.605157,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 576.3094
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 576.3094,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-cpu-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.368985,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 936.898473
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 936.898473,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-cpu-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.659854,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 865.985432
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1546472,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 865.985432,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-cpu-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "200000",
+        "cpu.weight": "2000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.023385,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 1002.338474
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.33411283333333336,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 1002.338474,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-cpu-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.532832,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 953.283247
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 953.283247,
+      "workload": "cpu-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-hybrid-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.42745,
+      "latency_p99_ms": 26.673409,
+      "metrics": {
+        "latency_p99_ms": 26.673409,
+        "synthetic": true,
+        "throughput": 471.372492
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 471.372492,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-hybrid-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.709812,
+      "latency_p99_ms": 29.440956,
+      "metrics": {
+        "latency_p99_ms": 29.440956,
+        "synthetic": true,
+        "throughput": 435.490617
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1613082666666668,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 435.490617,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-hybrid-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.933073,
+      "latency_p99_ms": 24.832683,
+      "metrics": {
+        "latency_p99_ms": 24.832683,
+        "synthetic": true,
+        "throughput": 496.653653
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6622048666666667,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 496.653653,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-hybrid-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.552601,
+      "latency_p99_ms": 25.913089,
+      "metrics": {
+        "latency_p99_ms": 25.913089,
+        "synthetic": true,
+        "throughput": 477.630058
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 477.630058,
+      "workload": "hybrid"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-io-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.512576,
+      "latency_p99_ms": 12.918845,
+      "metrics": {
+        "latency_p99_ms": 12.918845,
+        "synthetic": true,
+        "throughput": 761.006102
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 761.006102,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-io-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "25000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.540946,
+      "latency_p99_ms": 13.857673,
+      "metrics": {
+        "latency_p99_ms": 13.857673,
+        "synthetic": true,
+        "throughput": 683.275678
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 2.2775856,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 683.275678,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-io-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 10.13259,
+      "latency_p99_ms": 12.159108,
+      "metrics": {
+        "latency_p99_ms": 12.159108,
+        "synthetic": true,
+        "throughput": 810.607167
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.675506,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 810.607167,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-io-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.531613,
+      "latency_p99_ms": 12.410955,
+      "metrics": {
+        "latency_p99_ms": 12.410955,
+        "synthetic": true,
+        "throughput": 762.529054
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 762.529054,
+      "workload": "io-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-memory-bound-best-effort",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "1",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.338961,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 560.337647
+      },
+      "policy": "best-effort",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 560.337647,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-memory-bound-burstable-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "50000",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 8.583743,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 515.024589
+      },
+      "policy": "burstable-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 1.1444990666666666,
+      "synthetic": true,
+      "throttled_period_ratio": 0.38,
+      "throttled_time_seconds": 1.71,
+      "throughput": 515.024589,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-memory-bound-fit",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "100000",
+        "cpu.weight": "1000",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.924327,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 595.459597
+      },
+      "policy": "fit",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": 0.6616218,
+      "synthetic": true,
+      "throttled_period_ratio": 0.1,
+      "throttled_time_seconds": 0.45,
+      "throughput": 595.459597,
+      "workload": "memory-bound"
+    },
+    {
+      "block_id": "synthetic-03",
+      "cell_id": "solo-memory-bound-request-low",
+      "cgroup_parameters": {
+        "cpu.max.period": "100000",
+        "cpu.max.quota": "max",
+        "cpu.weight": "100",
+        "synthetic": true
+      },
+      "condition": "solo",
+      "cpu_usage_seconds": 9.627566,
+      "latency_p99_ms": null,
+      "metrics": {
+        "synthetic": true,
+        "throughput": 577.653941
+      },
+      "policy": "request-low",
+      "psi_full_seconds": 0.25,
+      "psi_some_seconds": 1.0,
+      "quota_utilization": null,
+      "synthetic": true,
+      "throttled_period_ratio": 0.02,
+      "throttled_time_seconds": 0.09,
+      "throughput": 577.653941,
+      "workload": "memory-bound"
+    }
+  ],
+  "contrasts": [
+    {
+      "ci_high": 0.8715388894556041,
+      "ci_low": 0.8587756654415614,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "regression",
+      "estimate": 0.8651337409617289,
+      "family": "limit_effect",
+      "holm_rejected": true,
+      "holm_threshold": 0.0125,
+      "margin": 0.05,
+      "metric": "throughput",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.00014000987656559438,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "cpu-bound"
+    },
+    {
+      "ci_high": 0.88980477231963,
+      "ci_low": 0.8259406537761572,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "regression",
+      "estimate": 0.8572782135239527,
+      "family": "limit_effect",
+      "holm_rejected": true,
+      "holm_threshold": 0.05,
+      "margin": 0.05,
+      "metric": "latency_p99_ms",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0031440130178572723,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "hybrid"
+    },
+    {
+      "ci_high": 0.88814187819211,
+      "ci_low": 0.8496143068885059,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "regression",
+      "estimate": 0.8686645188211877,
+      "family": "limit_effect",
+      "holm_rejected": true,
+      "holm_threshold": 0.016666666666666666,
+      "margin": 0.05,
+      "metric": "latency_p99_ms",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0013371153970478389,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "io-bound"
+    },
+    {
+      "ci_high": 0.8783831615482086,
+      "ci_low": 0.8301295069766026,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "regression",
+      "estimate": 0.8539155583736392,
+      "family": "limit_effect",
+      "holm_rejected": true,
+      "holm_threshold": 0.025,
+      "margin": 0.05,
+      "metric": "throughput",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0017241202976008285,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "memory-bound"
+    },
+    {
+      "ci_high": 1.02941226816407,
+      "ci_low": 0.9100836738563506,
+      "condition": "contention",
+      "control": "request-high",
+      "decision": "inconclusive",
+      "estimate": 0.9679107907878471,
+      "family": "request_weight",
+      "holm_rejected": false,
+      "holm_threshold": 0.05,
+      "margin": 0.05,
+      "metric": "throughput",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.15040697817387416,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "request-low",
+      "workload": "cpu-bound"
+    },
+    {
+      "ci_high": 1.0056614658062544,
+      "ci_low": 0.9071723107839311,
+      "condition": "contention",
+      "control": "request-high",
+      "decision": "inconclusive",
+      "estimate": 0.9551482794842983,
+      "family": "request_weight",
+      "holm_rejected": false,
+      "holm_threshold": 0.025,
+      "margin": 0.05,
+      "metric": "latency_p99_ms",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.061870004370065956,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "request-low",
+      "workload": "hybrid"
+    },
+    {
+      "ci_high": 0.98162685877067,
+      "ci_low": 0.9204624787985304,
+      "condition": "contention",
+      "control": "request-high",
+      "decision": "inconclusive",
+      "estimate": 0.9505528347647308,
+      "family": "request_weight",
+      "holm_rejected": false,
+      "holm_threshold": 0.016666666666666666,
+      "margin": 0.05,
+      "metric": "latency_p99_ms",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.021050605146986534,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "request-low",
+      "workload": "io-bound"
+    },
+    {
+      "ci_high": 0.9571312322491676,
+      "ci_low": 0.9475556429380242,
+      "condition": "contention",
+      "control": "request-high",
+      "decision": "regression",
+      "estimate": 0.9523314024802098,
+      "family": "request_weight",
+      "holm_rejected": true,
+      "holm_threshold": 0.0125,
+      "margin": 0.05,
+      "metric": "throughput",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0005718151183746745,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "request-low",
+      "workload": "memory-bound"
+    },
+    {
+      "ci_high": 1.064070256399337,
+      "ci_low": 1.0234423291559551,
+      "condition": "contention",
+      "control": "burstable-low",
+      "decision": "inconclusive",
+      "estimate": 1.043558595189993,
+      "family": "guaranteed_vs_burstable",
+      "holm_rejected": true,
+      "holm_threshold": 0.016666666666666666,
+      "margin": 0.05,
+      "metric": "throughput",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.011071431555609745,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "guaranteed-low",
+      "workload": "cpu-bound"
+    },
+    {
+      "ci_high": 1.0670533513290785,
+      "ci_low": 1.0322468084455547,
+      "condition": "contention",
+      "control": "burstable-low",
+      "decision": "inconclusive",
+      "estimate": 1.0495057962443917,
+      "family": "guaranteed_vs_burstable",
+      "holm_rejected": true,
+      "holm_threshold": 0.0125,
+      "margin": 0.05,
+      "metric": "latency_p99_ms",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.006301108940750533,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "guaranteed-low",
+      "workload": "hybrid"
+    },
+    {
+      "ci_high": 1.0657024197122553,
+      "ci_low": 1.0138896860256772,
+      "condition": "contention",
+      "control": "burstable-low",
+      "decision": "inconclusive",
+      "estimate": 1.0394732760965348,
+      "family": "guaranteed_vs_burstable",
+      "holm_rejected": true,
+      "holm_threshold": 0.025,
+      "margin": 0.05,
+      "metric": "latency_p99_ms",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.021656879103807203,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "guaranteed-low",
+      "workload": "io-bound"
+    },
+    {
+      "ci_high": 1.0740974862186612,
+      "ci_low": 0.9919487836807143,
+      "condition": "contention",
+      "control": "burstable-low",
+      "decision": "inconclusive",
+      "estimate": 1.032206226976525,
+      "family": "guaranteed_vs_burstable",
+      "holm_rejected": false,
+      "holm_threshold": 0.05,
+      "margin": 0.05,
+      "metric": "throughput",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.07556325903112482,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 4,
+      "synthetic": true,
+      "treatment": "guaranteed-low",
+      "workload": "memory-bound"
+    },
+    {
+      "ci_high": 3.8,
+      "ci_low": 3.8,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "improvement",
+      "estimate": 3.8,
+      "family": "throttle_gap",
+      "holm_rejected": true,
+      "holm_threshold": 0.00625,
+      "margin": 0.1,
+      "metric": "throttled_period_ratio",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 8,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "cpu-bound"
+    },
+    {
+      "ci_high": 3.8,
+      "ci_low": 3.8,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "improvement",
+      "estimate": 3.8,
+      "family": "throttle_gap",
+      "holm_rejected": true,
+      "holm_threshold": 0.0071428571428571435,
+      "margin": 0.1,
+      "metric": "throttled_period_ratio",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 8,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "hybrid"
+    },
+    {
+      "ci_high": 3.8,
+      "ci_low": 3.8,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "improvement",
+      "estimate": 3.8,
+      "family": "throttle_gap",
+      "holm_rejected": true,
+      "holm_threshold": 0.008333333333333333,
+      "margin": 0.1,
+      "metric": "throttled_period_ratio",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 8,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "io-bound"
+    },
+    {
+      "ci_high": 3.8,
+      "ci_low": 3.8,
+      "condition": "solo",
+      "control": "fit",
+      "decision": "improvement",
+      "estimate": 3.8,
+      "family": "throttle_gap",
+      "holm_rejected": true,
+      "holm_threshold": 0.01,
+      "margin": 0.1,
+      "metric": "throttled_period_ratio",
+      "missing_blocks": [],
+      "oriented": true,
+      "p_value": 0.0,
+      "paired_blocks": [
+        "synthetic-01",
+        "synthetic-02",
+        "synthetic-03"
+      ],
+      "planned_family_size": 8,
+      "synthetic": true,
+      "treatment": "burstable-low",
+      "workload": "memory-bound"
+    }
+  ],
+  "incomplete_cells": [],
+  "phase": "confirmatory",
+  "protocol": "cpu-limits-v1",
+  "synthetic": true
+}
