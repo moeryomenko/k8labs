@@ -78,7 +78,7 @@ func safeFile(path string) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), path)
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("input must be regular")
 	}
 	return f, nil
@@ -88,7 +88,7 @@ func copyFile(ctx context.Context, src, dst string, mode os.FileMode, expected s
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	before, err := f.Stat()
 	if err != nil {
 		return err
@@ -194,12 +194,12 @@ func extract(ctx context.Context, archive, dest, extension string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	gz, err := gzip.NewReader(contextReader{ctx: ctx, reader: f})
 	if err != nil {
 		return err
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(io.LimitReader(contextReader{ctx: ctx, reader: gz}, 8<<30))
 	remaining := map[string]bool{}
 	for _, name := range binaries[extension] {
@@ -260,7 +260,7 @@ func hashFile(path string) (string, int64, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	i, err := f.Stat()
 	if err != nil || i.Size() == 0 {
 		return "", 0, errors.New("empty image")
@@ -299,7 +299,7 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 		}
 	}
 	if len(selected) == 0 {
-		return errors.New("Kubernetes version is not in the upgrade matrix")
+		return errors.New("unsupported Kubernetes version for this upgrade")
 	}
 	if !filepath.IsAbs(cacheRoot) || !filepath.IsAbs(repo) || !filepath.IsAbs(output) {
 		return errors.New("absolute paths required")
@@ -320,7 +320,7 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work)
+	defer func() { _ = os.RemoveAll(work) }()
 	var summaries []map[string]any
 	for _, s := range selected {
 		if err = ctx.Err(); err != nil {

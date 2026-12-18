@@ -113,27 +113,27 @@ func openInput(ctx context.Context, path, expected string) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), path)
 	info, err := f.Stat()
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !info.Mode().IsRegular() || !ok || stat.Nlink != 1 || info.Size() == 0 || info.Size() > 64<<30 {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("input must be a bounded, single-link regular file")
 	}
 	h := sha256.New()
 	if _, err = io.Copy(h, contextReader{ctx: ctx, reader: f}); err != nil || hex.EncodeToString(h.Sum(nil)) != expected {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("pinned input digest mismatch")
 	}
 	after, e := f.Stat()
 	current, pathErr := os.Lstat(path)
 	if e != nil || pathErr != nil || !os.SameFile(info, after) || !os.SameFile(after, current) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("pinned input changed while read")
 	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	return f, nil
@@ -262,7 +262,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 		return result, bounded.Err()
 	}
 	if result.ExitCode != 0 {
-		return result, fmt.Errorf("Cloud Hypervisor exited with status %d", result.ExitCode)
+		return result, fmt.Errorf("unexpected exit from Cloud Hypervisor with status %d", result.ExitCode)
 	}
 	if len(result.Serial) > 1<<20 {
 		return result, errors.New("serial evidence too large")
