@@ -35,7 +35,7 @@ func TestFetchKubeconfigCommand(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "secret.yaml")
-			if err := os.WriteFile(path, []byte(tc.secret), 0600); err != nil {
+			if err := os.WriteFile(path, []byte(tc.secret), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.CommandContext(ctx, binary, path)

@@ -19,12 +19,12 @@ func TestOfflineCacheMissAndVerifiedHit(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "bin")
-	if err = os.Mkdir(bin, 0700); err != nil {
+	if err = os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	scripts := map[string]string{"curl": "#!/bin/sh\nprintf called > \"$CURL_MARKER\"\nexit 1\n", "rpm2cpio": "#!/bin/sh\nprintf fixture-config\n", "cpio": "#!/bin/sh\ncat\n"}
 	for name, s := range scripts {
-		if err = os.WriteFile(filepath.Join(bin, name), []byte(s), 0700); err != nil {
+		if err = os.WriteFile(filepath.Join(bin, name), []byte(s), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,13 +55,13 @@ func TestOfflineCacheMissAndVerifiedHit(t *testing.T) {
 		text = strings.Replace(text, a.SHA, fmt.Sprintf("%x", hash), 1)
 	}
 	lock := filepath.Join(tmp, "lock.yaml")
-	if err = os.WriteFile(lock, []byte(text), 0600); err != nil {
+	if err = os.WriteFile(lock, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dest := filepath.Join(tmp, "rpms")
 	marker := filepath.Join(tmp, "curl-called")
 	run := func() (string, error) {
-		cmd := exec.Command("bash", filepath.Join(repo, "scripts/fetch-stock-kernel.sh"))
+		cmd := exec.Command("bash", filepath.Join(repo, "scripts", "fetch-stock-kernel.sh"))
 		cmd.Env = append(os.Environ(), "OFFLINE=1", "GOMAXPROCS=2", "PATH="+bin+":"+os.Getenv("PATH"), "LOCK="+lock, "DEST="+dest, "CURL_MARKER="+marker)
 		out, e := cmd.CombinedOutput()
 		return string(out), e
@@ -75,7 +75,7 @@ func TestOfflineCacheMissAndVerifiedHit(t *testing.T) {
 	}
 	for _, a := range doc.Kernel.Stock.RPMs {
 		file := filepath.Join(dest, filepath.Base(a.URL))
-		if err = os.WriteFile(file, payload, 0600); err != nil {
+		if err = os.WriteFile(file, payload, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

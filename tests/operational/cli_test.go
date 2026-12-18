@@ -20,7 +20,7 @@ func TestOperationalCommandsOffline(t *testing.T) {
 	}
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	if err = os.Mkdir(bin, 0700); err != nil {
+	if err = os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	build := exec.Command("go", "build", "-o", bin, "./cmd/lock", "./cmd/cache", "./cmd/offline", "./cmd/normalize-manifest", "./cmd/run-bundle")
@@ -72,7 +72,7 @@ func TestOperationalCommandsOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixturePath := filepath.Join(dir, "lock.json")
-	if err = os.WriteFile(fixturePath, fixtureBytes, 0600); err != nil {
+	if err = os.WriteFile(fixturePath, fixtureBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	digest, err := lockfile.Digest(fixtureBytes)
@@ -81,10 +81,10 @@ func TestOperationalCommandsOffline(t *testing.T) {
 	}
 	cacheRoot := filepath.Join(dir, "cache")
 	payloadPath := filepath.Join(cacheRoot, "locks", digest, "fixtures", "payload")
-	if err = os.MkdirAll(filepath.Dir(payloadPath), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Dir(payloadPath), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(payloadPath, payload, 0600); err != nil {
+	if err = os.WriteFile(payloadPath, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err = call("cache", true, "--lock", fixturePath, "--cache-root", cacheRoot, "--write-metadata")
@@ -105,7 +105,7 @@ func TestOperationalCommandsOffline(t *testing.T) {
 	}
 	source := filepath.Join(dir, "in.yaml")
 	destination := filepath.Join(dir, "nested", "out.yaml")
-	if err = os.WriteFile(source, []byte("tag: ${VERSION:=v1}\n"), 0600); err != nil {
+	if err = os.WriteFile(source, []byte("tag: ${VERSION:=v1}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err = call("normalize-manifest", true, source, destination)
