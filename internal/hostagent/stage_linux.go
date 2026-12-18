@@ -1,0 +1,239 @@
+//go:build linux
+
+// Package hostagent stages explicitly approved artifacts without host services.
+package hostagent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/moeryomenko/k8labs/internal/agent"
+	"golang.org/x/sys/unix"
+)
+
+type Image struct{ Name, Source, SHA256 string }
+type Input struct {
+	Images                         []Image
+	FirmwareSource, FirmwareSHA256 string
+}
+type Fence interface{ Check(context.Context) error }
+type Paths struct{ State, Images, Firmware, VMs, Manifest string }
+
+func validDigest(value string) bool {
+	b, e := hex.DecodeString(value)
+	return e == nil && len(b) == 32 && hex.EncodeToString(b) == value
+}
+func copyApproved(ctx context.Context, source, dest, want string) error {
+	if !filepath.IsAbs(source) || filepath.Clean(source) != source || !validDigest(want) {
+		return errors.New("invalid approved artifact")
+	}
+	fd, err := unix.Open(source, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), source)
+	defer f.Close()
+	before, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	stat, ok := before.Sys().(*syscall.Stat_t)
+	if !before.Mode().IsRegular() || !ok || stat.Nlink != 1 || before.Size() <= 0 || before.Size() > 64<<30 {
+		return errors.New("artifact must be a bounded single-link regular file")
+	}
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	buf := make([]byte, 128*1024)
+	for {
+		if err = ctx.Err(); err != nil {
+			break
+		}
+		n, e := f.Read(buf)
+		if n > 0 {
+			if _, err = io.MultiWriter(out, h).Write(buf[:n]); err != nil {
+				break
+			}
+		}
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			err = e
+			break
+		}
+	}
+	if err == nil {
+		err = out.Sync()
+	}
+	ce := out.Close()
+	if err == nil {
+		err = ce
+	}
+	after, e := f.Stat()
+	if err == nil && (e != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime())) {
+		err = errors.New("artifact changed while copied")
+	}
+	if err == nil && hex.EncodeToString(h.Sum(nil)) != want {
+		err = errors.New("approved artifact digest mismatch")
+	}
+	return err
+}
+
+func validateQCOW(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var header [72]byte
+	if _, err = io.ReadFull(f, header[:]); err != nil {
+		return errors.New("truncated qcow2 header")
+	}
+	version := binary.BigEndian.Uint32(header[4:8])
+	if string(header[:4]) != "QFI\xfb" || (version != 2 && version != 3) || binary.BigEndian.Uint64(header[8:16]) != 0 || binary.BigEndian.Uint32(header[16:20]) != 0 {
+		return errors.New("unsupported qcow2 or backing file")
+	}
+	return nil
+}
+
+// Stage writes a new private state tree only under an explicit caller-owned
+// root. It never replaces existing state and requires an external fencing lease.
+func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, error) {
+	var zero Paths
+	if _, ok := ctx.Deadline(); !ok {
+		return zero, errors.New("staging deadline required")
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	if fence == nil {
+		return zero, errors.New("staging fence required")
+	}
+	if err := fence.Check(ctx); err != nil {
+		return zero, err
+	}
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root || root == "/" || len(in.Images) == 0 {
+		return zero, errors.New("invalid staging scope")
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil || resolved != root {
+		return zero, errors.New("invalid staging root")
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return zero, err
+	}
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || owner.Uid != uint32(os.Geteuid()) || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return zero, errors.New("staging root must be private")
+	}
+	if _, err = os.Lstat(filepath.Join(root, "state")); !os.IsNotExist(err) {
+		return zero, errors.New("refusing existing staged state")
+	}
+	names := map[string]bool{}
+	for _, im := range in.Images {
+		if im.Name == "" || filepath.Base(im.Name) != im.Name || !strings.HasSuffix(im.Name, ".qcow2") || names[im.Name] || !validDigest(im.SHA256) {
+			return zero, errors.New("invalid image identity")
+		}
+		names[im.Name] = true
+	}
+	if !validDigest(in.FirmwareSHA256) {
+		return zero, errors.New("invalid firmware digest")
+	}
+	stage, err := os.MkdirTemp(root, ".stage-")
+	if err != nil {
+		return zero, err
+	}
+	defer os.RemoveAll(stage)
+	for _, name := range []string{"images", "firmware", "vms"} {
+		if err = os.Mkdir(filepath.Join(stage, name), 0700); err != nil {
+			return zero, err
+		}
+	}
+	state := filepath.Join(root, "state")
+	records := map[string]agent.Entry{}
+	for _, im := range in.Images {
+		if err = copyApproved(ctx, im.Source, filepath.Join(stage, "images", im.Name), im.SHA256); err != nil {
+			return zero, err
+		}
+		if err = validateQCOW(filepath.Join(stage, "images", im.Name)); err != nil {
+			return zero, err
+		}
+		records["/host-state/images/"+im.Name] = agent.Entry{Path: filepath.Join(state, "images", im.Name), SHA256: im.SHA256}
+	}
+	if err = copyApproved(ctx, in.FirmwareSource, filepath.Join(stage, "firmware", "CLOUDHV.fd"), in.FirmwareSHA256); err != nil {
+		return zero, err
+	}
+	manifest := agent.Manifest{Images: records, Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256}}
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		return zero, err
+	}
+	manifestFile, err := os.OpenFile(filepath.Join(stage, "manifest.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return zero, err
+	}
+	_, err = manifestFile.Write(append(data, '\n'))
+	if err == nil {
+		err = manifestFile.Sync()
+	}
+	closeErr := manifestFile.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return zero, err
+	}
+	for _, dir := range []string{filepath.Join(stage, "images"), filepath.Join(stage, "firmware"), filepath.Join(stage, "vms"), stage} {
+		f, e := os.Open(dir)
+		if e != nil {
+			return zero, e
+		}
+		e = f.Sync()
+		ce := f.Close()
+		if e == nil {
+			e = ce
+		}
+		if e != nil {
+			return zero, e
+		}
+	}
+	if err = fence.Check(ctx); err != nil {
+		return zero, err
+	}
+	if err = ctx.Err(); err != nil {
+		return zero, err
+	}
+	if err = unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, state, unix.RENAME_NOREPLACE); err != nil {
+		return zero, fmt.Errorf("publish state: %w", err)
+	}
+	parent, err := os.Open(root)
+	if err != nil {
+		return zero, err
+	}
+	syncErr := parent.Sync()
+	closeErr = parent.Close()
+	if syncErr != nil {
+		return zero, syncErr
+	}
+	if closeErr != nil {
+		return zero, closeErr
+	}
+	if err = agent.VerifyStaged(ctx, state); err != nil {
+		return zero, fmt.Errorf("published state verification: %w", err)
+	}
+	return Paths{State: state, Images: filepath.Join(state, "images"), Firmware: filepath.Join(state, "firmware"), VMs: filepath.Join(state, "vms"), Manifest: filepath.Join(state, "manifest.json")}, nil
+}
