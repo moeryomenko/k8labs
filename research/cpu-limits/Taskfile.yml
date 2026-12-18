@@ -41,7 +41,14 @@ tasks:
     desc: Run CPU-limits offline tests
     cmd: |
       set -eu
-      uv run pytest -q "{{.CPU_LIMITS_TEST_DIR}}"
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" test -count=1 \
+        ./cmd/cpu-limits ./cmd/cpu-cgroup-fixture ./cmd/cpu-observer-fixture \
+        ./cmd/cpu-limits-observer ./cmd/cpu-limits-inventory ./cmd/cpu-trace-summary \
+        ./internal/experiment/analysis/cpulimits ./internal/experiment/cpuobserver \
+        ./internal/experiment/cpulimitsworkload ./internal/experiment/cpurunner \
+        ./internal/experiment/cpuplot ./internal/experiment/cputrace \
+        ./internal/experiment/evidencefile ./internal/experiment/freeze \
+        ./internal/experiment/plan/cpulimits
       if command -v bats >/dev/null 2>&1; then
         bats "{{.CPU_LIMITS_TEST_DIR}}/test-cpu-limits.bats"
       else
