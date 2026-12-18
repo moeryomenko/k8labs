@@ -23,16 +23,16 @@ func TestOfflineArtifacts(t *testing.T) {
 	if len(i.VerifyArtifacts(root)) == 0 {
 		t.Fatal("missing artifact accepted")
 	}
-	if err = os.MkdirAll(filepath.Join(i.Directory(root), "files"), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Join(i.Directory(root), "files"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(i.Directory(root), "files/a"), b, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(i.Directory(root), "files", "a"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if problems := i.VerifyArtifacts(root); len(problems) != 0 {
 		t.Fatal(problems)
 	}
-	if err = os.WriteFile(filepath.Join(i.Directory(root), "files/a"), []byte("bad"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(i.Directory(root), "files", "a"), []byte("bad"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if len(i.VerifyArtifacts(root)) == 0 {
@@ -62,10 +62,10 @@ func TestVerifyOCIGeneration(t *testing.T) {
 	write := func(name string, b []byte) {
 		t.Helper()
 		p := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, b, 0600); err != nil {
+		if err := os.WriteFile(p, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -142,10 +142,10 @@ func TestPopulateFromLocalMirrorAndWarmReuse(t *testing.T) {
 	if _, err = os.Stat(inv.Directory(root)); !os.IsNotExist(err) {
 		t.Fatal("incomplete generation published", err)
 	}
-	if err = os.Mkdir(filepath.Join(mirror, "files"), 0700); err != nil {
+	if err = os.Mkdir(filepath.Join(mirror, "files"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(mirror, "files/a"), b, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(mirror, "files", "a"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dir, err := PopulateFromDir(root, mirror, raw)
@@ -155,14 +155,14 @@ func TestPopulateFromLocalMirrorAndWarmReuse(t *testing.T) {
 	if p := inv.Verify(root); len(p) != 0 {
 		t.Fatal(p)
 	}
-	if err = os.Remove(filepath.Join(mirror, "files/a")); err != nil {
+	if err = os.Remove(filepath.Join(mirror, "files", "a")); err != nil {
 		t.Fatal(err)
 	}
 	again, err := PopulateFromDir(root, mirror, raw)
 	if err != nil || again != dir {
 		t.Fatal(again, err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "files/a"), []byte("tamper"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "files", "a"), []byte("tamper"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = PopulateFromDir(root, mirror, raw); err == nil {
@@ -176,7 +176,7 @@ func TestPruneVerifiedGenerationsAndDryRun(t *testing.T) {
 		return []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: %s\n    cache_path: a\n    sha256: %x\n    url: https://example.invalid/a\n", tag, h))
 	}
 	root, mirror := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(mirror, "a"), b, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(mirror, "a"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old, err := PopulateFromDir(root, mirror, makeLock("old"))
@@ -210,7 +210,7 @@ func TestPrunePreservesUnknownFiles(t *testing.T) {
 	h := sha256.Sum256(b)
 	raw := []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n", h))
 	root, mirror := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(mirror, "file"), b, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(mirror, "file"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	generation, err := PopulateFromDir(root, mirror, raw)
@@ -218,7 +218,7 @@ func TestPrunePreservesUnknownFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := filepath.Join(generation, "user-data")
-	if err = os.WriteFile(extra, []byte("preserve"), 0600); err != nil {
+	if err = os.WriteFile(extra, []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = Prune(root, strings.Repeat("a", 64), false); err == nil {

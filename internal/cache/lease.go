@@ -24,7 +24,7 @@ func lockStore(ctx context.Context, root string, create bool) (*os.File, error) 
 	if create {
 		flags = syscall.O_CLOEXEC | syscall.O_NOFOLLOW | syscall.O_NONBLOCK | syscall.O_RDWR | syscall.O_CREAT
 	}
-	fd, err := syscall.Openat(int(dir.Fd()), ".populate.lock", flags, 0600)
+	fd, err := syscall.Openat(int(dir.Fd()), ".populate.lock", flags, 0o600)
 	if err != nil {
 		return nil, err
 	}

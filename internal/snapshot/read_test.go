@@ -31,13 +31,13 @@ func TestVerifyFiles(t *testing.T) {
 }
 func TestJournalVersions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "journal.json")
-	if err := os.WriteFile(path, []byte(`{"schema_version":1,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"schema_version":1,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadJournal(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(`{"schema_version":2,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"schema_version":2,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadJournal(path); err == nil {
@@ -47,7 +47,7 @@ func TestJournalVersions(t *testing.T) {
 func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	store := t.TempDir()
 	dir := filepath.Join(store, "c", "snapshots", "s")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	payload := []byte("content")
@@ -60,7 +60,7 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "metadata.json"), b, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "metadata.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = VerifySnapshot(store, "c", "s"); err != nil {
@@ -73,7 +73,7 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside")
-	if err = os.WriteFile(outside, payload, 0600); err != nil {
+	if err = os.WriteFile(outside, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Symlink(outside, filepath.Join(dir, fileKey)); err != nil {

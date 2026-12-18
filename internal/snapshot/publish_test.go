@@ -24,7 +24,7 @@ func publicationFixture(t *testing.T) (PublicationRequest, string) {
 	dest := filepath.Join(store, "c", "snapshots")
 	locks := filepath.Join(base, "locks")
 	for _, p := range []string{stage, dest, locks} {
-		if err := os.MkdirAll(p, 0700); err != nil {
+		if err := os.MkdirAll(p, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,7 +33,7 @@ func publicationFixture(t *testing.T) (PublicationRequest, string) {
 	m := Metadata{SchemaVersion: 2, ID: id, Cluster: "c", KindCluster: fieldKind, Status: statusComplete, ToolVersion: "test", Paths: Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
 	for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName} {
 		b := files[name]
-		if err := os.WriteFile(filepath.Join(stage, name), b, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(stage, name), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		h := sha256.Sum256(b)
@@ -43,7 +43,7 @@ func publicationFixture(t *testing.T) (PublicationRequest, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(stage, "metadata.json"), b, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(stage, "metadata.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h := sha256.Sum256(b)
@@ -93,7 +93,7 @@ func TestPublicationDryRunAndRejectsExtraData(t *testing.T) {
 	if _, err := os.Stat(p.JournalPath); !os.IsNotExist(err) {
 		t.Fatal("dry run wrote journal", err)
 	}
-	if err := os.WriteFile(filepath.Join(stage, "extra"), []byte("preserve"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(stage, "extra"), []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p.DryRun = false
@@ -136,7 +136,7 @@ func TestPublicationRejectsSymlinkAndOversize(t *testing.T) {
 				}
 			case "metadata oversized":
 				b := make([]byte, (4<<20)+1)
-				if err := os.WriteFile(filepath.Join(stage, "metadata.json"), b, 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(stage, "metadata.json"), b, 0o600); err != nil {
 					t.Fatal(err)
 				}
 				h := sha256.Sum256(b)

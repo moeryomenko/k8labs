@@ -19,12 +19,12 @@ func offlineFixture(t *testing.T) (string, string, []byte) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "cache")
 	mirror := filepath.Join(parent, "mirror")
-	if err := os.MkdirAll(filepath.Join(mirror, "files"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(mirror, "files"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	data := []byte("artifact")
 	h := sha256.Sum256(data)
-	if err := os.WriteFile(filepath.Join(mirror, "files/a"), data, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(mirror, "files", "a"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return root, mirror, []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n", h))
@@ -59,10 +59,10 @@ func TestOfflineWarmAbsentMirrorAndPreview(t *testing.T) {
 	if got, reused, err := PreviewPopulation(context.Background(), root, "", lock); err != nil || !reused || got != dest {
 		t.Fatalf("preview %s %v %v", got, reused, err)
 	}
-	if err = os.WriteFile(filepath.Join(dest, "files/a"), []byte("damaged"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dest, "files", "a"), []byte("damaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.ReadFile(filepath.Join(dest, "files/a"))
+	before, err := os.ReadFile(filepath.Join(dest, "files", "a"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestOfflineWarmAbsentMirrorAndPreview(t *testing.T) {
 	if _, _, err = PreviewPopulation(context.Background(), root, "", lock); err == nil {
 		t.Fatal("corruption previewed as reusable")
 	}
-	after, err := os.ReadFile(filepath.Join(dest, "files/a"))
+	after, err := os.ReadFile(filepath.Join(dest, "files", "a"))
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("corruption modified: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestWarmReuseRejectsUnknownFilesAndLinkedLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := filepath.Join(dest, "unknown")
-	if err = os.WriteFile(extra, []byte("preserve"), 0600); err != nil {
+	if err = os.WriteFile(extra, []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = PopulateContext(context.Background(), root, "", lock); err == nil {
@@ -143,10 +143,10 @@ func TestPopulationAndPruneLeaseCancellation(t *testing.T) {
 }
 func TestOfflineRejectsLinkedMirrorAndLocks(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
-	if err := os.Rename(filepath.Join(mirror, "files/a"), filepath.Join(mirror, "files/real")); err != nil {
+	if err := os.Rename(filepath.Join(mirror, "files", "a"), filepath.Join(mirror, "files", "real")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("real", filepath.Join(mirror, "files/a")); err != nil {
+	if err := os.Symlink("real", filepath.Join(mirror, "files", "a")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := PopulateContext(context.Background(), root, mirror, lock); err == nil {
@@ -155,7 +155,7 @@ func TestOfflineRejectsLinkedMirrorAndLocks(t *testing.T) {
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("linked mirror created root")
 	}
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(mirror, filepath.Join(root, "locks")); err != nil {
@@ -171,10 +171,10 @@ func TestOfflineRejectsLinkedMirrorAndLocks(t *testing.T) {
 
 func TestFIFOLeaseAndArtifactAreRejected(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Mkfifo(filepath.Join(root, ".populate.lock"), 0600); err != nil {
+	if err := syscall.Mkfifo(filepath.Join(root, ".populate.lock"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -182,10 +182,10 @@ func TestFIFOLeaseAndArtifactAreRejected(t *testing.T) {
 	if _, err := PruneContext(ctx, root, strings.Repeat("a", 64), true); err == nil {
 		t.Fatal("FIFO lease accepted")
 	}
-	if err := os.Remove(filepath.Join(mirror, "files/a")); err != nil {
+	if err := os.Remove(filepath.Join(mirror, "files", "a")); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Mkfifo(filepath.Join(mirror, "files/a"), 0600); err != nil {
+	if err := syscall.Mkfifo(filepath.Join(mirror, "files", "a"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := ValidateMirror(mirror, lock); err == nil {

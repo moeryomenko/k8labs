@@ -67,7 +67,7 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 		return "", err
 	}
 	defer func() { _ = lease.Close() }()
-	if err = rootHandle.Mkdir("locks", 0700); err != nil && !os.IsExist(err) {
+	if err = rootHandle.Mkdir("locks", 0o700); err != nil && !os.IsExist(err) {
 		return "", err
 	}
 	stLocks, err := rootHandle.Lstat("locks")
@@ -130,7 +130,7 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 		if err = os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 			return err
 		}
-		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return err
 		}
@@ -171,7 +171,7 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 		return "", err
 	}
 	write := func(name string, data []byte) error {
-		f, err := os.OpenFile(filepath.Join(generation, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		f, err := os.OpenFile(filepath.Join(generation, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return err
 		}

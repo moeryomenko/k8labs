@@ -19,7 +19,7 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
-	if err := os.Mkdir(lease, 0700); err != nil {
+	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
@@ -75,7 +75,7 @@ func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
-	if err := os.Mkdir(lease, 0700); err != nil {
+	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
@@ -102,7 +102,7 @@ func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
-	if err := os.Mkdir(lease, 0700); err != nil {
+	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("../../foreign", filepath.Join(root, labLabel, "current")); err != nil {
@@ -132,7 +132,7 @@ func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
-	if err := os.Mkdir(lease, 0700); err != nil {
+	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
