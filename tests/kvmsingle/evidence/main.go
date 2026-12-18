@@ -159,8 +159,7 @@ func main() {
 	}
 	f, e := os.Open(os.Args[1])
 	if e == nil {
-		defer func() { _ = f.Close() }()
-		e = extract(f, os.Args[2])
+		e = errors.Join(extract(f, os.Args[2]), f.Close())
 	}
 	if e != nil {
 		fmt.Fprintln(os.Stderr, e)

@@ -447,8 +447,7 @@ func main() {
 	if *replayPath != "" {
 		f, err := os.Open(*replayPath)
 		if err == nil {
-			defer func() { _ = f.Close() }()
-			err = replay(f, os.Stdout)
+			err = errors.Join(replay(f, os.Stdout), f.Close())
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
