@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/vmvalidation"
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/moeryomenko/k8labs/internal/vmvalidation"
 )
 
 func main() {

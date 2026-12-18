@@ -4,11 +4,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/guestupgrade"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/moeryomenko/k8labs/internal/guestupgrade"
 )
 
 func main() {

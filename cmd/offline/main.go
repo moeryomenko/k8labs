@@ -3,10 +3,11 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/cache"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"os"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/cache"
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func main() {

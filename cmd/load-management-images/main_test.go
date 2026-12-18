@@ -5,12 +5,13 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/cache"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/moeryomenko/k8labs/internal/cache"
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func imageFixture(t *testing.T) (cache.Inventory, string, string) {

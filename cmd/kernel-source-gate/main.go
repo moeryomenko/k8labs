@@ -4,8 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/kernelsource"
 	"os"
+
+	"github.com/moeryomenko/k8labs/internal/kernelsource"
 )
 
 func main() {

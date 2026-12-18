@@ -6,13 +6,14 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
-	"go.yaml.in/yaml/v3"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const source = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"

@@ -7,15 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
-	"github.com/moeryomenko/k8labs/internal/tempfile"
-	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
+	"github.com/moeryomenko/k8labs/internal/lockfile"
+	"github.com/moeryomenko/k8labs/internal/tempfile"
+	"golang.org/x/sys/unix"
 )
 
 const base = "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed"

@@ -3,14 +3,15 @@ package main
 
 import (
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
-	"go.yaml.in/yaml/v3"
 	"io"
 	"net/url"
 	"os"
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
+	"go.yaml.in/yaml/v3"
 )
 
 type artifact struct {
