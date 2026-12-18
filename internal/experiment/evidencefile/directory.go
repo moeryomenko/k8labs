@@ -18,7 +18,7 @@ func PublishDir(destination string, files map[string][]byte) (err error) {
 	}
 	names := make([]string, 0, len(files))
 	for name := range files {
-		if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
+		if invalidDirectoryName(name) {
 			return errors.New("invalid artifact name")
 		}
 		names = append(names, name)
@@ -30,9 +30,13 @@ func PublishDir(destination string, files map[string][]byte) (err error) {
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(stage)) }()
 	for _, name := range names {
-		if err = os.WriteFile(filepath.Join(stage, name), files[name], 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(stage, name), files[name], 0o600); err != nil {
 			return err
 		}
 	}
 	return unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, destination, unix.RENAME_NOREPLACE)
+}
+
+func invalidDirectoryName(name string) bool {
+	return name == "" || name == "." || name == ".." || filepath.Base(name) != name
 }

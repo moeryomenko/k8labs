@@ -14,7 +14,7 @@ func ReadJSON(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = ValidateJSON(raw, limit); err != nil {
+	if err := ValidateJSON(raw, limit); err != nil {
 		return nil, err
 	}
 	return raw, nil
@@ -48,6 +48,10 @@ func jsonValue(dec *json.Decoder, depth int) error {
 	if !ok {
 		return nil
 	}
+	return decodeContainer(dec, depth, delim)
+}
+
+func decodeContainer(dec *json.Decoder, depth int, delim json.Delim) error {
 	switch delim {
 	case '{':
 		seen := map[string]bool{}
@@ -61,19 +65,19 @@ func jsonValue(dec *json.Decoder, depth int) error {
 				return errors.New("duplicate or invalid JSON key")
 			}
 			seen[name] = true
-			if err = jsonValue(dec, depth+1); err != nil {
+			if err := jsonValue(dec, depth+1); err != nil {
 				return err
 			}
 		}
 	case '[':
 		for dec.More() {
-			if err = jsonValue(dec, depth+1); err != nil {
+			if err := jsonValue(dec, depth+1); err != nil {
 				return err
 			}
 		}
 	default:
 		return errors.New("invalid JSON structure")
 	}
-	_, err = dec.Token()
+	_, err := dec.Token()
 	return err
 }

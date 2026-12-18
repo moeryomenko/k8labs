@@ -20,12 +20,16 @@ func ValidatePlacement(raw []byte) error {
 	}
 	seen := map[string]bool{}
 	for _, l := range r.Latencies {
-		if l.UID == "" || seen[l.UID] || l.Created.IsZero() || l.Scheduled.IsZero() || l.Scheduled.Before(l.Created) || l.Milliseconds != l.Scheduled.Sub(l.Created).Milliseconds() || l.Source != "kubernetes pod timestamps" || l.Precision != "1s" || l.Censored != (l.Scheduled.Sub(l.Created) < time.Second) {
+		if invalidPlacementLatency(seen, l) {
 			return fmt.Errorf("invalid or duplicate latency UID")
 		}
 		seen[l.UID] = true
 	}
 	return nil
+}
+
+func invalidPlacementLatency(seen map[string]bool, l placement.Latency) bool {
+	return l.UID == "" || seen[l.UID] || l.Created.IsZero() || l.Scheduled.IsZero() || l.Scheduled.Before(l.Created) || l.Milliseconds != l.Scheduled.Sub(l.Created).Milliseconds() || l.Source != "kubernetes pod timestamps" || l.Precision != "1s" || l.Censored != (l.Scheduled.Sub(l.Created) < time.Second)
 }
 
 // ValidatePlacementForFixture binds stable UID and creation timestamps to
@@ -39,7 +43,7 @@ func ValidatePlacementForFixture(raw, fixture []byte) error {
 		return err
 	}
 	var got placement.Result
-	if err = json.Unmarshal(raw, &got); err != nil {
+	if err := json.Unmarshal(raw, &got); err != nil {
 		return err
 	}
 	created := make(map[string]time.Time, len(want.Latencies))

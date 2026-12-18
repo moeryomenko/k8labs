@@ -20,11 +20,8 @@ func Publish(output string, data []byte, protected string) (result error) {
 		}
 	}
 	if dst, err := os.Lstat(output); err == nil {
-		if !dst.Mode().IsRegular() {
-			return fmt.Errorf("output is not a regular file")
-		}
-		if source != nil && os.SameFile(source, dst) {
-			return fmt.Errorf("output is the protected input")
+		if err := validateOutputIdentity(source, dst); err != nil {
+			return err
 		}
 	} else if !os.IsNotExist(err) {
 		return err
@@ -45,8 +42,18 @@ func Publish(output string, data []byte, protected string) (result error) {
 	if err = f.Sync(); err != nil {
 		return errors.Join(err, f.Close())
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
 	return os.Rename(name, output)
+}
+
+func validateOutputIdentity(source, dst os.FileInfo) error {
+	if !dst.Mode().IsRegular() {
+		return fmt.Errorf("output is not a regular file")
+	}
+	if source != nil && os.SameFile(source, dst) {
+		return fmt.Errorf("output is the protected input")
+	}
+	return nil
 }

@@ -13,7 +13,8 @@ func TestS03RequiredEvidenceRejectsLossAndBadChecksums(t *testing.T) {
 	payload := []byte("sample\n")
 	h := sha256.Sum256(payload)
 	artifact := Artifact{Name: "trace.jsonl", Observer: traceLabel, SHA256: hex.EncodeToString(h[:]), Data: payload}
-	good := []ObserverStatus{{Name: "trace", Complete: true}}
+	good := make([]ObserverStatus, 1, 2)
+	good[0] = ObserverStatus{Name: traceLabel, Complete: true}
 	if e := ValidateRequired(p, good, []Artifact{artifact}); e != nil {
 		t.Fatal(e)
 	}

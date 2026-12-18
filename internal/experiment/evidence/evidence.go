@@ -66,7 +66,7 @@ func ReadDescriptor(path string) (Descriptor, error) {
 	if e != nil {
 		return d, e
 	}
-	if e = release.Verify(d.Release); e != nil {
+	if e := release.Verify(d.Release); e != nil {
 		return d, e
 	}
 	if d.Version != "k8labs.simulation/v1" || d.Run == "" || d.Block != "b001" || d.Attempt != 1 || len(d.Cells) != 2 || d.Cells[0] != (Cell{ID: "p01", Profile: "least-allocated"}) || d.Cells[1] != (Cell{ID: "p02", Profile: "most-allocated"}) {
@@ -103,10 +103,10 @@ func WriteBytes(path string, b []byte) error {
 		_ = f.Close()
 		return e
 	}
-	if e = f.Close(); e != nil {
+	if e := f.Close(); e != nil {
 		return e
 	}
-	if e = os.Rename(name, path); e != nil {
+	if e := os.Rename(name, path); e != nil {
 		return e
 	}
 	d, e := os.Open(dir)
@@ -151,10 +151,10 @@ func WriteNewBytes(path string, b []byte) error {
 		_ = f.Close()
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
-	if err = os.Link(tmp, path); err != nil {
+	if err := os.Link(tmp, path); err != nil {
 		return err
 	}
 	d, err := os.Open(dir)
