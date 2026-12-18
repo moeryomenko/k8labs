@@ -37,7 +37,7 @@ func TestRequestTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/work", nil))
+	s.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/work", http.NoBody))
 	var data metricdata.ResourceMetrics
 	if err = reader.Collect(context.Background(), &data); err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func TestHTTPMixAndMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
-		r := httptest.NewRequest("GET", "/work", nil)
+		r := httptest.NewRequest("GET", "/work", http.NoBody)
 		r.Header.Set("X-Request-Id", string(rune('0'+i)))
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, r)
@@ -100,30 +100,30 @@ func TestHTTPMixAndMetrics(t *testing.T) {
 		t.Fatalf("read/write counts %d/%d", dep.reads, dep.writes)
 	}
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/work", nil)
+	r := httptest.NewRequest("GET", "/work", http.NoBody)
 	r.Header.Set("X-Workload-Mix", "unknown")
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 400 {
 		t.Fatalf("status %d", w.Code)
 	}
 	w = httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/meta", nil))
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/meta", http.NoBody))
 	if !strings.Contains(w.Body.String(), `"served":10`) || !strings.Contains(w.Body.String(), `"contract_version":"db-cache-mixed/v1"`) {
 		t.Fatal(w.Body.String())
 	}
 	dep.fail = true
 	w = httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/readyz", http.NoBody))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatal(w.Code)
 	}
 	w = httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/work", nil))
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/work", http.NoBody))
 	if w.Code != 500 {
 		t.Fatal(w.Code)
 	}
 	w = httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", http.NoBody))
 	if !strings.Contains(w.Body.String(), "bench_request_errors_total 1") {
 		t.Fatal(w.Body.String())
 	}
