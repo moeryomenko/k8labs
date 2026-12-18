@@ -1,5 +1,12 @@
 # sched-core-modes — cgroup-v2 scheduler mode study
 
+Live dispatch and prerequisite checks are gated pending an ownership-qualified
+adapter. Worker-execution commands below are historical. Use
+`experiments/run-matrix.sh --plan` for offline planning or `--simulate` for a
+fixed 1 ms synthetic run. Simulated results cannot qualify a campaign. Go matrix
+and worker interfaces accept injected ownership, cgroup and process adapters,
+but the CLI installs no live adapter.
+
 Controlled experiment for the five `cgroup_mode` values introduced by the
 sched-core-2026-08-17 series:
 

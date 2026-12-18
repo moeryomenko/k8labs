@@ -1,5 +1,13 @@
 # sched-core-delta — stock 7.3 versus the custom kernel
 
+Live matrix, host-steal and campaign dispatch are gated pending an
+ownership-qualified adapter. Worker-execution instructions below describe the
+historical protocol. `experiments/run-matrix.sh --plan` and `--simulate` provide
+offline planning and a fixed 1 ms synthetic run. Synthetic data cannot qualify
+a campaign. The Go worker accepts injected ownership, cgroup, governor and
+process adapters, but the CLI installs no live adapter. Ping-pong counter
+parsing and the synthetic interface are implemented, but a live reader is absent.
+
 Controlled comparison of the stock Fedora kernel and the k8labs comparison
 kernel for the scheduler changes in the `sched-core-2026-10-18` series. The
 question is not "is the custom kernel faster" in general, but which of the

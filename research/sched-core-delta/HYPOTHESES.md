@@ -3,7 +3,7 @@
 The source analysis covers 64 non-merge commits under the merge tag
 `sched-core-2026-10-18` (`cb95904b470d`). This document maps each group to an
 experiment, or states why the group is out of scope. The primary metrics and
-their expected directions are predeclared in `experiments/scenarios.py`; this
+their expected directions are predeclared in `internal/experiment/scenarios/delta-metrics.json`; this
 table is the human-readable rationale.
 
 ## Commit groups
