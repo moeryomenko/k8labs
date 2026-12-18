@@ -69,10 +69,14 @@ func ReadDescriptor(path string) (Descriptor, error) {
 	if e := release.Verify(d.Release); e != nil {
 		return d, e
 	}
-	if d.Version != "k8labs.simulation/v1" || d.Run == "" || d.Block != "b001" || d.Attempt != 1 || len(d.Cells) != 2 || d.Cells[0] != (Cell{ID: "p01", Profile: "least-allocated"}) || d.Cells[1] != (Cell{ID: "p02", Profile: "most-allocated"}) {
+	if invalidSimulationDescriptor(&d) {
 		return d, fmt.Errorf("invalid descriptor")
 	}
 	return d, nil
+}
+
+func invalidSimulationDescriptor(d *Descriptor) bool {
+	return d.Version != "k8labs.simulation/v1" || d.Run == "" || d.Block != "b001" || d.Attempt != 1 || len(d.Cells) != 2 || d.Cells[0] != (Cell{ID: "p01", Profile: "least-allocated"}) || d.Cells[1] != (Cell{ID: "p02", Profile: "most-allocated"})
 }
 func WriteJSON(path string, v any) error {
 	b, e := json.Marshal(v)

@@ -40,27 +40,11 @@ func validDigest(s string) bool {
 
 // Freeze copies and validates a snapshot, then returns canonical bytes and digest.
 func Freeze(input Binding) (resultBytes []byte, resultDigest string, resultErr error) {
-	if input.Format != "k8labs.binding/v1" || !validDigest(input.DesignDigest) || input.ClusterUID == "" || len(input.Workers) == 0 || len(input.Images) == 0 || len(input.Tools) == 0 || input.ClockSource == "" || input.ClockPrecision == "" {
+	if invalidBindingIdentity(&input) {
 		return nil, "", errors.New("incomplete binding")
 	}
-	input.Workers = append([]Worker(nil), input.Workers...)
-	sort.Slice(input.Workers, func(i, j int) bool { return input.Workers[i].Name < input.Workers[j].Name })
-	names, uids := map[string]bool{}, map[string]bool{}
-	for _, w := range input.Workers {
-		if invalidWorkerBinding(names, uids, w) {
-			return nil, "", errors.New("invalid worker identity")
-		}
-		names[w.Name], uids[w.UID] = true, true
-	}
-	for name, digest := range input.Images {
-		if name == "" || !validDigest(digest) {
-			return nil, "", fmt.Errorf("invalid image identity %q", name)
-		}
-	}
-	for name, digest := range input.Tools {
-		if name == "" || !validDigest(digest) {
-			return nil, "", fmt.Errorf("invalid tool identity %q", name)
-		}
+	if err := normalizeAndValidateBinding(&input); err != nil {
+		return nil, "", err
 	}
 	b, err := json.Marshal(input)
 	if err != nil {
@@ -69,6 +53,33 @@ func Freeze(input Binding) (resultBytes []byte, resultDigest string, resultErr e
 	b = append(b, '\n')
 	h := sha256.Sum256(b)
 	return b, hex.EncodeToString(h[:]), nil
+}
+
+func normalizeAndValidateBinding(input *Binding) error {
+	input.Workers = append([]Worker(nil), input.Workers...)
+	sort.Slice(input.Workers, func(i, j int) bool { return input.Workers[i].Name < input.Workers[j].Name })
+	names, uids := map[string]bool{}, map[string]bool{}
+	for _, w := range input.Workers {
+		if invalidWorkerBinding(names, uids, w) {
+			return errors.New("invalid worker identity")
+		}
+		names[w.Name], uids[w.UID] = true, true
+	}
+	for name, digest := range input.Images {
+		if name == "" || !validDigest(digest) {
+			return fmt.Errorf("invalid image identity %q", name)
+		}
+	}
+	for name, digest := range input.Tools {
+		if name == "" || !validDigest(digest) {
+			return fmt.Errorf("invalid tool identity %q", name)
+		}
+	}
+	return nil
+}
+
+func invalidBindingIdentity(input *Binding) bool {
+	return input.Format != "k8labs.binding/v1" || !validDigest(input.DesignDigest) || input.ClusterUID == "" || len(input.Workers) == 0 || len(input.Images) == 0 || len(input.Tools) == 0 || input.ClockSource == "" || input.ClockPrecision == ""
 }
 
 func invalidWorkerBinding(names, uids map[string]bool, w Worker) bool {
