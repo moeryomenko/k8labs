@@ -86,11 +86,11 @@ func TestHashVerificationAndForbiddenOptions(t *testing.T) {
 	}
 }
 func TestReproducibleRecipePins(t *testing.T) {
-	env := map[string]string{"TAR_OPTIONS": "--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name", "KBUILD_BUILD_TIMESTAMP": "Mon Oct 19 00:00:00 UTC 2026", "KBUILD_BUILD_USER": "k8labs", "KBUILD_BUILD_HOST": "k8labs-build"}
+	env := map[string]string{tarOptionsEnv: "--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name", "KBUILD_BUILD_TIMESTAMP": "Mon Oct 19 00:00:00 UTC 2026", "KBUILD_BUILD_USER": "k8labs", "KBUILD_BUILD_HOST": "k8labs-build"}
 	if err := validateRecipe(env, "%_buildtime 1792368000"); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateRecipe(map[string]string{"TAR_OPTIONS": ""}, ""); err == nil {
+	if err := validateRecipe(map[string]string{tarOptionsEnv: ""}, ""); err == nil {
 		t.Fatal("missing pins accepted")
 	}
 	if err := validateRecipe(env, ""); err == nil {
@@ -227,7 +227,7 @@ func TestRecordedKernelLockAndReleasePolicy(t *testing.T) {
 	if err = validateBuildOptions(doc.Options); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"TAR_OPTIONS": doc.Recipe.Tar, "KBUILD_BUILD_TIMESTAMP": doc.Recipe.Timestamp, "KBUILD_BUILD_USER": doc.Recipe.User, "KBUILD_BUILD_HOST": doc.Recipe.Host}
+	env := map[string]string{tarOptionsEnv: doc.Recipe.Tar, "KBUILD_BUILD_TIMESTAMP": doc.Recipe.Timestamp, "KBUILD_BUILD_USER": doc.Recipe.User, "KBUILD_BUILD_HOST": doc.Recipe.Host}
 	if err = validateRecipe(env, doc.Recipe.Macro); err != nil {
 		t.Fatal(err)
 	}

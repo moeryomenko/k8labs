@@ -146,7 +146,7 @@ func check(root string) error {
 		if safety.Builds != 2 || !safety.HSM || !safety.Approval {
 			return fmt.Errorf("kernel release policy is not pinned")
 		}
-		if err := validateRecipe(map[string]string{"TAR_OPTIONS": safety.Recipe.Tar, "KBUILD_BUILD_TIMESTAMP": safety.Recipe.Timestamp, "KBUILD_BUILD_USER": safety.Recipe.User, "KBUILD_BUILD_HOST": safety.Recipe.Host}, safety.Recipe.Macro); err != nil {
+		if err := validateRecipe(map[string]string{tarOptionsEnv: safety.Recipe.Tar, "KBUILD_BUILD_TIMESTAMP": safety.Recipe.Timestamp, "KBUILD_BUILD_USER": safety.Recipe.User, "KBUILD_BUILD_HOST": safety.Recipe.Host}, safety.Recipe.Macro); err != nil {
 			return err
 		}
 		if len(safety.ConfigHash) != 64 {
@@ -273,7 +273,7 @@ func main() {
 
 func validateRecipe(env map[string]string, macros string) error {
 	for _, v := range []string{"--mtime=@1792368000", "--owner=0", "--group=0", "--sort=name"} {
-		if !strings.Contains(env["TAR_OPTIONS"], v) {
+		if !strings.Contains(env[tarOptionsEnv], v) {
 			return fmt.Errorf("TAR_OPTIONS missing %s", v)
 		}
 	}
