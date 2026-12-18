@@ -1,6 +1,7 @@
 package cpuobserver
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -40,7 +41,7 @@ func TestInventoryPublishAndObserve(t *testing.T) {
 		t.Fatal("reassigned existing UID to another block")
 	}
 	after, err := os.ReadFile(path)
-	if err != nil || string(before) != string(after) {
+	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("failed update changed inventory")
 	}
 	empty := inv

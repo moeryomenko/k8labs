@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -27,7 +28,7 @@ func TestManifestScopeAndGoDeployment(t *testing.T) {
 	seen := map[string]bool{}
 	for {
 		var raw map[string]any
-		if err := d.Decode(&raw); err == io.EOF {
+		if err := d.Decode(&raw); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
 			t.Fatal(err)

@@ -38,7 +38,7 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 	h := Handler{Root: root, Node: "worker-a", Inventory: source}
 	for _, path := range []string{"/readyz", "/metrics", "/snapshot?uid=" + testUID} {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, http.NoBody))
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
@@ -47,7 +47,7 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatal("wrong run accepted")
 	}
@@ -57,7 +57,7 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 	p.Name = "replacement"
 	h.Inventory = LiveSource(clientFor(p), root, inv, "cpu-limits", "worker-a", "run-1")
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatal("replacement accepted")
 	}
