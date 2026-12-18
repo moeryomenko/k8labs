@@ -128,6 +128,8 @@ tasks:
     cmd: |
       cd "{{.PROJECT_ROOT}}"
       go test ./cmd/sched-core-delta-analysis ./internal/experiment/analysis
+      go test ./cmd/sched-core-matrix ./cmd/sched-core-execute ./internal/experiment/matrix ./internal/experiment/worker ./internal/experiment/scenarios ./internal/guest/tuning
+      bats research/sched-core-delta/tests/offline.bats
       uv run pytest -q "research/sched-core-delta/tests"
       python3 -m py_compile \
         "{{.EXPERIMENTS_DIR}}/scenarios.py" \

@@ -78,7 +78,7 @@ only on the custom kernel with the module unloaded (`custom-nogov`) and loaded
   the band; everything else is `inconclusive`. For a metric declared
   `equivalent`, an interval entirely outside the band is reported as
   `different` and is a failure of the null control.
-- Every claim is predeclared in `experiments/scenarios.py`. The analysis does
+- Every claim is predeclared in the frozen Go analyzer specifications. The analysis does
   not choose a metric after seeing the data.
 
 The default campaign is **cross-node**: the stock kernel runs on `md-0` and
@@ -98,8 +98,13 @@ task sched-core-delta-run                    # 3 blocks, 3 reps x 8 s
 task sched-core-delta-analyze                # latest run
 task sched-core-delta-report                 # analyze and write a report (OUT, default RESULTS-generated.md)
 task sched-core-delta-steal                  # governor contrast under host steal
-task sched-core-delta-test                   # pytest, py_compile, bash -n, shellcheck
+task sched-core-delta-test                   # Go tests and remaining worker tests
 ```
+
+The Go analyzer produces CSV, JSON and Markdown from saved inputs. It labels
+their provenance unverified and does not authorize a campaign verdict or live
+execution. Worker lifecycle and host-steal adapters remain unqualified; the
+historical live runner examples below are not an approval to operate a lab.
 
 Direct invocation, with a fixed run id so the arms land in one tree:
 
