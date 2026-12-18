@@ -44,11 +44,8 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 	for _, r := range b {
 		k := rowKey(r)
 		d, ok := known[k.cell]
-		if !ok || k.run == "" || k.block == "" || r[fieldPhase] != phase || r["status"] != statusComplete || d.Workload != r[valueWorkload] || d.Policy != r[valuePolicy] || d.Condition != r[valueCondition] {
-			return nil, errors.New("invalid mapping cell")
-		}
-		if _, ok := cells[k]; ok {
-			return nil, errors.New("duplicate mapping cell")
+		if err := validateMappingCell(phase, cells, r, k, &d, ok); err != nil {
+			return nil, err
 		}
 		if run != "" && run != k.run {
 			return nil, errors.New("mixed runs")
@@ -125,6 +122,16 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 		out = append(out, CgroupMapping{g.workload, g.policy, d.Request, d.Limit, value(v["pod_slice.cpu.weight"]), maxValue(v, "pod_slice"), value(v["container_leaf.cpu.weight"]), maxValue(v, "container_leaf")})
 	}
 	return out, nil
+}
+
+func validateMappingCell(phase string, cells map[key]design.Cell, r map[string]string, k key, d *design.Cell, ok bool) error {
+	if !ok || k.run == "" || k.block == "" || r[fieldPhase] != phase || r["status"] != statusComplete || d.Workload != r[valueWorkload] || d.Policy != r[valuePolicy] || d.Condition != r[valueCondition] {
+		return errors.New("invalid mapping cell")
+	}
+	if _, ok := cells[k]; ok {
+		return errors.New("duplicate mapping cell")
+	}
+	return nil
 }
 
 func validateCgroupParameter(r map[string]string) error {

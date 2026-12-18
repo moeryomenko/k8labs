@@ -131,6 +131,10 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 		}
 		byLevel[k][r["level"]] = append(byLevel[k][r["level"]], r)
 	}
+	return finalizeEvidenceCells(phase, synthetic, cells, byLevel)
+}
+
+func finalizeEvidenceCells(phase string, synthetic bool, cells map[key]*Cell, byLevel map[key]map[string][]map[string]string) ([]Cell, error) {
 	out := make([]Cell, 0, len(cells))
 	for k, cell := range cells {
 		if len(cell.Metrics) == 0 {
@@ -143,31 +147,7 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 				break
 			}
 		}
-		if len(selected) == 0 {
-			return nil, errors.New("cell missing cgroup evidence")
-		}
-		values := map[string]map[string]float64{}
-		for _, r := range selected {
-			recordCgroupParameter(cell, r)
-			if r["key"] == valueCpuMaxQuota && r[valueField] == "max" {
-				continue
-			}
-			v, e := numeric(r[valueField])
-			if e != nil {
-				return nil, e
-			}
-			if values[r["key"]] == nil {
-				values[r["key"]] = map[string]float64{}
-			}
-			if _, ok := values[r["key"]][r["window"]]; ok {
-				return nil, errors.New("duplicate cgroup sample")
-			}
-			values[r["key"]][r["window"]] = v
-		}
-		if err := collectCgroupDeltas(cell, values); err != nil {
-			return nil, err
-		}
-		if err := summarize(cell); err != nil {
+		if err := collectCellCgroupEvidence(cell, selected); err != nil {
 			return nil, err
 		}
 		out = append(out, *cell)
@@ -187,6 +167,37 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 		}
 	}
 	return out, nil
+}
+
+func collectCellCgroupEvidence(cell *Cell, selected []map[string]string) error {
+	if len(selected) == 0 {
+		return errors.New("cell missing cgroup evidence")
+	}
+	values := map[string]map[string]float64{}
+	for _, r := range selected {
+		recordCgroupParameter(cell, r)
+		if r["key"] == valueCpuMaxQuota && r[valueField] == "max" {
+			continue
+		}
+		v, e := numeric(r[valueField])
+		if e != nil {
+			return e
+		}
+		if values[r["key"]] == nil {
+			values[r["key"]] = map[string]float64{}
+		}
+		if _, ok := values[r["key"]][r["window"]]; ok {
+			return errors.New("duplicate cgroup sample")
+		}
+		values[r["key"]][r["window"]] = v
+	}
+	if err := collectCgroupDeltas(cell, values); err != nil {
+		return err
+	}
+	if err := summarize(cell); err != nil {
+		return err
+	}
+	return nil
 }
 
 func recordCgroupParameter(cell *Cell, r map[string]string) {

@@ -105,60 +105,13 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 			for k := range treat {
 				blockset[k] = true
 			}
-			blocks := []string{}
-			for b := range blockset {
-				blocks = append(blocks, b)
-			}
-			sort.Strings(blocks)
-			logs := []float64{}
-			for _, b := range blocks {
-				a, aok := ctrl[b]
-				z, zok := treat[b]
-				if !aok || !zok || a == nil || z == nil {
-					c.MissingBlocks = append(c.MissingBlocks, b)
-					continue
-				}
-				if *a <= 0 || *z <= 0 {
-					return nil, errors.New("nonpositive paired value")
-				}
-				v := math.Log(*z) - math.Log(*a)
-				if lower {
-					v = -v
-				}
-				logs = append(logs, v)
-				c.PairedBlocks = append(c.PairedBlocks, b)
+			logs, logsErr := collectPairedLogRatios(&c, ctrl, treat, lower, blockset)
+			if logsErr != nil {
+				return nil, logsErr
 			}
 			if len(c.MissingBlocks) == 0 && len(logs) >= 3 {
-				mean := 0.0
-				for _, v := range logs {
-					mean += v
-				}
-				mean /= float64(len(logs))
-				variance := 0.0
-				for _, v := range logs {
-					variance += (v - mean) * (v - mean)
-				}
-				se := math.Sqrt(variance / float64(len(logs)-1) / float64(len(logs)))
-				half := studentQuantile(.975, len(logs)-1) * se
-				est, low, high := math.Exp(mean), math.Exp(mean-half), math.Exp(mean+half)
-				if invalidRatioInterval(est, low, high) {
-					return nil, errors.New("nonfinite contrast interval")
-				}
-				c.Estimate, c.CILow, c.CIHigh = &est, &low, &high
-				p := 1.0
-				if se == 0 && mean != 0 {
-					p = 0
-				} else if se > 0 {
-					p = 2 * (1 - studentCDF(math.Abs(mean/se), len(logs)-1))
-				}
-				if synthetic {
-					c.PValue = &p
-					c.Decision = "inconclusive"
-				} else {
-					c.Decision = "unqualified descriptive"
-					if phase == modePilot {
-						c.Decision = "pilot descriptive"
-					}
+				if err := calculateContrastInterval(phase, synthetic, &c, logs); err != nil {
+					return nil, err
 				}
 			}
 			out = append(out, c)
@@ -177,6 +130,68 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 		}
 	}
 	return out, nil
+}
+
+func collectPairedLogRatios(c *Contrast, ctrl, treat map[string]*float64, lower bool, blockset map[string]bool) ([]float64, error) {
+	blocks := make([]string, 0, len(blockset))
+	for b := range blockset {
+		blocks = append(blocks, b)
+	}
+	sort.Strings(blocks)
+	logs := []float64{}
+	for _, b := range blocks {
+		a, aok := ctrl[b]
+		z, zok := treat[b]
+		if !aok || !zok || a == nil || z == nil {
+			c.MissingBlocks = append(c.MissingBlocks, b)
+			continue
+		}
+		if *a <= 0 || *z <= 0 {
+			return nil, errors.New("nonpositive paired value")
+		}
+		v := math.Log(*z) - math.Log(*a)
+		if lower {
+			v = -v
+		}
+		logs = append(logs, v)
+		c.PairedBlocks = append(c.PairedBlocks, b)
+	}
+	return logs, nil
+}
+
+func calculateContrastInterval(phase string, synthetic bool, c *Contrast, logs []float64) error {
+	mean := 0.0
+	for _, v := range logs {
+		mean += v
+	}
+	mean /= float64(len(logs))
+	variance := 0.0
+	for _, v := range logs {
+		variance += (v - mean) * (v - mean)
+	}
+	se := math.Sqrt(variance / float64(len(logs)-1) / float64(len(logs)))
+	half := studentQuantile(.975, len(logs)-1) * se
+	est, low, high := math.Exp(mean), math.Exp(mean-half), math.Exp(mean+half)
+	if invalidRatioInterval(est, low, high) {
+		return errors.New("nonfinite contrast interval")
+	}
+	c.Estimate, c.CILow, c.CIHigh = &est, &low, &high
+	p := 1.0
+	if se == 0 && mean != 0 {
+		p = 0
+	} else if se > 0 {
+		p = 2 * (1 - studentCDF(math.Abs(mean/se), len(logs)-1))
+	}
+	if synthetic {
+		c.PValue = &p
+		c.Decision = "inconclusive"
+	} else {
+		c.Decision = "unqualified descriptive"
+		if phase == modePilot {
+			c.Decision = "pilot descriptive"
+		}
+	}
+	return nil
 }
 
 func applyHolmDecision(f family, stopped bool, rank int, c *Contrast) bool {

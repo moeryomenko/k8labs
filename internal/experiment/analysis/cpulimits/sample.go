@@ -137,68 +137,80 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 					treat[c.BlockID] = *v
 				}
 			}
-			blockset := map[string]bool{}
-			for b := range ctrl {
-				blockset[b] = true
-			}
-			for b := range treat {
-				blockset[b] = true
-			}
-			blocks := []string{}
-			for b := range blockset {
-				blocks = append(blocks, b)
-			}
-			sort.Strings(blocks)
-			logs := []float64{}
-			for _, b := range blocks {
-				a, aok := ctrl[b]
-				z, zok := treat[b]
-				if !aok || !zok {
-					entry.MissingBlocks = append(entry.MissingBlocks, b)
-					continue
-				}
-				v := math.Log(z) - math.Log(a)
-				if lower {
-					v = -v
-				}
-				logs = append(logs, v)
-				entry.PairedBlocks = append(entry.PairedBlocks, b)
-			}
+			logs := collectSizingLogRatios(&entry, ctrl, treat, lower)
 			if len(entry.MissingBlocks) > 0 || len(logs) < 3 {
 				result.Status = "FAIL"
 				result.Scenarios = append(result.Scenarios, entry)
 				continue
 			}
-			mean := 0.0
-			for _, v := range logs {
-				mean += v
+			if err := estimateRequiredBlocks(f, &entry, logs); err != nil {
+				return SizingResult{}, err
 			}
-			mean /= float64(len(logs))
-			variance := 0.0
-			for _, v := range logs {
-				variance += (v - mean) * (v - mean)
-			}
-			variance /= float64(len(logs) - 1)
-			df := float64(len(logs) - 1)
-			z := normalQuantile(.05)
-			chi := math.Max(df*math.Pow(1-2/(9*df)+z*math.Sqrt(2/(9*df)), 3), 1e-12)
-			upper := math.Sqrt(df * variance / chi)
-			required := 3
-			if upper > 0 {
-				estimate := math.Pow((normalQuantile(1-.05/float64(f.size))+normalQuantile(.9))*upper/math.Log1p(f.margin), 2)
-				if estimate > float64(math.MaxInt) {
-					return SizingResult{}, errors.New("sample size overflow")
-				}
-				required = max(int(math.Ceil(estimate)), 3)
-			}
-			capped := min(required, 6)
-			entry.Status = statusComplete
-			entry.SDUpper = &upper
-			entry.RequiredBlocks = &required
-			entry.ConfirmatoryBlocks = &capped
-			entry.Underpowered = required > 6
 			result.Scenarios = append(result.Scenarios, entry)
 		}
 	}
 	return result, nil
+}
+
+func estimateRequiredBlocks(f family, entry *SizingScenario, logs []float64) error {
+	mean := 0.0
+	for _, v := range logs {
+		mean += v
+	}
+	mean /= float64(len(logs))
+	variance := 0.0
+	for _, v := range logs {
+		variance += (v - mean) * (v - mean)
+	}
+	variance /= float64(len(logs) - 1)
+	df := float64(len(logs) - 1)
+	z := normalQuantile(.05)
+	chi := math.Max(df*math.Pow(1-2/(9*df)+z*math.Sqrt(2/(9*df)), 3), 1e-12)
+	upper := math.Sqrt(df * variance / chi)
+	required := 3
+	if upper > 0 {
+		estimate := math.Pow((normalQuantile(1-.05/float64(f.size))+normalQuantile(.9))*upper/math.Log1p(f.margin), 2)
+		if estimate > float64(math.MaxInt) {
+			return errors.New("sample size overflow")
+		}
+		required = max(int(math.Ceil(estimate)), 3)
+	}
+	capped := min(required, 6)
+	entry.Status = statusComplete
+	entry.SDUpper = &upper
+	entry.RequiredBlocks = &required
+	entry.ConfirmatoryBlocks = &capped
+	entry.Underpowered = required > 6
+	return nil
+}
+
+func collectSizingLogRatios(entry *SizingScenario, ctrl, treat map[string]float64, lower bool) []float64 {
+	blockset := map[string]bool{}
+	for b := range ctrl {
+		blockset[b] = true
+	}
+	for b := range treat {
+		blockset[b] = true
+	}
+	blocks := make([]string, 0, len(blockset))
+	for b := range blockset {
+		blocks = append(blocks, b)
+	}
+	sort.Strings(blocks)
+	logs := []float64{}
+	for _, b := range blocks {
+		a, aok := ctrl[b]
+		z, zok := treat[b]
+		if !aok || !zok {
+			entry.MissingBlocks = append(entry.MissingBlocks, b)
+			continue
+		}
+		v := math.Log(z) - math.Log(a)
+		if lower {
+			v = -v
+		}
+		logs = append(logs, v)
+		entry.PairedBlocks = append(entry.PairedBlocks, b)
+	}
+	return logs
 }
