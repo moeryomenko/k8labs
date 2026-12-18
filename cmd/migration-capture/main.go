@@ -36,6 +36,7 @@ type revisionLookup func(context.Context, string) (string, error)
 func gitRevision(ctx context.Context, root string) (string, error) {
 	probe, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	// #nosec G702 -- The command is fixed to git rev-parse and root is passed as one -C argument.
 	head, err := exec.CommandContext(probe, "git", "-C", root, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return "", fmt.Errorf("inspect checkout: %w", err)
@@ -68,12 +69,22 @@ func generate(ctx context.Context, root, out string) (result error) {
 	if err != nil {
 		return err
 	}
+	// #nosec G703 -- The caller selects the exact new output path.
 	if _, err = os.Lstat(out); err == nil {
 		return fmt.Errorf("output already exists")
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "versions.lock.yaml"))
+	checkout, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := checkout.Close(); e != nil {
+			result = errors.Join(result, e)
+		}
+	}()
+	raw, err := checkout.ReadFile("versions.lock.yaml")
 	if err != nil {
 		return err
 	}
@@ -93,7 +104,7 @@ func generate(ctx context.Context, root, out string) (result error) {
 		}
 		return e
 	}
-	if err = addJSON("lock.json", map[string]any{"lock_version": 2, "canonical_json_bytes": len(canonical), "sha256": digest}); err != nil {
+	if err := addJSON("lock.json", map[string]any{"lock_version": 2, "canonical_json_bytes": len(canonical), "sha256": digest}); err != nil {
 		return err
 	}
 	plans, err := syntheticgen.LegacyPlans()
@@ -101,7 +112,7 @@ func generate(ctx context.Context, root, out string) (result error) {
 		return err
 	}
 	for name, v := range plans {
-		if err = addJSON("plans/"+name, v); err != nil {
+		if err := addJSON("plans/"+name, v); err != nil {
 			return err
 		}
 	}
@@ -110,7 +121,7 @@ func generate(ctx context.Context, root, out string) (result error) {
 		return err
 	}
 	for name, v := range findings {
-		if err = addJSON("findings/"+name, v); err != nil {
+		if err := addJSON("findings/"+name, v); err != nil {
 			return err
 		}
 	}
@@ -133,7 +144,7 @@ func generate(ctx context.Context, root, out string) (result error) {
 	if len(artifacts) != 22 {
 		return fmt.Errorf("internal capture expected 22 files, got %d", len(artifacts))
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	staging, err := os.MkdirTemp(filepath.Dir(out), ".migration-capture-")
@@ -145,19 +156,28 @@ func generate(ctx context.Context, root, out string) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, cleanup.Close()) }()
+	stage, err := os.OpenRoot(staging)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := stage.Close(); e != nil {
+			result = errors.Join(result, e)
+		}
+	}()
 	for name, data := range artifacts {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		path := filepath.Join(staging, filepath.FromSlash(name))
-		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		path := filepath.FromSlash(name)
+		if err := stage.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}
-		if err = os.WriteFile(path, data, 0600); err != nil {
+		if err := stage.WriteFile(path, data, 0o600); err != nil {
 			return err
 		}
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err = unix.Renameat2(unix.AT_FDCWD, staging, unix.AT_FDCWD, out, unix.RENAME_NOREPLACE); err != nil {

@@ -136,7 +136,7 @@ func TestCaptureRegeneratesAll22WithoutReadingReferences(t *testing.T) {
 		if e != nil {
 			return e
 		}
-		if e = compareFiles(filepath.ToSlash(name), a, b); e != nil {
+		if e := compareFiles(filepath.ToSlash(name), a, b); e != nil {
 			return e
 		}
 		count++
