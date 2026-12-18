@@ -1,5 +1,21 @@
 # Phase 1: Environment and Capability Gate
 
+Evaluate previously captured observations from the repository root:
+
+```sh
+go run ./cmd/cpu-phase1-gate --kind environment --input path/to/environment.json
+go run ./cmd/cpu-phase1-gate --kind cgroups --input path/to/cgroup-validation.json
+```
+
+The environment gate checks the recorded identities, CPU inventory, cgroup
+capabilities, tracing tools and scheduler tracepoints. The cgroup gate checks
+the recorded CPU request-to-weight and limit-to-quota mapping and counters.
+It assumes the standard kubelet shares-to-weight mapping and checks the
+recorded period. These are offline checks of supplied data, with unverified
+provenance. They do not discover a node or authorize live operations. The
+read-only `cpu-cgroup-fixture` command can inspect an explicitly supplied
+fixture hierarchy and inventory.
+
 ## Objective
 
 Establish machine-readable environment metadata and validate that all required cgroup, tracing, and scheduler instrumentation is available before running experiments.
