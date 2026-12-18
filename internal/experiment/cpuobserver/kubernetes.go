@@ -1,0 +1,226 @@
+package cpuobserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"regexp"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
+	klabels "k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/kubernetes"
+)
+
+// ExpectedPod is supplied by the owning runner after observing the Pod UID.
+// A name or label alone is not sufficient to authorize a target.
+type ExpectedPod struct {
+	UID    string
+	Name   string
+	RunID  string
+	CellID string
+}
+
+var podUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var crioID = regexp.MustCompile(`^cri-o://[0-9a-f]{64}$`)
+
+func directoryAt(root int, p string) (bool, error) {
+	fd, err := unix.Openat2(root, p, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	unix.Close(fd)
+	return true, nil
+}
+
+// KubernetesTargets obtains a fresh bounded Pod list from the explicitly
+// supplied client and selects only runner-authorized UIDs. It recognizes the
+// systemd/CRI-O layout only and rejects unsupported or ambiguous state. A list
+// does not prove continuity after it returns; live admission must fence identity
+// and account for collection loss independently.
+func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, namespace, node string, expected []ExpectedPod) ([]Target, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if client == nil || len(expected) == 0 || len(expected) > 256 || len(validation.IsDNS1123Label(namespace)) != 0 || len(validation.IsDNS1123Subdomain(node)) != 0 {
+		return nil, errors.New("explicit client, namespace, node and expected Pods are required")
+	}
+	wanted := map[string]ExpectedPod{}
+	runID := ""
+	for _, p := range expected {
+		if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.RunID == "" || p.CellID == "" || len(validation.IsValidLabelValue(p.RunID)) != 0 || len(validation.IsValidLabelValue(p.CellID)) != 0 {
+			return nil, errors.New("invalid expected Pod identity")
+		}
+		if _, ok := wanted[p.UID]; ok {
+			return nil, errors.New("duplicate expected UID")
+		}
+		if runID == "" {
+			runID = p.RunID
+		} else if runID != p.RunID {
+			return nil, errors.New("mixed expected run IDs")
+		}
+		wanted[p.UID] = p
+	}
+	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(fd)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	opts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.nodeName", node).String(), LabelSelector: klabels.Set{"cpu-limits.k8labs.io/run-id": runID}.AsSelector().String(), Limit: 500}
+	seenUID := map[string]bool{}
+	tokens := map[string]bool{}
+	revision := ""
+	var targets []Target
+	for page := 0; page < 32; page++ {
+		list, e := client.CoreV1().Pods(namespace).List(ctx, opts)
+		if e != nil {
+			return nil, e
+		}
+		if e = ctx.Err(); e != nil {
+			return nil, e
+		}
+		if list == nil || list.ResourceVersion == "" {
+			return nil, errors.New("Pod list lacks resource version")
+		}
+		if revision == "" {
+			revision = list.ResourceVersion
+		} else if revision != list.ResourceVersion {
+			return nil, errors.New("Pod list resource version changed")
+		}
+		if len(list.Items) > 500 {
+			return nil, errors.New("oversized Pod list page")
+		}
+		for _, pod := range list.Items {
+			id := string(pod.UID)
+			want, ok := wanted[id]
+			if !ok {
+				continue
+			}
+			if seenUID[id] {
+				return nil, errors.New("duplicate observed UID")
+			}
+			seenUID[id] = true
+			if pod.Namespace != namespace || pod.Name != want.Name || pod.Spec.NodeName != node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != want.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != want.CellID {
+				return nil, errors.New("Pod identity or state does not match expected")
+			}
+			readyConditions := 0
+			for _, condition := range pod.Status.Conditions {
+				if condition.Type == corev1.PodReady {
+					readyConditions++
+					if condition.Status != corev1.ConditionTrue {
+						return nil, errors.New("Pod is not ready")
+					}
+				}
+			}
+			if readyConditions != 1 {
+				return nil, errors.New("Pod readiness is absent or ambiguous")
+			}
+			qosPath := "kubepods.slice"
+			prefix := "kubepods"
+			switch pod.Status.QOSClass {
+			case corev1.PodQOSGuaranteed:
+			case corev1.PodQOSBurstable:
+				qosPath = path.Join(qosPath, "kubepods-burstable.slice")
+				prefix = "kubepods-burstable"
+			case corev1.PodQOSBestEffort:
+				qosPath = path.Join(qosPath, "kubepods-besteffort.slice")
+				prefix = "kubepods-besteffort"
+			default:
+				return nil, errors.New("unknown Pod QoS")
+			}
+			podPath := path.Join(qosPath, prefix+"-pod"+strings.ReplaceAll(id, "-", "_")+".slice")
+			for _, p := range []string{qosPath, podPath} {
+				ok, e := directoryAt(fd, p)
+				if e != nil {
+					return nil, e
+				}
+				if !ok {
+					return nil, fmt.Errorf("required cgroup directory missing: %s", p)
+				}
+			}
+			base := Target{UID: id, Namespace: namespace, Pod: pod.Name, QoS: string(pod.Status.QOSClass), CellID: want.CellID}
+			qosTarget := base
+			qosTarget.Level = "qos_slice"
+			qosTarget.Path = qosPath
+			targets = append(targets, qosTarget)
+			podTarget := base
+			podTarget.Level = "pod_slice"
+			podTarget.Path = podPath
+			targets = append(targets, podTarget)
+			if len(pod.Spec.Containers) == 0 || len(pod.Spec.Containers) != len(pod.Status.ContainerStatuses) {
+				return nil, errors.New("container inventory incomplete")
+			}
+			statuses := map[string]corev1.ContainerStatus{}
+			ids := map[string]bool{}
+			for _, s := range pod.Status.ContainerStatuses {
+				if _, ok := statuses[s.Name]; ok || !s.Ready || s.State.Running == nil || !crioID.MatchString(s.ContainerID) || ids[s.ContainerID] {
+					return nil, errors.New("ambiguous or unready container")
+				}
+				statuses[s.Name] = s
+				ids[s.ContainerID] = true
+			}
+			for _, container := range pod.Spec.Containers {
+				s, ok := statuses[container.Name]
+				if !ok {
+					return nil, errors.New("missing container status")
+				}
+				delete(statuses, container.Name)
+				scope := path.Join(podPath, "crio-"+strings.TrimPrefix(s.ContainerID, "cri-o://")+".scope")
+				exists, e := directoryAt(fd, scope)
+				if e != nil {
+					return nil, e
+				}
+				if !exists {
+					return nil, errors.New("container scope missing")
+				}
+				t := base
+				t.Container = container.Name
+				t.Level = "container_scope"
+				t.Path = scope
+				targets = append(targets, t)
+				leaf := path.Join(scope, "container")
+				exists, e = directoryAt(fd, leaf)
+				if e != nil {
+					return nil, e
+				}
+				if exists {
+					t.Level = "container_leaf"
+					t.Path = leaf
+					targets = append(targets, t)
+				}
+			}
+			if len(statuses) != 0 {
+				return nil, errors.New("unexpected container status")
+			}
+			if len(targets) > 1024 {
+				return nil, errors.New("too many cgroup targets")
+			}
+		}
+		if list.Continue == "" {
+			for id := range wanted {
+				if !seenUID[id] {
+					return nil, errors.New("expected Pod missing")
+				}
+			}
+			return targets, nil
+		}
+		if tokens[list.Continue] {
+			return nil, errors.New("repeated Pod list continuation")
+		}
+		tokens[list.Continue] = true
+		opts.Continue = list.Continue
+	}
+	return nil, errors.New("Pod list page limit exceeded")
+}
