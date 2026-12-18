@@ -42,7 +42,7 @@ func TestJournalTransitionsAndDirty(t *testing.T) {
 		t.Fatal("dirty journal allowed mutation")
 	}
 	info, err := os.Stat(s.Path)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v err %v", info, err)
 	}
 }

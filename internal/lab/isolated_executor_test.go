@@ -186,7 +186,7 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	adapter := &isolatedObservedAdapter{management: monitored(managementConfig), workload: monitored(workloadConfig)}
 	dir := t.TempDir()
 	locks := filepath.Join(dir, "locks")
-	if err = os.Mkdir(locks, 0700); err != nil {
+	if err = os.Mkdir(locks, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	executor := Executor{LeaseDir: locks, JournalPath: filepath.Join(dir, "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "isolated", Owner: owner, Adapter: adapter}
@@ -318,7 +318,7 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 	}
 	dir := t.TempDir()
 	locks := filepath.Join(dir, "locks")
-	if err = os.Mkdir(locks, 0700); err != nil {
+	if err = os.Mkdir(locks, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	executor := Executor{LeaseDir: locks, JournalPath: filepath.Join(dir, "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "isolated-restore", Owner: owner, Adapter: adapter}

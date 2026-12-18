@@ -69,7 +69,7 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 		}
 		hash := sha256.Sum256([]byte(s.Name))
 		path := filepath.Join(dir, fmt.Sprintf("%d-%x.lock", s.Level, hash))
-		fd, e := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0600)
+		fd, e := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0o600)
 		if e != nil {
 			lease.Release()
 			return nil, e

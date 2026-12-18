@@ -14,7 +14,7 @@ func StartMeasurement(path string, descriptor json.RawMessage) error {
 	if !json.Valid(descriptor) {
 		return errors.New("invalid measurement descriptor")
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}

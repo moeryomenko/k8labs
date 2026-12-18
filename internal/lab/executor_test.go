@@ -66,7 +66,7 @@ func executorFixture(t *testing.T, a *fakeAdapter) Executor {
 	t.Helper()
 	dir := t.TempDir()
 	locks := filepath.Join(dir, "locks")
-	if err := os.Mkdir(locks, 0700); err != nil {
+	if err := os.Mkdir(locks, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return Executor{LeaseDir: locks, JournalPath: filepath.Join(dir, "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "op", Owner: identity(), Adapter: a}

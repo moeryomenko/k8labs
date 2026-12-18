@@ -24,7 +24,7 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 	if sim == nil {
 		return fmt.Errorf("missing simulation")
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "locks"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "locks"), 0o700); err != nil {
 		return err
 	}
 	selected := ""

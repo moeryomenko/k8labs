@@ -25,7 +25,7 @@ func TestL01HealthyUpNoop(t *testing.T) {
 }
 func TestL02InspectionPreservesStaging(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "staging")
-	if err := os.WriteFile(p, []byte("intent"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("intent"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d, err := Decide(Inspect, identity(), Observation{Dirty: true})
