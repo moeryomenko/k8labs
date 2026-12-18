@@ -1,0 +1,85 @@
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestPilotSizingUnqualified(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+		raw, err := os.ReadFile(filepath.Join("../../testdata/migration/reference/synthetic/cpu-limits/pilot", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := -1
+		for i, col := range rows[0] {
+			if col == "synthetic" {
+				index = i
+			}
+		}
+		if index < 0 {
+			t.Fatal("missing fixture column")
+		}
+		for i := range rows {
+			rows[i] = append(rows[i][:index], rows[i][index+1:]...)
+		}
+		var b bytes.Buffer
+		w := csv.NewWriter(&b)
+		if err := w.WriteAll(rows); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), b.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := pilotSizing([]string{"--evidence-dir", dir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Status     string `json:"status"`
+		Admissible bool   `json:"admissible"`
+		Estimate   struct {
+			Status string `json:"status"`
+		} `json:"estimate"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "UNQUALIFIED" || result.Admissible || result.Estimate.Status != "COMPLETE" {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	out.Reset()
+	if err := pilotAnalysis([]string{"--evidence-dir", dir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Status     string `json:"status"`
+		Admissible bool   `json:"admissible"`
+		Contrasts  []struct {
+			Decision string `json:"decision"`
+		} `json:"contrasts"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "UNQUALIFIED" || report.Admissible || len(report.Contrasts) != 16 || report.Contrasts[0].Decision != "pilot descriptive" {
+		t.Fatalf("unexpected descriptive analysis: %+v", report)
+	}
+	if err := os.Remove(filepath.Join(dir, "metrics.csv")); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := pilotSizing([]string{"--evidence-dir", dir}, &out); err == nil || out.Len() != 0 {
+		t.Fatalf("missing input: err=%v output=%q", err, out.String())
+	}
+}

@@ -1,0 +1,64 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io"
+
+	analysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+)
+
+// pilotSizing reports descriptive historical calculations, never authorization.
+func pilotSizing(args []string, out io.Writer) error {
+	cells, err := readPilot(args, "pilot-sizing")
+	if err != nil {
+		return err
+	}
+	result, err := analysis.SizeUnqualifiedPilot(cells)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
+}
+
+func readPilot(args []string, command string) ([]analysis.Cell, error) {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	dir := f.String("evidence-dir", "", "")
+	if err := f.Parse(args); err != nil {
+		return nil, err
+	}
+	if *dir == "" || f.NArg() != 0 {
+		return nil, errors.New(command + " requires --evidence-dir")
+	}
+	var data [3][]byte
+	for i, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+		raw, err := evidencefile.ReadBeneath(*dir, name, 64<<20)
+		if err != nil {
+			return nil, err
+		}
+		data[i] = raw
+	}
+	return analysis.JoinUnqualifiedPilot(bytes.NewReader(data[0]), bytes.NewReader(data[1]), bytes.NewReader(data[2]))
+}
+
+func pilotAnalysis(args []string, out io.Writer) error {
+	cells, err := readPilot(args, "pilot-analysis")
+	if err != nil {
+		return err
+	}
+	contrasts, err := analysis.AnalyzeUnqualifiedPilot(cells)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(struct {
+		Status     string              `json:"status"`
+		Admissible bool                `json:"admissible"`
+		Phase      string              `json:"phase"`
+		Cells      []analysis.Cell     `json:"cells"`
+		Contrasts  []analysis.Contrast `json:"contrasts"`
+	}{"UNQUALIFIED", false, "pilot", cells, contrasts})
+}
