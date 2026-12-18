@@ -18,7 +18,7 @@ type inventorySource struct{ o DiskObservation }
 func (s inventorySource) Observe(context.Context) (DiskObservation, error) { return s.o, nil }
 func qcow(backing string) []byte {
 	b := make([]byte, 128+len(backing))
-	copy(b, []byte("QFI\xfb"))
+	copy(b, "QFI\xfb")
 	binary.BigEndian.PutUint32(b[4:8], 3)
 	if backing != "" {
 		binary.BigEndian.PutUint64(b[8:16], 128)

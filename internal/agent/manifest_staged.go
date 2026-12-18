@@ -48,6 +48,10 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 	if err != nil {
 		return err
 	}
+	return verifyStagedManifest(ctx, stateDir, root, manifest, info)
+}
+
+func verifyStagedManifest(ctx context.Context, stateDir string, root, manifest *os.File, info os.FileInfo) error {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 {
 		return errors.New("manifest must be private and owned by the caller")
@@ -60,16 +64,7 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 	if err != nil {
 		return err
 	}
-	if info.Size() != afterManifest.Size() || !info.ModTime().Equal(afterManifest.ModTime()) {
-		return errors.New("manifest changed while read")
-	}
-	if len(data) == 0 || len(data) > 1<<20 || !utf8.Valid(data) {
-		return errors.New("invalid manifest size or encoding")
-	}
-	if err = rejectDuplicateJSON(data); err != nil {
-		return err
-	}
-	if err = canonicalManifestKeys(data); err != nil {
+	if err := validateManifestBytes(info, data, afterManifest); err != nil {
 		return err
 	}
 	parsed, err := ReadManifest(bytes.NewReader(data))
@@ -85,6 +80,10 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 	if err != nil {
 		return err
 	}
+	return verifyStagedImages(ctx, stateDir, parsed, images, firmware)
+}
+
+func verifyStagedImages(ctx context.Context, stateDir string, parsed Manifest, images, firmware *os.File) error {
 	defer func() { _ = firmware.Close() }()
 	for key, entry := range parsed.Images {
 		const prefix = "/host-state/images/"
@@ -98,7 +97,7 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 		if entry.Path != filepath.Join(stateDir, "images", name) {
 			return fmt.Errorf("image path does not match key %q", key)
 		}
-		if err = verifyStagedFile(ctx, int(images.Fd()), name, entry.SHA256); err != nil {
+		if err := verifyStagedFile(ctx, int(images.Fd()), name, entry.SHA256); err != nil {
 			return fmt.Errorf("image %q: %w", key, err)
 		}
 	}
@@ -106,6 +105,22 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 		return errors.New("invalid firmware path")
 	}
 	return verifyStagedFile(ctx, int(firmware.Fd()), "CLOUDHV.fd", parsed.Firmware.SHA256)
+}
+
+func validateManifestBytes(info os.FileInfo, data []byte, afterManifest os.FileInfo) error {
+	if info.Size() != afterManifest.Size() || !info.ModTime().Equal(afterManifest.ModTime()) {
+		return errors.New("manifest changed while read")
+	}
+	if len(data) == 0 || len(data) > 1<<20 || !utf8.Valid(data) {
+		return errors.New("invalid manifest size or encoding")
+	}
+	if err := rejectDuplicateJSON(data); err != nil {
+		return err
+	}
+	if err := canonicalManifestKeys(data); err != nil {
+		return err
+	}
+	return nil
 }
 
 func openStaged(dir int, name string, directory bool) (*os.File, error) {
@@ -151,10 +166,14 @@ func verifyStagedFile(ctx context.Context, dir int, name, digest string) error {
 	if err != nil {
 		return err
 	}
+	return hashStagedFile(ctx, want, f, before)
+}
+
+func hashStagedFile(ctx context.Context, want []byte, f *os.File, before os.FileInfo) error {
 	h := sha256.New()
 	buf := make([]byte, 128*1024)
 	for {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		n, e := f.Read(buf)
@@ -184,60 +203,69 @@ func verifyStagedFile(ctx context.Context, dir int, name, digest string) error {
 func rejectDuplicateJSON(data []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	var scan func(int) error
-	scan = func(depth int) error {
-		if depth > 128 {
-			return errors.New("manifest nesting too deep")
-		}
-		tok, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		d, ok := tok.(json.Delim)
-		if !ok {
-			return nil
-		}
-		switch d {
-		case '{':
-			seen := map[string]bool{}
-			for dec.More() {
-				key, err := dec.Token()
-				if err != nil {
-					return err
-				}
-				name, ok := key.(string)
-				if !ok || seen[name] {
-					return errors.New("duplicate or invalid JSON key")
-				}
-				seen[name] = true
-				if err = scan(depth + 1); err != nil {
-					return err
-				}
-			}
-			end, err := dec.Token()
-			if err != nil || end != json.Delim('}') {
-				return errors.New("invalid JSON object")
-			}
-		case '[':
-			for dec.More() {
-				if err = scan(depth + 1); err != nil {
-					return err
-				}
-			}
-			end, err := dec.Token()
-			if err != nil || end != json.Delim(']') {
-				return errors.New("invalid JSON array")
-			}
-		default:
-			return errors.New("invalid JSON delimiter")
-		}
-		return nil
-	}
-	if err := scan(0); err != nil {
+	if err := scanJSONValue(dec, 0); err != nil {
 		return err
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return errors.New("invalid trailing manifest data")
+	}
+	return nil
+}
+
+func scanJSONValue(dec *json.Decoder, depth int) error {
+	if depth > 128 {
+		return errors.New("manifest nesting too deep")
+	}
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	d, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch d {
+	case '{':
+		return scanJSONObject(dec, depth)
+	case '[':
+		return scanJSONArray(dec, depth)
+	default:
+		return errors.New("invalid JSON delimiter")
+	}
+}
+
+func scanJSONObject(dec *json.Decoder, depth int) error {
+	seen := map[string]bool{}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, ok := key.(string)
+		if !ok || seen[name] {
+			return errors.New("duplicate or invalid JSON key")
+		}
+		seen[name] = true
+		if err := scanJSONValue(dec, depth+1); err != nil {
+			return err
+		}
+	}
+	end, err := dec.Token()
+	if err != nil || end != json.Delim('}') {
+		return errors.New("invalid JSON object")
+	}
+	return nil
+}
+
+func scanJSONArray(dec *json.Decoder, depth int) error {
+	for dec.More() {
+		if err := scanJSONValue(dec, depth+1); err != nil {
+			return err
+		}
+	}
+	end, err := dec.Token()
+	if err != nil || end != json.Delim(']') {
+		return errors.New("invalid JSON array")
 	}
 	return nil
 }
@@ -247,6 +275,10 @@ func canonicalManifestKeys(data []byte) error {
 	if err := json.Unmarshal(data, &top); err != nil || len(top) != 2 || top["images"] == nil || top["firmware"] == nil {
 		return errors.New("manifest requires canonical images and firmware fields")
 	}
+	return canonicalImageKeys(top)
+}
+
+func canonicalImageKeys(top map[string]json.RawMessage) error {
 	var images map[string]json.RawMessage
 	if err := json.Unmarshal(top["images"], &images); err != nil || len(images) == 0 {
 		return errors.New("invalid images object")

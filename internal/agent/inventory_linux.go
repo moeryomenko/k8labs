@@ -3,11 +3,13 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,27 +74,9 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 		}
 		return os.NewFile(uintptr(fd), path), nil
 	}
-	vmDir := ""
-	for _, candidate := range []string{"vms", "state/vms"} {
-		f, e := open(candidate)
-		if e != nil {
-			if errors.Is(e, os.ErrNotExist) {
-				continue
-			}
-			return result, e
-		}
-		info, e := f.Stat()
-		_ = f.Close()
-		if e != nil || !info.IsDir() {
-			return result, errors.New("invalid VM directory")
-		}
-		if vmDir != "" {
-			return result, errors.New("ambiguous VM directories")
-		}
-		vmDir = candidate
-	}
-	if vmDir == "" {
-		return result, errors.New("VM directory unavailable")
+	vmDir, vmDirErr := findVMDirectory(open)
+	if vmDirErr != nil {
+		return result, vmDirErr
 	}
 	result = VerifiedInventory{Owner: obs.Owner, ObservedAt: obs.ObservedAt, VMDirectory: vmDir}
 	uids, paths := map[string]bool{}, map[string]bool{}
@@ -130,18 +114,18 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 			version := binary.BigEndian.Uint32(header[4:8])
 			offset := binary.BigEndian.Uint64(header[8:16])
 			size := binary.BigEndian.Uint32(header[16:20])
-			if version != 2 && version != 3 || (offset == 0) != (size == 0) || size > 4096 || offset > uint64(info.Size()) || uint64(size) > uint64(info.Size())-offset {
-				_ = f.Close()
-				return VerifiedInventory{}, errors.New("invalid qcow2 backing header")
+			fileOffset, err := validateDiskBackingHeader(f, info, version, offset, size)
+			if err != nil {
+				return VerifiedInventory{}, err
 			}
 			if size == 0 {
 				_ = f.Close()
 				break
 			}
 			name := make([]byte, size)
-			_, e = f.ReadAt(name, int64(offset))
+			_, e = f.ReadAt(name, fileOffset)
 			_ = f.Close()
-			if e != nil || strings.ContainsRune(string(name), 0) || filepath.IsAbs(string(name)) {
+			if e != nil || bytes.ContainsRune(name, 0) || filepath.IsAbs(string(name)) {
 				return VerifiedInventory{}, errors.New("invalid backing path")
 			}
 			path = filepath.Clean(filepath.Join(filepath.Dir(path), string(name)))
@@ -153,4 +137,43 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 		result.Disks = append(result.Disks, item)
 	}
 	return result, nil
+}
+
+func validateDiskBackingHeader(f *os.File, info os.FileInfo, version uint32, offset uint64, size uint32) (int64, error) {
+	fileSize := info.Size()
+	if fileSize < 0 {
+		_ = f.Close()
+		return 0, errors.New("invalid qcow2 backing header")
+	}
+	if offset > math.MaxInt64 || version != 2 && version != 3 || (offset == 0) != (size == 0) || size > 4096 || offset > uint64(fileSize) || uint64(size) > uint64(fileSize)-offset {
+		_ = f.Close()
+		return 0, errors.New("invalid qcow2 backing header")
+	}
+	return int64(offset), nil
+}
+
+func findVMDirectory(open func(path string) (*os.File, error)) (string, error) {
+	vmDir := ""
+	for _, candidate := range []string{"vms", "state/vms"} {
+		f, e := open(candidate)
+		if e != nil {
+			if errors.Is(e, os.ErrNotExist) {
+				continue
+			}
+			return "", e
+		}
+		info, e := f.Stat()
+		_ = f.Close()
+		if e != nil || !info.IsDir() {
+			return "", errors.New("invalid VM directory")
+		}
+		if vmDir != "" {
+			return "", errors.New("ambiguous VM directories")
+		}
+		vmDir = candidate
+	}
+	if vmDir == "" {
+		return "", errors.New("VM directory unavailable")
+	}
+	return vmDir, nil
 }

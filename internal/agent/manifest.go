@@ -60,6 +60,10 @@ func verify(e Entry, expected string) error {
 	if !filepath.IsAbs(expected) || filepath.Clean(expected) != expected || e.Path != expected {
 		return errors.New("unexpected artifact path")
 	}
+	return verifyEntryDigest(e, expected)
+}
+
+func verifyEntryDigest(e Entry, expected string) error {
 	want, err := hex.DecodeString(e.SHA256)
 	if err != nil || len(want) != sha256.Size || hex.EncodeToString(want) != e.SHA256 {
 		return errors.New("invalid artifact digest")
