@@ -21,7 +21,7 @@ func boundedTestContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func releaseArchive(t *testing.T) (string, string) {
+func releaseArchive(t *testing.T) (archivePath, digest string) {
 	t.Helper()
 	files := map[string]string{
 		"config/manager/deployment.yaml":    deploymentFixture,

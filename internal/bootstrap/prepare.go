@@ -63,7 +63,7 @@ func Prepare(in Inputs) (Prepared, error) {
 
 func preparedFingerprint(plan Prepared) string {
 	hash := sha256.New()
-	values := [][]byte{plan.CoreComponents, plan.ProviderDeployment, plan.ProviderWebhooks, plan.ProviderRelease, plan.NetworkPolicy, []byte(plan.Corefile), []byte(plan.coreSourceDigest), []byte(plan.providerImage)}
+	values := append(make([][]byte, 0, 8+len(plan.Secrets)), [][]byte{plan.CoreComponents, plan.ProviderDeployment, plan.ProviderWebhooks, plan.ProviderRelease, plan.NetworkPolicy, []byte(plan.Corefile), []byte(plan.coreSourceDigest), []byte(plan.providerImage)}...)
 	values = append(values, plan.Secrets...)
 	for _, value := range values {
 		var size [8]byte

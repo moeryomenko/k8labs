@@ -246,6 +246,10 @@ func (b *KubectlBackend) Provider(ctx context.Context, tree ReleaseTree) error {
 	if tree != b.approved.ReleaseTree || !filepath.IsAbs(tree.Kustomization) || filepath.Clean(tree.Kustomization) != tree.Kustomization || tree.Kustomization != filepath.Join(tree.Root, "config", "release") || tree.fingerprint == "" || tree.sourceDigest != b.providerDigest {
 		return errors.New("invalid provider release tree")
 	}
+	return verifyProviderTree(b, ctx, tree)
+}
+
+func verifyProviderTree(b *KubectlBackend, ctx context.Context, tree ReleaseTree) error {
 	root, err := os.OpenRoot(tree.Root)
 	if err != nil {
 		return err

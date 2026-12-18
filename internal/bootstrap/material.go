@@ -42,6 +42,10 @@ func Credentials(m Material) ([][]byte, error) {
 			return nil, errors.New("invalid TLS input")
 		}
 	}
+	return buildCredentialManifests(m)
+}
+
+func buildCredentialManifests(m Material) ([][]byte, error) {
 	cfg, err := agent.ClientTLS(m.CA, m.ManagerCert, m.ManagerKey, m.ServerName)
 	if err != nil {
 		return nil, err

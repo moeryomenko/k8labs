@@ -19,6 +19,10 @@ func DiscoverHostEndpoint(ctx context.Context, contextName string, runner HostOb
 	if runner == nil || guard == nil || !kubeContext.MatchString(contextName) || !strings.HasPrefix(contextName, "kind-") || len(contextName) == len("kind-") {
 		return "", errors.New("explicit Kind target, observation runner and guard required")
 	}
+	return queryHostEndpoint(ctx, contextName, runner, guard)
+}
+
+func queryHostEndpoint(ctx context.Context, contextName string, runner HostObservationRunner, guard TargetGuard) (string, error) {
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.After(time.Now()) {
 		return "", errors.New("host observation requires a future deadline")

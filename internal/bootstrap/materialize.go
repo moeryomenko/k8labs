@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/moeryomenko/k8labs/internal/cancelio"
 )
 
 const (
@@ -40,6 +42,10 @@ func BindReleaseTree(ctx context.Context, plan Prepared, tree ReleaseTree) (Prep
 	if !filepath.IsAbs(tree.Root) || filepath.Clean(tree.Root) != tree.Root || tree.Kustomization != filepath.Join(tree.Root, "config", "release") {
 		return Prepared{}, errors.New("invalid release tree path")
 	}
+	return verifyReleaseFiles(ctx, plan, tree)
+}
+
+func verifyReleaseFiles(ctx context.Context, plan Prepared, tree ReleaseTree) (Prepared, error) {
 	root, err := os.OpenRoot(tree.Root)
 	if err != nil {
 		return Prepared{}, err
@@ -88,42 +94,50 @@ func MaterializeRelease(ctx context.Context, archive, destination, digest, image
 		return ReleaseTree{}, err
 	}
 	defer func() { _ = root.Close() }()
+	fingerprint, fingerprintErr := patchReleaseFiles(ctx, image, address, serverName, root)
+	if fingerprintErr != nil {
+		return ReleaseTree{}, fingerprintErr
+	}
+	return ReleaseTree{Root: source, Kustomization: filepath.Join(source, "config", "release"), fingerprint: fingerprint, sourceDigest: digest}, nil
+}
+
+func patchReleaseFiles(ctx context.Context, image, address, serverName string, root *os.Root) (string, error) {
 	deployment, err := readReleaseFile(root, providerDeploymentPath)
 	if err != nil {
-		return ReleaseTree{}, err
+		return "", err
 	}
 	webhooks, err := readReleaseFile(root, providerWebhooksPath)
 	if err != nil {
-		return ReleaseTree{}, err
+		return "", err
 	}
 	release, err := readReleaseFile(root, providerReleasePath)
 	if err != nil {
-		return ReleaseTree{}, err
+		return "", err
 	}
 	deployment, webhooks, err = PatchProvider(deployment, webhooks, image, address, serverName)
 	if err != nil {
-		return ReleaseTree{}, err
+		return "", err
 	}
 	release, err = FilterRelease(release)
 	if err != nil {
-		return ReleaseTree{}, err
+		return "", err
 	}
 	for _, item := range []struct {
 		path string
 		raw  []byte
 	}{{providerDeploymentPath, deployment}, {providerWebhooksPath, webhooks}, {providerReleasePath, release}} {
 		if err := ctx.Err(); err != nil {
-			return ReleaseTree{}, err
+			return "", err
 		}
 		if err := writeReleaseFile(root, item.path, item.raw); err != nil {
-			return ReleaseTree{}, err
+			return "", err
 		}
 	}
 	fingerprint, err := fingerprintRelease(ctx, root)
 	if err != nil {
-		return ReleaseTree{}, err
+		return "", err
 	}
-	return ReleaseTree{Root: source, Kustomization: filepath.Join(source, "config", "release"), fingerprint: fingerprint, sourceDigest: digest}, nil
+	return fingerprint, nil
 }
 
 func requireDeadline(ctx context.Context) error {
@@ -162,7 +176,11 @@ func fingerprintRelease(ctx context.Context, root *os.Root) (string, error) {
 		}
 		_, _ = hash.Write([]byte{1})
 		info, err := root.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > 1<<30 || total > (1<<30)-info.Size() {
+		if err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("invalid release entry %s", path)
+		}
+		fileSize := info.Size()
+		if fileSize < 0 || fileSize > 1<<30 || total > (1<<30)-fileSize {
 			return fmt.Errorf("invalid release entry %s", path)
 		}
 		stat, ok := info.Sys().(*syscall.Stat_t)
@@ -174,9 +192,9 @@ func fingerprintRelease(ctx context.Context, root *os.Root) (string, error) {
 			return err
 		}
 		defer func() { _ = f.Close() }()
-		binary.BigEndian.PutUint64(size[:], uint64(info.Size()))
+		binary.BigEndian.PutUint64(size[:], uint64(fileSize))
 		_, _ = hash.Write(size[:])
-		n, err := io.Copy(hash, io.LimitReader(contextReader{ctx: ctx, reader: f}, info.Size()+1))
+		n, err := io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), info.Size()+1))
 		if err != nil {
 			return err
 		}

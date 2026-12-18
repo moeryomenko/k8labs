@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/cancelio"
 )
 
 // Extract verifies the independently supplied digest, then extracts only
@@ -41,7 +43,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 		return "", errors.New("archive too large")
 	}
 	hash := sha256.New()
-	if _, err = io.Copy(hash, io.LimitReader(contextReader{ctx: ctx, reader: f}, (1<<30)+1)); err != nil {
+	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil {
 		return "", err
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != expected {
@@ -60,96 +62,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 		return "", err
 	}
 	defer func() { _ = root.Close() }()
-	process := func(write bool) (string, error) {
-		if _, e := f.Seek(0, io.SeekStart); e != nil {
-			return "", e
-		}
-		gz, e := gzip.NewReader(contextReader{ctx: ctx, reader: f})
-		if e != nil {
-			return "", e
-		}
-		defer func() { _ = gz.Close() }()
-		tr := tar.NewReader(io.LimitReader(gz, 1<<30))
-		top := ""
-		seen := map[string]bool{}
-		rootDirectory := false
-		count := 0
-		var total int64
-		for {
-			if e = ctx.Err(); e != nil {
-				return "", e
-			}
-			h, e := tr.Next()
-			if errors.Is(e, io.EOF) {
-				break
-			}
-			if e != nil {
-				return "", e
-			}
-			if h.Typeflag == tar.TypeXGlobalHeader {
-				continue
-			}
-			count++
-			if count > 100000 {
-				return "", errors.New("too many archive entries")
-			}
-			name := strings.TrimSuffix(h.Name, "/")
-			if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || path.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../") {
-				return "", errors.New("unsafe archive path")
-			}
-			component := strings.SplitN(name, "/", 2)[0]
-			if top == "" {
-				top = component
-			} else if top != component {
-				return "", errors.New("archive must contain one source root")
-			}
-			if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg {
-				return "", fmt.Errorf("unsupported archive member %q type %d", name, h.Typeflag)
-			}
-			if seen[name] {
-				return "", errors.New("duplicate archive path")
-			}
-			seen[name] = true
-			if name == top && h.Typeflag != tar.TypeDir {
-				return "", errors.New("archive root must be a directory")
-			}
-			if name == top && h.Typeflag == tar.TypeDir || strings.Contains(name, "/") {
-				rootDirectory = true
-			}
-			if h.Size < 0 || h.Size > 1<<30 || total > (1<<30)-h.Size {
-				return "", errors.New("archive content too large")
-			}
-			total += h.Size
-			if !write {
-				continue
-			}
-			if h.Typeflag == tar.TypeDir {
-				if e = root.MkdirAll(name, 0700); e != nil {
-					return "", e
-				}
-				continue
-			}
-			if e = root.MkdirAll(path.Dir(name), 0700); e != nil {
-				return "", e
-			}
-			out, e := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-			if e != nil {
-				return "", e
-			}
-			n, e := io.CopyN(out, tr, h.Size)
-			ce := out.Close()
-			if e == nil {
-				e = ce
-			}
-			if e != nil || n != h.Size {
-				return "", errors.New("archive member truncated")
-			}
-		}
-		if count == 0 || top == "" || !rootDirectory {
-			return "", errors.New("empty archive")
-		}
-		return top, nil
-	}
+	process := func(write bool) (string, error) { return processArchive(ctx, f, root, write) }
 	top, err := process(false)
 	if err != nil {
 		return "", err
@@ -170,7 +83,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 		return "", err
 	}
 	hash.Reset()
-	if _, err = io.Copy(hash, io.LimitReader(contextReader{ctx: ctx, reader: f}, (1<<30)+1)); err != nil || hex.EncodeToString(hash.Sum(nil)) != expected {
+	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil || hex.EncodeToString(hash.Sum(nil)) != expected {
 		return "", errors.New("archive changed during extraction")
 	}
 	info, err = root.Lstat(top)
@@ -180,14 +93,116 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 	return filepath.Join(destination, top), nil
 }
 
-type contextReader struct {
-	ctx    context.Context
-	reader io.Reader
+func processArchive(ctx context.Context, f *os.File, root *os.Root, write bool) (string, error) {
+	if _, e := f.Seek(0, io.SeekStart); e != nil {
+		return "", e
+	}
+	gz, e := gzip.NewReader(cancelio.Reader(ctx, f))
+	if e != nil {
+		return "", e
+	}
+	defer func() { _ = gz.Close() }()
+	tr := tar.NewReader(io.LimitReader(gz, 1<<30))
+	state := archiveState{seen: map[string]bool{}}
+	for {
+		if e := ctx.Err(); e != nil {
+			return "", e
+		}
+		h, e := tr.Next()
+		if errors.Is(e, io.EOF) {
+			break
+		}
+		if e != nil {
+			return "", e
+		}
+		if h.Typeflag == tar.TypeXGlobalHeader {
+			continue
+		}
+		name, err := state.accept(h)
+		if err != nil {
+			return "", err
+		}
+		if !write {
+			continue
+		}
+		if err := writeArchiveMember(root, tr, h, name); err != nil {
+			return "", err
+		}
+	}
+	if state.count == 0 || state.top == "" || !state.rootDirectory {
+		return "", errors.New("empty archive")
+	}
+	return state.top, nil
 }
 
-func (r contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
+type archiveState struct {
+	top           string
+	seen          map[string]bool
+	rootDirectory bool
+	count         int
+	total         int64
+}
+
+func (s *archiveState) accept(h *tar.Header) (string, error) {
+	s.count++
+	if s.count > 100000 {
+		return "", errors.New("too many archive entries")
 	}
-	return r.reader.Read(p)
+	name := strings.TrimSuffix(h.Name, "/")
+	if err := validateArchivePath(name); err != nil {
+		return "", err
+	}
+	component := strings.SplitN(name, "/", 2)[0]
+	if s.top == "" {
+		s.top = component
+	} else if s.top != component {
+		return "", errors.New("archive must contain one source root")
+	}
+	if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg {
+		return "", fmt.Errorf("unsupported archive member %q type %d", name, h.Typeflag)
+	}
+	if s.seen[name] {
+		return "", errors.New("duplicate archive path")
+	}
+	s.seen[name] = true
+	if name == s.top && h.Typeflag != tar.TypeDir {
+		return "", errors.New("archive root must be a directory")
+	}
+	if name == s.top && h.Typeflag == tar.TypeDir || strings.Contains(name, "/") {
+		s.rootDirectory = true
+	}
+	if h.Size < 0 || h.Size > 1<<30 || s.total > (1<<30)-h.Size {
+		return "", errors.New("archive content too large")
+	}
+	s.total += h.Size
+	return name, nil
+}
+
+func validateArchivePath(name string) error {
+	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || path.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../") {
+		return errors.New("unsafe archive path")
+	}
+	return nil
+}
+
+func writeArchiveMember(root *os.Root, tr *tar.Reader, h *tar.Header, name string) error {
+	if h.Typeflag == tar.TypeDir {
+		return root.MkdirAll(name, 0o700)
+	}
+	if err := root.MkdirAll(path.Dir(name), 0o700); err != nil {
+		return err
+	}
+	out, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, err := io.CopyN(out, tr, h.Size)
+	closeErr := out.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil || n != h.Size {
+		return errors.New("archive member truncated")
+	}
+	return nil
 }

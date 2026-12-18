@@ -75,6 +75,10 @@ func Corefile(text, address string) (string, error) {
 		}
 		return text[:line] + block + "\n" + text[end:], nil
 	}
+	return checkCorefileDirectives(text, a, block)
+}
+
+func checkCorefileDirectives(text string, a netip.Addr, block string) (string, error) {
 	for _, line := range strings.Split(text, "\n") {
 		line, _, _ = strings.Cut(line, "#")
 		fields := strings.Fields(line)
