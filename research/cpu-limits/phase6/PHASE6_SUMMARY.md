@@ -1,5 +1,7 @@
 # Phase 6 Summary: Future Work Topics
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](../phase4/GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
 **Status:** 6.1 and 6.2 delivered as Phase 7.1 and 7.4; 6.3, 6.4, 6.5, 6.6 not run  
 **Date:** October 26, 2026
 
@@ -49,14 +51,8 @@ configurations (75.1% had the worst p99 of the four).
 
 ### Implementation
 
-```bash
-cd phase6/6.1-latency-testing
-./check-wrk.sh
-./run-nginx-latency-test.sh
-python3 analyze-latency.py
-```
-
-**Status:** Ready to run
+The launchers now print an offline preview. For supplied wrk results and their
+required marker format, use [Phase 4–6 Go tools](../phase4/GO-TOOLS.md).
 
 ---
 
@@ -253,10 +249,7 @@ experiment was executed.
 ## Quick Reference
 
 ### Topic 6.1 (Complete)
-```bash
-cd phase6/6.1-latency-testing
-./run-nginx-latency-test.sh
-```
+The launcher prints an offline preview; see [Go tools](../phase4/GO-TOOLS.md).
 
 ### Topic 6.2 (Design)
 ```bash
@@ -287,11 +280,7 @@ cd phase6/6.5-multi-node
 ```
 
 ### Topic 6.6 (Design)
-```bash
-# Would be:
-cd phase6/6.6-memory-limits
-python3 run-memory-experiments.py
-```
+The memory-limit experiment is a design; there is no runnable Go command for it.
 
 ---
 
@@ -319,11 +308,8 @@ python3 run-memory-experiments.py
 
 ### If You Want Latency Data
 
-Run Topic 6.1:
-```bash
-cd phase6/6.1-latency-testing
-./check-wrk.sh && ./run-nginx-latency-test.sh
-```
+Review supplied recordings using [Go tools](../phase4/GO-TOOLS.md). The launcher
+prints a preview and does not collect new latency data.
 
 ### If You Have Node Access
 

@@ -48,89 +48,12 @@ Phase 6 provides frameworks and documentation for 6 advanced research topics tha
 
 ---
 
-## Quick Start
+## Offline tools
 
-### Check Prerequisites
-
-```bash
-cd phase6
-./check-prerequisites.sh
-```
-
-### Run Individual Topics
-
-```bash
-# Topic 6.1: Latency testing
-cd 6.1-latency-testing
-./run-nginx-latency-test.sh
-
-# Topic 6.2: BPF traces
-cd 6.2-bpf-traces
-./collect-traces.sh
-
-# Topic 6.3: Kernel tuning
-cd 6.3-kernel-tuning
-./run-tuning-experiments.sh
-
-# Topic 6.4: scx comparison
-cd 6.4-scx-comparison
-./compare-schedulers.sh
-
-# Topic 6.5: Multi-node fairness
-cd 6.5-multi-node
-./run-fairness-test.sh
-
-# Topic 6.6: Memory limits
-cd 6.6-memory-limits
-python3 run-memory-experiments.py
-```
-
----
-
-## Directory Structure
-
-```
-phase6/
-├── README.md                           ← You are here
-├── check-prerequisites.sh              ← Prerequisite checker
-│
-├── 6.1-latency-testing/                ← Real-world latency (nginx+wrk)
-│   ├── README.md
-│   ├── run-nginx-latency-test.sh
-│   ├── manifests/
-│   ├── wrk-scripts/
-│   └── analyze-latency.py
-│
-├── 6.2-bpf-traces/                     ← BPF correlation during throttling
-│   ├── README.md
-│   ├── collect-traces.sh
-│   ├── bpf-programs/
-│   └── analyze-correlation.py
-│
-├── 6.3-kernel-tuning/                  ← Kernel parameter experiments
-│   ├── README.md
-│   ├── run-tuning-experiments.sh
-│   ├── tuning-profiles/
-│   └── analyze-impact.py
-│
-├── 6.4-scx-comparison/                 ← Custom scheduler testing
-│   ├── README.md
-│   ├── compare-schedulers.sh
-│   ├── scx-configs/
-│   └── analyze-comparison.py
-│
-├── 6.5-multi-node/                     ← Multi-node fairness
-│   ├── README.md
-│   ├── run-fairness-test.sh
-│   ├── manifests/
-│   └── analyze-fairness.py
-│
-└── 6.6-memory-limits/                  ← Memory throttling research
-    ├── README.md
-    ├── run-memory-experiments.py
-    ├── workloads/
-    └── generate-memory-guide.py
-```
+See [Phase 4–6 Go tools](../phase4/GO-TOOLS.md) for previews and recorded
+trace, cgroup and latency analysis. The old unqualified live scripts are not
+an authorization to deploy workloads or run tracing. Phase 6 topics without
+an implemented Go command remain research designs.
 
 ---
 
