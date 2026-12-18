@@ -37,13 +37,13 @@ func PruneContext(ctx context.Context, root, active string, dry bool) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	lease, err := lockStore(ctx, root, !dry)
 	if err != nil && (!dry || !os.IsNotExist(err)) {
 		return nil, err
 	}
 	if lease != nil {
-		defer lease.Close()
+		defer func() { _ = lease.Close() }()
 	}
 	stLocks, err := r.Lstat("locks")
 	if os.IsNotExist(err) {
@@ -62,13 +62,13 @@ func PruneContext(ctx context.Context, root, active string, dry bool) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	defer locks.Close()
+	defer func() { _ = locks.Close() }()
 	dir, err := locks.Open(".")
 	if err != nil {
 		return nil, err
 	}
 	entries, err := dir.ReadDir(-1)
-	dir.Close()
+	_ = dir.Close()
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func PruneContext(ctx context.Context, root, active string, dry bool) ([]string,
 			return nil, err
 		}
 		err = rejectExtraFiles(generation, inv)
-		generation.Close()
+		_ = generation.Close()
 		if err != nil {
 			return nil, fmt.Errorf("unsafe generation %s: %w", id, err)
 		}
@@ -124,7 +124,7 @@ func PruneContext(ctx context.Context, root, active string, dry bool) ([]string,
 			return nil, err
 		}
 		err = f.Sync()
-		f.Close()
+		_ = f.Close()
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +227,7 @@ func removeKnownGeneration(locks *os.Root, id string) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	data, err := readFile(r, "lock.json")
 	if err != nil {
 		return err

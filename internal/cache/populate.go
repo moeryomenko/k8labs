@@ -61,12 +61,12 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 	if err != nil {
 		return "", err
 	}
-	defer rootHandle.Close()
+	defer func() { _ = rootHandle.Close() }()
 	lease, err := lockStore(ctx, root, true)
 	if err != nil {
 		return "", err
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	if err = rootHandle.Mkdir("locks", 0700); err != nil && !os.IsExist(err) {
 		return "", err
 	}
@@ -78,7 +78,7 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 	if err != nil {
 		return "", err
 	}
-	defer locks.Close()
+	defer func() { _ = locks.Close() }()
 	if st, e := locks.Lstat(i.Digest); e == nil {
 		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 			return "", fmt.Errorf("existing generation is not a real directory")
@@ -100,12 +100,12 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 	if err != nil {
 		return "", err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	work, err := os.MkdirTemp(root, ".populate-")
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(work)
+	defer func() { _ = os.RemoveAll(work) }()
 	generation := i.Directory(work)
 	if err = os.MkdirAll(generation, 0700); err != nil {
 		return "", err
@@ -118,7 +118,7 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		st, err := f.Stat()
 		if err != nil {
 			return err
@@ -247,7 +247,7 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 	if err != nil {
 		return "", err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	if err = dir.Sync(); err != nil {
 		return "", err
 	}
@@ -300,7 +300,7 @@ func ValidateMirror(mirror string, lock []byte) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	for _, a := range i.Artifacts {
 		if err := requireRegular(r, a.CachePath); err != nil {
 			return err
@@ -311,11 +311,11 @@ func ValidateMirror(mirror string, lock []byte) error {
 		}
 		st, err := f.Stat()
 		if err != nil {
-			f.Close()
+			_ = f.Close()
 			return err
 		}
 		if !st.Mode().IsRegular() {
-			f.Close()
+			_ = f.Close()
 			return fmt.Errorf("non-regular artifact %s", a.ID)
 		}
 		h := sha256.New()
@@ -395,7 +395,7 @@ func PreviewPopulation(ctx context.Context, root, mirror string, lock []byte) (s
 		if err != nil {
 			return "", false, err
 		}
-		defer lease.Close()
+		defer func() { _ = lease.Close() }()
 		if err := verifyWarm(root, i); err != nil {
 			return "", false, err
 		}
@@ -427,12 +427,12 @@ func verifyWarm(root string, i Inventory) error {
 	if err != nil {
 		return err
 	}
-	defer outer.Close()
+	defer func() { _ = outer.Close() }()
 	generation, err := outer.OpenRoot(filepath.Join("locks", i.Digest))
 	if err != nil {
 		return err
 	}
-	defer generation.Close()
+	defer func() { _ = generation.Close() }()
 	if err = rejectExtraFiles(generation, i); err != nil {
 		return fmt.Errorf("existing generation has unknown data: %w", err)
 	}

@@ -36,7 +36,7 @@ func readFile(r *os.Root, p string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func digestBlob(r *os.Root, dir, digest string, capture bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -172,12 +172,12 @@ func (i Inventory) Verify(root string) []string {
 	if err != nil {
 		return problems
 	}
-	defer outer.Close()
+	defer func() { _ = outer.Close() }()
 	r, err := outer.OpenRoot(path.Join("locks", i.Digest))
 	if err != nil {
 		return problems
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	lockBytes, err := readFile(r, "lock.json")
 	lockSum := sha256.Sum256(lockBytes)
 	if err != nil || hex.EncodeToString(lockSum[:]) != i.Digest {

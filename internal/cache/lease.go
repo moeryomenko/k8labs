@@ -19,7 +19,7 @@ func lockStore(ctx context.Context, root string, create bool) (*os.File, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	flags := syscall.O_CLOEXEC | syscall.O_NOFOLLOW | syscall.O_NONBLOCK | syscall.O_RDONLY
 	if create {
 		flags = syscall.O_CLOEXEC | syscall.O_NOFOLLOW | syscall.O_NONBLOCK | syscall.O_RDWR | syscall.O_CREAT
@@ -31,17 +31,17 @@ func lockStore(ctx context.Context, root string, create bool) (*os.File, error) 
 	f := os.NewFile(uintptr(fd), "cache lease")
 	info, err := f.Stat()
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !info.Mode().IsRegular() || !ok || st.Nlink != 1 {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("invalid cache lease file")
 	}
 	for {
 		if err := ctx.Err(); err != nil {
-			f.Close()
+			_ = f.Close()
 			return nil, err
 		}
 		err = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
@@ -49,7 +49,7 @@ func lockStore(ctx context.Context, root string, create bool) (*os.File, error) 
 			return f, nil
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
-			f.Close()
+			_ = f.Close()
 			return nil, err
 		}
 		timer := time.NewTimer(20 * time.Millisecond)
@@ -58,7 +58,7 @@ func lockStore(ctx context.Context, root string, create bool) (*os.File, error) 
 			if !timer.Stop() {
 				<-timer.C
 			}
-			f.Close()
+			_ = f.Close()
 			return nil, ctx.Err()
 		case <-timer.C:
 		}
@@ -93,7 +93,7 @@ func rejectGenerationLinks(root, digest string) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	return rejectLinks(r, filepath.Join("locks", digest))
 }
 

@@ -124,7 +124,7 @@ func (i Inventory) VerifyArtifacts(root string) (problems []string) {
 		}
 		stat, err := f.Stat()
 		if err != nil || !stat.Mode().IsRegular() {
-			f.Close()
+			_ = f.Close()
 			problems = append(problems, fmt.Sprintf("%s: not a regular file", a.ID))
 			continue
 		}

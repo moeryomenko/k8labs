@@ -121,7 +121,7 @@ func TestPopulationAndPruneLeaseCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	for _, fn := range []func(context.Context) error{func(ctx context.Context) error { _, e := PopulateContext(ctx, root, "", lock); return e }, func(ctx context.Context) error { _, _, e := PreviewPopulation(ctx, root, "", lock); return e }, func(ctx context.Context) error {
 		_, e := PruneContext(ctx, root, strings.Repeat("a", 64), false)
 		return e
