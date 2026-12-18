@@ -23,8 +23,8 @@ func TestSampleSizeTaskDoesNotCreateAdmissionArtifact(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
-		raw, err := os.ReadFile(filepath.Join("../../testdata/migration/reference/synthetic/cpu-limits/pilot", name))
+	for _, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "pilot", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestSampleSizeTaskDoesNotCreateAdmissionArtifact(t *testing.T) {
 		}
 		index := -1
 		for i, h := range rows[0] {
-			if h == "synthetic" {
+			if h == modeSynthetic {
 				index = i
 			}
 		}
@@ -71,7 +71,7 @@ func TestSampleSizeTaskDoesNotCreateAdmissionArtifact(t *testing.T) {
 		Status     string `json:"status"`
 		Admissible bool   `json:"admissible"`
 	}
-	if err = json.Unmarshal(raw, &result); err != nil || result.Status != "UNQUALIFIED" || result.Admissible {
+	if err = json.Unmarshal(raw, &result); err != nil || result.Status != statusUNQUALIFIED || result.Admissible {
 		t.Fatalf("result %s: %v", raw, err)
 	}
 	if _, err = os.Stat(filepath.Join(root, "sample-size.json")); !os.IsNotExist(err) {

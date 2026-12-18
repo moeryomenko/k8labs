@@ -36,7 +36,7 @@ func readPilot(args []string, command string) ([]analysis.Cell, string, error) {
 		return nil, "", errors.New(command + " requires --evidence-dir")
 	}
 	var data [3][]byte
-	for i, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for i, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
 		raw, err := evidencefile.ReadBeneath(*dir, name, 64<<20)
 		if err != nil {
 			return nil, "", err
@@ -74,5 +74,5 @@ func pilotAnalysis(args []string, out io.Writer) error {
 		Phase      string              `json:"phase"`
 		Cells      []analysis.Cell     `json:"cells"`
 		Contrasts  []analysis.Contrast `json:"contrasts"`
-	}{"UNQUALIFIED", false, "pilot", cells, contrasts})
+	}{statusUNQUALIFIED, false, "pilot", cells, contrasts})
 }

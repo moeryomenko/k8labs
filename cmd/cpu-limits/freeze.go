@@ -96,17 +96,17 @@ func writeFresh(root *os.File, relative string, data []byte) error {
 	if n != len(data) {
 		return io.ErrShortWrite
 	}
-	if err = f.Sync(); err != nil {
+	if err := f.Sync(); err != nil {
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
 	success = true
 	return nil
 }
 func freezeCommand(args []string, out io.Writer) error {
-	f := flag.NewFlagSet("freeze", flag.ContinueOnError)
+	f := flag.NewFlagSet(freezeLabel, flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	rootPath := f.String("data-root", "", "")
 	blockPath := f.String("blocks", "pilot/blocks.csv", "")
@@ -166,7 +166,7 @@ func freezeCommand(args []string, out io.Writer) error {
 		return err
 	}
 	data = append(data, '\n')
-	if err = writeFresh(dir, output, data); err != nil {
+	if err := writeFresh(dir, output, data); err != nil {
 		return err
 	}
 	n, err := out.Write(data)
@@ -176,7 +176,7 @@ func freezeCommand(args []string, out io.Writer) error {
 	if n != len(data) {
 		return io.ErrShortWrite
 	}
-	if result.Status != "PASS" {
+	if result.Status != statusPASS {
 		return errors.New("pilot calibration failed; policy is not eligible for admission")
 	}
 	return nil

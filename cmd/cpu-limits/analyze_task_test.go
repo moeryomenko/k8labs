@@ -23,8 +23,8 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
-		raw, err := os.ReadFile(filepath.Join("../../testdata/migration/reference/synthetic/cpu-limits/confirmatory", name))
+	for _, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "confirmatory", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 		}
 		idx := -1
 		for i, h := range rows[0] {
-			if h == "synthetic" {
+			if h == modeSynthetic {
 				idx = i
 			}
 		}
@@ -74,7 +74,7 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 		Admissible bool              `json:"admissible"`
 		Cells      []json.RawMessage `json:"cells"`
 	}
-	if err = json.Unmarshal(raw, &s); err != nil || s.Status != "UNQUALIFIED" || s.Admissible || len(s.Cells) != 108 {
+	if err = json.Unmarshal(raw, &s); err != nil || s.Status != statusUNQUALIFIED || s.Admissible || len(s.Cells) != 108 {
 		t.Fatalf("unexpected summary %v %+v", err, s)
 	}
 }

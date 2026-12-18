@@ -25,7 +25,7 @@ func pilotReport(args []string, out io.Writer) error {
 		return err
 	}
 	var p cpureport.Pilot
-	if err = json.Unmarshal(raw, &p); err != nil {
+	if err := json.Unmarshal(raw, &p); err != nil {
 		return err
 	}
 	report, err := cpureport.RenderPilot(p)

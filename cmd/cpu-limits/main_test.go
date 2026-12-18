@@ -17,7 +17,7 @@ import (
 
 func TestDesignLegacyOrderAndValidation(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"design", "--validate", "--json"}, &out); err != nil {
+	if err := run(context.Background(), []string{designLabel, "--validate", jsonFlag}, &out); err != nil {
 		t.Fatal(err)
 	}
 	var validation struct {
@@ -28,7 +28,7 @@ func TestDesignLegacyOrderAndValidation(t *testing.T) {
 		t.Fatalf("validation=%q err=%v", out.String(), err)
 	}
 	out.Reset()
-	if err := run(context.Background(), []string{"design", "--plan", "--json", "--blocks", "2", "--seed", "20261024"}, &out); err != nil {
+	if err := run(context.Background(), []string{designLabel, planFlag, jsonFlag, blocksFlag, "2", seedFlag, "20261024"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	want, err := os.ReadFile("../../testdata/migration/reference/plans/cpu-limits.json")
@@ -45,7 +45,7 @@ func TestDesignLegacyOrderAndValidation(t *testing.T) {
 	if !reflect.DeepEqual(a, b) {
 		t.Fatal("historical order differs")
 	}
-	for _, args := range [][]string{{"design"}, {"design", "--plan", "--validate"}, {"design", "--plan", "--blocks", "0"}} {
+	for _, args := range [][]string{{designLabel}, {designLabel, planFlag, "--validate"}, {designLabel, planFlag, blocksFlag, "0"}} {
 		if err := run(context.Background(), args, io.Discard); err == nil {
 			t.Fatalf("accepted %v", args)
 		}
@@ -54,11 +54,11 @@ func TestDesignLegacyOrderAndValidation(t *testing.T) {
 func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "dry-run")
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"dry-run", "--output-dir", dest}, &out); err != nil {
+	if err := run(context.Background(), []string{"dry-run", outputDirFlag, dest}, &out); err != nil {
 		t.Fatal(err)
 	}
 	for _, phase := range []string{"pilot", "confirmatory"} {
-		for _, file := range []string{"blocks.csv", "cgroups.csv", "metrics.csv"} {
+		for _, file := range []string{blocksCsvFile, cgroupsCSVFile, metricsCSVFile} {
 			f, err := os.Open(filepath.Join(dest, phase, file))
 			if err != nil {
 				t.Fatal(err)
@@ -70,7 +70,7 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 			if err = f.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if len(rows) < 2 || rows[0][len(rows[0])-1] != "synthetic" {
+			if len(rows) < 2 || rows[0][len(rows[0])-1] != modeSynthetic {
 				t.Fatal("missing synthetic marker")
 			}
 			for _, r := range rows[1:] {
@@ -138,7 +138,7 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 	if err != nil || !bytes.Contains(report, []byte("108 synthetic cells and 16 contrasts")) || !bytes.Contains(report, []byte("underpowered")) {
 		t.Fatalf("report=%q error=%v", report, err)
 	}
-	if err = run(context.Background(), []string{"dry-run", "--output-dir", dest}, io.Discard); err == nil {
+	if err = run(context.Background(), []string{"dry-run", outputDirFlag, dest}, io.Discard); err == nil {
 		t.Fatal("existing output accepted")
 	}
 	after, err := os.ReadFile(filepath.Join(dest, "analysis", "summary.json"))

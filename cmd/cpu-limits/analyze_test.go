@@ -13,17 +13,17 @@ func TestAnalyzeSyntheticAndUnqualifiedOutput(t *testing.T) {
 	fixture := "../../testdata/migration/reference/synthetic/cpu-limits/confirmatory"
 	dir := t.TempDir()
 	paths := make([]string, 3)
-	for i, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for i, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
 		paths[i] = filepath.Join(fixture, name)
 	}
 	args := func(dest string, synthetic bool) []string {
-		a := []string{"--blocks", paths[0], "--metrics", paths[1], "--cgroups", paths[2], "--output-dir", dest}
+		a := []string{blocksFlag, paths[0], "--metrics", paths[1], "--cgroups", paths[2], outputDirFlag, dest}
 		if synthetic {
 			a = append(a, "--synthetic")
 		}
 		return a
 	}
-	dest := filepath.Join(dir, "synthetic")
+	dest := filepath.Join(dir, modeSynthetic)
 	var out bytes.Buffer
 	if err := analyzeCommand(args(dest, true), &out); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestAnalyzeSyntheticAndUnqualifiedOutput(t *testing.T) {
 	if err := analyzeCommand(args(dest, true), &out); err == nil {
 		t.Fatal("overwrote output")
 	}
-	for i, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for i, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
 		raw, err := os.ReadFile(filepath.Join(fixture, name))
 		if err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func TestAnalyzeSyntheticAndUnqualifiedOutput(t *testing.T) {
 		}
 		index := -1
 		for j, h := range rows[0] {
-			if h == "synthetic" {
+			if h == modeSynthetic {
 				index = j
 			}
 		}
@@ -101,7 +101,7 @@ func TestAnalyzeSyntheticAndUnqualifiedOutput(t *testing.T) {
 			P        *float64 `json:"p_value"`
 		} `json:"contrasts"`
 	}
-	if err = json.Unmarshal(raw, &historical); err != nil || historical.Status != "UNQUALIFIED" || historical.Admissible || len(historical.Contrasts) != 16 || historical.Contrasts[0].Decision != "unqualified descriptive" || historical.Contrasts[0].P != nil {
+	if err = json.Unmarshal(raw, &historical); err != nil || historical.Status != statusUNQUALIFIED || historical.Admissible || len(historical.Contrasts) != 16 || historical.Contrasts[0].Decision != "unqualified descriptive" || historical.Contrasts[0].P != nil {
 		t.Fatalf("historical output: %+v %v", historical, err)
 	}
 }

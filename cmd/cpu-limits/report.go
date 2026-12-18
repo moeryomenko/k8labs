@@ -93,7 +93,7 @@ func reportCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = publishFresh(*output, []byte(rendered)); err != nil {
+	if err := publishFresh(*output, []byte(rendered)); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "wrote CPU-limits report")

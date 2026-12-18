@@ -27,10 +27,10 @@ type gateResult struct {
 }
 
 func inspectGate(rootPath string, focused bool) gateResult {
-	result := gateResult{Status: "FAIL", Focused: focused, Root: rootPath, Checks: []gateCheck{}}
+	result := gateResult{Status: statusFAIL, Focused: focused, Root: rootPath, Checks: []gateCheck{}}
 	fd, err := unix.Open(rootPath, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		result.Checks = append(result.Checks, gateCheck{"root", "FAIL", err.Error()})
+		result.Checks = append(result.Checks, gateCheck{"root", statusFAIL, err.Error()})
 		return result
 	}
 	root := os.NewFile(uintptr(fd), rootPath)
@@ -38,24 +38,24 @@ func inspectGate(rootPath string, focused bool) gateResult {
 	check := func(name, path string, read bool, mode os.FileMode) string {
 		f, e := openPilot(root, path)
 		if e != nil {
-			result.Checks = append(result.Checks, gateCheck{name, "FAIL", e.Error()})
+			result.Checks = append(result.Checks, gateCheck{name, statusFAIL, e.Error()})
 			return ""
 		}
 		defer func() { _ = f.Close() }()
 		info, e := f.Stat()
 		if e != nil || info.Mode().Perm()&mode == 0 {
-			result.Checks = append(result.Checks, gateCheck{name, "FAIL", "required permission unavailable"})
+			result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "required permission unavailable"})
 			return ""
 		}
 		if mode == 0o222 && unix.Faccessat(int(f.Fd()), "", unix.W_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) != nil {
-			result.Checks = append(result.Checks, gateCheck{name, "FAIL", "effective write access unavailable"})
+			result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "effective write access unavailable"})
 			return ""
 		}
 		value := ""
 		if read {
 			raw, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
 			if e != nil || len(raw) > 1<<20 || !utf8.Valid(raw) {
-				result.Checks = append(result.Checks, gateCheck{name, "FAIL", "read failed or input too large"})
+				result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "read failed or input too large"})
 				return ""
 			}
 			value = string(raw)
@@ -64,10 +64,10 @@ func inspectGate(rootPath string, focused bool) gateResult {
 		if mode == 0o222 {
 			detail += " (effective access only; no write attempted)"
 		}
-		result.Checks = append(result.Checks, gateCheck{name, "PASS", detail})
+		result.Checks = append(result.Checks, gateCheck{name, statusPASS, detail})
 		return value
 	}
-	controllers := check("cgroup_v2", "sys/fs/cgroup/cgroup.controllers", true, 0444)
+	controllers := check("cgroup_v2", controllersPath, true, 0o444)
 	controllerOK := false
 	for _, v := range strings.Fields(controllers) {
 		if v == "cpu" {
@@ -75,22 +75,22 @@ func inspectGate(rootPath string, focused bool) gateResult {
 		}
 	}
 	if controllerOK {
-		result.Checks = append(result.Checks, gateCheck{"cpu_controller", "PASS", "cpu controller enabled"})
+		result.Checks = append(result.Checks, gateCheck{"cpu_controller", statusPASS, "cpu controller enabled"})
 	} else {
-		result.Checks = append(result.Checks, gateCheck{"cpu_controller", "FAIL", "cpu controller unavailable"})
+		result.Checks = append(result.Checks, gateCheck{"cpu_controller", statusFAIL, "cpu controller unavailable"})
 	}
-	release := check("kernel_release", "proc/sys/kernel/osrelease", true, 0444)
-	if len(result.Checks) > 0 && result.Checks[len(result.Checks)-1].Status == "PASS" && strings.TrimSpace(release) == "" {
-		result.Checks[len(result.Checks)-1].Status = "FAIL"
+	release := check("kernel_release", kernelReleasePath, true, 0o444)
+	if len(result.Checks) > 0 && result.Checks[len(result.Checks)-1].Status == statusPASS && strings.TrimSpace(release) == "" {
+		result.Checks[len(result.Checks)-1].Status = statusFAIL
 		result.Checks[len(result.Checks)-1].Detail = "kernel release empty"
-	} else if result.Checks[len(result.Checks)-1].Status == "PASS" {
+	} else if result.Checks[len(result.Checks)-1].Status == statusPASS {
 		result.Checks[len(result.Checks)-1].Detail = strings.TrimSpace(release)
 	}
 	check("cgroup_mode_readable", "sys/kernel/debug/sched/cgroup_mode", true, 0o444)
 	check("base_slice_ns_readable", "sys/kernel/debug/sched/base_slice_ns", true, 0o444)
 	for _, name := range []string{"bpftrace", "perf", "wrk2"} {
 		found := ""
-		for _, dir := range []string{"usr/bin", "usr/local/bin", "bin"} {
+		for _, dir := range []string{"usr/bin", "usr/local/bin", binDir} {
 			f, e := openPilot(root, dir+"/"+name)
 			if e != nil {
 				continue
@@ -103,10 +103,10 @@ func inspectGate(rootPath string, focused bool) gateResult {
 				break
 			}
 		}
-		status := "FAIL"
+		status := statusFAIL
 		detail := name + " unavailable"
 		if found != "" {
-			status = "PASS"
+			status = statusPASS
 			detail = found
 		}
 		result.Checks = append(result.Checks, gateCheck{"command_" + name, status, detail})
@@ -118,10 +118,10 @@ func inspectGate(rootPath string, focused bool) gateResult {
 		check("cgroup_mode_writable", "sys/kernel/debug/sched/cgroup_mode", false, 0o222)
 		check("base_slice_ns_writable", "sys/kernel/debug/sched/base_slice_ns", false, 0o222)
 	}
-	result.Status = "PASS"
+	result.Status = statusPASS
 	for _, c := range result.Checks {
-		if c.Status != "PASS" {
-			result.Status = "FAIL"
+		if c.Status != statusPASS {
+			result.Status = statusFAIL
 			break
 		}
 	}
@@ -145,16 +145,20 @@ func gateCommand(args []string, out io.Writer) error {
 			return err
 		}
 	}
+	return writeGateResult(*path, result)
+}
+
+func writeGateResult(path string, result gateResult) error {
 	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	parent := filepath.Dir(*path)
-	if err = os.MkdirAll(parent, 0755); err != nil {
+	parent := filepath.Dir(path)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
-	if info, e := os.Lstat(*path); e == nil && !info.Mode().IsRegular() {
+	if info, e := os.Lstat(path); e == nil && !info.Mode().IsRegular() {
 		return errors.New("gate output is not a regular file")
 	} else if e != nil && !errors.Is(e, os.ErrNotExist) {
 		return e
@@ -175,10 +179,10 @@ func gateCommand(args []string, out io.Writer) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Rename(file.Name(), *path); err != nil {
+	if err := os.Rename(file.Name(), path); err != nil {
 		return err
 	}
-	if result.Status != "PASS" {
+	if result.Status != statusPASS {
 		return errors.New("runtime gate failed")
 	}
 	return nil

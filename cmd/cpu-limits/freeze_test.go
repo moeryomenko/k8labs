@@ -30,10 +30,10 @@ func makePilot(t *testing.T, root string) {
 			fmt.Fprintf(&groups, "r,b,%s,%s,container_leaf,%s,%s\n", id, v.window, v.key, v.value)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "blocks.csv"), []byte(blocks.String()), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, blocksCsvFile), []byte(blocks.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "cgroups.csv"), []byte(groups.String()), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, cgroupsCSVFile), []byte(groups.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -41,14 +41,14 @@ func TestFreezeProducesEvidenceAndNeverOverwrites(t *testing.T) {
 	root := t.TempDir()
 	makePilot(t, root)
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"freeze", "--data-root", root}, &out); err != nil {
+	if err := run(context.Background(), []string{freezeLabel, dataRootFlag, root}, &out); err != nil {
 		t.Fatal(err)
 	}
 	var p freeze.CPUPolicies
 	if err := json.Unmarshal(out.Bytes(), &p); err != nil {
 		t.Fatal(err)
 	}
-	if p.Status != "PASS" || len(p.Policies) != 4 {
+	if p.Status != statusPASS || len(p.Policies) != 4 {
 		t.Fatalf("policy=%+v", p)
 	}
 	rendered := map[string]freeze.CPUValues{}
@@ -62,7 +62,7 @@ func TestFreezeProducesEvidenceAndNeverOverwrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = run(context.Background(), []string{"freeze", "--data-root", root}, io.Discard); err == nil {
+	if err = run(context.Background(), []string{freezeLabel, dataRootFlag, root}, io.Discard); err == nil {
 		t.Fatal("overwrote prior freeze")
 	}
 	after, err := os.ReadFile(filepath.Join(root, "policies.json"))
@@ -71,14 +71,14 @@ func TestFreezeProducesEvidenceAndNeverOverwrites(t *testing.T) {
 	}
 }
 func TestFreezeFailsClosedOnMissingAndSyntheticInputs(t *testing.T) {
-	for _, tc := range []string{"missing", "synthetic", "symlink"} {
+	for _, tc := range []string{"missing", modeSynthetic, symlinkLabel} {
 		t.Run(tc, func(t *testing.T) {
 			root := t.TempDir()
 			if tc != "missing" {
 				makePilot(t, root)
 			}
-			if tc == "synthetic" {
-				p := filepath.Join(root, "pilot/blocks.csv")
+			if tc == modeSynthetic {
+				p := filepath.Join(root, "pilot", blocksCsvFile)
 				b, err := os.ReadFile(p)
 				if err != nil {
 					t.Fatal(err)
@@ -87,23 +87,23 @@ func TestFreezeFailsClosedOnMissingAndSyntheticInputs(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if tc == "symlink" {
-				p := filepath.Join(root, "pilot/cgroups.csv")
+			if tc == symlinkLabel {
+				p := filepath.Join(root, "pilot", cgroupsCSVFile)
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(filepath.Join(root, "pilot/blocks.csv"), p); err != nil {
+				if err := os.Symlink(filepath.Join(root, "pilot", blocksCsvFile), p); err != nil {
 					t.Fatal(err)
 				}
 			}
 			var out bytes.Buffer
-			if err := run(context.Background(), []string{"freeze", "--data-root", root}, &out); err == nil {
+			if err := run(context.Background(), []string{freezeLabel, dataRootFlag, root}, &out); err == nil {
 				t.Fatal("invalid pilot accepted")
 			}
 			var v struct {
 				Status string `json:"status"`
 			}
-			if err := json.Unmarshal(out.Bytes(), &v); err != nil || v.Status != "FAIL" {
+			if err := json.Unmarshal(out.Bytes(), &v); err != nil || v.Status != statusFAIL {
 				t.Fatalf("out=%q err=%v", out.String(), err)
 			}
 		})

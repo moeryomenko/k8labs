@@ -23,7 +23,7 @@ import (
 )
 
 func design(args []string, out io.Writer) error {
-	f := flag.NewFlagSet("design", flag.ContinueOnError)
+	f := flag.NewFlagSet(designLabel, flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	plan := f.Bool("plan", false, "")
 	validate := f.Bool("validate", false, "")
@@ -185,12 +185,12 @@ func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
 		return "", errors.New("invalid synthetic sizing")
 	}
 	counts := map[string]int{}
-	min, max := math.Inf(1), math.Inf(-1)
+	minValue, maxValue := math.Inf(1), math.Inf(-1)
 	for _, c := range summary.Contrasts {
 		counts[c.Decision]++
 		if c.Estimate != nil {
-			min = math.Min(min, *c.Estimate)
-			max = math.Max(max, *c.Estimate)
+			minValue = math.Min(minValue, *c.Estimate)
+			maxValue = math.Max(maxValue, *c.Estimate)
 		}
 	}
 	underpowered := 0
@@ -209,8 +209,8 @@ func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
 		parts = append(parts, fmt.Sprintf("%s: %d", k, counts[k]))
 	}
 	ratio := "unavailable"
-	if !math.IsInf(min, 0) {
-		ratio = fmt.Sprintf("%.3f to %.3f", min, max)
+	if !math.IsInf(minValue, 0) {
+		ratio = fmt.Sprintf("%.3f to %.3f", minValue, maxValue)
 	}
 	return fmt.Sprintf("SYNTHETIC DATA ONLY: this offline integration check is not a real measurement.\n\nThe generated confirmatory sample contains %d synthetic cells and %d contrasts. Decisions: %s. Observed contrast ratios range from %s. The synthetic pilot sizing marks %d of %d scenarios underpowered.\n\nSee summary.json for individual results and figures/performance-heatmap.svg for the contrast matrix. These results do not authorize a live or confirmatory run.\n", len(summary.Cells), len(summary.Contrasts), strings.Join(parts, ", "), ratio, underpowered, len(pilot.Scenarios)), nil
 }
@@ -242,7 +242,11 @@ func dryRun(ctx context.Context, outDir string) error {
 	artifacts["analysis/summary.md"] = []byte("# CPU-limits synthetic dry-run summary\n\n" + narrative)
 	artifacts["analysis/report.md"] = []byte("# CPU-limits synthetic dry-run report\n\n" + narrative)
 	artifacts["analysis/figures/performance-heatmap.svg"] = figure
-	if err = ctx.Err(); err != nil {
+	return publishDryRunArtifacts(ctx, dest, artifacts)
+}
+
+func publishDryRunArtifacts(ctx context.Context, dest string, artifacts map[string][]byte) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(dest), ".cpu-limits-dry-run-")
@@ -251,18 +255,18 @@ func dryRun(ctx context.Context, outDir string) error {
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 	for name, data := range artifacts {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		p := filepath.Join(stage, filepath.FromSlash(name))
-		if err = os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return err
 		}
-		if err = os.WriteFile(p, data, 0600); err != nil {
+		if err := os.WriteFile(p, data, 0o600); err != nil {
 			return err
 		}
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err = unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, dest, unix.RENAME_NOREPLACE); err != nil {
@@ -275,15 +279,15 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("choose design or dry-run")
 	}
 	switch args[0] {
-	case "design":
+	case designLabel:
 		return design(args[1:], out)
-	case "freeze":
+	case freezeLabel:
 		return freezeCommand(args[1:], out)
 	case "render":
 		return renderCommand(args[1:], out)
 	case "gate":
 		return gateCommand(args[1:], out)
-	case "schedule":
+	case scheduleLabel:
 		return scheduleCommand(args[1:], out)
 	case "plots":
 		return plotsCommand(args[1:], out)

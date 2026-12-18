@@ -25,7 +25,7 @@ func mappingCommand(args []string, out io.Writer) error {
 	cgroups := f.String("cgroups", "", "")
 	phase := f.String("phase", "", "")
 	output := f.String("output", "", "")
-	synthetic := f.Bool("synthetic", false, "")
+	synthetic := f.Bool(modeSynthetic, false, "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func mappingCommand(args []string, out io.Writer) error {
 		return err
 	}
 	raw = append(raw, '\n')
-	if err = publishFresh(*output, raw); err != nil {
+	if err := publishFresh(*output, raw); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d cgroup mapping rows\n", len(rows))
@@ -72,10 +72,10 @@ func publishFresh(output string, raw []byte) (result error) {
 	if err = tmp.Sync(); err != nil {
 		return errors.Join(err, tmp.Close())
 	}
-	if err = tmp.Close(); err != nil {
+	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err = unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, output, unix.RENAME_NOREPLACE); err != nil {
+	if err := unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, output, unix.RENAME_NOREPLACE); err != nil {
 		return err
 	}
 	cleanup.Published()

@@ -11,8 +11,8 @@ import (
 
 func TestPilotSizingUnqualified(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
-		raw, err := os.ReadFile(filepath.Join("../../testdata/migration/reference/synthetic/cpu-limits/pilot", name))
+	for _, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "pilot", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -22,7 +22,7 @@ func TestPilotSizingUnqualified(t *testing.T) {
 		}
 		index := -1
 		for i, col := range rows[0] {
-			if col == "synthetic" {
+			if col == modeSynthetic {
 				index = i
 			}
 		}
@@ -42,7 +42,7 @@ func TestPilotSizingUnqualified(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := pilotSizing([]string{"--evidence-dir", dir}, &out); err != nil {
+	if err := pilotSizing([]string{evidenceDirFlag, dir}, &out); err != nil {
 		t.Fatal(err)
 	}
 	var result struct {
@@ -55,18 +55,18 @@ func TestPilotSizingUnqualified(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Status != "UNQUALIFIED" || result.Admissible || result.Estimate.Status != "COMPLETE" {
+	if result.Status != statusUNQUALIFIED || result.Admissible || result.Estimate.Status != "COMPLETE" {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 	sizingFile := filepath.Join(dir, "unqualified-sizing.json")
-	if err := pilotSizing([]string{"--evidence-dir", dir, "--output", sizingFile}, &out); err != nil {
+	if err := pilotSizing([]string{evidenceDirFlag, dir, outputFlag, sizingFile}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if err := pilotSizing([]string{"--evidence-dir", dir, "--output", sizingFile}, &out); err == nil {
+	if err := pilotSizing([]string{evidenceDirFlag, dir, outputFlag, sizingFile}, &out); err == nil {
 		t.Fatal("overwrote sizing output")
 	}
 	out.Reset()
-	if err := pilotAnalysis([]string{"--evidence-dir", dir}, &out); err != nil {
+	if err := pilotAnalysis([]string{evidenceDirFlag, dir}, &out); err != nil {
 		t.Fatal(err)
 	}
 	var report struct {
@@ -79,7 +79,7 @@ func TestPilotSizingUnqualified(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != "UNQUALIFIED" || report.Admissible || len(report.Contrasts) != 16 || report.Contrasts[0].Decision != "pilot descriptive" {
+	if report.Status != statusUNQUALIFIED || report.Admissible || len(report.Contrasts) != 16 || report.Contrasts[0].Decision != "pilot descriptive" {
 		t.Fatalf("unexpected descriptive analysis: %+v", report)
 	}
 	summary := filepath.Join(dir, "summary.json")
@@ -87,14 +87,14 @@ func TestPilotSizingUnqualified(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := pilotReport([]string{"--summary-json", summary}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
+	if err := pilotReport([]string{"--summary-json", summary}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte(statusUNQUALIFIED)) {
 		t.Fatalf("pilot report: %v %s", err, out.String())
 	}
-	if err := os.Remove(filepath.Join(dir, "metrics.csv")); err != nil {
+	if err := os.Remove(filepath.Join(dir, metricsCSVFile)); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := pilotSizing([]string{"--evidence-dir", dir}, &out); err == nil || out.Len() != 0 {
+	if err := pilotSizing([]string{evidenceDirFlag, dir}, &out); err == nil || out.Len() != 0 {
 		t.Fatalf("missing input: err=%v output=%q", err, out.String())
 	}
 }

@@ -17,7 +17,7 @@ func TestPlotsCommandPublishesFreshFigures(t *testing.T) {
 	}
 	out := filepath.Join(dir, "figures")
 	var log bytes.Buffer
-	args := []string{"plots", "--input", input, "--output-dir", out}
+	args := []string{"plots", "--input", input, outputDirFlag, out}
 	if err := run(context.Background(), args, &log); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestPlotsRejectsInvalidWithoutPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "figures")
-	if err := run(context.Background(), []string{"plots", "--summary", input, "--output-dir", out}, &bytes.Buffer{}); err == nil {
+	if err := run(context.Background(), []string{"plots", "--summary", input, outputDirFlag, out}, &bytes.Buffer{}); err == nil {
 		t.Fatal("duplicate summary accepted")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {

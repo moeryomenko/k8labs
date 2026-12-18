@@ -12,8 +12,8 @@ import (
 
 func TestMappingCommand(t *testing.T) {
 	dir := t.TempDir()
-	b := filepath.Join(dir, "blocks.csv")
-	c := filepath.Join(dir, "cgroups.csv")
+	b := filepath.Join(dir, blocksCsvFile)
+	c := filepath.Join(dir, cgroupsCSVFile)
 	dst := filepath.Join(dir, "mapping.json")
 	blocks := "protocol,run_id,block_id,cell_id,phase,status,workload,policy,condition\ncpu-limits-v1,r,b,solo-cpu-bound-fit,pilot,complete,cpu-bound,fit,solo\n"
 	groups := "protocol,run_id,block_id,cell_id,level,window,key,value\ncpu-limits-v1,r,b,solo-cpu-bound-fit,container_leaf,end,cpu.weight,100\n"
@@ -22,7 +22,7 @@ func TestMappingCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	args := []string{"--blocks", b, "--cgroups", c, "--phase", "pilot", "--output", dst}
+	args := []string{blocksFlag, b, "--cgroups", c, "--phase", "pilot", outputFlag, dst}
 	var out bytes.Buffer
 	if err := mappingCommand(args, &out); err != nil {
 		t.Fatal(err)

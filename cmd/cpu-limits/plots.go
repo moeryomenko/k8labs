@@ -34,7 +34,7 @@ func plotsCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = evidencefile.PublishDir(*dest, figures); err != nil {
+	if err := evidencefile.PublishDir(*dest, figures); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d unqualified descriptive figures\n", len(figures))

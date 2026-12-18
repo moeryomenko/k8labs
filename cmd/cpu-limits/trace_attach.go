@@ -25,7 +25,7 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 		Protocol string          `json:"protocol"`
 		Rows     json.RawMessage `json:"trace_rows"`
 	}
-	if err = json.Unmarshal(raw, &input); err != nil {
+	if err := json.Unmarshal(raw, &input); err != nil {
 		return err
 	}
 	if input.Protocol != "cpu-limits-v1" || len(input.Rows) == 0 || string(input.Rows) == "null" {
@@ -40,18 +40,15 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 		Timestamp *uint64 `json:"ts_ns"`
 		PID       *uint64 `json:"pid"`
 	}
-	if err = json.Unmarshal(input.Rows, &rows); err != nil {
+	if err := json.Unmarshal(input.Rows, &rows); err != nil {
 		return err
 	}
 	if len(rows) > 1000000 {
 		return errors.New("too many trace rows")
 	}
 	known := map[traceKey]bool{}
-	for _, c := range cells {
-		if !traceIdentity.MatchString(c.RunID) || !traceIdentity.MatchString(c.BlockID) || !traceIdentity.MatchString(c.CellID) {
-			return errors.New("invalid cell identity")
-		}
-		known[traceKey{c.RunID, c.BlockID, c.CellID}] = true
+	if err := collectTraceIdentities(cells, known); err != nil {
+		return err
 	}
 	for _, r := range rows {
 		block := r.Block
@@ -67,5 +64,16 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 	}
 	summary["trace_rows"] = input.Rows
 	summary["trace_qualification"] = json.RawMessage(`"UNQUALIFIED: PID binding, loss and continuous ownership are not established by this join"`)
+	return nil
+}
+
+func collectTraceIdentities(cells []analysis.Cell, known map[traceKey]bool) error {
+	for i := range cells {
+		c := &cells[i]
+		if !traceIdentity.MatchString(c.RunID) || !traceIdentity.MatchString(c.BlockID) || !traceIdentity.MatchString(c.CellID) {
+			return errors.New("invalid cell identity")
+		}
+		known[traceKey{c.RunID, c.BlockID, c.CellID}] = true
+	}
 	return nil
 }

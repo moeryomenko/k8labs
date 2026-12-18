@@ -9,10 +9,10 @@ import (
 
 func TestSchedulePreservesPositionsUnderFilters(t *testing.T) {
 	var all, filtered bytes.Buffer
-	if err := run(context.Background(), []string{"schedule", "--blocks", "2", "--seed", "20261024"}, &all); err != nil {
+	if err := run(context.Background(), []string{scheduleLabel, blocksFlag, "2", seedFlag, "20261024"}, &all); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(context.Background(), []string{"schedule", "--blocks", "2", "--seed", "20261024", "--workload", "cpu-bound", "--condition", "solo"}, &filtered); err != nil {
+	if err := run(context.Background(), []string{scheduleLabel, blocksFlag, "2", seedFlag, "20261024", workloadFlag, "cpu-bound", "--condition", "solo"}, &filtered); err != nil {
 		t.Fatal(err)
 	}
 	allLines := strings.Split(strings.TrimSpace(all.String()), "\n")
@@ -34,7 +34,7 @@ func TestSchedulePreservesPositionsUnderFilters(t *testing.T) {
 	}
 }
 func TestScheduleRejectsInvalidWithoutOutput(t *testing.T) {
-	for _, args := range [][]string{{"schedule", "--blocks", "0"}, {"schedule", "--workload", "bad"}, {"schedule", "--condition", "bad"}} {
+	for _, args := range [][]string{{scheduleLabel, blocksFlag, "0"}, {scheduleLabel, workloadFlag, "bad"}, {scheduleLabel, "--condition", "bad"}} {
 		var out bytes.Buffer
 		if err := run(context.Background(), args, &out); err == nil || out.Len() != 0 {
 			t.Fatal("invalid schedule accepted")

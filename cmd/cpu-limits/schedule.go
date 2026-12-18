@@ -11,7 +11,7 @@ import (
 
 // scheduleCommand emits order only; dispatch still requires independent admission.
 func scheduleCommand(args []string, out io.Writer) error {
-	f := flag.NewFlagSet("schedule", flag.ContinueOnError)
+	f := flag.NewFlagSet(scheduleLabel, flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	blocks := f.Int("blocks", 1, "")
 	seed := f.Int64("seed", 20261024, "")
@@ -29,13 +29,17 @@ func scheduleCommand(args []string, out io.Writer) error {
 	if *condition != "" && *condition != "solo" && *condition != "contention" {
 		return errors.New("unknown condition")
 	}
-	orders, err := cpulimits.HistoricalOrder(*blocks, *seed)
+	return writeHistoricalSchedule(out, *blocks, *seed, *workload, *condition)
+}
+
+func writeHistoricalSchedule(out io.Writer, blocks int, seed int64, workload, condition string) error {
+	orders, err := cpulimits.HistoricalOrder(blocks, seed)
 	if err != nil {
 		return err
 	}
 	for i, block := range orders {
 		for j, cell := range block {
-			if *workload != "" && cell.Workload != *workload || *condition != "" && cell.Condition != *condition {
+			if workload != "" && cell.Workload != workload || condition != "" && cell.Condition != condition {
 				continue
 			}
 			if _, err = fmt.Fprintf(out, "%d\t%d\t%s\n", i+1, j+1, cell.ID); err != nil {

@@ -14,7 +14,7 @@ func TestReportCommandSyntheticAndFreshOutput(t *testing.T) {
 	if err := os.WriteFile(md, []byte("Summary"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"--summary-json", "../../testdata/migration/reference/synthetic/cpu-limits/analysis/summary.json", "--summary-md", md, "--output", dst}
+	args := []string{"--summary-json", "../../testdata/migration/reference/synthetic/cpu-limits/analysis/summary.json", "--summary-md", md, outputFlag, dst}
 	var out bytes.Buffer
 	if err := reportCommand(args, &out); err != nil {
 		t.Fatal(err)
