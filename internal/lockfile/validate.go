@@ -44,9 +44,8 @@ func Validate(raw []byte) error {
 		return fmt.Errorf("invalid provider source")
 	}
 	sourceURL, ok := source["url"].(string)
-	parsedSource, sourceErr := url.Parse(sourceURL)
-	if !ok || sourceErr != nil || parsedSource.Scheme != "https" || parsedSource.Host == "" || parsedSource.User != nil {
-		return fmt.Errorf("provider source url must use HTTPS")
+	if err := validateProviderURL(ok, sourceURL); err != nil {
+		return err
 	}
 	sourceDigest, ok := source["sha256"].(string)
 	if !ok || !digest.MatchString(sourceDigest) {
@@ -88,11 +87,8 @@ func Validate(raw []byte) error {
 				return fmt.Errorf("duplicate artifact id: %s", id)
 			}
 			path, ok := item["cache_path"].(string)
-			if !ok || path == "" || filepath.IsAbs(path) || hasParent(path) {
-				return fmt.Errorf("invalid relative path")
-			}
-			if paths[path] {
-				return fmt.Errorf("duplicate artifact cache path: %s", path)
+			if err := validateArtifactPath(paths, ok, path); err != nil {
+				return err
 			}
 			d, ok := item["sha256"].(string)
 			if !ok || !digest.MatchString(d) {
@@ -107,6 +103,24 @@ func Validate(raw []byte) error {
 		}
 	}
 	return validateUpgradeMatrix(m, artifacts)
+}
+
+func validateArtifactPath(paths map[string]bool, ok bool, path string) error {
+	if !ok || path == "" || filepath.IsAbs(path) || hasParent(path) {
+		return fmt.Errorf("invalid relative path")
+	}
+	if paths[path] {
+		return fmt.Errorf("duplicate artifact cache path: %s", path)
+	}
+	return nil
+}
+
+func validateProviderURL(ok bool, sourceURL string) error {
+	parsedSource, sourceErr := url.Parse(sourceURL)
+	if !ok || sourceErr != nil || parsedSource.Scheme != "https" || parsedSource.Host == "" || parsedSource.User != nil {
+		return fmt.Errorf("provider source url must use HTTPS")
+	}
+	return nil
 }
 
 func validateUpgradeMatrix(m map[string]any, artifacts map[string]map[string]any) error {

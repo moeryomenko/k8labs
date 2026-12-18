@@ -199,6 +199,10 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 	if version == "" || version != cl.KubernetesVersion || version != locked.Kubernetes.Version {
 		return fmt.Errorf("cluster Kubernetes version mismatch")
 	}
+	return validateControlPlaneReplicas(&cl, cluster)
+}
+
+func validateControlPlaneReplicas(cl *config.Cluster, cluster map[string]any) error {
 	replicas, ok := integer(lookup(cluster, specKey, "topology", fieldControlPlane, "replicas"))
 	if !ok || replicas != 1 {
 		return fmt.Errorf("control plane replicas mismatch")
@@ -313,20 +317,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 	var cluster map[string]any
 	byKind := map[string]map[string]map[string]any{}
 	sources := map[string]string{}
-	for _, item := range objs {
-		o := item.object
-		kind, _ := o[fieldKind].(string)
-		n, _ := lookup(o, "metadata", nameKey).(string)
-		if byKind[kind] == nil {
-			byKind[kind] = map[string]map[string]any{}
-		}
-		ns, _ := lookup(o, "metadata", "namespace").(string)
-		byKind[kind][ns+"/"+n] = o
-		sources[kind+"/"+ns+"/"+n] = item.path
-		if kind == kindCluster && n == name && (ns == "" || ns == cl.Namespace) {
-			cluster = o
-		}
-	}
+	cluster = indexMachineTemplates(name, &cl, objs, cluster, byKind, sources)
 	if cluster == nil {
 		return fmt.Errorf("cluster %s not found", name)
 	}
@@ -394,6 +385,34 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		return err
 	}
 	deployments, ok := lookup(class, specKey, "workers", "machineDeployments").([]any)
+	if err := validateWorkerTemplates(&cl, configKey, ok, checkMachine, deployments); err != nil {
+		return err
+	}
+	if len(issues) != 0 {
+		return issues
+	}
+	return nil
+}
+
+func indexMachineTemplates(name string, cl *config.Cluster, objs []sourcedObject, cluster map[string]any, byKind map[string]map[string]map[string]any, sources map[string]string) map[string]any {
+	for _, item := range objs {
+		o := item.object
+		kind, _ := o[fieldKind].(string)
+		n, _ := lookup(o, "metadata", nameKey).(string)
+		if byKind[kind] == nil {
+			byKind[kind] = map[string]map[string]any{}
+		}
+		ns, _ := lookup(o, "metadata", "namespace").(string)
+		byKind[kind][ns+"/"+n] = o
+		sources[kind+"/"+ns+"/"+n] = item.path
+		if kind == kindCluster && n == name && (ns == "" || ns == cl.Namespace) {
+			cluster = o
+		}
+	}
+	return cluster
+}
+
+func validateWorkerTemplates(cl *config.Cluster, configKey string, ok bool, checkMachine func(template string, configuredAt string, want config.Machine) error, deployments []any) error {
 	if !ok {
 		return fmt.Errorf("worker classes missing")
 	}
@@ -414,9 +433,6 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		if err := checkMachine(classTemplates[w.Class], "clusters."+configKey+".workers["+w.Name+"]", w.Machine); err != nil {
 			return err
 		}
-	}
-	if len(issues) != 0 {
-		return issues
 	}
 	return nil
 }
