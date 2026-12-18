@@ -198,7 +198,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 		if _, err := fmt.Fprintln(c.OutOrStdout(), "HostAgent health: local checks only"); err != nil {
 			return err
 		}
-		if err = renderAgent(c.OutOrStdout(), r); err != nil {
+		if err := renderAgent(c.OutOrStdout(), r); err != nil {
 			return err
 		}
 		if !r.Healthy {
@@ -252,6 +252,11 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	}}
 	netStatus.Flags().StringVar(&networkOutput, "output", "", "output format: table or json")
 	network.AddCommand(netStatus)
+	registerOperationalCommands(timing, agent, network)
+	root.AddCommand(agent, network)
+}
+
+func registerOperationalCommands(timing TimingFunc, agent, network *cobra.Command) {
 	for _, item := range []struct {
 		parent *cobra.Command
 		name   string
@@ -286,5 +291,4 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 			}
 		}
 	}
-	root.AddCommand(agent, network)
 }

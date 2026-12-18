@@ -19,7 +19,7 @@ func (p Plan) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.Obser
 	if goal != reconcile.Up || p.Network.Kind != K8netd || p.Agent.Kind != HostAgent {
 		return reconcile.Observation{}, errors.New("invalid host goal or unit graph")
 	}
-	for _, u := range []UnitAction{p.Network, p.Agent} {
+	for _, u := range []*UnitAction{&p.Network, &p.Agent} {
 		_, state, err := u.inspect(ctx)
 		if err != nil {
 			return reconcile.Observation{}, err
@@ -32,7 +32,8 @@ func (p Plan) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.Obser
 			return reconcile.Observation{}, errors.New("host journal is dirty")
 		}
 		pending := false
-		for _, r := range records {
+		for i := range records {
+			r := &records[i]
 			if r.State != ownership.Verified && r.Cleanup != "verified" {
 				pending = true
 			}

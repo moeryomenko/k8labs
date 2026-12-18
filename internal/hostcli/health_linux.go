@@ -93,7 +93,7 @@ func (s systemProbes) AgentRPC(ctx context.Context, o Options) (string, error) {
 		return "", err
 	}
 	var settings settings
-	if err = json.Unmarshal(raw, &settings); err != nil {
+	if err := json.Unmarshal(raw, &settings); err != nil {
 		return "", err
 	}
 	if settings.ServerName != agent.HostAgentServerName || settings.Manager != agent.ManagerIdentity {
@@ -103,6 +103,10 @@ func (s systemProbes) AgentRPC(ctx context.Context, o Options) (string, error) {
 	if err != nil || !ip.Is4() || ip.IsUnspecified() {
 		return "", errors.New("HostAgent address must be numeric IPv4")
 	}
+	return queryAgentAddress(ctx, rootDir, ip)
+}
+
+func queryAgentAddress(ctx context.Context, rootDir *os.File, ip netip.Addr) (string, error) {
 	tlsFD, err := unix.Openat(int(rootDir.Fd()), "tls", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return "", err

@@ -116,7 +116,7 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 		return r, errors.New("HostAgent settings too large")
 	}
 	var cfgSettings settings
-	if err = json.Unmarshal(data, &cfgSettings); err != nil {
+	if err := json.Unmarshal(data, &cfgSettings); err != nil {
 		return r, err
 	}
 	if cfgSettings.Address == "" || cfgSettings.ServerName == "" || cfgSettings.Manager == "" || cfgSettings.Unit == "" || cfgSettings.TLSDir == "" || cfgSettings.SSHKey == "" {
@@ -154,6 +154,10 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 			e = probeErr
 		}
 	}
+	return finalizeAgentHealth(ctx, r, e)
+}
+
+func finalizeAgentHealth(ctx context.Context, r AgentReport, e error) (AgentReport, error) {
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
@@ -264,7 +268,7 @@ func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, er
 	}
 	r.K8netdUnit = host.K8netdService
 	r.K8netdSocket = filepath.Join(runtimeRoot, "k8snet", "control.sock")
-	if info, e := os.Stat(r.K8netdSocket); e == nil {
+	if info, e := os.Stat(r.K8netdSocket); e == nil { // #nosec G703 -- runtime root is explicitly selected by the caller or environment.
 		r.K8netdSocketPresent = info.Mode()&os.ModeSocket != 0
 	}
 	if tool, e := s.executable(c.Global.Tools.Systemctl); e == nil {

@@ -31,6 +31,10 @@ func inspectService(ctx context.Context, run Runner, systemctl string, env []str
 	if err != nil {
 		return state, err
 	}
+	return parseServiceState(state, res)
+}
+
+func parseServiceState(state ServiceState, res execx.Result) (ServiceState, error) {
 	if res.ExitCode != 0 {
 		return state, errors.New("systemctl failed")
 	}

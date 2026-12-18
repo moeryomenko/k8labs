@@ -57,7 +57,7 @@ func (u UnitAction) inspect(ctx context.Context) (ownership.Identity, ServiceSta
 	if err != nil {
 		return zero, state, err
 	}
-	if err = u.Expected.Match(id); err != nil {
+	if err := u.Expected.Match(id); err != nil {
 		return zero, state, err
 	}
 	state, err = u.Read(ctx)
@@ -82,7 +82,7 @@ func (u UnitAction) command(ctx context.Context, start bool) error {
 	if u.Run == nil || u.Guard == nil {
 		return errors.New("missing host writer guard")
 	}
-	if err = u.Guard(ctx, start); err != nil {
+	if err := u.Guard(ctx, start); err != nil {
 		return err
 	}
 	verb := "stop"
@@ -149,7 +149,7 @@ func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 		if state.ActiveState != inactiveState {
 			return nil, errors.New("unit precondition changed")
 		}
-		if e = u.command(ctx, true); e != nil {
+		if e := u.command(ctx, true); e != nil {
 			return nil, e
 		}
 		return json.RawMessage(`{"started":true}`), nil
@@ -178,7 +178,7 @@ func (r unitRecovery) Fence(ctx context.Context) error {
 	}
 	return r.u.Fence(ctx)
 }
-func (r unitRecovery) Inspect(ctx context.Context, rec ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (r unitRecovery) Inspect(ctx context.Context, rec ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	if rec.Action != "host/"+string(r.u.Kind) || string(rec.Before) != `{"state":"inactive"}` {
 		return ownership.Identity{}, false, nil, errors.New("unexpected host recovery record")
 	}

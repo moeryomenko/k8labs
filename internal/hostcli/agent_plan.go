@@ -32,19 +32,17 @@ func readPlanFile(path string, limit int64, private bool) ([]byte, error) {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(fd), path)
+	return readBoundedPlan(limit, private, f)
+}
+
+func readBoundedPlan(limit int64, private bool, f *os.File) ([]byte, error) {
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, errors.New("input must be a regular file within the size limit")
-	}
-	if private {
-		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || stat.Nlink != 1 || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 {
-			return nil, errors.New("private input must be owned, unlinked and inaccessible to group or others")
-		}
+	if err := validatePlanFile(limit, private, info); err != nil {
+		return nil, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
@@ -61,6 +59,19 @@ func readPlanFile(path string, limit int64, private bool) ([]byte, error) {
 		return nil, errors.New("input changed while reading")
 	}
 	return raw, nil
+}
+
+func validatePlanFile(limit int64, private bool, info os.FileInfo) error {
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return errors.New("input must be a regular file within the size limit")
+	}
+	if private {
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || stat.Nlink != 1 || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 {
+			return errors.New("private input must be owned, unlinked and inaccessible to group or others")
+		}
+	}
+	return nil
 }
 
 func readInspection(path string) ([]byte, error) { return readPlanFile(path, 1<<20, false) }
