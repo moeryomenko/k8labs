@@ -22,7 +22,7 @@ func encodeRaw(ctx context.Context, raw string, dst io.Writer) (string, string, 
 	if err != nil {
 		return "", "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	rawHash, encodedHash := sha256.New(), sha256.New()
 	if err = qcow.Encode(ctx, io.TeeReader(f, rawHash), info.Size(), io.MultiWriter(dst, encodedHash)); err != nil {
 		return "", "", err

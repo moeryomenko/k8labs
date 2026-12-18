@@ -75,7 +75,7 @@ func SHA256(path string) (string, error) {
 		return "", err
 	}
 	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	i, err := f.Stat()
 	if err != nil || !i.Mode().IsRegular() {
 		return "", errors.New("artifact is not regular")
@@ -117,7 +117,7 @@ func ScanPrivateKeys(root string) ([]string, error) {
 		if e != nil {
 			return e
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		data, e := io.ReadAll(io.LimitReader(f, (16<<20)+1))
 		if e != nil {
 			return e

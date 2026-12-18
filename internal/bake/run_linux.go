@@ -247,7 +247,7 @@ func publishReceipt(path string, r receipt) error {
 		return err
 	}
 	tmp := f.Name()
-	defer func() { f.Close(); os.Remove(tmp) }()
+	defer func() { _ = f.Close(); _ = os.Remove(tmp) }()
 	if err = f.Chmod(0600); err != nil {
 		return err
 	}
@@ -271,7 +271,7 @@ func outputHash(ctx context.Context, path string, syncFile bool) (string, error)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err = qcowHeader(f, info.Size()); err != nil {
 		return "", err
 	}
