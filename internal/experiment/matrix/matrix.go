@@ -42,19 +42,7 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 	if err != nil {
 		return nil, err
 	}
-	if !reflect.DeepEqual(expected, p) {
-		return nil, errors.New("matrix plan changed")
-	}
-	if cell.RunID != p.Request.RunID || cell.Node != p.Request.Node {
-		return nil, errors.New("cell identity does not match plan")
-	}
-	if verify == nil {
-		return nil, errors.New("missing ownership scope verifier")
-	}
-	if p.Request.Family == deltaLabel && (observer == nil || (reflect.ValueOf(observer).Kind() == reflect.Pointer && reflect.ValueOf(observer).IsNil())) {
-		return nil, errors.New("delta requires system observations")
-	}
-	if err = verify(ctx, p); err != nil {
+	if err := validateRunPlan(ctx, p, cell, observer, verify, expected); err != nil {
 		return nil, err
 	}
 	cell.Mode = p.Request.Mode
@@ -71,62 +59,14 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 		return nil, err
 	}
 	merged := map[string]map[string]any{}
-	for _, r := range report.Rows {
-		name, ok := r[fieldGroup].(string)
-		if !ok {
-			return nil, errors.New("missing workload group")
-		}
-		if merged[name] == nil {
-			merged[name] = map[string]any{}
-		}
-		for k, v := range r {
-			if k == fieldGroup || k == fieldElapsedS {
-				continue
-			}
-			if _, exists := merged[name][k]; exists {
-				return nil, fmt.Errorf("duplicate workload field %s", k)
-			}
-			merged[name][k] = v
-		}
+	if err := mergeWorkloadRows(report, merged); err != nil {
+		return nil, err
 	}
 	rows := make([]map[string]any, 0, len(p.Groups))
 	for _, g := range p.Groups {
-		c, ok := report.GroupCounters[g.Name]
-		if !ok {
-			return nil, fmt.Errorf("missing counters for %s", g.Name)
-		}
-		r := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, fieldGroup: g.Name, "kind": g.Kind, "parent": g.Parent, "weight": g.Weight, "threads": g.Threads, "cpu_max": p.Configs[g.Name].CPUMax, "cpu_weight_read": p.Configs[g.Name].Weight, fieldElapsedS: report.Elapsed.Seconds()}
-		if p.Request.Family == deltaLabel {
-			r["block"] = p.Request.Block
-		}
-		if g.Parent == matrixRootLabel {
-			r["parent"] = ""
-		}
-		for _, k := range []string{"usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
-			r[k] = c[k]
-		}
-		if p.Request.Family == deltaLabel {
-			elapsed := report.Elapsed.Seconds()
-			if elapsed <= 0 {
-				return nil, errors.New("invalid measurement elapsed time")
-			}
-			usage := float64(c["usage_usec"])
-			r["share_pct"] = 100 * usage / (elapsed * float64(p.Request.CPUs) * 1e6)
-			r["delivered_cpu_pct"] = 100 * usage / (elapsed * 1e6)
-			periods := c["nr_periods"]
-			if c["nr_throttled"] > periods {
-				return nil, errors.New("invalid throttled periods")
-			}
-			rate := 0.0
-			if periods > 0 {
-				rate = 100 * float64(c["nr_throttled"]) / float64(periods)
-			}
-			r["throttled_period_pct"] = rate
-			throttled := 0.0
-			if usage > 0 {
-				throttled = 100 * float64(c["throttled_usec"]) / usage
-			}
-			r["throttled_usage_pct"] = throttled
+		r, rErr := buildMeasurementRow(p, report, g)
+		if rErr != nil {
+			return nil, rErr
 		}
 		for k, v := range merged[g.Name] {
 			if _, exists := r[k]; exists {
@@ -136,6 +76,92 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 		}
 		rows = append(rows, r)
 	}
+	return appendSystemObservation(p, report, rows)
+}
+
+func validateRunPlan(ctx context.Context, p Plan, cell worker.Cell, observer worker.MeasurementObserver, verify func(context.Context, Plan) error, expected Plan) error {
+	if !reflect.DeepEqual(expected, p) {
+		return errors.New("matrix plan changed")
+	}
+	if cell.RunID != p.Request.RunID || cell.Node != p.Request.Node {
+		return errors.New("cell identity does not match plan")
+	}
+	if verify == nil {
+		return errors.New("missing ownership scope verifier")
+	}
+	if p.Request.Family == deltaLabel && (observer == nil || (reflect.ValueOf(observer).Kind() == reflect.Pointer && reflect.ValueOf(observer).IsNil())) {
+		return errors.New("delta requires system observations")
+	}
+	if err := verify(ctx, p); err != nil {
+		return err
+	}
+	return nil
+}
+
+func buildMeasurementRow(p Plan, report worker.BatchReport, g Group) (map[string]any, error) {
+	c, ok := report.GroupCounters[g.Name]
+	if !ok {
+		return nil, fmt.Errorf("missing counters for %s", g.Name)
+	}
+	r := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, fieldGroup: g.Name, "kind": g.Kind, "parent": g.Parent, "weight": g.Weight, "threads": g.Threads, "cpu_max": p.Configs[g.Name].CPUMax, "cpu_weight_read": p.Configs[g.Name].Weight, fieldElapsedS: report.Elapsed.Seconds()}
+	if p.Request.Family == deltaLabel {
+		r["block"] = p.Request.Block
+	}
+	if g.Parent == matrixRootLabel {
+		r["parent"] = ""
+	}
+	for _, k := range []string{"usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
+		r[k] = c[k]
+	}
+	if p.Request.Family == deltaLabel {
+		elapsed := report.Elapsed.Seconds()
+		if elapsed <= 0 {
+			return nil, errors.New("invalid measurement elapsed time")
+		}
+		usage := float64(c["usage_usec"])
+		r["share_pct"] = 100 * usage / (elapsed * float64(p.Request.CPUs) * 1e6)
+		r["delivered_cpu_pct"] = 100 * usage / (elapsed * 1e6)
+		periods := c["nr_periods"]
+		if c["nr_throttled"] > periods {
+			return nil, errors.New("invalid throttled periods")
+		}
+		rate := 0.0
+		if periods > 0 {
+			rate = 100 * float64(c["nr_throttled"]) / float64(periods)
+		}
+		r["throttled_period_pct"] = rate
+		throttled := 0.0
+		if usage > 0 {
+			throttled = 100 * float64(c["throttled_usec"]) / usage
+		}
+		r["throttled_usage_pct"] = throttled
+	}
+	return r, nil
+}
+
+func mergeWorkloadRows(report worker.BatchReport, merged map[string]map[string]any) error {
+	for _, r := range report.Rows {
+		name, ok := r[fieldGroup].(string)
+		if !ok {
+			return errors.New("missing workload group")
+		}
+		if merged[name] == nil {
+			merged[name] = map[string]any{}
+		}
+		for k, v := range r {
+			if k == fieldGroup || k == fieldElapsedS {
+				continue
+			}
+			if _, exists := merged[name][k]; exists {
+				return fmt.Errorf("duplicate workload field %s", k)
+			}
+			merged[name][k] = v
+		}
+	}
+	return nil
+}
+
+func appendSystemObservation(p Plan, report worker.BatchReport, rows []map[string]any) ([]map[string]any, error) {
 	if p.Request.Family == deltaLabel {
 		if len(report.System) == 0 {
 			return nil, errors.New("missing system observation")
@@ -217,36 +243,23 @@ func Build(r Request) (Plan, error) {
 	}
 	switch r.Family {
 	case modesLabel:
-		groups, err := scenarios.ModeGroups(r.Scenario)
-		if err != nil {
+		if err := addModeGroups(r, add); err != nil {
 			return Plan{}, err
 		}
-		for _, g := range groups {
-			kind := g.Workload
-			if kind == "latency" {
-				kind = workloadWakeup
-			}
-			if err = add(Group{Name: g.Name, Parent: g.Parent, Kind: g.Kind, Weight: g.Weight, Threads: g.Threads, CPUMax: g.CPUMax, Subtree: g.Subtree}, kind, scenarios.DeltaWorkload{Kind: kind, Threads: g.Threads, IntervalUS: 1000}); err != nil {
-				return Plan{}, err
-			}
-		}
 	case deltaLabel:
-		if r.Arm != "stock" && r.Arm != "custom" && r.Arm != modeCustomNogov && r.Arm != modeCustomGov {
-			return Plan{}, errors.New("unknown delta arm")
-		}
-		if r.Scenario == "steal" && r.Arm != modeCustomNogov && r.Arm != modeCustomGov {
-			return Plan{}, errors.New("steal requires governor arm")
+		if err := validateDeltaArm(r); err != nil {
+			return Plan{}, err
 		}
 		groups, err := scenarios.DeltaGroups(r.Scenario)
 		if err != nil {
 			return Plan{}, err
 		}
 		for _, g := range groups {
-			if err = add(Group{Name: g.Name, Kind: "group", Weight: g.Weight, CPUMax: g.CPUMax}, "", scenarios.DeltaWorkload{}); err != nil {
+			if err := add(Group{Name: g.Name, Kind: fieldGroup, Weight: g.Weight, CPUMax: g.CPUMax}, "", scenarios.DeltaWorkload{}); err != nil {
 				return Plan{}, err
 			}
 			for _, w := range g.Workloads {
-				if err = addWorkload(&p, g.Name, w.Kind, w); err != nil {
+				if err := addWorkload(&p, g.Name, w.Kind, w); err != nil {
 					return Plan{}, err
 				}
 			}
@@ -269,7 +282,7 @@ func Build(r Request) (Plan, error) {
 		if err != nil {
 			return Plan{}, err
 		}
-		if err = tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, raw); err != nil {
+		if err := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, raw); err != nil {
 			return Plan{}, err
 		}
 	}
@@ -278,7 +291,7 @@ func Build(r Request) (Plan, error) {
 		if err != nil {
 			return Plan{}, err
 		}
-		if err = tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
+		if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
 			return Plan{}, err
 		}
 	}
@@ -286,4 +299,31 @@ func Build(r Request) (Plan, error) {
 		return Plan{}, errors.New("scenario has no workloads")
 	}
 	return p, nil
+}
+
+func addModeGroups(r Request, add func(g Group, kind string, w scenarios.DeltaWorkload) error) error {
+	groups, err := scenarios.ModeGroups(r.Scenario)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		kind := g.Workload
+		if kind == "latency" {
+			kind = workloadWakeup
+		}
+		if err := add(Group{Name: g.Name, Parent: g.Parent, Kind: g.Kind, Weight: g.Weight, Threads: g.Threads, CPUMax: g.CPUMax, Subtree: g.Subtree}, kind, scenarios.DeltaWorkload{Kind: kind, Threads: g.Threads, IntervalUS: 1000}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateDeltaArm(r Request) error {
+	if r.Arm != "stock" && r.Arm != "custom" && r.Arm != modeCustomNogov && r.Arm != modeCustomGov {
+		return errors.New("unknown delta arm")
+	}
+	if r.Scenario == "steal" && r.Arm != modeCustomNogov && r.Arm != modeCustomGov {
+		return errors.New("steal requires governor arm")
+	}
+	return nil
 }

@@ -27,7 +27,7 @@ type simulated struct {
 	mode     string
 	governor tuning.GovernorConfig
 	active   int
-	reads    map[string]int
+	reads    map[string]uint64
 	barriers map[string]bool
 	sampling bool
 }
@@ -198,7 +198,7 @@ func (s *simulated) ReadCounters(_ context.Context, group string) (tuning.CPUSta
 		return nil, errors.New("missing group")
 	}
 	s.reads[group]++
-	v := uint64(s.reads[group] * 100)
+	v := s.reads[group] * 100
 	return tuning.CPUStat{"usage_usec": v, "user_usec": v / 2, "system_usec": v / 2, "nr_periods": v, "nr_throttled": v / 10, "throttled_usec": v / 10}, nil
 }
 
@@ -289,15 +289,8 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	if len(sel.Scenarios) == 0 {
 		sel.Scenarios = available
 	}
-	if err := validateSelection(sel.Scenarios, available); err != nil {
+	if err := validateSelectedScenarios(sel, available); err != nil {
 		return nil, err
-	}
-	if sel.Family == deltaLabel && sel.Arm != modeCustomGov && sel.Arm != modeCustomNogov {
-		for _, name := range sel.Scenarios {
-			if name == "steal" {
-				return nil, errors.New("steal requires governor arm")
-			}
-		}
 	}
 	var result []map[string]any
 	index := 0
@@ -307,12 +300,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 			order = append([]string(nil), sel.Modes...)
 		}
 		seed := sel.Seed + int64(rep)
-		var u uint64
-		if seed < 0 {
-			u = uint64(-(seed + 1)) + 1
-		} else {
-			u = uint64(seed)
-		}
+		u := legacyrand.SeedMagnitude(seed)
 		rng := legacyrand.New(u)
 		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
 		pairs := [][2]string{}
@@ -356,6 +344,20 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	}
 	return result, nil
 }
+
+func validateSelectedScenarios(sel Selection, available []string) error {
+	if err := validateSelection(sel.Scenarios, available); err != nil {
+		return err
+	}
+	if sel.Family == deltaLabel && sel.Arm != modeCustomGov && sel.Arm != modeCustomNogov {
+		for _, name := range sel.Scenarios {
+			if name == "steal" {
+				return errors.New("steal requires governor arm")
+			}
+		}
+	}
+	return nil
+}
 func validateSelection(values, available []string) error {
 	valid := map[string]bool{}
 	for _, v := range available {
@@ -389,7 +391,7 @@ func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir s
 	if err != nil {
 		return nil, err
 	}
-	s := &simulated{owner: owner, parents: p.Parents, groups: map[string]tuning.GroupConfig{}, mode: "tasks", reads: map[string]int{}, barriers: map[string]bool{}}
+	s := &simulated{owner: owner, parents: p.Parents, groups: map[string]tuning.GroupConfig{}, mode: tasksLabel, reads: map[string]uint64{}, barriers: map[string]bool{}}
 	allowed := map[string]bool{matrixRootLabel: true}
 	for _, g := range p.Groups {
 		allowed[g.Name] = true
@@ -405,7 +407,7 @@ func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir s
 	if err != nil {
 		return nil, err
 	}
-	if len(s.groups) != 0 || s.active != 0 || s.mode != "tasks" || s.governor.Loaded {
+	if dirtySimulation(s) {
 		return nil, errors.New("simulated fixture not restored")
 	}
 	for _, row := range rows {
@@ -413,4 +415,8 @@ func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir s
 		row["campaign_eligible"] = false
 	}
 	return rows, nil
+}
+
+func dirtySimulation(s *simulated) bool {
+	return len(s.groups) != 0 || s.active != 0 || s.mode != tasksLabel || s.governor.Loaded
 }
