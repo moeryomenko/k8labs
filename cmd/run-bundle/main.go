@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -104,7 +105,7 @@ func run(root, id, lock string, probe bool) error {
 		err := cmd.Run()
 		code := 0
 		if err != nil {
-			if ex, ok := err.(*exec.ExitError); ok {
+			if ex, ok := errors.AsType[*exec.ExitError](err); ok {
 				code = ex.ExitCode()
 			} else {
 				return err
