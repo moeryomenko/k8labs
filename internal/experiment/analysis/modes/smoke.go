@@ -13,7 +13,7 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/kernel"
 )
 
-var smokeCell = regexp.MustCompile(`^b001-p[0-9]{2}$`)
+var smokeCell = regexp.MustCompile(`^b001-p\d{2}$`)
 
 type SmokeProvenance struct {
 	RunID         string `json:"run_id"`
@@ -71,8 +71,8 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 	}
 	var expected []expectedRow
 	for _, cell := range planned.Blocks[0].Cells {
-		for _, group := range cell.Groups {
-			expected = append(expected, expectedRow{cell: cell, group: group})
+		for i := range cell.Groups {
+			expected = append(expected, expectedRow{cell: cell, group: cell.Groups[i]})
 		}
 	}
 	var rows []Row

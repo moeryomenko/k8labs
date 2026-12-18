@@ -120,14 +120,6 @@ type unit struct {
 	kind            string
 }
 
-var scenarios = map[string][]unit{
-	"weighted_threads": {{"w400-t1", 400, 1, "group"}, {"w200-t2", 200, 2, "group"}, {"w100-t4", 100, 4, "group"}},
-	"qos_nested":       {{"qos-guaranteed", 100, 1, "parent"}, {"qos-burstable", 100, 4, "parent"}},
-	"quota":            {{"limited", 100, 2, "group"}, {"open", 100, 2, "group"}},
-	"latency":          {{"load", 400, 2, "group"}, {"probe", 100, 1, "group"}},
-}
-var validModes = map[string]bool{"up": true, "smp": true, "concur": true, "max": true, "tasks": true}
-
 func Parse(raw, metaRaw []byte) ([]Row, Meta, error) {
 	var meta Meta
 	var metaFields map[string]json.RawMessage
@@ -175,7 +167,7 @@ type key struct {
 	rep                   int
 }
 
-func meanSD(values []float64) (float64, float64) {
+func meanSD(values []float64) (resultMean, resultSD float64) {
 	if len(values) == 0 {
 		return 0, 0
 	}
@@ -209,25 +201,25 @@ func scale(values []float64, factor float64) []float64 {
 // Analyze matches by scenario, mode, group and repetition, rather than pairing
 // rows by order. Synthetic provenance must be established by the caller.
 func Analyze(rows []Row, meta Meta) (Result, error) {
-	if meta.CPUs < 1 || meta.Reps < 1 || meta.Rows != len(rows) || len(rows) == 0 || len(meta.Modes) == 0 || len(meta.Scenarios) == 0 {
+	scenarios := map[string][]unit{
+		"weighted_threads": {{"w400-t1", 400, 1, fieldGroup}, {"w200-t2", 200, 2, fieldGroup}, {"w100-t4", 100, 4, fieldGroup}},
+		valueQosNested:     {{valueQosGuaranteed, 100, 1, "parent"}, {qosBurstableLabel, 100, 4, "parent"}},
+		modeQuota:          {{modeLimited, 100, 2, fieldGroup}, {"open", 100, 2, fieldGroup}},
+		fieldLatency:       {{"load", 400, 2, fieldGroup}, {"probe", 100, 1, fieldGroup}},
+	}
+	validModes := map[string]bool{"up": true, "smp": true, modeConcur: true, "max": true, "tasks": true}
+
+	if invalidModesMetadata(rows, meta) {
 		return Result{}, errors.New("invalid or incomplete matrix metadata")
 	}
 	modeSet, scenarioSet := map[string]bool{}, map[string]bool{}
-	for _, m := range meta.Modes {
-		if !validModes[m] || modeSet[m] {
-			return Result{}, fmt.Errorf("invalid mode %q", m)
-		}
-		modeSet[m] = true
-	}
-	for _, s := range meta.Scenarios {
-		if _, ok := scenarios[s]; !ok || scenarioSet[s] {
-			return Result{}, fmt.Errorf("invalid scenario %q", s)
-		}
-		scenarioSet[s] = true
+	if err := validateModesAndScenarios(meta, scenarios, validModes, modeSet, scenarioSet); err != nil {
+		return Result{}, err
 	}
 	index := make(map[key]Row)
 	first := make(map[key]Row)
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		if !modeSet[row.Mode] || !scenarioSet[row.Scenario] || row.Rep < 1 || row.Rep > meta.Reps || row.CPUs != meta.CPUs || row.Usage < 0 || row.Iterations < 0 || row.ContextSwitches < 0 || row.ThrottledUS < 0 || row.Periods < 0 || row.ThrottledPeriods < 0 || row.Elapsed <= 0 || math.IsNaN(row.Elapsed) || math.IsInf(row.Elapsed, 0) || row.Weight < 1 || row.Threads < 1 {
 			return Result{}, errors.New("invalid matrix row")
 		}
@@ -247,36 +239,15 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 		if !known {
 			return Result{}, fmt.Errorf("unrecognized matrix unit %s", row.Group)
 		}
-		index[k] = row
+		index[k] = *row
 		firstKey := key{row.Scenario, row.Mode, "", row.Rep}
 		if _, ok := first[firstKey]; !ok {
-			first[firstKey] = row
+			first[firstKey] = *row
 		}
 	}
 	shares := make(map[key]float64)
-	for _, scenario := range meta.Scenarios {
-		for _, mode := range meta.Modes {
-			for rep := 1; rep <= meta.Reps; rep++ {
-				var total int64
-				for _, u := range scenarios[scenario] {
-					row, ok := index[key{scenario, mode, u.name, rep}]
-					if !ok {
-						return Result{}, fmt.Errorf("missing %s/%s/%s rep %d", scenario, mode, u.name, rep)
-					}
-					if row.Usage > math.MaxInt64-total {
-						return Result{}, errors.New("CPU usage overflow")
-					}
-					total += row.Usage
-				}
-				if total <= 0 {
-					return Result{}, errors.New("zero total CPU usage")
-				}
-				for _, u := range scenarios[scenario] {
-					k := key{scenario, mode, u.name, rep}
-					shares[k] = float64(index[k].Usage) / float64(total)
-				}
-			}
-		}
+	if err := calculateObservedShares(meta, scenarios, index, shares); err != nil {
+		return Result{}, err
 	}
 	result := Result{Synthetic: true, Scope: "synthetic", Shares: []Share{}, Pods: []PodShare{}, Metrics: []Metric{}}
 	for _, scenario := range meta.Scenarios {
@@ -284,19 +255,7 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 			units := scenarios[scenario]
 			effective := make(map[string]float64)
 			var total float64
-			for _, u := range units {
-				multiplier := 1
-				switch mode {
-				case modeConcur:
-					multiplier = min(u.threads, meta.CPUs)
-				case "max":
-					multiplier = meta.CPUs
-				case "tasks":
-					multiplier = u.threads
-				}
-				effective[u.name] = float64(u.weight) * float64(multiplier)
-				total += effective[u.name]
-			}
+			total = accumulateEffectiveWeights(meta, mode, units, effective, total)
 			for _, u := range units {
 				var values, ratios, throughput, perThread []float64
 				for rep := 1; rep <= meta.Reps; rep++ {
@@ -343,8 +302,7 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 					expectedTask = &task
 					note = "idealized full-concurrency model"
 				}
-				result.Metrics = append(result.Metrics, metric(scenario, mode, u.name, u.kind, "", u.weight, u.threads, s.CPUMax, "cpu_share_pct", scale(values, 100), "percent", expectedShare, note))
-				result.Metrics = append(result.Metrics, metric(scenario, mode, u.name, u.kind, "", u.weight, u.threads, s.CPUMax, "per_task_share_pct", scale(values, 100/float64(u.threads)), "percent", expectedTask, "CPU share divided by the group's thread count"))
+				result.Metrics = append(result.Metrics, metric(scenario, mode, u.name, u.kind, "", u.weight, u.threads, s.CPUMax, "cpu_share_pct", scale(values, 100), "percent", expectedShare, note), metric(scenario, mode, u.name, u.kind, "", u.weight, u.threads, s.CPUMax, "per_task_share_pct", scale(values, 100/float64(u.threads)), "percent", expectedTask, "CPU share divided by the group's thread count"))
 				if len(ratios) > 0 {
 					one := 1.0
 					result.Metrics = append(result.Metrics, metric(scenario, mode, u.name, u.kind, "", u.weight, u.threads, s.CPUMax, "relative_to_smp", ratios, "ratio", &one, "paired by repetition against the smp baseline"))
@@ -439,4 +397,69 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 		}
 	}
 	return result, nil
+}
+
+func invalidModesMetadata(rows []Row, meta Meta) bool {
+	return meta.CPUs < 1 || meta.Reps < 1 || meta.Rows != len(rows) || len(rows) == 0 || len(meta.Modes) == 0 || len(meta.Scenarios) == 0
+}
+
+func calculateObservedShares(meta Meta, scenarios map[string][]unit, index map[key]Row, shares map[key]float64) error {
+	for _, scenario := range meta.Scenarios {
+		for _, mode := range meta.Modes {
+			for rep := 1; rep <= meta.Reps; rep++ {
+				var total int64
+				for _, u := range scenarios[scenario] {
+					row, ok := index[key{scenario, mode, u.name, rep}]
+					if !ok {
+						return fmt.Errorf("missing %s/%s/%s rep %d", scenario, mode, u.name, rep)
+					}
+					if row.Usage > math.MaxInt64-total {
+						return errors.New("CPU usage overflow")
+					}
+					total += row.Usage
+				}
+				if total <= 0 {
+					return errors.New("zero total CPU usage")
+				}
+				for _, u := range scenarios[scenario] {
+					k := key{scenario, mode, u.name, rep}
+					shares[k] = float64(index[k].Usage) / float64(total)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func accumulateEffectiveWeights(meta Meta, mode string, units []unit, effective map[string]float64, total float64) float64 {
+	for _, u := range units {
+		multiplier := 1
+		switch mode {
+		case modeConcur:
+			multiplier = min(u.threads, meta.CPUs)
+		case "max":
+			multiplier = meta.CPUs
+		case "tasks":
+			multiplier = u.threads
+		}
+		effective[u.name] = float64(u.weight) * float64(multiplier)
+		total += effective[u.name]
+	}
+	return total
+}
+
+func validateModesAndScenarios(meta Meta, scenarios map[string][]unit, validModes, modeSet, scenarioSet map[string]bool) error {
+	for _, m := range meta.Modes {
+		if !validModes[m] || modeSet[m] {
+			return fmt.Errorf("invalid mode %q", m)
+		}
+		modeSet[m] = true
+	}
+	for _, s := range meta.Scenarios {
+		if _, ok := scenarios[s]; !ok || scenarioSet[s] {
+			return fmt.Errorf("invalid scenario %q", s)
+		}
+		scenarioSet[s] = true
+	}
+	return nil
 }
