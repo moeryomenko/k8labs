@@ -17,7 +17,13 @@ func TestFenceUsesBootAndStartIdentity(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	defer func() {
+		if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			t.Error(err)
+		}
+		// The killed process has an expected non-zero exit status.
+		_ = cmd.Wait()
+	}()
 	ticks, err := processStart(cmd.Process.Pid)
 	if err != nil {
 		t.Fatal(err)

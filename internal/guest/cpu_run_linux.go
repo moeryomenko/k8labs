@@ -22,7 +22,7 @@ import (
 // RunCPUBlock runs the frozen cpu_burn binary in the calling supervisor. The
 // caller owns the durable one-shot marker and an independently surviving
 // watchdog. The directory must be exclusively owned by this attempt.
-func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest) error {
+func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest) (result error) {
 	if !filepath.IsAbs(dir) {
 		return errors.New("absolute attempt directory required")
 	}
@@ -30,11 +30,11 @@ func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUM
 	if err != nil {
 		return err
 	}
-	defer lease.Close()
+	defer func() { result = errors.Join(result, lease.Close()) }()
 	return runCPUBlockHeld(ctx, binary, approvedDigest, dir, m, lease)
 }
 
-func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest, lease *os.File) error {
+func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest, lease *os.File) (cleanupResult error) {
 	if approvedDigest == "" || approvedDigest != m.BinarySHA256 {
 		return errors.New("workload digest not approved")
 	}
@@ -53,7 +53,7 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { cleanupResult = errors.Join(cleanupResult, f.Close()) }()
 	info, err := f.Stat()
 	if err != nil {
 		return err
@@ -82,14 +82,18 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		pidfd int
 	}
 	children := make([]child, 0, len(m.Workers))
-	signalAll := func() {
+	signalAll := func() error {
+		var result error
 		for _, c := range children {
-			unix.PidfdSendSignal(c.pidfd, unix.SIGKILL, nil, 0)
+			if err := unix.PidfdSendSignal(c.pidfd, unix.SIGKILL, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
+				result = errors.Join(result, err)
+			}
 		}
+		return result
 	}
 	closeAll := func() {
 		for _, c := range children {
-			unix.Close(c.pidfd)
+			cleanupResult = errors.Join(cleanupResult, unix.Close(c.pidfd))
 		}
 	}
 	defer closeAll()
@@ -109,9 +113,10 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		}
 		fd, e := unix.PidfdOpen(cmd.Process.Pid, 0)
 		if e != nil {
-			cmd.Process.Kill()
-			cmd.Wait()
-			startErr = e
+			killErr := cmd.Process.Kill()
+			// Waiting reaps the process; a non-zero status is expected after a kill.
+			_ = cmd.Wait()
+			startErr = errors.Join(e, killErr)
 			break
 		}
 		children = append(children, child{cmd, fd})
@@ -142,9 +147,10 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		}
 	}
 	if startErr != nil {
-		signalAll()
+		startErr = errors.Join(startErr, signalAll())
 		for _, c := range children {
-			c.cmd.Wait()
+			// Reap each killed worker; its killed exit status is expected.
+			_ = c.cmd.Wait()
 		}
 		return startErr
 	}
@@ -158,14 +164,15 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		case e := <-done:
 			if e != nil && result == nil {
 				result = e
-				signalAll()
+				result = errors.Join(result, signalAll())
 			}
 		case <-ctx.Done():
 			if result == nil {
 				result = ctx.Err()
 			}
-			signalAll()
-			<-done
+			result = errors.Join(result, signalAll())
+			// The worker's exit status after cancellation is expected.
+			_ = <-done
 		}
 	}
 	if e := ctx.Err(); e != nil && result == nil {
@@ -186,8 +193,7 @@ func acquireWorkers(dir string) (*os.File, error) {
 	}
 	f := os.NewFile(uintptr(fd), "worker lease")
 	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		f.Close()
-		return nil, err
+		return nil, errors.Join(err, f.Close())
 	}
 	return f, nil
 }

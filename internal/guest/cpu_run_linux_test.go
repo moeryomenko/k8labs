@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,14 +83,18 @@ func TestWorkerLeaseSurvivesParentClose(t *testing.T) {
 	cmd := exec.Command("/bin/sleep", "0.1")
 	cmd.ExtraFiles = []*os.File{lease}
 	if err = cmd.Start(); err != nil {
-		lease.Close()
+		t.Fatal(errors.Join(err, lease.Close()))
+	}
+	if err = lease.Close(); err != nil {
 		t.Fatal(err)
 	}
-	lease.Close()
 	gone, err := WorkersGone(dir)
 	if err != nil || gone {
-		cmd.Process.Kill()
-		cmd.Wait()
+		if e := cmd.Process.Kill(); e != nil {
+			t.Error(e)
+		}
+		// A killed child normally exits unsuccessfully; Wait reaps it.
+		_ = cmd.Wait()
 		t.Fatalf("lease released while child alive: gone=%v err=%v", gone, err)
 	}
 	if err = cmd.Wait(); err != nil {

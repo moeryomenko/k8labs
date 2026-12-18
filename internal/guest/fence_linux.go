@@ -58,7 +58,7 @@ func ObserveProcess(pid int) (ProcessIdentity, error) {
 
 // Fence sends SIGTERM through a pidfd after comparing both boot and start time.
 // A caller must separately wait for exit and verify cleanup before new writes.
-func Fence(id ProcessIdentity) error {
+func Fence(id ProcessIdentity) (result error) {
 	if id.PID <= 0 || id.StartTicks == 0 || id.BootID == "" {
 		return errors.New("incomplete process identity")
 	}
@@ -73,7 +73,7 @@ func Fence(id ProcessIdentity) error {
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
+	defer func() { result = errors.Join(result, unix.Close(fd)) }()
 	ticks, err := processStart(id.PID)
 	if err != nil {
 		return err

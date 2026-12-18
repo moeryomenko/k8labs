@@ -175,6 +175,6 @@ func TestCPUServiceDetachedLifecycle(t *testing.T) {
 	}
 	gone, err = WorkersGone(dir)
 	if err != nil || !gone {
-		t.Fatal(fmt.Sprintf("workers still present: %v %v", gone, err))
+		t.Fatalf("workers still present: %v %v", gone, err)
 	}
 }
