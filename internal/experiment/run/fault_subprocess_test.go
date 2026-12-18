@@ -58,7 +58,7 @@ func TestExperiments(t *testing.T) {
 				t.Fatalf("missing inherited lease fd %d: %v", fd, err)
 			}
 		}
-		if err := os.WriteFile(os.Getenv("K8LABS_TEST_LEASE_READY"), []byte(fmt.Sprint(os.Getpid())), 0600); err != nil {
+		if err := os.WriteFile(os.Getenv("K8LABS_TEST_LEASE_READY"), []byte(fmt.Sprint(os.Getpid())), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		for {
@@ -172,8 +172,8 @@ func TestCompiledSubprocessFaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := filepath.Join(root, "testdata/migration/proposed/placement-design.json")
-	fixture := filepath.Join(root, "testdata/migration/reference/findings/placement.json")
+	plan := filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json")
+	fixture := filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json")
 	for _, mode := range []string{"G01", "G02", "G03", "G05", "G06", "EXTRA"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("K8LABS_TEST_FAULT", mode)
@@ -185,7 +185,7 @@ func TestCompiledSubprocessFaults(t *testing.T) {
 				}
 				// Independently exercise the paired analyzer on the injected corpus;
 				// a statistical regression is a result, not a workflow failure.
-				corpus, readErr := os.ReadFile(filepath.Join(root, "testdata/migration/reference/synthetic/linux-injected.json"))
+				corpus, readErr := os.ReadFile(filepath.Join(root, "testdata", "migration", "reference", "synthetic", "linux-injected.json"))
 				if readErr != nil {
 					t.Fatal(readErr)
 				}
@@ -243,8 +243,8 @@ func TestReportFromEarlierAttemptRejected(t *testing.T) {
 	}
 	t.Setenv("K8LABS_TEST_FAULT", "G03")
 	output := t.TempDir()
-	plan := filepath.Join(root, "testdata/migration/proposed/placement-design.json")
-	fixture := filepath.Join(root, "testdata/migration/reference/findings/placement.json")
+	plan := filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json")
+	fixture := filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json")
 	for range 2 {
 		if err = Simulate(context.Background(), exe, plan, fixture, output); err != nil {
 			t.Fatal(err)
@@ -278,7 +278,7 @@ func TestSyntheticRecoveryPreservesStartedMarkers(t *testing.T) {
 	}
 	t.Setenv("K8LABS_TEST_FAULT", "G02")
 	output := t.TempDir()
-	err = Simulate(context.Background(), exe, filepath.Join(root, "testdata/migration/proposed/placement-design.json"), filepath.Join(root, "testdata/migration/reference/findings/placement.json"), output)
+	err = Simulate(context.Background(), exe, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), output)
 	if err == nil {
 		t.Fatal("fault accepted")
 	}
@@ -329,13 +329,13 @@ func TestUnqualifiedSuiteRejectedBeforeAttemptCreation(t *testing.T) {
 if [ -n "${K8LABS_SIM_DESCRIPTOR:-}" ]; then touch "$VERSION_MARKER"; fi
 printf 'PASS\n'
 `
-	if err = os.WriteFile(script, []byte(content), 0700); err != nil {
+	if err = os.WriteFile(script, []byte(content), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("K8LABS_SIM_DESCRIPTOR", "must-not-propagate")
 	t.Setenv("VERSION_MARKER", marker)
 	out := filepath.Join(dir, "not-created")
-	err = Simulate(context.Background(), script, filepath.Join(root, "testdata/migration/proposed/placement-design.json"), filepath.Join(root, "testdata/migration/reference/findings/placement.json"), out)
+	err = Simulate(context.Background(), script, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), out)
 	if err == nil || !strings.Contains(err.Error(), "suite release") {
 		t.Fatalf("old suite accepted: %v", err)
 	}

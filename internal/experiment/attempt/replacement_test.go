@@ -37,7 +37,7 @@ type mutatingBaseline struct {
 }
 
 func (b mutatingBaseline) ObserveRestored(ctx context.Context) (binding.Binding, ownership.Identity, error) {
-	if err := os.WriteFile(b.path, []byte("changed"), 0600); err != nil {
+	if err := os.WriteFile(b.path, []byte("changed"), 0o600); err != nil {
 		return binding.Binding{}, ownership.Identity{}, err
 	}
 	return b.testBaseline.ObserveRestored(ctx)
@@ -58,10 +58,10 @@ func replacementFixture(t *testing.T, phase string) (string, testBaseline) {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "attempt-original")
-	if err := os.Mkdir(dir, 0700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(root, ".simulation-locks"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".simulation-locks"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	design, _ := json.Marshal(map[string]any{"format": "k8labs.design/v1", "phase": phase, "replacement": map[string]any{"rule": "whole-block-once", "max_replacements": 1}, "blocks": []any{map[string]any{"id": "b001", "ordered_cells": []any{map[string]any{"id": firstProfileID}, map[string]any{"id": secondProfileID}}}}})
@@ -73,7 +73,7 @@ func replacementFixture(t *testing.T, phase string) (string, testBaseline) {
 	a := Attempt{Format: attemptSchemaV1, RunID: "attempt-original", BlockID: "b001", AttemptID: "1", DesignDigest: hashBytes(design), BindingDigest: bd, State: statusInterrupted, CleanupVerified: true, Cells: []Cell{{ID: firstProfileID, AttemptID: "1", State: statusInterrupted}}}
 	raw, _ := json.Marshal(a)
 	for name, data := range map[string][]byte{valueDesignJson: design, valueBindingJson: bound, attemptJsonFile: raw, "lease.lock": {}} {
-		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -157,7 +157,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		}
 		delete(design, "replacement")
 		data, _ = json.Marshal(design)
-		if err = os.WriteFile(designPath, data, 0600); err != nil {
+		if err = os.WriteFile(designPath, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(attemptPath)
@@ -170,7 +170,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		}
 		a.DesignDigest = hashBytes(data)
 		raw, _ = json.Marshal(a)
-		if err = os.WriteFile(attemptPath, raw, 0600); err != nil {
+		if err = os.WriteFile(attemptPath, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -190,7 +190,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		if changed == string(data) {
 			t.Fatal("fixture phase missing")
 		}
-		if err = os.WriteFile(designPath, []byte(changed), 0600); err != nil {
+		if err = os.WriteFile(designPath, []byte(changed), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(attemptPath)
@@ -203,7 +203,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		}
 		a.DesignDigest = hashBytes([]byte(changed))
 		raw, _ = json.Marshal(a)
-		if err = os.WriteFile(attemptPath, raw, 0600); err != nil {
+		if err = os.WriteFile(attemptPath, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -255,7 +255,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		}
 		a.Cells[0].AttemptID = "other"
 		raw, _ = json.Marshal(a)
-		if err = os.WriteFile(path, raw, 0600); err != nil {
+		if err = os.WriteFile(path, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -278,7 +278,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 	t.Run("partial reservation blocks retry", func(t *testing.T) {
 		dir, obs := replacementFixture(t, "confirmatory")
 		root := filepath.Dir(dir)
-		if err := os.WriteFile(filepath.Join(root, reservationName("attempt-original", "b001")), []byte("{"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, reservationName("attempt-original", "b001")), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)

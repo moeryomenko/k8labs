@@ -91,7 +91,7 @@ func WriteBytes(path string, b []byte) error {
 	}
 	name := f.Name()
 	defer func() { _ = os.Remove(name) }()
-	if e = f.Chmod(0600); e != nil {
+	if e = f.Chmod(0o600); e != nil {
 		_ = f.Close()
 		return e
 	}
@@ -139,7 +139,7 @@ func WriteNewBytes(path string, b []byte) error {
 	}
 	tmp := f.Name()
 	defer func() { _ = os.Remove(tmp) }()
-	if err = f.Chmod(0600); err != nil {
+	if err = f.Chmod(0o600); err != nil {
 		_ = f.Close()
 		return err
 	}

@@ -11,7 +11,7 @@ import (
 func TestReadRejectsUnsafeAndOversize(t *testing.T) {
 	dir := t.TempDir()
 	regular := filepath.Join(dir, "a")
-	if err := os.WriteFile(regular, []byte("abc"), 0600); err != nil {
+	if err := os.WriteFile(regular, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := Read(regular, 3); err != nil || string(got) != "abc" {
@@ -25,7 +25,7 @@ func TestReadRejectsUnsafeAndOversize(t *testing.T) {
 		t.Fatal(err)
 	}
 	fifo := filepath.Join(dir, "fifo")
-	if err := unix.Mkfifo(fifo, 0600); err != nil {
+	if err := unix.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{link, fifo, dir} {
@@ -37,10 +37,10 @@ func TestReadRejectsUnsafeAndOversize(t *testing.T) {
 func TestReadBeneathRejectsTraversalAndLinks(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "dir")
-	if err := os.Mkdir(dir, 0700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "a"), []byte("ok"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a"), []byte("ok"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := ReadBeneath(root, "dir/a", 2); err != nil || string(got) != "ok" {

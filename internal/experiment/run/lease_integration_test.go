@@ -55,7 +55,7 @@ func TestLeaseSupervisorHelper(t *testing.T) {
 	}
 	root := os.Getenv("K8LABS_TEST_REPO")
 	out := os.Getenv("K8LABS_TEST_OUTPUT")
-	if err = Simulate(context.Background(), exe, filepath.Join(root, "testdata/migration/proposed/placement-design.json"), filepath.Join(root, "testdata/migration/reference/findings/placement.json"), out); err != nil {
+	if err = Simulate(context.Background(), exe, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), out); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -408,7 +408,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err = ctx.Err(); err != nil {
 		return Reservation{}, err
 	}
-	file, err := root.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0600)
+	file, err := root.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return Reservation{}, fmt.Errorf("replacement already reserved or unavailable: %w", err)
 	}

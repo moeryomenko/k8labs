@@ -156,7 +156,7 @@ func TestLegacyPlansRegenerated(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata/migration/reference/plans", name))
+			want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "migration", "reference", "plans", name))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +176,7 @@ func TestSyntheticFindingsRegenerated(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata/migration/reference/findings", name))
+			want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "migration", "reference", "findings", name))
 			if err != nil {
 				t.Fatal(err)
 			}

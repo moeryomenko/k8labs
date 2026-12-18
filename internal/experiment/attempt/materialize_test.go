@@ -87,7 +87,7 @@ func dispatchSynthetic(dir string, r Reservation, failAfterFirst bool) error {
 	}
 	for i, id := range r.OrderedCells {
 		data, _ := json.Marshal(Cell{ID: id, AttemptID: r.ReplacementAttemptID, State: statusComplete})
-		if err := os.WriteFile(filepath.Join(dir, id+".synthetic.json"), data, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, id+".synthetic.json"), data, 0o600); err != nil {
 			return err
 		}
 		if failAfterFirst && i == 0 {
@@ -175,7 +175,7 @@ func TestReplacementRejectsTamperedReservationOrder(t *testing.T) {
 	}
 	r.OrderedCells[0], r.OrderedCells[1] = r.OrderedCells[1], r.OrderedCells[0]
 	raw, _ := json.Marshal(r)
-	if err = os.WriteFile(filepath.Join(filepath.Dir(original), reservationName(r.RunID, r.BlockID)), raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(filepath.Dir(original), reservationName(r.RunID, r.BlockID)), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = MaterializeReplacement(filepath.Dir(original), r.RunID, r.BlockID); err == nil || !strings.Contains(err.Error(), "order differs") {

@@ -74,8 +74,8 @@ func TestG02CompiledSuiteCleanupBlocksRootUntilRecovery(t *testing.T) {
 		t.Fatalf("build suite: %v: %s", e, output)
 	}
 	output := t.TempDir()
-	plan := filepath.Join(root, "testdata/migration/proposed/placement-design.json")
-	fixture := filepath.Join(root, "testdata/migration/reference/findings/placement.json")
+	plan := filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json")
+	fixture := filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json")
 	t.Setenv("K8LABS_SIM_TEST_FAIL_CLEANUP", "1")
 	if err = Simulate(context.Background(), binary, plan, fixture, output); err == nil {
 		t.Fatal("injected cleanup failure passed")
@@ -116,7 +116,7 @@ func TestG03CompiledSyntheticRegressionPublishedOnce(t *testing.T) {
 	if output, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("build suite: %v: %s", e, output)
 	}
-	path, err := AnalyzeSyntheticFactorial(context.Background(), binary, filepath.Join(root, "testdata/migration/reference/synthetic/linux-injected.json"), t.TempDir())
+	path, err := AnalyzeSyntheticFactorial(context.Background(), binary, filepath.Join(root, "testdata", "migration", "reference", "synthetic", "linux-injected.json"), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestCompiledSimulation(t *testing.T) {
 	if err = evidence.WriteJSON(badPath, badDescriptor); err != nil {
 		t.Fatal(err)
 	}
-	lease, err := os.OpenFile(filepath.Join(badDir, "lease.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lease, err := os.OpenFile(filepath.Join(badDir, "lease.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestCompiledSimulation(t *testing.T) {
 		}
 	}
 	output := t.TempDir()
-	if err = Simulate(context.Background(), binary, filepath.Join(root, "testdata/migration/proposed/placement-design.json"), filepath.Join(root, "testdata/migration/reference/findings/placement.json"), output); err != nil {
+	if err = Simulate(context.Background(), binary, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), output); err != nil {
 		t.Fatal(err)
 	}
 	dirs, err := readAttempts(output)
@@ -301,8 +301,8 @@ func TestSupervisorCancellationAndEmptyOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := filepath.Join(root, "testdata/migration/proposed/placement-design.json")
-	fixture := filepath.Join(root, "testdata/migration/reference/findings/placement.json")
+	plan := filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json")
+	fixture := filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json")
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +332,7 @@ func TestG04CancellationFencesChildProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf '%s' \"$TEST_RELEASE_JSON\"; exit 0; fi\ntouch \"$K8LABS_TEST_STARTED\"\n(sleep 0.5; touch \"$K8LABS_TEST_LATE\") &\nwait\n"
-	if err = os.WriteFile(script, []byte(content), 0700); err != nil {
+	if err = os.WriteFile(script, []byte(content), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("K8LABS_TEST_STARTED", started)
@@ -342,7 +342,7 @@ func TestG04CancellationFencesChildProcessGroup(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Simulate(ctx, script, filepath.Join(root, "testdata/migration/proposed/placement-design.json"), filepath.Join(root, "testdata/migration/reference/findings/placement.json"), t.TempDir())
+		done <- Simulate(ctx, script, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), t.TempDir())
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for {

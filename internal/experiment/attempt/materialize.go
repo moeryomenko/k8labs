@@ -172,7 +172,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
-	if err = root.Mkdir(stage, 0700); err != nil && !os.IsExist(err) {
+	if err = root.Mkdir(stage, 0o700); err != nil && !os.IsExist(err) {
 		return "", err
 	}
 	if err = verifyDir(stage, false); err != nil {
@@ -200,7 +200,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		if !os.IsNotExist(e) {
 			return "", e
 		}
-		f, e := s.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0600)
+		f, e := s.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 		if e != nil {
 			return "", e
 		}

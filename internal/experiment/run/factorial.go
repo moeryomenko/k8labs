@@ -67,7 +67,7 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	if err = evidence.WriteNewBytes(descPath, desc); err != nil {
 		return "", err
 	}
-	lease, err := os.OpenFile(filepath.Join(dir, "lease.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lease, err := os.OpenFile(filepath.Join(dir, "lease.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return "", err
 	}
