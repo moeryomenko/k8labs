@@ -57,7 +57,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = evidencefile.PublishDir(*dir, files); err != nil {
+	if err := evidencefile.PublishDir(*dir, files); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d illustrative monitoring artifacts\n", len(files))

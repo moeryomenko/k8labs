@@ -27,12 +27,12 @@ func TestPhase6LaunchersNeverInvokeKubectl(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "called")
 	fake := filepath.Join(dir, "kubectl")
-	if err = os.WriteFile(fake, []byte("#!/bin/sh\nprintf called > \"$K8LABS_FAKE_MARKER\"\nexit 99\n"), 0700); err != nil {
+	if err = os.WriteFile(fake, []byte("#!/bin/sh\nprintf called > \"$K8LABS_FAKE_MARKER\"\nexit 99\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"run-nginx-latency-test.sh", "run-nginx-latency-test-containerized.sh", "check-wrk.sh"} {
 		t.Run(name, func(t *testing.T) {
-			script := filepath.Join(root, "research/cpu-limits/phase6/6.1-latency-testing", name)
+			script := filepath.Join(root, "research", "cpu-limits", "phase6", "6.1-latency-testing", name)
 			cmd := exec.Command("bash", script)
 			cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "K8LABS_FAKE_MARKER="+marker)
 			data, err := cmd.CombinedOutput()
