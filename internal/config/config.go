@@ -351,18 +351,6 @@ func (c Config) Validate() error {
 	return nil
 }
 
-func validName(s string) bool {
-	if len(s) == 0 || len(s) > 63 || s[0] == '-' || s[len(s)-1] == '-' {
-		return false
-	}
-	for _, r := range s {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-			return false
-		}
-	}
-	return true
-}
-
 // Discover searches upward unless explicit names a file. It does not create paths.
 func Discover(explicit, start string) (Config, string, error) {
 	path := explicit
