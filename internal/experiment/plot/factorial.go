@@ -20,7 +20,7 @@ func FactorialSVG(r analysis.FactorialResult) ([]byte, error) {
 	maxAbs := 0.05
 	for verdictIndex := range r.Verdicts {
 		v := &r.Verdicts[verdictIndex]
-		if v.Ratio <= 0 || v.CILow <= 0 || v.CIHigh <= 0 || math.IsNaN(v.Ratio) || math.IsNaN(v.CILow) || math.IsNaN(v.CIHigh) || math.IsInf(v.Ratio, 0) || math.IsInf(v.CILow, 0) || math.IsInf(v.CIHigh, 0) || v.CILow > v.Ratio || v.Ratio > v.CIHigh {
+		if invalidRatioInterval(v) {
 			return nil, errors.New("invalid ratio interval")
 		}
 		for _, x := range []float64{v.CILow, v.CIHigh} {
@@ -35,13 +35,7 @@ func FactorialSVG(r analysis.FactorialResult) ([]byte, error) {
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="%d" viewBox="0 0 1040 %d">`, height, height)
 	fmt.Fprintf(&b, `<defs><clipPath id="labels"><rect x="0" y="0" width="480" height="%d"/></clipPath></defs>`, height)
 	b.WriteString(`<rect width="100%" height="100%" fill="white"/><text x="20" y="28" font-family="sans-serif" font-size="17">Synthetic paired ratios (95% paired-t intervals)</text><text x="20" y="49" font-family="sans-serif" font-size="12">Log scale; ratio 1 is the reference. No confirmatory verdict.</text>`)
-	tick := func(logValue float64) string {
-		v := math.Exp(logValue)
-		if math.IsInf(v, 0) || v == 0 {
-			return fmt.Sprintf("exp(%.2f)", logValue)
-		}
-		return fmt.Sprintf("%.3g", v)
-	}
+	tick := formatRatioTick
 	for _, t := range []struct {
 		x     int
 		value float64
@@ -62,4 +56,20 @@ func FactorialSVG(r analysis.FactorialResult) ([]byte, error) {
 
 	b.WriteString(`</svg>`)
 	return b.Bytes(), nil
+}
+
+func formatRatioTick(logValue float64) string {
+	v := math.Exp(logValue)
+	if math.IsInf(v, 0) || v == 0 {
+		return fmt.Sprintf("exp(%.2f)", logValue)
+	}
+	return fmt.Sprintf("%.3g", v)
+}
+
+func invalidRatioInterval(v *analysis.FactorialVerdict) bool {
+	return !positiveFinite(v.Ratio) || !positiveFinite(v.CILow) || !positiveFinite(v.CIHigh) || v.CILow > v.Ratio || v.Ratio > v.CIHigh
+}
+
+func positiveFinite(v float64) bool {
+	return v > 0 && !math.IsInf(v, 0)
 }

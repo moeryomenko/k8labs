@@ -81,13 +81,10 @@ func evaluateOrderedTrials(trials []Trial, capacity int) (Bracket, error) {
 	passing := 0
 	previousLimit := 0
 	for _, trial := range trials {
-		if trial.LimitMillicores < 1 || trial.LimitMillicores > capacity || (previousLimit > 0 && trial.LimitMillicores <= previousLimit) {
-			return Bracket{}, fmt.Errorf("invalid trial limit %d", trial.LimitMillicores)
+		if err := validateTrial(trial, capacity, previousLimit); err != nil {
+			return Bracket{}, err
 		}
 		previousLimit = trial.LimitMillicores
-		if trial.Outcome != MeetsSLO && trial.Outcome != BreachesSLO && trial.Outcome != Invalid {
-			return Bracket{}, errors.New("unknown trial outcome")
-		}
 		if passing == 0 {
 			if trial.Outcome == MeetsSLO {
 				passing = trial.LimitMillicores
@@ -106,4 +103,14 @@ func evaluateOrderedTrials(trials []Trial, capacity int) (Bracket, error) {
 		stop = "capacity-reached"
 	}
 	return Bracket{PassingMillicores: passing, FailingBelowMillicores: failing, Trials: append([]Trial(nil), trials...), Stop: stop, NodeCapacityMillicores: capacity}, nil
+}
+
+func validateTrial(trial Trial, capacity, previousLimit int) error {
+	if trial.LimitMillicores < 1 || trial.LimitMillicores > capacity || (previousLimit > 0 && trial.LimitMillicores <= previousLimit) {
+		return fmt.Errorf("invalid trial limit %d", trial.LimitMillicores)
+	}
+	if trial.Outcome != MeetsSLO && trial.Outcome != BreachesSLO && trial.Outcome != Invalid {
+		return errors.New("unknown trial outcome")
+	}
+	return nil
 }
