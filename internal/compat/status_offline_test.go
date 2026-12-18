@@ -20,7 +20,7 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 	t.Setenv("HOME", dir)
 	marker := filepath.Join(dir, "kind-called")
 	kind := filepath.Join(dir, fieldKind)
-	if err = os.WriteFile(kind, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0700); err != nil {
+	if err = os.WriteFile(kind, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(repo, "k8labs.yaml"))
@@ -32,7 +32,7 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 		t.Fatal("kind config fixture changed")
 	}
 	path := filepath.Join(dir, "k8labs.yaml")
-	if err = os.WriteFile(path, []byte(config), 0600); err != nil {
+	if err = os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

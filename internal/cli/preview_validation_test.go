@@ -52,7 +52,7 @@ func TestValidateEveryRegisteredPlan(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := filepath.Join(t.TempDir(), "design.json")
-			if err = os.WriteFile(path, data, 0600); err != nil {
+			if err = os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			gotID, gotPhase, err := validateAnyPlan(path)
@@ -68,7 +68,7 @@ func TestValidateEveryRegisteredPlan(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(path, data, 0600); err != nil {
+			if err = os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if _, _, err = validateAnyPlan(path); err == nil {

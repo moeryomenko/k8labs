@@ -39,7 +39,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	published := filepath.Join(store, cluster, "snapshots", id)
 	leases := filepath.Join(tmp, "locks")
 	for _, dir := range []string{stage, filepath.Dir(published), leases} {
-		if err := os.MkdirAll(dir, 0700); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -48,7 +48,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	meta := snapshot.Metadata{SchemaVersion: 2, ID: id, Cluster: cluster, KindCluster: fieldKind, Status: statusComplete, ToolVersion: "test", Paths: snapshot.Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
 	for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName} {
 		data := files[name]
-		if err := os.WriteFile(filepath.Join(stage, name), data, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(stage, name), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(data)
@@ -58,7 +58,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(stage, "metadata.json"), raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(stage, "metadata.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(raw)
@@ -80,13 +80,13 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	kind := filepath.Join(tmp, "fake-kind")
-	if err = os.WriteFile(kind, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+	if err = os.WriteFile(kind, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	cfg := strings.Replace(string(configData), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+store, 1)
 	cfg = strings.Replace(cfg, "kind: kind", "kind: "+kind, 1)
 	cfgPath := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfgPath, []byte(cfg), 0600); err != nil {
+	if err = os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run := func(args ...string) string {

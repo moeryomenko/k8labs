@@ -50,7 +50,7 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 func TestPhase8Budget(t *testing.T) {
 	var out, errs bytes.Buffer
 	path := filepath.Join(t.TempDir(), "factors.json")
-	if err := os.WriteFile(path, []byte(`{"cpu_millis":[250,500,1000],"replicas":[1,2],"load_rps":[50,100]}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"cpu_millis":[250,500,1000],"replicas":[1,2],"load_rps":[50,100]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c := New(&out, &errs)
@@ -150,12 +150,12 @@ func TestS06FixtureFailsBeforeRunEffects(t *testing.T) {
 	target := filepath.Join(dir, "uncreated")
 	write := func(status string) {
 		raw, _ := json.Marshal(map[string]string{commandStatus: status})
-		if e := os.WriteFile(policy, raw, 0600); e != nil {
+		if e := os.WriteFile(policy, raw, 0o600); e != nil {
 			t.Fatal(e)
 		}
 	}
 	write(f.Inputs.Policy)
-	if e = os.WriteFile(sample, f.Inputs.Sample, 0600); e != nil {
+	if e = os.WriteFile(sample, f.Inputs.Sample, 0o600); e != nil {
 		t.Fatal(e)
 	}
 	run := func() error {
@@ -228,7 +228,7 @@ func TestExperimentDryRunRejectsBeforeEffects(t *testing.T) {
 }
 func TestPlanRefusesExistingDestination(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "design.json")
-	if e := os.WriteFile(path, []byte("original"), 0600); e != nil {
+	if e := os.WriteFile(path, []byte("original"), 0o600); e != nil {
 		t.Fatal(e)
 	}
 	c := New(&bytes.Buffer{}, &bytes.Buffer{})

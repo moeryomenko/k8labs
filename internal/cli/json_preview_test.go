@@ -24,13 +24,13 @@ func TestLegacyDryRunJSONSuccessIsAlwaysJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	build := filepath.Join(dir, "build")
-	if err = os.Mkdir(build, 0700); err != nil {
+	if err = os.Mkdir(build, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	text := strings.Replace(string(config), "build/k8labs-base.qcow2", filepath.Join(build, "base.qcow2"), 1)
 	text = strings.Replace(text, "build/CLOUDHV.fd", filepath.Join(build, "firmware.fd"), 1)
 	cfg := filepath.Join(dir, "k8labs.yaml")
-	if err = os.WriteFile(cfg, []byte(text), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cases := [][]string{{commandCluster, commandList}, {commandCluster, commandStatus}, {commandCluster, "adopt", "foreign"}, {commandCluster, "up"}, {commandCluster, "down"}, {commandCluster, "shutdown"}, {commandCluster, "kubeconfig"}, {commandSnapshot, commandList}, {commandSnapshot, "verify"}, {commandSnapshot, "restore"}, {commandSnapshot, "delete", "2026-10-15T12-00-00Z"}, {commandSnapshot, pruneCommand}, {commandCache, "verify"}, {commandCache, "populate"}, {commandCache, pruneCommand}, {commandImage, commandList}, {commandImage, commandStatus}, {commandImage, "build"}, {commandAgent, commandStatus}, {commandAgent, "health"}, {commandAgent, "logs"}, {commandAgent, "install"}, {commandAgent, "start"}, {networkCommand, commandStatus}, {networkCommand, "setup"}, {networkCommand, "teardown"}, {"validate"}, {"validate", "manifests"}}

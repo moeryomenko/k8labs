@@ -23,13 +23,13 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	imageDir := filepath.Join(dir, "images")
-	if err = os.Mkdir(imageDir, 0700); err != nil {
+	if err = os.Mkdir(imageDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	configText := strings.Replace(string(config), "build/k8labs-base.qcow2", filepath.Join(imageDir, "base.qcow2"), 1)
 	configText = strings.Replace(configText, "build/CLOUDHV.fd", filepath.Join(imageDir, "firmware.fd"), 1)
 	configPath := filepath.Join(dir, "config.yaml")
-	if err = os.WriteFile(configPath, []byte(configText), 0600); err != nil {
+	if err = os.WriteFile(configPath, []byte(configText), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run := func(args ...string) ([]byte, error) {
@@ -56,7 +56,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 		}
 	}
 	base := filepath.Join(imageDir, "base.qcow2")
-	if err = os.WriteFile(base, []byte("abc"), 0600); err != nil {
+	if err = os.WriteFile(base, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	statusBytes, statusErr := run(commandImage, commandStatus, outputFlagName, jsonFormat)
@@ -88,7 +88,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	if err = os.Remove(base); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.Mkdir(base, 0700); err != nil {
+	if err = os.Mkdir(base, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{commandImage, commandList}, {commandImage, commandStatus}} {

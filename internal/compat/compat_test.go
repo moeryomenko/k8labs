@@ -78,7 +78,7 @@ func TestCacheVerifyMissingIsReadOnly(t *testing.T) {
 	body := strings.Replace(string(original), "cache_root: ~/.cache/k8labs", "cache_root: "+filepath.Join(tmp, "missing"), 1)
 	body = strings.Replace(body, "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -109,7 +109,7 @@ func TestSnapshotVerifyMissingProducesNoOutput(t *testing.T) {
 	}
 	body := strings.Replace(string(original), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+tmp, 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -136,7 +136,7 @@ func TestSnapshotListEmptyDoesNotCreateStore(t *testing.T) {
 	store := filepath.Join(tmp, "missing")
 	body := strings.Replace(string(original), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+store, 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -170,10 +170,10 @@ func TestImageInspection(t *testing.T) {
 	body := strings.Replace(string(original), "base_image: build/k8labs-base.qcow2", "base_image: "+base, 1)
 	body = strings.Replace(body, "firmware: build/CLOUDHV.fd", "firmware: "+firmware, 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(base, []byte("abc"), 0600); err != nil {
+	if err = os.WriteFile(base, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ verb, want string }{{commandList, base + " (3 bytes)\n"}, {commandStatus, "base image: " + base + " (present)\nfirmware:   " + firmware + " (missing)\nbake image: localhost/k8labs-bake:dev\n"}} {
@@ -198,7 +198,7 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	kind := filepath.Join(tmp, fieldKind)
-	if err = os.WriteFile(kind, []byte("#!/bin/sh\nprintf '%s\n' k8labs-mgmt\n"), 0700); err != nil {
+	if err = os.WriteFile(kind, []byte("#!/bin/sh\nprintf '%s\n' k8labs-mgmt\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +256,7 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		encoded := base64.StdEncoding.EncodeToString(ca)
 		p := filepath.Join(tmp, name)
 		b := fmt.Sprintf("apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: %s\n    certificate-authority-data: %s\ncontexts:\n- name: %s\n  context: {cluster: c, user: u}\ncurrent-context: %s\nusers:\n- name: u\n  user: {}\n", endpoint.URL, encoded, contextName, contextName)
-		if err := os.WriteFile(p, []byte(b), 0600); err != nil {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return p
@@ -270,7 +270,7 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 	body := strings.Replace(string(original), "    kind: kind", "    kind: "+kind, 1)
 	body = strings.Replace(body, "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+filepath.Join(tmp, "state"), 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run := func(extra ...string) (string, error) {
@@ -322,7 +322,7 @@ users:
   user:
     exec: {apiVersion: client.authentication.k8s.io/v1, command: touch, args: ["/tmp/should-not-run"]}
 `
-	if err := os.WriteFile(p, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := explicitREST(p, ""); err == nil {
@@ -336,17 +336,17 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	mirror := filepath.Join(tmp, "mirror")
-	if err = os.Mkdir(mirror, 0700); err != nil {
+	if err = os.Mkdir(mirror, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	artifact := []byte("artifact")
-	if err = os.WriteFile(filepath.Join(mirror, "file"), artifact, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(mirror, "file"), artifact, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(artifact)
 	lock := filepath.Join(tmp, "lock.yaml")
 	body := fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n", sum)
-	if err = os.WriteFile(lock, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(lock, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.ReadFile(filepath.Join(rootPath, "k8labs.yaml"))
@@ -355,7 +355,7 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	}
 	configText := strings.Replace(string(original), "lock_file: versions.lock.yaml", "lock_file: "+lock, 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(configText), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(configText), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cacheRoot := filepath.Join(tmp, commandCache)
@@ -384,7 +384,7 @@ func TestValidationAcceptsSupportedManifest(t *testing.T) {
 	tmp := t.TempDir()
 	cfg := filepath.Join(tmp, "config.yaml")
 	body := strings.Replace(string(original), "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -412,11 +412,11 @@ func TestValidationChecksAdditionalManifestSeparately(t *testing.T) {
 	configFile := filepath.Join(dir, "config.yaml")
 	body := strings.Replace(string(original), "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
 	body = strings.Replace(body, "manifest: capi/cluster.yaml", "manifest: "+filepath.Join(rootPath, "capi/cluster.yaml"), 1)
-	if err := os.WriteFile(configFile, []byte(body), 0600); err != nil {
+	if err := os.WriteFile(configFile, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	extra := filepath.Join(dir, "extra.yaml")
-	if err := os.WriteFile(extra, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra}\n"), 0600); err != nil {
+	if err := os.WriteFile(extra, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
@@ -432,7 +432,7 @@ func TestValidationChecksAdditionalManifestSeparately(t *testing.T) {
 
 func TestValidationRejectsUnsupportedManifestKind(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "unsupported.yaml")
-	if err := os.WriteFile(p, []byte("apiVersion: example/v1\nkind: Unsupported\nmetadata: {name: x}\n"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("apiVersion: example/v1\nkind: Unsupported\nmetadata: {name: x}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkManifestSet([]string{p}, "", "", "", false); err == nil || !strings.Contains(err.Error(), "unsupported manifest kind") {
@@ -460,7 +460,7 @@ func TestStatusDryRunNeedsNoToolsOrCredentials(t *testing.T) {
 	}
 	body := strings.Replace(string(original), "    kind: kind", "    kind: /nonexistent/kind", 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -501,7 +501,7 @@ func TestSnapshotVerifyEmptyReportsCountBeforeTiming(t *testing.T) {
 	}
 	body := strings.Replace(string(original), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+filepath.Join(tmp, "missing"), 1)
 	cfg := filepath.Join(tmp, "config.yaml")
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -534,7 +534,7 @@ func TestSnapshotVerifyRejectsExistingInvalidID(t *testing.T) {
 	}
 	cfg := filepath.Join(tmp, "config.yaml")
 	body := strings.Replace(string(original), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+store, 1)
-	if err = os.WriteFile(cfg, []byte(body), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -551,7 +551,7 @@ func TestSnapshotVerifyRejectsExistingInvalidID(t *testing.T) {
 func TestIsolatedCacheRejectsActiveAndAliases(t *testing.T) {
 	dir := t.TempDir()
 	active := filepath.Join(dir, "active")
-	if err := os.Mkdir(active, 0700); err != nil {
+	if err := os.Mkdir(active, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	alias := filepath.Join(dir, "alias")
@@ -614,11 +614,11 @@ func TestSnapshotInspectionRejectsTimestampedSymlink(t *testing.T) {
 	store := filepath.Join(home, "snapshots")
 	body := strings.Replace(string(data), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+store, 1)
 	configPath := filepath.Join(home, "config.yaml")
-	if err := os.WriteFile(configPath, []byte(body), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(store, labName, "snapshots")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	id := "2026-10-15T12-00-00Z"

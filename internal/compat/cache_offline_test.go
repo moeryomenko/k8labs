@@ -28,19 +28,19 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 	data := []byte("artifact")
 	h := sha256.Sum256(data)
 	lock := fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n", h)
-	if err = os.WriteFile(lockPath, []byte(lock), 0600); err != nil {
+	if err = os.WriteFile(lockPath, []byte(lock), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg := strings.Replace(string(config), "lock_file: versions.lock.yaml", "lock_file: "+lockPath, 1)
 	cfgPath := filepath.Join(dir, "config.yaml")
-	if err = os.WriteFile(cfgPath, []byte(cfg), 0600); err != nil {
+	if err = os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	mirror := filepath.Join(dir, "mirror")
-	if err = os.MkdirAll(filepath.Join(mirror, "files"), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Join(mirror, "files"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(mirror, "files/a"), data, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(mirror, "files", "a"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rootPath := filepath.Join(dir, "isolated")

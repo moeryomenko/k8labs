@@ -23,7 +23,7 @@ func TestRepositoryAndDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, path, err := Discover("", filepath.Join(root, "internal/config"))
+	c, path, err := Discover("", filepath.Join(root, "internal", "config"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestDiscoverPreservesLegacyErrorCategoriesAndAllProblems(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	data := strings.Replace(string(b), "schema_version: 1", "schema_version: 2", 1)
 	data = strings.Replace(data, "default: 600", "default: 0", 1)
-	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = Discover(path, ".")
@@ -84,7 +84,7 @@ func TestDiscoverPreservesLegacyErrorCategoriesAndAllProblems(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v, want %s", err, want)
 	}
-	if err := os.WriteFile(path, []byte("clusters: [\n"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("clusters: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = Discover(path, ".")

@@ -30,7 +30,7 @@ func TestS06CPUFreezeValidationCLI(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if e = os.WriteFile(path, data, 0600); e != nil {
+		if e = os.WriteFile(path, data, 0o600); e != nil {
 			t.Fatal(e)
 		}
 		return path
@@ -81,7 +81,7 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(path, data, 0600); err != nil {
+		if err = os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

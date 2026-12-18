@@ -135,7 +135,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			p := filepath.Join(t.TempDir(), "fixture.json")
-			if err = os.WriteFile(p, encoded, 0600); err != nil {
+			if err = os.WriteFile(p, encoded, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, p)
@@ -178,7 +178,7 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 			t.Fatal(e)
 		}
 		file := filepath.Join(t.TempDir(), "evidence.json")
-		if e = os.WriteFile(file, data, 0600); e != nil {
+		if e = os.WriteFile(file, data, 0o600); e != nil {
 			t.Fatal(e)
 		}
 		cmd := exec.Command(binary, commandExperiment, "validate-analysis-eligibility", "--evidence", file)

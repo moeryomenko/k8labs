@@ -24,10 +24,10 @@ func TestModesAnalyzeCLIRequiresSyntheticAndExports(t *testing.T) {
 		}
 	}
 	metaPath, matrixPath := filepath.Join(dir, "meta.json"), filepath.Join(dir, "matrix.jsonl")
-	if err := os.WriteFile(metaPath, meta, 0600); err != nil {
+	if err := os.WriteFile(metaPath, meta, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(matrixPath, matrix.Bytes(), 0600); err != nil {
+	if err := os.WriteFile(matrixPath, matrix.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	invoke := func(extra ...string) (string, error) {
