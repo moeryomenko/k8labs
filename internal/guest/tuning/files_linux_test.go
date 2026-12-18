@@ -16,13 +16,13 @@ import (
 
 func TestFileAdapterRestoresTemporaryBaseline(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "sched"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "sched"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "sched", "cgroup_mode"), []byte("up smp concur max (tasks)\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "sched", "cgroup_mode"), []byte("up smp concur max (tasks)\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "cpus"), []byte("0-3\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "cpus"), []byte("0-3\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(dir)

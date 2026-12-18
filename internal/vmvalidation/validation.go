@@ -42,7 +42,7 @@ type Report struct {
 }
 
 func Preflight(root string, kvmExists, hypervisorExists bool) Report {
-	a := Artifacts{Firmware: filepath.Join(root, "build/firmware/k8labs-cloudhv-secureboot.fd"), UKI: filepath.Join(root, "build/uki/EFI/BOOT/BOOTX64.EFI"), QCOW2: filepath.Join(root, "build/k8labs-custom-kernel.qcow2")}
+	a := Artifacts{Firmware: filepath.Join(root, "build", "firmware", "k8labs-cloudhv-secureboot.fd"), UKI: filepath.Join(root, "build", "uki", "EFI", "BOOT", "BOOTX64.EFI"), QCOW2: filepath.Join(root, "build", "k8labs-custom-kernel.qcow2")}
 	regular := func(p string) bool { i, e := os.Lstat(p); return e == nil && i.Mode().IsRegular() }
 	a.FirmwarePresent = regular(a.Firmware)
 	a.UKIPresent = regular(a.UKI)
@@ -176,7 +176,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 	}
 	defer func() { cleanupResult = errors.Join(cleanupResult, binary.Close()) }()
 	binaryInfo, err := binary.Stat()
-	if err != nil || binaryInfo.Mode().Perm()&0111 == 0 {
+	if err != nil || binaryInfo.Mode().Perm()&0o111 == 0 {
 		return zero, errors.New("pinned binary is not executable")
 	}
 	firmware, err := openInput(ctx, in.Firmware, in.FirmwareSHA256)
@@ -231,15 +231,15 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 		}
 		return path, nil
 	}
-	binaryCopy, err := copyInput(binary, "cloud-hypervisor", in.BinarySHA256, 0700)
+	binaryCopy, err := copyInput(binary, "cloud-hypervisor", in.BinarySHA256, 0o700)
 	if err != nil {
 		return zero, err
 	}
-	firmwareCopy, err := copyInput(firmware, "firmware.fd", in.FirmwareSHA256, 0600)
+	firmwareCopy, err := copyInput(firmware, "firmware.fd", in.FirmwareSHA256, 0o600)
 	if err != nil {
 		return zero, err
 	}
-	disk, err := copyInput(raw, "disk.raw", in.RawSHA256, 0600)
+	disk, err := copyInput(raw, "disk.raw", in.RawSHA256, 0o600)
 	if err != nil {
 		return zero, err
 	}

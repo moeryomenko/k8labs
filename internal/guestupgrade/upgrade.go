@@ -150,7 +150,7 @@ func copyTemplate(ctx context.Context, source, dest, extension string) error {
 			return err
 		}
 		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(dest, rel), 0700)
+			return os.MkdirAll(filepath.Join(dest, rel), 0o700)
 		}
 		if !d.Type().IsRegular() {
 			return errors.New("nonregular sysext template")
@@ -160,7 +160,7 @@ func copyTemplate(ctx context.Context, source, dest, extension string) error {
 				return nil
 			}
 		}
-		return copyFile(ctx, p, filepath.Join(dest, rel), 0600, "")
+		return copyFile(ctx, p, filepath.Join(dest, rel), 0o600, "")
 	})
 }
 func matches(name, binary, layout string) bool {
@@ -234,7 +234,7 @@ func extract(ctx context.Context, archive, dest, extension string) error {
 			if err = os.MkdirAll(dest, 0700); err != nil {
 				return err
 			}
-			out, e := os.OpenFile(filepath.Join(dest, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0755)
+			out, e := os.OpenFile(filepath.Join(dest, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755)
 			if e != nil {
 				return e
 			}
@@ -277,7 +277,7 @@ func jsonFile(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0600)
+	return os.WriteFile(path, append(b, '\n'), 0o600)
 }
 
 // Build publishes only after every selected stage completes successfully.
@@ -367,7 +367,7 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 				return err
 			}
 		}
-		script := filepath.Join(stageDir, "builder/extensions/build.sh")
+		script := filepath.Join(stageDir, "builder", "extensions", "build.sh")
 		if err = copyFile(ctx, filepath.Join(repo, "extensions/build.sh"), script, 0600, ""); err != nil {
 			return err
 		}
@@ -376,7 +376,7 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 			return err
 		}
 		for _, name := range order {
-			result := filepath.Join(stageDir, "builder/extensions/release", name+".raw")
+			result := filepath.Join(stageDir, "builder", "extensions", "release", name+".raw")
 			if err = run(ctx, script, repo, filepath.Join(stageDir, "sources", name), name); err != nil {
 				return err
 			}

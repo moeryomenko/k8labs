@@ -23,7 +23,7 @@ func archive(t *testing.T, files map[string]string) []byte {
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	for name, body := range files {
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tw.Write([]byte(body)); err != nil {
@@ -90,29 +90,29 @@ func fixture(t *testing.T, missing bool) ([]byte, string, string, string, string
 	cacheRoot := filepath.Join(base, "cache")
 	for id, b := range payloads {
 		p := filepath.Join(cacheRoot, "locks", digest, paths[id])
-		if err = os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		if err = os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(p, b, 0600); err != nil {
+		if err = os.WriteFile(p, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	repo := filepath.Join(base, "repo")
 	for name, names := range binaries {
-		dir := filepath.Join(repo, "sysext", name, "usr/bin")
-		if err = os.MkdirAll(dir, 0700); err != nil {
+		dir := filepath.Join(repo, "sysext", name, "usr", "bin")
+		if err = os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range names {
-			if err = os.WriteFile(filepath.Join(dir, n), []byte("stale"), 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(dir, n), []byte("stale"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	if err = os.MkdirAll(filepath.Join(repo, "extensions"), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Join(repo, "extensions"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(repo, "extensions/build.sh"), []byte("fixture"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(repo, "extensions", "build.sh"), []byte("fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return raw, cacheRoot, repo, filepath.Join(base, "output"), version
@@ -121,16 +121,16 @@ func fakeBuilder(t *testing.T, calls *int) Runner {
 	return func(_ context.Context, script, repo, source, name string) error {
 		*calls++
 		for _, binary := range binaries[name] {
-			raw, err := os.ReadFile(filepath.Join(source, "usr/bin", binary))
+			raw, err := os.ReadFile(filepath.Join(source, "usr", "bin", binary))
 			if err != nil || string(raw) != "locked-"+binary {
 				t.Fatalf("binary %s: %q %v", binary, raw, err)
 			}
 		}
 		target := filepath.Join(filepath.Dir(script), "release", name+".raw")
-		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
-		return os.WriteFile(target, []byte("fake image "+name), 0600)
+		return os.WriteFile(target, []byte("fake image "+name), 0o600)
 	}
 }
 func TestBuildStageUsesLockedInputsAndAtomicPublish(t *testing.T) {
@@ -172,13 +172,13 @@ func TestUnsafeArchiveMemberDoesNotEscape(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{"../bin/crio": "escape", "cri-o/bin/crio": "a", "cri-o/bin/crictl": "b", "cri-o/bin/pinns": "c"}
 	p := filepath.Join(root, "input.tar.gz")
-	if err := os.WriteFile(p, archive(t, files), 0600); err != nil {
+	if err := os.WriteFile(p, archive(t, files), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := extract(context.Background(), p, filepath.Join(root, "out"), criOLabel); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "bin/crio")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "bin", "crio")); !os.IsNotExist(err) {
 		t.Fatal("archive escaped")
 	}
 }
@@ -192,7 +192,7 @@ func TestTamperedArtifactAndRunnerFailureNeverPublish(t *testing.T) {
 		}
 		item := items[stages[0].Kubelet]
 		p := filepath.Join(root, "locks", digest, item.Path)
-		if err = os.WriteFile(p, []byte("tampered"), 0600); err != nil {
+		if err = os.WriteFile(p, []byte("tampered"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -227,7 +227,7 @@ func TestDuplicateArchiveMembersFail(t *testing.T) {
 	gz := gzip.NewWriter(&b)
 	tw := tar.NewWriter(gz)
 	for _, name := range []string{"cri-o/bin/crio", "other/bin/crio", "cri-o/bin/crictl", "cri-o/bin/pinns"} {
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: 1, Typeflag: tar.TypeReg}); err != nil {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: 1, Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tw.Write([]byte("x")); err != nil {
@@ -242,7 +242,7 @@ func TestDuplicateArchiveMembersFail(t *testing.T) {
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.tar.gz")
-	if err := os.WriteFile(p, b.Bytes(), 0600); err != nil {
+	if err := os.WriteFile(p, b.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := extract(context.Background(), p, filepath.Join(dir, "out"), criOLabel); err == nil {

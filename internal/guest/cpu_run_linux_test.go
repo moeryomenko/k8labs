@@ -34,7 +34,7 @@ func TestCPUBlockSharedBarrierAndDeadline(t *testing.T) {
 	sum := sha256.Sum256(b)
 	m := CPUManifest{BinarySHA256: hex.EncodeToString(sum[:]), Workers: []CPUWorker{{Threads: 1, DurationMillis: 20}, {Threads: 1, DurationMillis: 20}}, Expires: time.Now().Add(5 * time.Second)}
 	attempt := filepath.Join(dir, "attempt")
-	if err = os.Mkdir(attempt, 0700); err != nil {
+	if err = os.Mkdir(attempt, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err = RunCPUBlock(ctx, binary, hex.EncodeToString(sum[:]), attempt, m); err != nil {
@@ -52,7 +52,7 @@ func TestCPUBlockSharedBarrierAndDeadline(t *testing.T) {
 		t.Fatal("existing output allowed replay")
 	}
 	timeoutDir := filepath.Join(dir, "timeout")
-	if err = os.Mkdir(timeoutDir, 0700); err != nil {
+	if err = os.Mkdir(timeoutDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	m.Workers = []CPUWorker{{Threads: 1, DurationMillis: 5000}}
@@ -66,7 +66,7 @@ func TestCPUBlockSharedBarrierAndDeadline(t *testing.T) {
 	m.Expires = time.Now().Add(5 * time.Second)
 	m.BinarySHA256 = hex.EncodeToString(make([]byte, 32))
 	other := filepath.Join(dir, "other")
-	if err = os.Mkdir(other, 0700); err != nil {
+	if err = os.Mkdir(other, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err = RunCPUBlock(ctx, binary, hex.EncodeToString(sum[:]), other, m); err == nil {

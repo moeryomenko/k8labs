@@ -135,7 +135,7 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		if e := ctx.Err(); e != nil {
 			startErr = e
 		} else {
-			marker, e := os.OpenFile(barrier, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			marker, e := os.OpenFile(barrier, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 			if e != nil {
 				startErr = e
 			} else {
@@ -191,7 +191,7 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 // The shared inode is never unlinked or explicitly unlocked; child processes
 // inherit the open-file description, so a crash cannot release it early.
 func acquireWorkers(dir string) (*os.File, error) {
-	fd, err := unix.Open(filepath.Join(dir, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	fd, err := unix.Open(filepath.Join(dir, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}

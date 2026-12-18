@@ -24,7 +24,7 @@ func inputs(t *testing.T) (Inputs, *fakeFence) {
 	write := func(name string, b []byte) (string, string) {
 		t.Helper()
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, b, 0700); err != nil {
+		if err := os.WriteFile(path, b, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(b)
@@ -43,10 +43,10 @@ func TestPreflightOffline(t *testing.T) {
 		t.Fatalf("report %+v", r)
 	}
 	for _, p := range []string{r.Artifacts.Firmware, r.Artifacts.UKI, r.Artifacts.QCOW2} {
-		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte("test"), 0600); err != nil {
+		if err := os.WriteFile(p, []byte("test"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -72,7 +72,7 @@ func TestInjectedBootWitness(t *testing.T) {
 		if r.Disk == in.RawDisk || !strings.HasPrefix(r.Disk, r.Workspace+string(filepath.Separator)) {
 			t.Fatal("disk is not private")
 		}
-		if err := os.WriteFile(r.Disk, []byte("modified"), 0600); err != nil {
+		if err := os.WriteFile(r.Disk, []byte("modified"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return ProcessResult{ExitCode: 0, Serial: "K8LABS-BOOT-READY:" + r.Nonce + "\n"}, nil
