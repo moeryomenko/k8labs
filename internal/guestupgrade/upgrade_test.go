@@ -38,7 +38,7 @@ func archive(t *testing.T, files map[string]string) []byte {
 	}
 	return buf.Bytes()
 }
-func fixture(t *testing.T, missing bool) ([]byte, string, string, string, string) {
+func fixture(t *testing.T, missing bool) (lockBytes []byte, cachePath, repoPath, workPath, outputPath string) {
 	t.Helper()
 	raw, err := os.ReadFile("../../versions.lock.yaml")
 	if err != nil {
@@ -55,11 +55,11 @@ func fixture(t *testing.T, missing bool) ([]byte, string, string, string, string
 	first := doc["kubernetes_upgrade_matrix"].([]any)[0].(map[string]any)
 	version := first["kubernetes"].(string)
 	control := map[string]string{}
-	for _, name := range binaries["kubernetes-cp"] {
+	for _, name := range binariesFor(controlPlaneName) {
 		control["kubernetes/server/bin/"+name] = "locked-" + name
 	}
 	cri := map[string]string{}
-	for _, name := range binaries["cri-o"] {
+	for _, name := range binariesFor(criOLabel) {
 		if missing && name == "crictl" {
 			continue
 		}
@@ -98,7 +98,8 @@ func fixture(t *testing.T, missing bool) ([]byte, string, string, string, string
 		}
 	}
 	repo := filepath.Join(base, "repo")
-	for name, names := range binaries {
+	for _, name := range []string{kubeletName, controlPlaneName, criOLabel} {
+		names := binariesFor(name)
 		dir := filepath.Join(repo, "sysext", name, "usr", "bin")
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -120,7 +121,7 @@ func fixture(t *testing.T, missing bool) ([]byte, string, string, string, string
 func fakeBuilder(t *testing.T, calls *int) Runner {
 	return func(_ context.Context, script, repo, source, name string) error {
 		*calls++
-		for _, binary := range binaries[name] {
+		for _, binary := range binariesFor(name) {
 			raw, err := os.ReadFile(filepath.Join(source, "usr", "bin", binary))
 			if err != nil || string(raw) != "locked-"+binary {
 				t.Fatalf("binary %s: %q %v", binary, raw, err)
@@ -147,7 +148,7 @@ func TestBuildStageUsesLockedInputsAndAtomicPublish(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(out, version, "manifest.json")); err != nil {
 		t.Fatal(err)
 	}
-	old, err := os.ReadFile(filepath.Join(repo, "sysext/kubelet/usr/bin/kubelet"))
+	old, err := os.ReadFile(filepath.Join(repo, "sysext", kubeletName, "usr", "bin", kubeletName))
 	if err != nil || string(old) != "stale" {
 		t.Fatal("template changed")
 	}
