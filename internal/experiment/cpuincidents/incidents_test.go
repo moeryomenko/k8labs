@@ -104,7 +104,7 @@ func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 
 func TestRampReplayFindsKneeAndPreservesHPASkip(t *testing.T) {
 	rates := []int{300, 600, 900, 1200, 1600, 2200, 3000}
-	var steps []any
+	steps := make([]any, 0, len(rates))
 	for i, rate := range rates {
 		achieved := float64(rate)
 		if i >= 3 {
@@ -122,7 +122,8 @@ func TestRampReplayFindsKneeAndPreservesHPASkip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := report.Scenarios[0]
-	if got.Complete || got.HPAStatus == nil || *got.HPAStatus != valueSkipped || got.Arms[0].KneeRPS == nil || *got.Arms[0].KneeRPS != 1200 {
+	const expectedHPAStatus = "skipped"
+	if got.Complete || got.HPAStatus == nil || *got.HPAStatus != expectedHPAStatus || got.Arms[0].KneeRPS == nil || *got.Arms[0].KneeRPS != 1200 {
 		t.Fatalf("%+v", got)
 	}
 }

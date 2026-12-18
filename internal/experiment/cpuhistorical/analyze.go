@@ -51,28 +51,9 @@ type TraceSummary struct {
 // These aggregate events do not prove target PID attribution or causality.
 func AnalyzeTrace(raw []byte, before, after map[string]uint64) (TraceSummary, error) {
 	var out TraceSummary
-	if len(raw) == 0 || len(raw) > 64<<20 {
-		return out, errors.New("invalid trace size")
-	}
-	r := csv.NewReader(bytes.NewReader(raw))
-	header, err := r.Read()
-	if err != nil {
-		return out, err
-	}
-	index := map[string]int{}
-	for i, k := range header {
-		if k == "" {
-			return out, errors.New("empty column")
-		}
-		if _, ok := index[k]; ok {
-			return out, errors.New("duplicate column")
-		}
-		index[k] = i
-	}
-	for _, k := range []string{"timestamp_ns", "event", "pid", "comm"} {
-		if _, ok := index[k]; !ok {
-			return out, fmt.Errorf("missing column %s", k)
-		}
+	r, index, rErr := readTraceHeader(raw)
+	if rErr != nil {
+		return out, rErr
 	}
 	var first, last uint64
 	counts := map[string]uint64{}
@@ -113,16 +94,8 @@ func AnalyzeTrace(raw []byte, before, after map[string]uint64) (TraceSummary, er
 		return out, errors.New("trace has no measurable duration")
 	}
 	delta := map[string]uint64{}
-	for _, key := range []string{"usage_usec", "throttled_usec", "nr_throttled"} {
-		a, ok := before[key]
-		if !ok {
-			return out, fmt.Errorf("missing before %s", key)
-		}
-		b, ok := after[key]
-		if !ok || b < a {
-			return out, fmt.Errorf("missing or reset after %s", key)
-		}
-		delta[key] = b - a
+	if err := calculateCgroupDeltas(before, after, delta); err != nil {
+		return out, err
 	}
 	out = TraceSummary{Scope: "offline aggregate; target identity, collection completeness and causality are not established", DurationSeconds: float64(last-first) / 1e9, TotalEvents: count, EventCounts: counts, UsageUsec: delta["usage_usec"], ThrottledUsec: delta["throttled_usec"], ThrottledPeriods: delta["nr_throttled"]}
 	denom := float64(out.UsageUsec) + float64(out.ThrottledUsec)
@@ -131,6 +104,48 @@ func AnalyzeTrace(raw []byte, before, after map[string]uint64) (TraceSummary, er
 		out.ThrottledShare = &v
 	}
 	return out, nil
+}
+
+func calculateCgroupDeltas(before, after, delta map[string]uint64) error {
+	for _, key := range []string{"usage_usec", "throttled_usec", "nr_throttled"} {
+		a, ok := before[key]
+		if !ok {
+			return fmt.Errorf("missing before %s", key)
+		}
+		b, ok := after[key]
+		if !ok || b < a {
+			return fmt.Errorf("missing or reset after %s", key)
+		}
+		delta[key] = b - a
+	}
+	return nil
+}
+
+func readTraceHeader(raw []byte) (*csv.Reader, map[string]int, error) {
+	if len(raw) == 0 || len(raw) > 64<<20 {
+		return nil, nil, errors.New("invalid trace size")
+	}
+	r := csv.NewReader(bytes.NewReader(raw))
+	header, err := r.Read()
+	if err != nil {
+		return nil, nil, err
+	}
+	index := map[string]int{}
+	for i, k := range header {
+		if k == "" {
+			return nil, nil, errors.New("empty column")
+		}
+		if _, ok := index[k]; ok {
+			return nil, nil, errors.New("duplicate column")
+		}
+		index[k] = i
+	}
+	for _, k := range []string{"timestamp_ns", "event", "pid", "comm"} {
+		if _, ok := index[k]; !ok {
+			return nil, nil, fmt.Errorf("missing column %s", k)
+		}
+	}
+	return r, index, nil
 }
 
 type BPFSummary struct {
@@ -183,6 +198,10 @@ func ParseWRK(raw []byte) (map[string]float64, error) {
 	if len(raw) == 0 || len(raw) > 8<<20 {
 		return nil, errors.New("invalid wrk output size")
 	}
+	return parseMarkedWRKResults(raw)
+}
+
+func parseMarkedWRKResults(raw []byte) (map[string]float64, error) {
 	text := string(raw)
 	const start = "---WRK_RESULTS_START---"
 	const end = "---WRK_RESULTS_END---"
@@ -195,19 +214,8 @@ func ParseWRK(raw []byte) (map[string]float64, error) {
 		return nil, errors.New("invalid wrk markers")
 	}
 	result := map[string]float64{}
-	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
-		parts := strings.SplitN(strings.TrimSpace(line), ",", 2)
-		if len(parts) != 2 || parts[0] == "" {
-			return nil, errors.New("invalid wrk row")
-		}
-		if _, ok := result[parts[0]]; ok {
-			return nil, errors.New("duplicate wrk key")
-		}
-		v, err := strconv.ParseFloat(parts[1], 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-			return nil, errors.New("invalid wrk value")
-		}
-		result[parts[0]] = v
+	if err := parseWRKRows(body, result); err != nil {
+		return nil, err
 	}
 	for key, v := range result {
 		if strings.HasPrefix(key, "latency_") && strings.HasSuffix(key, "_us") {
@@ -222,4 +230,22 @@ func ParseWRK(raw []byte) (map[string]float64, error) {
 		return nil, errors.New("empty wrk result")
 	}
 	return result, nil
+}
+
+func parseWRKRows(body string, result map[string]float64) error {
+	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+		parts := strings.SplitN(strings.TrimSpace(line), ",", 2)
+		if len(parts) != 2 || parts[0] == "" {
+			return errors.New("invalid wrk row")
+		}
+		if _, ok := result[parts[0]]; ok {
+			return errors.New("duplicate wrk key")
+		}
+		v, err := strconv.ParseFloat(parts[1], 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			return errors.New("invalid wrk value")
+		}
+		result[parts[0]] = v
+	}
+	return nil
 }

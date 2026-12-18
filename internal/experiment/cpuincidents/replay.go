@@ -153,7 +153,8 @@ func Replay(raw []byte) (ReplayReport, error) {
 	}
 	out := ReplayReport{Format: "k8labs.cpu-incident-replay/v1", Scope: "offline supplied historical observations; provenance and collection completeness are unverified", Error: input.Error}
 	seen := map[string]bool{}
-	for _, s := range input.Scenarios {
+	for i := range input.Scenarios {
+		s := &input.Scenarios[i]
 		if seen[s.Scenario] || (s.Status != "ok" && s.Status != statusFailed && s.Status != valueSkipped) {
 			return ReplayReport{}, errors.New("duplicate scenario or invalid status")
 		}
@@ -213,7 +214,8 @@ func Replay(raw []byte) (ReplayReport, error) {
 			if arm.Status != "ok" || len(windows) != expected {
 				item.Complete = false
 			}
-			for index, w := range windows {
+			for index := range windows {
+				w := &windows[index]
 				rw := ReplayWindow{Phase: w.Phase, OfferedRPS: w.Offered, DurationSeconds: w.Duration, ReadyEndpoints: w.ReadyEndpoints, CPU: w.CPU, Deployment: w.Deployment, HPA: w.HPA, ElapsedSinceKill: w.ElapsedSinceKill, ElapsedSinceCordon: w.ElapsedSinceCordon}
 				if w.Status != nil {
 					if *w.Status != "ok" && *w.Status != statusFailed {
@@ -230,16 +232,8 @@ func Replay(raw []byte) (ReplayReport, error) {
 				if arm.Arm == hpaLabel && (w.ReadyEndpoints == nil || len(w.HPA) == 0 || string(w.HPA) == "null" || len(w.Deployment) == 0 || string(w.Deployment) == "null") {
 					item.Complete = false
 				}
-				if w.ReadyEndpoints != nil && *w.ReadyEndpoints < 0 {
-					return ReplayReport{}, errors.New("invalid ready endpoint count")
-				}
-				if w.Duration != nil && (!finite(*w.Duration) || *w.Duration <= 0) {
-					return ReplayReport{}, errors.New("invalid window duration")
-				}
-				for _, v := range []*float64{w.Offered, w.ElapsedSinceKill, w.ElapsedSinceCordon} {
-					if v != nil && (!finite(*v) || *v < 0) {
-						return ReplayReport{}, errors.New("invalid recorded measurement")
-					}
+				if err := validateHistoricalWindowMeasurements(w); err != nil {
+					return ReplayReport{}, err
 				}
 				if w.Error != nil && *w.Error != "" {
 					rw.MissingReason = *w.Error
@@ -283,10 +277,8 @@ func Replay(raw []byte) (ReplayReport, error) {
 				rw.P999MS = l.P999
 				rw.MaxMS = l.Max
 				rw.ErrorKinds = l.ErrorKinds
-				for _, v := range []*float64{rw.OfferedRPS, rw.AchievedRPS, rw.P99MS, rw.P50MS, rw.P999MS, rw.MaxMS, rw.ElapsedSinceKill, rw.ElapsedSinceCordon} {
-					if v != nil && (math.IsNaN(*v) || math.IsInf(*v, 0) || *v < 0) {
-						return ReplayReport{}, errors.New("invalid recorded measurement")
-					}
+				if err := validateReplayMeasurements(rw); err != nil {
+					return ReplayReport{}, err
 				}
 				if l.Dispatched == nil || l.Completed == nil || l.Errors == nil || rw.AchievedRPS == nil || rw.P99MS == nil || rw.OfferedRPS == nil {
 					item.Complete = false
@@ -321,5 +313,29 @@ func Replay(raw []byte) (ReplayReport, error) {
 		out.Scenarios = append(out.Scenarios, item)
 	}
 	return out, nil
+}
+
+func validateReplayMeasurements(rw ReplayWindow) error {
+	for _, v := range []*float64{rw.OfferedRPS, rw.AchievedRPS, rw.P99MS, rw.P50MS, rw.P999MS, rw.MaxMS, rw.ElapsedSinceKill, rw.ElapsedSinceCordon} {
+		if v != nil && (math.IsNaN(*v) || math.IsInf(*v, 0) || *v < 0) {
+			return errors.New("invalid recorded measurement")
+		}
+	}
+	return nil
+}
+
+func validateHistoricalWindowMeasurements(w *historicalWindow) error {
+	if w.ReadyEndpoints != nil && *w.ReadyEndpoints < 0 {
+		return errors.New("invalid ready endpoint count")
+	}
+	if w.Duration != nil && (!finite(*w.Duration) || *w.Duration <= 0) {
+		return errors.New("invalid window duration")
+	}
+	for _, v := range []*float64{w.Offered, w.ElapsedSinceKill, w.ElapsedSinceCordon} {
+		if v != nil && (!finite(*v) || *v < 0) {
+			return errors.New("invalid recorded measurement")
+		}
+	}
+	return nil
 }
 func finite(value float64) bool { return !math.IsNaN(value) && !math.IsInf(value, 0) }

@@ -40,25 +40,8 @@ type Simulation struct {
 // Simulate is a deterministic capacity-only illustration. It does not model
 // queueing, retries, latency, scheduling, HPA control, or observed recovery.
 func Simulate(plan Plan, a Assumptions) (Simulation, error) {
-	if plan.Format != "k8labs.cpu-incident-plan/v1" || len(plan.Scenarios) == 0 {
-		return Simulation{}, errors.New("invalid plan")
-	}
-	var names []string
-	pdb := false
-	for _, scenario := range plan.Scenarios {
-		names = append(names, scenario.Name)
-		if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
-			pdb = true
-		}
-	}
-	canonical, err := BuildPlan(names, pdb)
-	if err != nil || !reflect.DeepEqual(plan, canonical) {
-		return Simulation{}, errors.New("invalid or modified incident plan")
-	}
-	for _, v := range []float64{a.UnlimitedCapacityRPS, a.LimitedCapacityRPS, a.ReplicaCapacityRPS, a.RecoverySeconds} {
-		if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > 1e7 {
-			return Simulation{}, errors.New("explicit positive bounded assumptions required")
-		}
+	if err := validateSimulationInputs(plan, a); err != nil {
+		return Simulation{}, err
 	}
 	out := Simulation{Format: "k8labs.cpu-incident-simulation/v1", Synthetic: true, Scope: "capacity-only synthetic illustration; not measurements or an HPA prediction", Assumptions: a}
 	for _, scenario := range plan.Scenarios {
@@ -112,4 +95,35 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 		out.Scenarios = append(out.Scenarios, item)
 	}
 	return out, nil
+}
+
+func validateSimulationInputs(plan Plan, a Assumptions) error {
+	if err := validateIncidentPlan(plan); err != nil {
+		return err
+	}
+	for _, v := range []float64{a.UnlimitedCapacityRPS, a.LimitedCapacityRPS, a.ReplicaCapacityRPS, a.RecoverySeconds} {
+		if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > 1e7 {
+			return errors.New("explicit positive bounded assumptions required")
+		}
+	}
+	return nil
+}
+
+func validateIncidentPlan(plan Plan) error {
+	if plan.Format != "k8labs.cpu-incident-plan/v1" || len(plan.Scenarios) == 0 {
+		return errors.New("invalid plan")
+	}
+	var names []string
+	pdb := false
+	for _, scenario := range plan.Scenarios {
+		names = append(names, scenario.Name)
+		if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
+			pdb = true
+		}
+	}
+	canonical, err := BuildPlan(names, pdb)
+	if err != nil || !reflect.DeepEqual(plan, canonical) {
+		return errors.New("invalid or modified incident plan")
+	}
+	return nil
 }
