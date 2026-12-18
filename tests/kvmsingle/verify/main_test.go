@@ -31,7 +31,7 @@ func writeJSON(t *testing.T, dir, path string, v any) {
 func checksum(t *testing.T, dir string) {
 	t.Helper()
 	var out strings.Builder
-	for _, p := range artifacts {
+	for _, p := range artifactPaths() {
 		raw, e := os.ReadFile(filepath.Join(dir, p))
 		if e != nil {
 			t.Fatal(e)
@@ -202,20 +202,20 @@ func TestRejectTamperedEvidence(t *testing.T) {
 			mutate(t, d, "least/observations.json", func(v map[string]any) { v["snapshots"] = v["snapshots"].([]any)[:1] })
 		},
 		"cross profile": func(t *testing.T, d string) {
-			raw, err := os.ReadFile(filepath.Join(d, "least/pods-journal.json"))
+			raw, err := os.ReadFile(filepath.Join(d, leastLabel, "pods-journal.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(filepath.Join(d, "most/pods-journal.json"), raw, 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(d, mostLabel, "pods-journal.json"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			checksum(t, d)
 		},
 		"symlink": func(t *testing.T, d string) {
-			if err := os.Remove(filepath.Join(d, "least/ready.json")); err != nil {
+			if err := os.Remove(filepath.Join(d, leastLabel, "ready.json")); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink("../most/ready.json", filepath.Join(d, "least/ready.json")); err != nil {
+			if err := os.Symlink("../most/ready.json", filepath.Join(d, leastLabel, "ready.json")); err != nil {
 				t.Fatal(err)
 			}
 		},

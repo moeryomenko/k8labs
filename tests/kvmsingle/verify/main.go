@@ -21,7 +21,10 @@ import (
 	qual "github.com/moeryomenko/k8labs/internal/experiment/singleplacement"
 )
 
-var artifacts = []string{"binding.json", "result.json", "least/observations.json", "least/pods-intent.json", "least/pods-journal.json", "least/ready.json", "most/observations.json", "most/pods-intent.json", "most/pods-journal.json", "most/ready.json"}
+func artifactPaths() []string {
+	return []string{"binding.json", "result.json", "least/observations.json", "least/pods-intent.json", "least/pods-journal.json", "least/ready.json", "most/observations.json", "most/pods-intent.json", "most/pods-journal.json", "most/ready.json"}
+}
+
 var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -88,16 +91,10 @@ func jsonValue(d *json.Decoder) error {
 	case '{':
 		seen := map[string]bool{}
 		for d.More() {
-			key, e := d.Token()
-			if e != nil {
-				return e
+			if err := decodeObjectMember(d, seen); err != nil {
+				return err
 			}
-			k, ok := key.(string)
-			if !ok || seen[k] {
-				return errors.New("duplicate JSON key")
-			}
-			seen[k] = true
-			if e = jsonValue(d); e != nil {
+			if e := jsonValue(d); e != nil {
 				return e
 			}
 		}
@@ -105,7 +102,7 @@ func jsonValue(d *json.Decoder) error {
 		return e
 	case '[':
 		for d.More() {
-			if e = jsonValue(d); e != nil {
+			if e := jsonValue(d); e != nil {
 				return e
 			}
 		}
@@ -114,6 +111,19 @@ func jsonValue(d *json.Decoder) error {
 	default:
 		return errors.New("invalid JSON")
 	}
+}
+
+func decodeObjectMember(d *json.Decoder, seen map[string]bool) error {
+	key, e := d.Token()
+	if e != nil {
+		return e
+	}
+	k, ok := key.(string)
+	if !ok || seen[k] {
+		return errors.New("duplicate JSON key")
+	}
+	seen[k] = true
+	return nil
 }
 func decode(raw []byte, dst any) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -236,11 +246,11 @@ func verify(dir string) error {
 		}
 		hashes[name] = line[:64]
 	}
-	if sc.Err() != nil || len(hashes) != len(artifacts) {
+	if sc.Err() != nil || len(hashes) != len(artifactPaths()) {
 		return fail("invalid checksum manifest")
 	}
 	files := map[string][]byte{}
-	for _, p := range artifacts {
+	for _, p := range artifactPaths() {
 		raw, e := read(root, p, 1<<20)
 		if e != nil {
 			return fmt.Errorf("%s: %w", p, e)
@@ -348,10 +358,10 @@ func verify(dir string) error {
 	}
 	var b binding
 	var result qual.Summary
-	if e = decode(files["binding.json"], &b); e != nil {
+	if e := decode(files["binding.json"], &b); e != nil {
 		return e
 	}
-	if e = decode(files["result.json"], &result); e != nil {
+	if e := decode(files["result.json"], &result); e != nil {
 		return e
 	}
 	sum := sha256.Sum256(files["binding.json"])
