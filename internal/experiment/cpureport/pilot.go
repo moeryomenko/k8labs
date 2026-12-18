@@ -42,6 +42,10 @@ func RenderPilot(p Pilot) (string, error) {
 		}
 		return fmt.Sprintf("%.6f", *v), nil
 	}
+	return renderPilotContrasts(p, &out, number)
+}
+
+func renderPilotContrasts(p Pilot, out *strings.Builder, number func(v *float64) (string, error)) (string, error) {
 	for contrastIndex := range p.Contrasts {
 		c := &p.Contrasts[contrastIndex]
 		if c.Decision != "pilot descriptive" && c.Decision != "incomplete" || c.PValue != nil || c.HolmThreshold != nil || c.HolmRejected != nil {
@@ -59,7 +63,7 @@ func RenderPilot(p Pilot) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&out, "| %s | %s | %s | %s | %s to %s | %d |\n", escape(c.Family), escape(c.Workload), escape(c.Metric), est, low, high, len(c.PairedBlocks))
+		fmt.Fprintf(out, "| %s | %s | %s | %s | %s to %s | %d |\n", escape(c.Family), escape(c.Workload), escape(c.Metric), est, low, high, len(c.PairedBlocks))
 	}
 	out.WriteString("\n## Limitations\n\n- Pilot estimates are descriptive, not confirmatory.\n- Missing observations are not zero and are not filled.\n- These calculations do not establish provenance, cleanup, or execution eligibility.\n")
 	return out.String(), nil
