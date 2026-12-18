@@ -1,0 +1,208 @@
+package analysis
+
+import (
+	"errors"
+	"math"
+	"sort"
+)
+
+type DeltaRow struct {
+	Block      string             `json:"block"`
+	Arm        string             `json:"arm"`
+	Scenario   string             `json:"scenario"`
+	Group      string             `json:"group"`
+	Repetition int                `json:"repetition"`
+	Metrics    map[string]float64 `json:"metrics"`
+}
+type DeltaSpec struct {
+	Scenario  string `json:"scenario"`
+	Group     string `json:"group"`
+	Metric    string `json:"metric"`
+	Contrast  string `json:"contrast"`
+	Direction string `json:"direction"`
+	Expected  string `json:"expected"`
+}
+type DeltaPair struct {
+	Block     string  `json:"block"`
+	Control   float64 `json:"control"`
+	Treatment float64 `json:"treatment"`
+}
+type DeltaResult struct {
+	Control             string      `json:"control"`
+	Treatment           string      `json:"treatment"`
+	Pairs               []DeltaPair `json:"per_block"`
+	Missing             []string    `json:"missing_blocks"`
+	ControlMedian       *float64    `json:"control_median"`
+	TreatmentMedian     *float64    `json:"treatment_median"`
+	Ratio               *float64    `json:"ratio"`
+	OrientedRatio       *float64    `json:"oriented_ratio"`
+	CILow               *float64    `json:"ci_low"`
+	CIHigh              *float64    `json:"ci_high"`
+	Decision            string      `json:"decision"`
+	Status              string      `json:"status"`
+	AttributionVerified bool        `json:"attribution_verified"`
+}
+
+func median(values []float64) float64 {
+	sort.Float64s(values)
+	n := len(values)
+	if n%2 == 1 {
+		return values[n/2]
+	}
+	return (values[n/2-1] + values[n/2]) / 2
+}
+
+//go:fix inline
+func floatPtr(v float64) *float64 { return new(v) }
+
+// AnalyzeDelta aggregates repetition medians, then bootstraps paired blocks.
+// Host/kernel identity and eligibility require separate verified evidence.
+func AnalyzeDelta(rows []DeltaRow, s DeltaSpec, seed uint32) (DeltaResult, error) {
+	return AnalyzeDeltaWithResamples(rows, s, seed, 10000)
+}
+
+// AnalyzeDeltaWithResamples permits a bounded caller-selected bootstrap count.
+func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamples int) (DeltaResult, error) {
+	if resamples < 1 || resamples > 1000000 {
+		return DeltaResult{}, errors.New("invalid bootstrap count")
+	}
+	if s.Scenario == "" || s.Group == "" || s.Metric == "" || (s.Direction != "higher" && s.Direction != "lower" && s.Direction != "equivalent") || (s.Expected != "improve" && s.Expected != "regress" && s.Expected != "equivalent" && s.Expected != "descriptive") {
+		return DeltaResult{}, errors.New("invalid delta specification")
+	}
+	control, treatment := "stock", "custom"
+	if s.Contrast == "governor" {
+		if s.Scenario != "steal" {
+			return DeltaResult{}, errors.New("governor contrast requires steal")
+		}
+		control, treatment = "custom-nogov", "custom-gov"
+	} else if s.Contrast != "kernel" || s.Scenario == "steal" {
+		return DeltaResult{}, errors.New("invalid scenario contrast")
+	}
+	type key struct{ block, arm string }
+	groups := map[key][]float64{}
+	seen := map[struct {
+		key
+		rep int
+	}]bool{}
+	blocks := map[string]bool{}
+	for _, r := range rows {
+		if r.Scenario != s.Scenario || r.Group != s.Group {
+			continue
+		}
+		if r.Block == "" || r.Repetition < 1 || (r.Arm != control && r.Arm != treatment) {
+			return DeltaResult{}, errors.New("invalid delta row identity")
+		}
+		k := key{r.Block, r.Arm}
+		id := struct {
+			key
+			rep int
+		}{k, r.Repetition}
+		if seen[id] {
+			return DeltaResult{}, errors.New("duplicate repetition")
+		}
+		seen[id] = true
+		blocks[r.Block] = true
+		v, ok := r.Metrics[s.Metric]
+		if !ok {
+			continue
+		}
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return DeltaResult{}, errors.New("non-finite metric")
+		}
+		groups[k] = append(groups[k], v)
+	}
+	names := []string{}
+	for b := range blocks {
+		names = append(names, b)
+	}
+	sort.Strings(names)
+	result := DeltaResult{Control: control, Treatment: treatment, Pairs: []DeltaPair{}, Missing: []string{}, Decision: "missing", Status: "INCONCLUSIVE"}
+	for _, b := range names {
+		a, z := groups[key{b, control}], groups[key{b, treatment}]
+		if len(a) == 0 || len(z) == 0 {
+			result.Missing = append(result.Missing, b)
+			continue
+		}
+		av, zv := median(a), median(z)
+		if (av <= 0 || zv <= 0) && s.Expected != "descriptive" {
+			result.Missing = append(result.Missing, b)
+			continue
+		}
+		result.Pairs = append(result.Pairs, DeltaPair{b, av, zv})
+	}
+	if len(result.Pairs) == 0 {
+		if s.Expected == "descriptive" {
+			result.Status = "descriptive"
+		}
+		return result, nil
+	}
+	a, z := []float64{}, []float64{}
+	logs := []float64{}
+	loggable := true
+	for _, p := range result.Pairs {
+		a = append(a, p.Control)
+		z = append(z, p.Treatment)
+		if p.Control <= 0 || p.Treatment <= 0 {
+			loggable = false
+		} else {
+			logs = append(logs, math.Log(p.Treatment/p.Control))
+		}
+	}
+	result.ControlMedian = new(median(a))
+	result.TreatmentMedian = new(median(z))
+	result.Decision = "inconclusive"
+	if s.Expected == "descriptive" {
+		result.Decision = "descriptive"
+		result.Status = "descriptive"
+	}
+	if loggable {
+		mean := 0.0
+		for _, x := range logs {
+			mean += x
+		}
+		mean /= float64(len(logs))
+		ratio := math.Exp(mean)
+		rng := newPythonRandom(seed)
+		samples := make([]float64, resamples)
+		for i := range samples {
+			total := 0.0
+			for range logs {
+				total += logs[rng.below(len(logs))]
+			}
+			samples[i] = total / float64(len(logs))
+		}
+		sort.Float64s(samples)
+		lo, hi := math.Exp(samples[int(.025*float64(resamples-1))]), math.Exp(samples[int(.975*float64(resamples-1))])
+		oriented, orientedLo, orientedHi := ratio, lo, hi
+		if s.Direction == "lower" {
+			oriented, orientedLo, orientedHi = 1/ratio, 1/hi, 1/lo
+		}
+		result.Ratio = new(ratio)
+		result.OrientedRatio = new(oriented)
+		result.CILow = new(lo)
+		result.CIHigh = new(hi)
+		if s.Expected != "descriptive" && len(result.Pairs) >= 3 {
+			switch {
+			case s.Direction == "equivalent" && orientedLo >= .95 && orientedHi <= 1.05:
+				result.Decision = "equivalent"
+			case s.Direction == "equivalent" && (orientedLo > 1.05 || orientedHi < .95):
+				result.Decision = "different"
+			case s.Direction != "equivalent" && orientedLo > 1 && oriented > 1.05:
+				result.Decision = "improved"
+			case s.Direction != "equivalent" && orientedHi < 1 && oriented < .95:
+				result.Decision = "regressed"
+			case s.Direction != "equivalent" && orientedLo >= .95 && orientedHi <= 1.05:
+				result.Decision = "equivalent"
+			}
+			if result.Decision != "inconclusive" {
+				expected := map[string]string{"improve": "improved", "regress": "regressed", "equivalent": "equivalent"}[s.Expected]
+				if result.Decision == expected {
+					result.Status = "PASS"
+				} else {
+					result.Status = "FAIL"
+				}
+			}
+		}
+	}
+	return result, nil
+}
