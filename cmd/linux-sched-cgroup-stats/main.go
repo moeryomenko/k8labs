@@ -33,11 +33,15 @@ func run(args []string, out io.Writer) error {
 	if *before == "" || *after == "" || f.NArg() != 0 || (*asJSON && *precise) {
 		return fmt.Errorf("before and after snapshots required")
 	}
-	b, err := read(*before)
+	return compareCgroupStats(out, *before, *after, *asJSON, *precise)
+}
+
+func compareCgroupStats(out io.Writer, before, after string, asJSON, precise bool) error {
+	b, err := read(before)
 	if err != nil {
 		return err
 	}
-	a, err := read(*after)
+	a, err := read(after)
 	if err != nil {
 		return err
 	}
@@ -45,10 +49,10 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *asJSON {
+	if asJSON {
 		return json.NewEncoder(out).Encode(d)
 	}
-	if *precise {
+	if precise {
 		_, err = fmt.Fprintln(out, d["throttled_period_ratio"])
 		return err
 	}

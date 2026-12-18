@@ -60,10 +60,10 @@ func TestSnapshots(t *testing.T) {
 func TestCLI(t *testing.T) {
 	dir := t.TempDir()
 	b, a := filepath.Join(dir, "before"), filepath.Join(dir, "after")
-	if err := os.WriteFile(b, []byte(before), 0600); err != nil {
+	if err := os.WriteFile(b, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a, []byte(after), 0600); err != nil {
+	if err := os.WriteFile(a, []byte(after), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -79,7 +79,7 @@ func TestCLI(t *testing.T) {
 		t.Fatalf("%q %v", out.String(), err)
 	}
 	fifo := filepath.Join(dir, "fifo")
-	if err := unix.Mkfifo(fifo, 0600); err != nil {
+	if err := unix.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := read(fifo); err == nil {
