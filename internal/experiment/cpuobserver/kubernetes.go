@@ -39,8 +39,7 @@ func directoryAt(root int, p string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	unix.Close(fd)
-	return true, nil
+	return true, unix.Close(fd)
 }
 
 // KubernetesTargets obtains a fresh bounded Pod list from the explicitly
@@ -48,7 +47,7 @@ func directoryAt(root int, p string) (bool, error) {
 // systemd/CRI-O layout only and rejects unsupported or ambiguous state. A list
 // does not prove continuity after it returns; live admission must fence identity
 // and account for collection loss independently.
-func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, namespace, node string, expected []ExpectedPod) ([]Target, error) {
+func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, namespace, node string, expected []ExpectedPod) (output []Target, retErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -75,7 +74,7 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 	if err != nil {
 		return nil, err
 	}
-	defer unix.Close(fd)
+	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	opts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.nodeName", node).String(), LabelSelector: klabels.Set{"cpu-limits.k8labs.io/run-id": runID}.AsSelector().String(), Limit: 500}
@@ -92,12 +91,12 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 			return nil, e
 		}
 		if list == nil || list.ResourceVersion == "" {
-			return nil, errors.New("Pod list lacks resource version")
+			return nil, errors.New("pod list lacks resource version")
 		}
 		if revision == "" {
 			revision = list.ResourceVersion
 		} else if revision != list.ResourceVersion {
-			return nil, errors.New("Pod list resource version changed")
+			return nil, errors.New("pod list resource version changed")
 		}
 		if len(list.Items) > 500 {
 			return nil, errors.New("oversized Pod list page")
@@ -113,19 +112,19 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 			}
 			seenUID[id] = true
 			if pod.Namespace != namespace || pod.Name != want.Name || pod.Spec.NodeName != node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != want.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != want.CellID {
-				return nil, errors.New("Pod identity or state does not match expected")
+				return nil, errors.New("pod identity or state does not match expected")
 			}
 			readyConditions := 0
 			for _, condition := range pod.Status.Conditions {
 				if condition.Type == corev1.PodReady {
 					readyConditions++
 					if condition.Status != corev1.ConditionTrue {
-						return nil, errors.New("Pod is not ready")
+						return nil, errors.New("pod is not ready")
 					}
 				}
 			}
 			if readyConditions != 1 {
-				return nil, errors.New("Pod readiness is absent or ambiguous")
+				return nil, errors.New("pod readiness is absent or ambiguous")
 			}
 			qosPath := "kubepods.slice"
 			prefix := "kubepods"
@@ -222,5 +221,5 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 		tokens[list.Continue] = true
 		opts.Continue = list.Continue
 	}
-	return nil, errors.New("Pod list page limit exceeded")
+	return nil, errors.New("pod list page limit exceeded")
 }
