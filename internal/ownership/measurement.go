@@ -32,6 +32,5 @@ func StartMeasurement(path string, descriptor json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	defer dir.Close()
-	return dir.Sync()
+	return errors.Join(dir.Sync(), dir.Close())
 }
