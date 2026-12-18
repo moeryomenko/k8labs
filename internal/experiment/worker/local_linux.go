@@ -1,0 +1,368 @@
+//go:build linux
+
+package worker
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+// Attacher must move the waiting process into the exact owned cgroup and
+// confirm membership before returning. No production attacher is provided.
+type Attacher interface {
+	Attach(context.Context, string, int) error
+}
+
+// DescendantFencer terminates and verifies every task in one owned group.
+// It must stay bound to the held ownership fence and current boot identity.
+type DescendantFencer interface {
+	FenceGroup(context.Context, string) error
+	GroupEmpty(context.Context, string) (bool, error)
+}
+
+// LocalBackend runs reviewed, digest-pinned single-process C workloads. The
+// private lock is inherited by every child and must never be explicitly
+// unlocked; it survives supervisor death until all children have exited.
+type LocalBackend struct {
+	root     string
+	approved map[string]ApprovedWorkload
+	attach   Attacher
+	lock     *os.File
+	mu       sync.Mutex
+	active   int
+	closed   bool
+}
+
+// ApprovedWorkload binds a reviewed single-process workload kind to its digest.
+type ApprovedWorkload struct{ Kind, SHA256 string }
+
+func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach Attacher) (*LocalBackend, error) {
+	if err := privateDir(root); err != nil {
+		return nil, err
+	}
+	if nilValue(attach) || len(approved) == 0 {
+		return nil, errors.New("missing attacher or approved binaries")
+	}
+	copyMap := make(map[string]ApprovedWorkload, len(approved))
+	for path, spec := range approved {
+		digest := spec.SHA256
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(digest) != 64 {
+			return nil, errors.New("invalid approved binary")
+		}
+		if _, err := hex.DecodeString(digest); err != nil || strings.ToLower(digest) != digest {
+			return nil, errors.New("invalid binary digest")
+		}
+		switch spec.Kind {
+		case "cpu", "wakeup", "periodic", "pingpong":
+		case "churn":
+			if _, ok := attach.(DescendantFencer); !ok {
+				return nil, errors.New("churn requires descendant fencing")
+			}
+		default:
+			return nil, errors.New("unsupported approved workload kind")
+		}
+		copyMap[path] = spec
+	}
+	fd, err := unix.Open(filepath.Join(root, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	if err != nil {
+		return nil, err
+	}
+	lock := os.NewFile(uintptr(fd), "worker-lock")
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return &LocalBackend{root: root, approved: copyMap, attach: attach, lock: lock}, nil
+}
+
+func (b *LocalBackend) ownedPath(path string) bool {
+	return filepath.IsAbs(path) && filepath.Clean(path) == path && filepath.Dir(path) == b.root && filepath.Base(path) != ".workers.lock"
+}
+
+func (b *LocalBackend) Allows(kind string) bool {
+	switch kind {
+	case "cpu", "wakeup", "periodic", "pingpong":
+		return true
+	case "churn":
+		_, ok := b.attach.(DescendantFencer)
+		return ok
+	}
+	return false
+}
+
+func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []string) (Process, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errors.New("workload requires deadline")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !b.Allows(kind) {
+		return nil, errors.New("workload requires descendant-aware fencing")
+	}
+	if !token.MatchString(group) || len(args) < 3 || len(args)%2 == 0 {
+		return nil, errors.New("invalid workload command")
+	}
+	approved, ok := b.approved[args[0]]
+	if !ok || approved.Kind != kind {
+		return nil, errors.New("binary not approved")
+	}
+	seen := map[string]bool{}
+	output, barrier := "", ""
+	for i := 1; i < len(args); i += 2 {
+		key, value := args[i], args[i+1]
+		if seen[key] {
+			return nil, errors.New("duplicate workload argument")
+		}
+		seen[key] = true
+		switch key {
+		case "--output":
+			output = value
+			if !b.ownedPath(value) {
+				return nil, errors.New("output outside attempt")
+			}
+		case "--wait-file":
+			barrier = value
+			if !b.ownedPath(value) {
+				return nil, errors.New("barrier outside attempt")
+			}
+		case "--threads", "--duration", "--interval-us", "--period-us", "--burn-us", "--rate", "--work-us", "--pin", "--pin-cpu":
+			if value == "" || strings.ContainsAny(value, "\x00\r\n") {
+				return nil, errors.New("invalid argument value")
+			}
+		default:
+			return nil, errors.New("unknown workload argument")
+		}
+	}
+	if output == "" || !seen["--wait-file"] {
+		return nil, errors.New("missing workload output or barrier")
+	}
+	if output == barrier {
+		return nil, errors.New("output and barrier must be distinct")
+	}
+	if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("output already exists or inaccessible")
+	}
+	if _, err := os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("barrier already exists or inaccessible")
+	}
+	binaryFD, err := unix.Open(args[0], unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	source := os.NewFile(uintptr(binaryFD), "approved-workload")
+	defer source.Close()
+	info, err := source.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New("invalid binary")
+	}
+	if info.Size() <= 0 || info.Size() > 128<<20 {
+		return nil, errors.New("invalid binary size")
+	}
+	memfd, err := unix.MemfdCreate("k8labs-reviewed-workload", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(memfd), "sealed-workload")
+	defer f.Close()
+	h := sha256.New()
+	count, err := io.Copy(io.MultiWriter(h, f), io.LimitReader(source, 128<<20+1))
+	if err != nil {
+		return nil, err
+	}
+	if count != info.Size() || count > 128<<20 {
+		return nil, errors.New("binary changed during copy")
+	}
+	if _, err = unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, unix.F_SEAL_WRITE|unix.F_SEAL_GROW|unix.F_SEAL_SHRINK|unix.F_SEAL_SEAL); err != nil {
+		return nil, err
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != approved.SHA256 {
+		return nil, errors.New("workload digest mismatch")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return nil, errors.New("backend closed")
+	}
+	cmd := exec.Command("/proc/self/fd/3", args[1:]...)
+	cmd.ExtraFiles = []*os.File{f, b.lock}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	if err = cmd.Start(); err != nil {
+		return nil, err
+	}
+	pidfd, err := unix.PidfdOpen(cmd.Process.Pid, 0)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	if err = b.attach.Attach(ctx, group, cmd.Process.Pid); err != nil {
+		_ = unix.PidfdSendSignal(pidfd, unix.SIGKILL, nil, 0)
+		_ = cmd.Wait()
+		_ = unix.Close(pidfd)
+		return nil, err
+	}
+	p := &localProcess{cmd: cmd, pidfd: pidfd, output: output, done: make(chan struct{}), backend: b, group: group, descendants: kind == "churn"}
+	b.active++
+	go p.reap()
+	return p, nil
+}
+
+func (b *LocalBackend) Release(ctx context.Context, path string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !b.ownedPath(path) {
+		return errors.New("barrier outside attempt")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return errors.New("backend closed")
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+func (b *LocalBackend) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return nil
+	}
+	if b.active != 0 {
+		return errors.New("workloads remain active")
+	}
+	b.closed = true
+	return b.lock.Close()
+}
+
+// Idle reports whether all child handles have been reaped and released.
+func (b *LocalBackend) Idle() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.active == 0 }
+
+type localProcess struct {
+	cmd         *exec.Cmd
+	pidfd       int
+	output      string
+	done        chan struct{}
+	backend     *LocalBackend
+	group       string
+	descendants bool
+	err         error
+	once        sync.Once
+	mu          sync.Mutex
+	fenceMu     sync.Mutex
+	fenced      bool
+}
+
+func (p *localProcess) reap() { p.err = p.cmd.Wait(); close(p.done) }
+func (p *localProcess) finish() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.once.Do(func() { _ = unix.Close(p.pidfd); p.backend.mu.Lock(); p.backend.active--; p.backend.mu.Unlock() })
+}
+func (p *localProcess) Wait(ctx context.Context) ([]byte, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-p.done:
+	}
+	if p.err != nil {
+		return nil, p.err
+	}
+	if p.descendants {
+		p.fenceMu.Lock()
+		empty, err := p.backend.attach.(DescendantFencer).GroupEmpty(ctx, p.group)
+		if err == nil && empty {
+			p.fenced = true
+		}
+		p.fenceMu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		if !empty {
+			return nil, errors.New("descendants remain in group")
+		}
+	}
+	p.finish()
+	fd, err := unix.Open(p.output, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), "workload-output")
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New("invalid output")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 1<<20 {
+		return nil, errors.New("output too large")
+	}
+	return data, nil
+}
+func (p *localProcess) Stop(ctx context.Context) error {
+	p.mu.Lock()
+	select {
+	case <-p.done:
+		p.mu.Unlock()
+		return p.fenceAndFinish(ctx)
+	default:
+	}
+	err := unix.PidfdSendSignal(p.pidfd, unix.SIGKILL, nil, 0)
+	p.mu.Unlock()
+	if err != nil && !errors.Is(err, unix.ESRCH) {
+		return fmt.Errorf("signal workload: %w", err)
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.done:
+		return p.fenceAndFinish(ctx)
+	}
+}
+
+func (p *localProcess) fenceAndFinish(ctx context.Context) error {
+	p.fenceMu.Lock()
+	defer p.fenceMu.Unlock()
+	if p.descendants && !p.fenced {
+		f := p.backend.attach.(DescendantFencer)
+		if err := f.FenceGroup(ctx, p.group); err != nil {
+			return err
+		}
+		empty, err := f.GroupEmpty(ctx, p.group)
+		if err != nil {
+			return err
+		}
+		if !empty {
+			return errors.New("descendants remain after fencing")
+		}
+		p.fenced = true
+	}
+	p.finish()
+	return nil
+}

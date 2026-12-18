@@ -24,7 +24,26 @@ const (
 	HostAffinity Kind = "host-affinity"
 	Governor     Kind = "governor"
 	Cgroup       Kind = "cgroup"
+	CgroupConfig Kind = "cgroup-config"
 )
+
+// GroupConfig is the complete owned CPU controller configuration for one group.
+type GroupConfig struct {
+	Weight  int    `json:"weight"`
+	CPUMax  string `json:"cpu_max"`
+	CPUSet  string `json:"cpu_set"`
+	Subtree bool   `json:"subtree"`
+}
+
+type GovernorConfig struct {
+	Loaded     bool `json:"loaded"`
+	IntervalMS int  `json:"interval_ms"`
+	High       int  `json:"high_threshold"`
+	Low        int  `json:"low_threshold"`
+}
+
+// Validate checks a tuning value before any journal or side effect is created.
+func Validate(r Resource, v json.RawMessage) error { return valid(r, v) }
 
 type Resource struct {
 	Kind Kind   `json:"kind"`
@@ -66,7 +85,7 @@ func valid(r Resource, v json.RawMessage) error {
 	if !json.Valid(v) {
 		return errors.New("invalid tuning value")
 	}
-	if r.Kind == Cgroup {
+	if r.Kind == Cgroup || r.Kind == CgroupConfig {
 		if !groupName.MatchString(r.Name) {
 			return errors.New("invalid cgroup name")
 		}
@@ -94,13 +113,29 @@ func valid(r Resource, v json.RawMessage) error {
 		if json.Unmarshal(v, &x) != nil || (x != "absent" && x != "present") {
 			return errors.New("invalid cgroup state")
 		}
-	case Governor:
-		var x struct {
-			Loaded     bool `json:"loaded"`
-			IntervalMS int  `json:"interval_ms"`
-			High       int  `json:"high_threshold"`
-			Low        int  `json:"low_threshold"`
+	case CgroupConfig:
+		var x GroupConfig
+		d := json.NewDecoder(bytes.NewReader(v))
+		d.DisallowUnknownFields()
+		if d.Decode(&x) != nil || x.Weight < 1 || x.Weight > 10000 || (x.CPUSet != "" && !validCPUList(x.CPUSet)) {
+			return errors.New("invalid cgroup configuration")
 		}
+		parts := strings.Fields(x.CPUMax)
+		if len(parts) != 2 || strings.Join(parts, " ") != x.CPUMax {
+			return errors.New("invalid cpu.max")
+		}
+		period, e := strconv.ParseUint(parts[1], 10, 64)
+		if e != nil || period < 1000 || period > 1000000 {
+			return errors.New("invalid cpu.max period")
+		}
+		if parts[0] != "max" {
+			quota, e := strconv.ParseUint(parts[0], 10, 64)
+			if e != nil || quota < 1000 {
+				return errors.New("invalid cpu.max quota")
+			}
+		}
+	case Governor:
+		var x GovernorConfig
 		if json.Unmarshal(v, &x) != nil || x.Loaded && (x.IntervalMS <= 0 || x.High <= x.Low || x.Low < 0) {
 			return errors.New("invalid governor state")
 		}
