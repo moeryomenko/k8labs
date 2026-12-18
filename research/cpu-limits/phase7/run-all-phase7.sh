@@ -22,8 +22,8 @@ set -euo pipefail
 #
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-RESEARCH_ROOT="$(dirname "$SCRIPT_DIR")"
-EVIDENCE_DIR="$RESEARCH_ROOT/evidence/phase7"
+RESEARCH_ROOT="$(dirname "${SCRIPT_DIR}")"
+EVIDENCE_DIR="${RESEARCH_ROOT}/evidence/phase7"
 
 export PHASE7_NAMESPACE="${PHASE7_NAMESPACE:-cpu-limits-research}"
 export PHASE7_NODE="${PHASE7_NODE:-}"
@@ -32,7 +32,7 @@ echo "==========================================================================
 echo "Phase 7 runner: all implemented experiments"
 echo "================================================================================"
 echo ""
-echo "  namespace: $PHASE7_NAMESPACE"
+echo "  namespace: ${PHASE7_NAMESPACE}"
 echo "  node:      ${PHASE7_NODE:-(scheduler chooses; scripts follow)}"
 echo ""
 echo "Topics:"
@@ -80,20 +80,20 @@ run_experiment() {
 
     echo ""
     echo "================================================================================"
-    echo "Experiment: Topic $TOPIC - $NAME"
+    echo "Experiment: Topic ${TOPIC} - ${NAME}"
     echo "================================================================================"
     echo ""
-    echo "Estimated runtime: $DURATION"
+    echo "Estimated runtime: ${DURATION}"
     echo ""
 
-    if eval "$SCRIPT"; then
+    if eval "${SCRIPT}"; then
         echo ""
-        echo "✓ Topic $TOPIC complete"
-        COMPLETED+=("$TOPIC: $NAME")
+        echo "✓ Topic ${TOPIC} complete"
+        COMPLETED+=("${TOPIC}: ${NAME}")
     else
         echo ""
-        echo "✗ Topic $TOPIC failed"
-        FAILED+=("$TOPIC: $NAME")
+        echo "✗ Topic ${TOPIC} failed"
+        FAILED+=("${TOPIC}: ${NAME}")
     fi
 
     echo ""
@@ -104,52 +104,50 @@ run_experiment() {
 run_experiment \
     "7.5" \
     "cgroup v2 CPU parameters" \
-    "cd '$SCRIPT_DIR/7.5-cgroup-deep-dive' && python3 analyze-cgroup-v2.py" \
+    "cd '${SCRIPT_DIR}/7.5-cgroup-deep-dive' && python3 analyze-cgroup-v2.py" \
     "<1 minute"
 
 run_experiment \
     "7.8" \
     "cost / TCO model" \
-    "bash '$SCRIPT_DIR/7.8-cost-analysis/calculate-tco.sh'" \
+    "bash '${SCRIPT_DIR}/7.8-cost-analysis/calculate-tco.sh'" \
     "<1 minute"
 
 run_experiment \
     "7.1" \
     "nginx under CPU quota" \
-    "cd '$SCRIPT_DIR/7.1-real-apps' && python3 test-nginx-throttling.py" \
+    "cd '${SCRIPT_DIR}/7.1-real-apps' && python3 test-nginx-throttling.py" \
     "~8 minutes"
 
 run_experiment \
     "7.2" \
     "QoS class comparison" \
-    "cd '$SCRIPT_DIR/7.2-qos-comparison' && python3 test-qos-classes.py" \
+    "cd '${SCRIPT_DIR}/7.2-qos-comparison' && python3 test-qos-classes.py" \
     "~6 minutes"
 
 run_experiment \
     "7.3" \
     "noisy neighbour interference" \
-    "cd '$SCRIPT_DIR/7.3-interference' && python3 test-noisy-neighbor.py" \
+    "cd '${SCRIPT_DIR}/7.3-interference' && python3 test-noisy-neighbor.py" \
     "~5 minutes"
 
 run_experiment \
     "7.4" \
     "live BPF scheduling trace" \
-    "cd '$SCRIPT_DIR/7.4-live-bpf' && python3 trace-scheduler.py" \
+    "cd '${SCRIPT_DIR}/7.4-live-bpf' && python3 trace-scheduler.py" \
     "~4 minutes"
 
-# 7.6 needs the custom kernel node: the CFS group modes and sched_ext only
-# exist on 7.3.0-k8labs. It also reboots nothing, but it does take the node
-# over for the duration of the matrix.
+# 7.6 requires an ownership-qualified live adapter, which is not installed.
 run_experiment \
     "7.6" \
     "kernel scheduler comparison" \
-    "cd '$SCRIPT_DIR/7.6-kernel-comparison' && python3 test-kernel-comparison.py --reps 2 --duration 8" \
-    "~25 minutes"
+    "'${SCRIPT_DIR}/7.6-kernel-comparison/analyze.sh'" \
+    "unavailable"
 
 run_experiment \
     "7.7" \
     "production incident simulation" \
-    "cd '$SCRIPT_DIR/7.7-incidents' && python3 test-incidents.py" \
+    "cd '${SCRIPT_DIR}/7.7-incidents' && python3 test-incidents.py" \
     "~10 minutes"
 
 echo ""
@@ -158,34 +156,34 @@ echo "Phase 7 finished"
 echo "================================================================================"
 echo ""
 
-if [ ${#COMPLETED[@]} -gt 0 ]; then
+if [[ ${#COMPLETED[@]} -gt 0 ]]; then
     echo "✓ Completed (${#COMPLETED[@]}):"
     for exp in "${COMPLETED[@]}"; do
-        echo "    $exp"
+        echo "    ${exp}"
     done
     echo ""
 fi
 
-if [ ${#FAILED[@]} -gt 0 ]; then
+if [[ ${#FAILED[@]} -gt 0 ]]; then
     echo "✗ Failed (${#FAILED[@]}):"
     for exp in "${FAILED[@]}"; do
-        echo "    $exp"
+        echo "    ${exp}"
     done
     echo ""
 fi
 
 echo "Evidence:"
-echo "  • cgroup v2:    $EVIDENCE_DIR/cgroup-v2/"
-echo "  • cost model:   $EVIDENCE_DIR/cost-analysis/"
-echo "  • nginx:        $EVIDENCE_DIR/real-apps/"
-echo "  • QoS:          $EVIDENCE_DIR/qos-comparison/"
-echo "  • interference: $EVIDENCE_DIR/interference/"
-echo "  • live BPF:     $EVIDENCE_DIR/live-bpf/"
-echo "  • kernel:       $EVIDENCE_DIR/kernel-comparison/"
-echo "  • incidents:    $EVIDENCE_DIR/incidents/"
+echo "  • cgroup v2:    ${EVIDENCE_DIR}/cgroup-v2/"
+echo "  • cost model:   ${EVIDENCE_DIR}/cost-analysis/"
+echo "  • nginx:        ${EVIDENCE_DIR}/real-apps/"
+echo "  • QoS:          ${EVIDENCE_DIR}/qos-comparison/"
+echo "  • interference: ${EVIDENCE_DIR}/interference/"
+echo "  • live BPF:     ${EVIDENCE_DIR}/live-bpf/"
+echo "  • kernel:       ${EVIDENCE_DIR}/kernel-comparison/"
+echo "  • incidents:    ${EVIDENCE_DIR}/incidents/"
 echo ""
 
-if [ ${#FAILED[@]} -eq 0 ]; then
+if [[ ${#FAILED[@]} -eq 0 ]]; then
     exit 0
 else
     exit 1

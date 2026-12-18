@@ -19,7 +19,7 @@ the node over for their duration.
 | 7.3 Noisy neighbour | Measured | `7.3-interference/test-noisy-neighbor.py` | `evidence/phase7/interference/noisy-neighbor-20261026T191852Z.json` |
 | 7.4 Live BPF scheduler trace | Measured | `7.4-live-bpf/trace-scheduler.py` | `evidence/phase7/live-bpf/scheduler-trace-20261026T192056Z.json` |
 | 7.5 cgroup v2 CPU parameters | Measured | `7.5-cgroup-deep-dive/analyze-cgroup-v2.py` | `evidence/phase7/cgroup-v2/cgroup-v2-analysis-20261026T190908Z.json` |
-| 7.6 Kernel scheduler comparison | Measured | `7.6-kernel-comparison/test-kernel-comparison.py` | `evidence/phase7/kernel-comparison/kernel-comparison-20261026T212246Z.json`, `cpu-bandwidth-20261026T214327Z.json`, `preempt-20261026T214749Z.json`, `survey-clean-20261027T030516Z.json`, `cells-mitosis-20261027T031216Z.json` |
+| 7.6 Kernel scheduler comparison | Historical evidence, offline analysis available | `cmd/cpu-phase7-kernel` | `evidence/phase7/kernel-comparison/kernel-comparison-20261026T212246Z.json`, `cpu-bandwidth-20261026T214327Z.json`, `preempt-20261026T214749Z.json`, `survey-clean-20261027T030516Z.json`, `cells-mitosis-20261027T031216Z.json` |
 | 7.7 Incident simulation | Measured | `7.7-incidents/test-incidents.py` | `evidence/phase7/incidents/incidents-20261027T000538Z.json`, `incidents-run2-20261027T002520Z.json`, `drain-pdb-20261026T235150Z.json` |
 | 7.8 Cost / TCO model | Modelled | `7.8-cost-analysis/calculate-tco.sh` | `evidence/phase7/cost-analysis/tco-model-20261026T190918Z.json` (historical model) |
 

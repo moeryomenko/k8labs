@@ -171,7 +171,7 @@ comparisons in one boot with the same workload matrix:
 | `scx_lavd --performance` | sched_ext replaces the fair-class scheduler |
 | `preempt=lazy` / `preempt=full` | the preemption model, switched at runtime |
 
-The matrix is `research/sched-core-modes/experiments/run_matrix.py`: four
+The historical matrix covered four
 scenarios, two repetitions of eight seconds, five modes, two arms. That
 produced 110 summary rows (55 per arm, over two repetitions) with no
 failures. sched_ext reported
@@ -548,7 +548,7 @@ cd 7.2-qos-comparison    && python3 test-qos-classes.py
 cd 7.3-interference      && python3 test-noisy-neighbor.py
 cd 7.4-live-bpf          && python3 trace-scheduler.py
 cd 7.5-cgroup-deep-dive  && python3 analyze-cgroup-v2.py
-cd 7.6-kernel-comparison && python3 test-kernel-comparison.py --reps 2 --duration 8
+# Topic 7.6 live dispatch is unavailable. See the kernel-comparison evidence README for offline analysis.
 cd 7.7-incidents         && python3 test-incidents.py
 # See REAL_WORLD_PLAYBOOK.md for the required cost model inputs.
 ```
