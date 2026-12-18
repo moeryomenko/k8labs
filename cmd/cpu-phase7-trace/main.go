@@ -32,7 +32,7 @@ func (p *pids) Set(s string) error {
 	return nil
 }
 func run(args []string, out io.Writer) error {
-	if len(args) == 0 || (args[0] != "aggregate" && args[0] != "events") {
+	if len(args) == 0 || (args[0] != aggregateLabel && args[0] != eventsLabel) {
 		return errors.New("choose aggregate or events with --input; events also requires --pid")
 	}
 	mode := args[0]
@@ -44,11 +44,11 @@ func run(args []string, out io.Writer) error {
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
-	if f.NArg() != 0 || *input == "" || (mode == "events" && len(ids) == 0) || (mode == "aggregate" && len(ids) != 0) {
+	if f.NArg() != 0 || *input == "" || (mode == eventsLabel && len(ids) == 0) || (mode == aggregateLabel && len(ids) != 0) {
 		return errors.New("aggregate and events require --input; events also requires --pid")
 	}
 	limit := int64(4 << 20)
-	if mode == "events" {
+	if mode == eventsLabel {
 		limit = 64 << 20
 	}
 	raw, err := evidencefile.Read(*input, limit)
@@ -56,7 +56,7 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	var value any
-	if mode == "aggregate" {
+	if mode == aggregateLabel {
 		value, err = phase7trace.ParseAggregate(raw)
 	} else {
 		var events []cputrace.Event

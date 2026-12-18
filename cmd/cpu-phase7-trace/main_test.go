@@ -10,7 +10,7 @@ import (
 
 func TestOfflineModesAndNoArgs(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(nil, &out); err == nil || !strings.Contains(err.Error(), "aggregate or events") || !strings.Contains(err.Error(), "--input") {
+	if err := run(nil, &out); err == nil || !strings.Contains(err.Error(), "aggregate or events") || !strings.Contains(err.Error(), inputFlag) {
 		t.Fatal("missing guidance")
 	}
 	dir := t.TempDir()
@@ -19,7 +19,7 @@ func TestOfflineModesAndNoArgs(t *testing.T) {
 	if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"aggregate", "--input", p}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
+	if err := run([]string{aggregateLabel, inputFlag, p}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
 		t.Fatalf("aggregate %s %v", out.String(), err)
 	}
 	csv := filepath.Join(dir, "events.csv")
@@ -27,11 +27,11 @@ func TestOfflineModesAndNoArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := run([]string{"events", "--input", csv, "--pid", "123"}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
+	if err := run([]string{eventsLabel, inputFlag, csv, "--pid", "123"}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
 		t.Fatalf("events %s %v", out.String(), err)
 	}
 	out.Reset()
-	if err := run([]string{"events", "--input", csv}, &out); err == nil || out.Len() != 0 {
+	if err := run([]string{eventsLabel, inputFlag, csv}, &out); err == nil || out.Len() != 0 {
 		t.Fatal("accepted missing PID")
 	}
 }

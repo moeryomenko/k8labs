@@ -66,12 +66,16 @@ func validate(c config) error {
 	if ip == nil || !ip.IsLoopback() {
 		return errors.New("target must be a literal loopback address")
 	}
+	return validateLoadBounds(c)
+}
+
+func validateLoadBounds(c config) error {
 	if c.Rate < 1 || c.Rate > 1000 || c.Duration < 1 || c.Duration > 30 || c.Connections < 1 || c.Connections > 128 || c.Timeout <= 0 || c.Timeout > 10*time.Second {
 		return errors.New("rate, duration, connections or timeout outside local bounds")
 	}
 	return nil
 }
-func round(v float64, n float64) float64 { return math.RoundToEven(v*n) / n }
+func round(v, n float64) float64 { return math.RoundToEven(v*n) / n }
 func measure(ctx context.Context, c config, client *http.Client) (report, error) {
 	var r report
 	if err := validate(c); err != nil {
@@ -160,6 +164,10 @@ func measure(ctx context.Context, c config, client *http.Client) (report, error)
 	close(jobs)
 	wg.Wait()
 	r.Duration = round(time.Since(start).Seconds(), 3)
+	return summarizeLoadSamples(ctx, r, results)
+}
+
+func summarizeLoadSamples(ctx context.Context, r report, results chan sample) (report, error) {
 	close(results)
 	if err := ctx.Err(); err != nil {
 		return report{}, err
@@ -187,13 +195,13 @@ func measure(ctx context.Context, c config, client *http.Client) (report, error)
 			sum += v
 		}
 		mean := round(sum/float64(len(values)), 3)
-		max := round(values[len(values)-1], 3)
+		maxValue := round(values[len(values)-1], 3)
 		pct := func(p float64) *float64 {
 			i := int(math.RoundToEven(p * float64(len(values)-1)))
 			v := round(values[i], 3)
 			return &v
 		}
-		r.Latency = latency{&mean, pct(.5), pct(.9), pct(.99), pct(.999), &max}
+		r.Latency = latency{&mean, pct(.5), pct(.9), pct(.99), pct(.999), &maxValue}
 	}
 	if r.Duration > 0 {
 		r.Achieved = round(float64(r.Completed)/r.Duration, 2)
@@ -268,7 +276,7 @@ func run(ctx context.Context, args []string, out io.Writer, client *http.Client)
 		if _, err = dst.Write(data); err != nil {
 			return err
 		}
-		if err = dst.Sync(); err != nil {
+		if err := dst.Sync(); err != nil {
 			return err
 		}
 		if err = dst.Close(); err != nil {
@@ -280,7 +288,9 @@ func run(ctx context.Context, args []string, out io.Writer, client *http.Client)
 	_, err = out.Write(data)
 	return err
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	transport := &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 128, MaxConnsPerHost: 128}
@@ -289,9 +299,10 @@ func main() {
 	if err := run(ctx, os.Args[1:], os.Stdout, client); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Println("Usage: cpu-phase7-loadgen --url http://127.0.0.1:PORT/PATH --rate 1..1000 [--duration 1..30] [--connections 1..128] [--no-keepalive] [--out FILE]")
-			return
+			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

@@ -178,8 +178,9 @@ func replay(raw []byte) (map[string]any, error) {
 	seen := map[string]bool{}
 	observed := []map[string]any{}
 	arms := map[string]*load{}
-	conditions := map[string]record{}
-	for i, r := range records {
+	conditions := map[string]*record{}
+	for i := range records {
+		r := &records[i]
 		name := r.Config
 		if d.Topic == version72 {
 			name = r.Class
@@ -234,19 +235,8 @@ func replay(raw []byte) (map[string]any, error) {
 			row["reported_qos"] = r.ReportedQoS
 			row["derived_qos"] = r.DerivedQoS
 		}
-		if r.Weight != nil {
-			if *r.Weight < 1 || *r.Weight > 10000 {
-				return nil, errors.New("invalid CPU weight")
-			}
-			row["cpu_weight"] = *r.Weight
-		}
-		for name, value := range map[string]*cpuMax{"cpu_max": r.CPUMax, "burner_cpu_max": r.BurnerMax} {
-			if value != nil {
-				if value.Period < 1000 || value.Period > 1000000 || (value.Quota != nil && *value.Quota < 1000) {
-					return nil, errors.New("invalid CPU quota")
-				}
-				row[name] = value
-			}
+		if err := addCPUControls(r, row); err != nil {
+			return nil, err
 		}
 		for name, value := range map[string]*float64{"victim_cpu_seconds": r.VictimCPU} {
 			if !validFloat(value) {
@@ -276,70 +266,14 @@ func replay(raw []byte) (map[string]any, error) {
 				row["burner_cpu_seconds"] = value
 			}
 		}
-		if r.Requests != nil {
-			row["requests"] = r.Requests
+		if err := addResourceSettings(r, row); err != nil {
+			return nil, err
 		}
-		if r.Limits != nil {
-			row["limits"] = r.Limits
+		if err := addLoadMeasurements(r, row); err != nil {
+			return nil, err
 		}
-		if r.VictimRequests != nil {
-			row["victim_requests"] = r.VictimRequests
-		}
-		if r.VictimLimits != nil {
-			row["victim_limits"] = r.VictimLimits
-		}
-		if r.BurnerLimits != nil {
-			row["burner_limits"] = r.BurnerLimits
-		}
-		if r.RequestedCPU != nil {
-			row["requested_cpu"] = *r.RequestedCPU
-		}
-		if r.LimitCPU != nil {
-			row["limit_cpu"] = *r.LimitCPU
-		}
-		if r.Burners != nil {
-			if *r.Burners < 0 || *r.Burners > 128 {
-				return nil, errors.New("invalid burner count")
-			}
-			row["burners"] = *r.Burners
-		}
-		for name, value := range map[string]*float64{"burner_total_cpu_seconds": r.BurnerTotal, "burner_throttle_pct_mean": r.BurnerThrottle, "rate_rps": r.Rate, "duration_sec": r.Duration, "load_rate_rps": r.LoadRate, "load_duration_sec": r.LoadDuration} {
-			if !validFloat(value) {
-				return nil, errors.New("invalid observation")
-			}
-			if value != nil {
-				row[name] = *value
-			}
-		}
-		if !validLoad(r.Warmup) {
-			return nil, errors.New("invalid warmup observation")
-		}
-		if r.Warmup != nil {
-			row["warmup_reading_not_baseline"] = r.Warmup
-		}
-		if r.BurnerThrottle != nil && *r.BurnerThrottle > 100 {
-			return nil, errors.New("invalid throttle percentage")
-		}
-		if len(r.Delta) > 0 {
-			var delta map[string]*int64
-			if err := json.Unmarshal(r.Delta, &delta); err != nil || delta == nil {
-				return nil, errors.New("invalid cgroup delta")
-			}
-			for _, n := range []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
-				v, ok := delta[n]
-				if !ok || v == nil || *v < 0 {
-					return nil, errors.New("missing or negative cgroup delta")
-				}
-			}
-			if *delta["nr_throttled"] > *delta["nr_periods"] {
-				return nil, errors.New("throttled periods exceed total")
-			}
-			row["cgroup_delta"] = delta
-			if *delta["nr_periods"] > 0 {
-				row["throttle_pct"] = float64(*delta["nr_throttled"]) * 100 / float64(*delta["nr_periods"])
-			} else {
-				row["throttle_pct"] = nil
-			}
+		if err := addCgroupDeltas(r, row); err != nil {
+			return nil, err
 		}
 		l := r.Load
 		if r.Contention != nil {
@@ -365,6 +299,101 @@ func replay(raw []byte) (map[string]any, error) {
 		}
 	}
 	return result, nil
+}
+
+func addLoadMeasurements(r *record, row map[string]any) error {
+	for name, value := range map[string]*float64{"burner_total_cpu_seconds": r.BurnerTotal, "burner_throttle_pct_mean": r.BurnerThrottle, "rate_rps": r.Rate, "duration_sec": r.Duration, "load_rate_rps": r.LoadRate, "load_duration_sec": r.LoadDuration} {
+		if !validFloat(value) {
+			return errors.New("invalid observation")
+		}
+		if value != nil {
+			row[name] = *value
+		}
+	}
+	if !validLoad(r.Warmup) {
+		return errors.New("invalid warmup observation")
+	}
+	if r.Warmup != nil {
+		row["warmup_reading_not_baseline"] = r.Warmup
+	}
+	if r.BurnerThrottle != nil && *r.BurnerThrottle > 100 {
+		return errors.New("invalid throttle percentage")
+	}
+	return nil
+}
+
+func addResourceSettings(r *record, row map[string]any) error {
+	if r.Requests != nil {
+		row["requests"] = r.Requests
+	}
+	if r.Limits != nil {
+		row["limits"] = r.Limits
+	}
+	if r.VictimRequests != nil {
+		row["victim_requests"] = r.VictimRequests
+	}
+	if r.VictimLimits != nil {
+		row["victim_limits"] = r.VictimLimits
+	}
+	if r.BurnerLimits != nil {
+		row["burner_limits"] = r.BurnerLimits
+	}
+	if r.RequestedCPU != nil {
+		row["requested_cpu"] = *r.RequestedCPU
+	}
+	if r.LimitCPU != nil {
+		row["limit_cpu"] = *r.LimitCPU
+	}
+	if r.Burners != nil {
+		if *r.Burners < 0 || *r.Burners > 128 {
+			return errors.New("invalid burner count")
+		}
+		row["burners"] = *r.Burners
+	}
+	return nil
+}
+
+func addCgroupDeltas(r *record, row map[string]any) error {
+	if len(r.Delta) > 0 {
+		var delta map[string]*int64
+		if err := json.Unmarshal(r.Delta, &delta); err != nil || delta == nil {
+			return errors.New("invalid cgroup delta")
+		}
+		for _, n := range []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
+			v, ok := delta[n]
+			if !ok || v == nil || *v < 0 {
+				return errors.New("missing or negative cgroup delta")
+			}
+		}
+		if *delta["nr_throttled"] > *delta["nr_periods"] {
+			return errors.New("throttled periods exceed total")
+		}
+		row["cgroup_delta"] = delta
+		if *delta["nr_periods"] > 0 {
+			row["throttle_pct"] = float64(*delta["nr_throttled"]) * 100 / float64(*delta["nr_periods"])
+		} else {
+			row["throttle_pct"] = nil
+		}
+	}
+	return nil
+}
+
+func addCPUControls(r *record, row map[string]any) error {
+	if r.Weight != nil {
+		if *r.Weight < 1 || *r.Weight > 10000 {
+			return errors.New("invalid CPU weight")
+		}
+		row["cpu_weight"] = *r.Weight
+	}
+	for name, value := range map[string]*cpuMax{"cpu_max": r.CPUMax, "burner_cpu_max": r.BurnerMax} {
+		if value != nil {
+			if value.Period < 1000 || value.Period > 1000000 || (value.Quota != nil && *value.Quota < 1000) {
+				return errors.New("invalid CPU quota")
+			}
+			row[name] = value
+		}
+	}
+	return nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase7-workloads", flag.ContinueOnError)
