@@ -28,11 +28,8 @@ func registerBootstrapPlan(root *cobra.Command) {
 	var core, deployment, webhooks, release, corefile, ca, cert, key, ssh string
 	command := &cobra.Command{Use: "bootstrap-plan", Short: "Validate explicit offline management bootstrap inputs", Args: cobra.NoArgs}
 	command.RunE = func(c *cobra.Command, _ []string) error {
-		if flagBool(c, "dry-run") {
-			return errors.New("bootstrap-plan reads fixtures and cannot run with --dry-run")
-		}
-		if flagBool(c, jsonFormat) {
-			return errors.New("bootstrap-plan does not produce JSON")
+		if err := validateBootstrapFlags(c); err != nil {
+			return err
 		}
 		defer func() { clear(in.Material.ManagerKey); in.Material.ManagerKey = nil }()
 		inputs := []struct {
@@ -84,4 +81,14 @@ func registerBootstrapPlan(root *cobra.Command) {
 	command.Flags().StringVar(&in.HostEndpoint, "host-endpoint", "", "management host endpoint IPv4 address")
 	command.Flags().StringVar(&in.ProviderImage, "provider-image", "", "digest-pinned provider image")
 	cluster.AddCommand(command)
+}
+
+func validateBootstrapFlags(c *cobra.Command) error {
+	if flagBool(c, "dry-run") {
+		return errors.New("bootstrap-plan reads fixtures and cannot run with --dry-run")
+	}
+	if flagBool(c, jsonFormat) {
+		return errors.New("bootstrap-plan does not produce JSON")
+	}
+	return nil
 }

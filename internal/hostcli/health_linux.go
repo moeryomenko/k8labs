@@ -83,6 +83,10 @@ func (s systemProbes) AgentRPC(ctx context.Context, o Options) (string, error) {
 	if root == "/" || !filepath.IsAbs(root) {
 		return "", errors.New("invalid HostAgent root")
 	}
+	return queryHostAgent(ctx, root)
+}
+
+func queryHostAgent(ctx context.Context, root string) (string, error) {
 	rootDir, err := openHealthDir(root)
 	if err != nil {
 		return "", err

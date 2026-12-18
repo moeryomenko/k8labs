@@ -210,28 +210,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	health.Flags().BoolVar(&rpc, "rpc", false, "query authenticated HostAgent health")
 	agent.AddCommand(health)
 
-	var lines int
-	var follow bool
-	logs := &cobra.Command{Use: "logs", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if lines < 0 {
-			return errors.New("lines must be non-negative")
-		}
-		if flagBool(c, "dry-run") {
-			return preview(c)
-		}
-		if follow {
-			return errors.New("agent logs --follow is not supported by the Go adapter")
-		}
-		b, err := p.Logs(c.Context(), options(c), lines)
-		if err != nil {
-			return err
-		}
-		_, err = c.OutOrStdout().Write(b)
-		return err
-	}}
-	logs.Flags().IntVarP(&lines, "lines", "n", 200, "number of journal lines")
-	logs.Flags().BoolVarP(&follow, "follow", "f", false, "follow the journal")
-	agent.AddCommand(logs)
+	registerAgentLogs(p, agent)
 	registerAgentPlan(agent)
 	registerBootstrapPlan(root)
 	netStatus := &cobra.Command{Use: commandStatus, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -254,6 +233,31 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	network.AddCommand(netStatus)
 	registerOperationalCommands(timing, agent, network)
 	root.AddCommand(agent, network)
+}
+
+func registerAgentLogs(p Probes, agent *cobra.Command) {
+	var lines int
+	var follow bool
+	logs := &cobra.Command{Use: "logs", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		if lines < 0 {
+			return errors.New("lines must be non-negative")
+		}
+		if flagBool(c, "dry-run") {
+			return preview(c)
+		}
+		if follow {
+			return errors.New("agent logs --follow is not supported by the Go adapter")
+		}
+		b, err := p.Logs(c.Context(), options(c), lines)
+		if err != nil {
+			return err
+		}
+		_, err = c.OutOrStdout().Write(b)
+		return err
+	}}
+	logs.Flags().IntVarP(&lines, "lines", "n", 200, "number of journal lines")
+	logs.Flags().BoolVarP(&follow, "follow", "f", false, "follow the journal")
+	agent.AddCommand(logs)
 }
 
 func registerOperationalCommands(timing TimingFunc, agent, network *cobra.Command) {

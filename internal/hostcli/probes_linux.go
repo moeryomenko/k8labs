@@ -112,18 +112,16 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 	if err != nil {
 		return r, err
 	}
+	return inspectAgentSettings(&s, ctx, r, &c, root, data)
+}
+
+func inspectAgentSettings(s *systemProbes, ctx context.Context, r AgentReport, c *config.Config, root string, data []byte) (AgentReport, error) {
 	if len(data) > 1<<20 {
 		return r, errors.New("HostAgent settings too large")
 	}
 	var cfgSettings settings
-	if err := json.Unmarshal(data, &cfgSettings); err != nil {
+	if err := parseAgentSettings(data, &cfgSettings); err != nil {
 		return r, err
-	}
-	if cfgSettings.Address == "" || cfgSettings.ServerName == "" || cfgSettings.Manager == "" || cfgSettings.Unit == "" || cfgSettings.TLSDir == "" || cfgSettings.SSHKey == "" {
-		return r, errors.New("agent error: invalid HostAgent settings")
-	}
-	if cfgSettings.SocketRoot == "" {
-		cfgSettings.SocketRoot = "/tmp/ch-capi"
 	}
 	r.Address = cfgSettings.Address
 	r.Unit = &cfgSettings.Unit
@@ -155,6 +153,19 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 		}
 	}
 	return finalizeAgentHealth(ctx, r, e)
+}
+
+func parseAgentSettings(data []byte, cfgSettings *settings) error {
+	if err := json.Unmarshal(data, cfgSettings); err != nil {
+		return err
+	}
+	if cfgSettings.Address == "" || cfgSettings.ServerName == "" || cfgSettings.Manager == "" || cfgSettings.Unit == "" || cfgSettings.TLSDir == "" || cfgSettings.SSHKey == "" {
+		return errors.New("agent error: invalid HostAgent settings")
+	}
+	if cfgSettings.SocketRoot == "" {
+		cfgSettings.SocketRoot = "/tmp/ch-capi"
+	}
+	return nil
 }
 
 func finalizeAgentHealth(ctx context.Context, r AgentReport, e error) (AgentReport, error) {
@@ -259,6 +270,10 @@ func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, er
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
+	return inspectNetworkServices(&s, ctx, r, &c)
+}
+
+func inspectNetworkServices(s *systemProbes, ctx context.Context, r NetworkReport, c *config.Config) (NetworkReport, error) {
 	runtimeRoot := s.RuntimeRoot
 	if runtimeRoot == "" {
 		runtimeRoot = os.Getenv("XDG_RUNTIME_DIR")
