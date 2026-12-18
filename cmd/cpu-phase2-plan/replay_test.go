@@ -61,7 +61,7 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", "run", "../cpu-phase2-report", "--evidence-dir", dest)
 	cmd.Env = append(os.Environ(), "GOMAXPROCS=2")
-	if output, err := cmd.CombinedOutput(); err != nil {
+	if output, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(output, []byte("UNQUALIFIED")) {
 		t.Fatalf("report ingestion: %v %s", err, output)
 	}
 	base, err := json.Marshal(f)

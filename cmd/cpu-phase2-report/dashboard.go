@@ -35,6 +35,7 @@ func dashboard(dir string, out io.Writer) error {
 		count         int
 	}
 	groups := map[string]*group{}
+	qualification := ""
 	for _, p := range paths {
 		if filepath.Base(p) == "summary.json" {
 			continue
@@ -50,6 +51,14 @@ func dashboard(dir string, out io.Writer) error {
 		if row.Workload == "" || row.QoS == "" || row.ID == "" || !validQualification(row.Qualification) {
 			return errors.New("missing evidence identity")
 		}
+		kind := "historical"
+		if row.Qualification != "" {
+			kind = "unqualified"
+		}
+		if qualification != "" && qualification != kind {
+			return errors.New("cannot aggregate fixture and historical evidence together")
+		}
+		qualification = kind
 		key := row.Workload + "\x00" + row.QoS
 		g := groups[key]
 		if g == nil {

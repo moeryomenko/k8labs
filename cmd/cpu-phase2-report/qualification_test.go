@@ -34,4 +34,12 @@ func TestAllReportsLabelUnqualifiedInputs(t *testing.T) {
 			}
 		})
 	}
+	other := strings.Replace(row, `"qualification":"UNQUALIFIED",`, "", 1)
+	if err := os.WriteFile(filepath.Join(dir, "historical.json"), []byte(other), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var mixed bytes.Buffer
+	if err := dashboard(dir, &mixed); err == nil || mixed.Len() != 0 {
+		t.Fatal("aggregated fixture with historical evidence")
+	}
 }
