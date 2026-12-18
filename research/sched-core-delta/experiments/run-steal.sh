@@ -131,51 +131,10 @@ fi
 [[ -n "${NODE}" ]] || die "could not discover a custom worker; pass --node"
 
 mkdir -p "${DATA_ROOT}/${RUN_ID}"
-python3 - "${DATA_ROOT}/${RUN_ID}/campaign.json" "${RUN_ID}" "${BLOCKS}" \
+metadata_path="$(realpath -m -- "${DATA_ROOT}/${RUN_ID}/campaign.json")"
+(cd "${PROJECT_ROOT}" && go run ./cmd/sched-core-metadata steal "${metadata_path}" "${RUN_ID}" "${BLOCKS}" \
     "${REPS}" "${DURATION}" "${WARMUP}" "${NODE}" "${CPUS}" "${HOGS}" \
-    "${GOV_INTERVAL_MS}" "${GOV_HIGH}" "${GOV_LOW}" "${DATA_ROOT}" <<'PYJSON'
-import json
-import sys
-
-(
-    path,
-    run_id,
-    blocks,
-    reps,
-    duration,
-    warmup,
-    node,
-    cpus,
-    hogs,
-    gov_interval,
-    gov_high,
-    gov_low,
-    data_root,
-) = sys.argv[1:]
-payload = {
-    "run_id": run_id,
-    "blocks": int(blocks),
-    "profile": "steal",
-    "scenarios": "steal",
-    "contrast": "custom-gov vs custom-nogov",
-    "reps": int(reps),
-    "duration_s": float(duration),
-    "warmup_s": float(warmup),
-    "node": node,
-    "cpus": cpus,
-    "hogs": int(hogs),
-    "governor": {
-        "interval_ms": int(gov_interval),
-        "high_threshold": int(gov_high),
-        "low_threshold": int(gov_low),
-    },
-    "data_root": data_root,
-}
-with open(path, "w", encoding="utf-8") as handle:
-    json.dump(payload, handle, indent=2, sort_keys=True)
-    handle.write("\n")
-PYJSON
-
+    "${GOV_INTERVAL_MS}" "${GOV_HIGH}" "${GOV_LOW}" "${DATA_ROOT}")
 stop_host_steal() {
     if ((STOPPED == 0)); then
         STOPPED=1

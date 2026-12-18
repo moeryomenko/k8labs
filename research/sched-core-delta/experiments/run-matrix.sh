@@ -184,7 +184,7 @@ esac
 
 RUN_DIR=${DATA_ROOT}/${RUN_ID}/block-${BLOCK}/${ARM}
 
-for command in kubectl python3 tar ssh; do
+for command in kubectl python3 go tar ssh; do
     command -v "${command}" >/dev/null 2>&1 || die "required tool not found: ${command}"
 done
 [[ -f "${KUBECONFIG}" ]] || die "workload kubeconfig not found: ${KUBECONFIG}"
@@ -202,16 +202,8 @@ worker_ssh_script() {
 discover_cp_port() {
     local state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/k8snet/state.json"
     [[ -f "${state}" ]] || return 0
-    python3 - "${state}" <<'PY'
-import json
-import sys
-
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-for name, ports in state.get("publish_table", {}).get("entries", {}).items():
-    if "22" in ports and "-md-" not in name:
-        print(ports["22"])
-        break
-PY
+    state="$(realpath -- "${state}")"
+    (cd "${PROJECT_ROOT}" && go run ./cmd/sched-core-metadata port "${state}")
 }
 
 discover_worker() {
@@ -350,45 +342,8 @@ cp_ssh "ssh -i '${WORKER_KEY}' ${SSH_OPTS_REMOTE} 'root@${WORKER_IP}' 'cat ${REM
 [[ -s "${RUN_DIR}/matrix.jsonl" ]] || die "pulled matrix.jsonl is empty"
 [[ -s "${RUN_DIR}/meta.json" ]] || die "pulled meta.json is empty"
 
-python3 - "${RUN_DIR}/run.json" "${RUN_ID}" "${ARM}" "${BLOCK}" "${WORKER_NODE}" \
+metadata_path="$(realpath -m -- "${RUN_DIR}/run.json")"
+(cd "${PROJECT_ROOT}" && go run ./cmd/sched-core-metadata delta "${metadata_path}" "${RUN_ID}" "${ARM}" "${BLOCK}" "${WORKER_NODE}" \
     "${WORKER_IP}" "${WORKER_KERNEL}" "${PROFILE}" "${REPS}" "${DURATION}" \
-    "${WARMUP}" "${COOLDOWN}" "${SCENARIOS}" "${PARENT_WEIGHT}" <<'PY'
-import json
-import sys
-
-(
-    path,
-    run_id,
-    arm,
-    block,
-    node,
-    ip,
-    kernel,
-    profile,
-    reps,
-    duration,
-    warmup,
-    cooldown,
-    scenarios,
-    parent_weight,
-) = sys.argv[1:]
-payload = {
-    "run_id": run_id,
-    "arm": arm,
-    "block": block,
-    "node": node,
-    "ip": ip,
-    "kernel": kernel,
-    "profile": profile,
-    "reps": int(reps),
-    "duration_s": float(duration),
-    "warmup_s": float(warmup),
-    "cooldown_s": float(cooldown),
-    "scenarios": scenarios.split(","),
-    "parent_weight": int(parent_weight),
-}
-with open(path, "w", encoding="utf-8") as handle:
-    json.dump(payload, handle, indent=2, sort_keys=True)
-    handle.write("\n")
-PY
+    "${WARMUP}" "${COOLDOWN}" "${SCENARIOS}" "${PARENT_WEIGHT}")
 log "wrote ${RUN_DIR}/run.json"
