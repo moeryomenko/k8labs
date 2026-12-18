@@ -46,6 +46,11 @@ func main() {
 		fail("invalid QEMU PID")
 	}
 	d := os.Args[1]
+	root, err := os.OpenRoot(d)
+	if err != nil {
+		fail("open private directory: %v", err)
+	}
+	defer func() { _ = root.Close() }()
 	pattern := regexp.MustCompile(`(?m)^KVMSSH_BOOT ([0-9a-f-]{36})\r?$`)
 	var boot string
 	end := time.Now().Add(180 * time.Second)
@@ -53,7 +58,7 @@ func main() {
 		if syscall.Kill(pid, 0) != nil {
 			fail("QEMU exited before guest readiness")
 		}
-		b, _ := os.ReadFile(filepath.Join(d, "serial.log"))
+		b, _ := root.ReadFile("serial.log")
 		if m := pattern.FindSubmatch(b); m != nil {
 			boot = string(m[1])
 			break
@@ -91,7 +96,7 @@ func main() {
 		fail("wrong guest boot accepted")
 	}
 	fmt.Printf("KVMSSH-PASS identity boot=%s host-key-rejection\n", boot)
-	digestData, err := os.ReadFile(filepath.Join(d, "digest"))
+	digestData, err := root.ReadFile("digest")
 	if err != nil {
 		fail("digest: %v", err)
 	}
