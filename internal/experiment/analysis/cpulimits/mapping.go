@@ -1,0 +1,133 @@
+package cpulimits
+
+import (
+	"errors"
+	"io"
+	"sort"
+	"strings"
+
+	design "github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
+)
+
+// CgroupMapping describes observed parameters and frozen requested resources.
+// Observation alone does not establish protocol admission or successful tuning.
+type CgroupMapping struct {
+	Workload        string `json:"workload"`
+	Policy          string `json:"policy"`
+	Request         *int   `json:"request_millicores"`
+	Limit           *int   `json:"limit_millicores"`
+	PodWeight       string `json:"pod_cpu_weight"`
+	PodMax          string `json:"pod_cpu_max"`
+	ContainerWeight string `json:"container_cpu_weight"`
+	ContainerMax    string `json:"container_cpu_max"`
+}
+
+// MapCgroups joins one phase by run, block and cell; unknown or mixed rows fail.
+func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]CgroupMapping, error) {
+	if phase != "pilot" && phase != "confirmatory" {
+		return nil, errors.New("unsupported phase")
+	}
+	b, err := read(blocks, []string{"protocol", "run_id", "block_id", "cell_id", "phase", "status", "workload", "policy", "condition"}, synthetic)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := read(cgroups, []string{"protocol", "run_id", "block_id", "cell_id", "level", "window", "key", "value"}, synthetic)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]design.Cell{}
+	for _, d := range design.Cells() {
+		known[d.ID] = d
+	}
+	cells := map[key]design.Cell{}
+	var run string
+	for _, r := range b {
+		k := rowKey(r)
+		d, ok := known[k.cell]
+		if !ok || k.run == "" || k.block == "" || r["phase"] != phase || r["status"] != "complete" || d.Workload != r["workload"] || d.Policy != r["policy"] || d.Condition != r["condition"] {
+			return nil, errors.New("invalid mapping cell")
+		}
+		if _, ok := cells[k]; ok {
+			return nil, errors.New("duplicate mapping cell")
+		}
+		if run != "" && run != k.run {
+			return nil, errors.New("mixed runs")
+		}
+		run = k.run
+		cells[k] = d
+	}
+	if len(cells) == 0 {
+		return nil, errors.New("missing mapping cells")
+	}
+	type group struct{ workload, policy string }
+	type values map[string]map[string]bool
+	groups := map[group]values{}
+	config := map[group]design.Cell{}
+	for _, r := range rows {
+		d, ok := cells[rowKey(r)]
+		if !ok {
+			return nil, errors.New("cgroup references unknown cell")
+		}
+		if p, ok := r["phase"]; ok && p != phase {
+			return nil, errors.New("mixed phase")
+		}
+		if r["window"] != "end" || (r["level"] != "pod_slice" && r["level"] != "container_scope" && r["level"] != "container_leaf") {
+			continue
+		}
+		if r["key"] != "cpu.weight" && r["key"] != "cpu.max.quota" && r["key"] != "cpu.max.period" {
+			continue
+		}
+		if r["value"] == "" {
+			return nil, errors.New("empty cgroup parameter")
+		}
+		if r["value"] != "max" || r["key"] != "cpu.max.quota" {
+			if _, err := numeric(r["value"]); err != nil {
+				return nil, err
+			}
+		}
+		g := group{d.Workload, d.Policy}
+		config[g] = d
+		if groups[g] == nil {
+			groups[g] = values{}
+		}
+		field := r["level"] + "." + r["key"]
+		if groups[g][field] == nil {
+			groups[g][field] = map[string]bool{}
+		}
+		groups[g][field][r["value"]] = true
+	}
+	ordered := make([]group, 0, len(groups))
+	for g := range groups {
+		ordered = append(ordered, g)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].workload != ordered[j].workload {
+			return ordered[i].workload < ordered[j].workload
+		}
+		return ordered[i].policy < ordered[j].policy
+	})
+	value := func(v map[string]bool) string {
+		if len(v) == 0 {
+			return "not recorded"
+		}
+		list := make([]string, 0, len(v))
+		for x := range v {
+			list = append(list, x)
+		}
+		sort.Strings(list)
+		return strings.Join(list, ", ")
+	}
+	maxValue := func(v values, level string) string {
+		q, p := v[level+".cpu.max.quota"], v[level+".cpu.max.period"]
+		if len(q) == 0 || len(p) == 0 {
+			return "not recorded"
+		}
+		return value(q) + " " + value(p)
+	}
+	out := make([]CgroupMapping, 0, len(ordered))
+	for _, g := range ordered {
+		d, v := config[g], groups[g]
+		out = append(out, CgroupMapping{g.workload, g.policy, d.Request, d.Limit, value(v["pod_slice.cpu.weight"]), maxValue(v, "pod_slice"), value(v["container_leaf.cpu.weight"]), maxValue(v, "container_leaf")})
+	}
+	return out, nil
+}
