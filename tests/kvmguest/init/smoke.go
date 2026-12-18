@@ -48,7 +48,7 @@ func modesSmoke(boot string) (result error) {
 	if len(plan.Blocks) != 1 || len(plan.Blocks[0].Cells) != 20 {
 		return fmt.Errorf("invalid modes plan")
 	}
-	path := "/sys/kernel/debug/sched/cgroup_mode"
+	path := cgroupModePath
 	original, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -69,7 +69,7 @@ func modesSmoke(boot string) (result error) {
 			result = fmt.Errorf("smoke mode restore failed")
 		}
 	}()
-	root := "/sys/fs/cgroup"
+	root := cgroupRootPath
 	control := filepath.Join(root, "cgroup.subtree_control")
 	value, err := os.ReadFile(control)
 	if err != nil {
@@ -77,7 +77,7 @@ func modesSmoke(boot string) (result error) {
 	}
 	enabled := false
 	for _, v := range strings.Fields(string(value)) {
-		if v == "cpu" {
+		if v == fieldCpu {
 			enabled = true
 		}
 	}
@@ -120,7 +120,7 @@ func modesSmoke(boot string) (result error) {
 	if kernelRelease == "" {
 		return fmt.Errorf("missing guest kernel release")
 	}
-	meta := map[string]any{"run_id": "disposable-modes-smoke", "boot_id": boot, "node": "disposable-" + boot, "kernel": kernelRelease, "scope": "disposable-kvm-guest", "smoke": true, "synthetic": false, "confirmatory": false, "cpus": 2, "reps": 1, "rows": 55, "cells": 20, "duration_s": 1, "warmup_s": 0, "seed": 17, "plan_format": plan.Format, "modes": []string{"up", "smp", "concur", "max", "tasks"}, "scenarios": []string{"weighted_threads", "qos_nested", "quota", "latency"}, "cpu_burn_sha256": fmt.Sprintf("%x", digests["/cpu_burn"]), "wakeup_latency_sha256": fmt.Sprintf("%x", digests["/wakeup_latency"])}
+	meta := map[string]any{"run_id": "disposable-modes-smoke", "boot_id": boot, "node": "disposable-" + boot, "kernel": kernelRelease, "scope": "disposable-kvm-guest", "smoke": true, "synthetic": false, "confirmatory": false, "cpus": 2, "reps": 1, "rows": 55, "cells": 20, "duration_s": 1, "warmup_s": 0, "seed": 17, "plan_format": plan.Format, "modes": []string{"up", smpLabel, modeConcur, maxLabel, tasksLabel}, "scenarios": []string{"weighted_threads", "qos_nested", "quota", "latency"}, "cpu_burn_sha256": fmt.Sprintf("%x", digests["/cpu_burn"]), "wakeup_latency_sha256": fmt.Sprintf("%x", digests["/wakeup_latency"])}
 	metaJSON, e := json.Marshal(meta)
 	if e != nil {
 		return e
@@ -213,13 +213,13 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	for _, g := range groups {
-		if g.spec.Workload == "none" {
+		if g.spec.Workload == noneLabel {
 			continue
 		}
 		g.output = barrier + "-" + g.spec.Name + ".json"
 		var cmd *exec.Cmd
 		switch g.spec.Workload {
-		case "cpu":
+		case fieldCpu:
 			cmd = exec.CommandContext(ctx, "/cpu_burn", "--threads", fmt.Sprint(g.spec.Threads), "--duration", "1", "--wait-file", barrier, "--output", g.output)
 		case "latency":
 			cmd = exec.CommandContext(ctx, "/wakeup_latency", "--duration", "1", "--interval-us", "1000", "--wait-file", barrier, "--output", g.output)

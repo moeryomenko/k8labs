@@ -100,7 +100,7 @@ func runS04(boot, trigger string) error {
 	defer cancel()
 	bounded, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	release, err := ownership.Acquire(bounded, "/state", []ownership.Scope{{Level: ownership.Run, Name: "s04"}})
+	release, err := ownership.Acquire(bounded, "/state", []ownership.Scope{{Level: ownership.Run, Name: s04Label}})
 	if err != nil {
 		return err
 	}
@@ -110,12 +110,12 @@ func runS04(boot, trigger string) error {
 		return err
 	}
 	defer func() { _ = debug.Close() }()
-	groups, err := os.OpenRoot("/sys/fs/cgroup")
+	groups, err := os.OpenRoot(cgroupRootPath)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = groups.Close() }()
-	owner := ownership.Identity{Installation: "disposable-kvm", Network: "none", ClusterUID: "local", OwnerUID: "guest", Generation: 1}
+	owner := ownership.Identity{Installation: "disposable-kvm", Network: noneLabel, ClusterUID: "local", OwnerUID: "guest", Generation: 1}
 	files := tuning.Files{Root: debug, ModePath: "sched/cgroup_mode", ExpectedOwner: owner, ExpectedBoot: boot, Owner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Boot: func(context.Context) (string, error) {
 		b, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
 		return strings.TrimSpace(string(b)), e
@@ -129,7 +129,7 @@ func runS04(boot, trigger string) error {
 		return err
 	}
 	switch trigger {
-	case "s04":
+	case s04Label:
 		if err = syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 			return err
 		}
@@ -166,7 +166,7 @@ func runS04(boot, trigger string) error {
 }
 
 func s04Check(boot string) {
-	path := "/sys/kernel/debug/sched/cgroup_mode"
+	path := cgroupModePath
 	initial, e := os.ReadFile(path)
 	if os.IsNotExist(e) {
 		fmt.Println("KVM-SKIP S04 scheduler unavailable")
@@ -196,9 +196,9 @@ func s04Check(boot string) {
 	must(os.Mkdir(other, 0755))
 	before, e := os.ReadFile(filepath.Join(other, "cgroup.procs"))
 	must(e)
-	for _, kind := range []string{"s04", "g04"} {
+	for _, kind := range []string{s04Label, "g04"} {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		cmd := exec.CommandContext(ctx, "/init", "--"+kind, boot)
+		cmd := exec.CommandContext(ctx, initPath, "--"+kind, boot)
 		output, e := cmd.CombinedOutput()
 		cancel()
 		if e != nil {
@@ -223,7 +223,7 @@ func s04Check(boot string) {
 }
 
 func ginkgoCheck(boot string) {
-	modePath := "/sys/kernel/debug/sched/cgroup_mode"
+	modePath := cgroupModePath
 	baseline, e := os.ReadFile(modePath)
 	must(e)
 	other := "/sys/fs/cgroup/k8labs-ginkgo-unrelated"

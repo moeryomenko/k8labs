@@ -21,7 +21,7 @@ import (
 
 // fiveModes is a guest-only capability and readback check, not a campaign.
 func fiveModes() (result error) {
-	modePath := "/sys/kernel/debug/sched/cgroup_mode"
+	modePath := cgroupModePath
 	original, err := os.ReadFile(modePath)
 	if err != nil {
 		return err
@@ -42,7 +42,7 @@ func fiveModes() (result error) {
 			result = fmt.Errorf("mode baseline restoration failed")
 		}
 	}()
-	root := "/sys/fs/cgroup"
+	root := cgroupRootPath
 	control := filepath.Join(root, "cgroup.subtree_control")
 	raw, err := os.ReadFile(control)
 	if err != nil {
@@ -50,7 +50,7 @@ func fiveModes() (result error) {
 	}
 	enabled := false
 	for _, v := range strings.Fields(string(raw)) {
-		if v == "cpu" {
+		if v == fieldCpu {
 			enabled = true
 		}
 	}
@@ -106,7 +106,7 @@ func fiveModes() (result error) {
 		return err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	for _, mode := range []string{"up", "smp", "concur", "max", "tasks"} {
+	for _, mode := range []string{"up", smpLabel, modeConcur, maxLabel, tasksLabel} {
 		if err = os.WriteFile(modePath, []byte(mode+"\n"), 0); err != nil {
 			return err
 		}

@@ -91,18 +91,18 @@ func waitFor(path string, duration time.Duration) {
 }
 
 func cgroupCheck(newReq func(string, int64, time.Duration) guest.Request) {
-	if e := unix.Mount("cgroup2", "/sys/fs/cgroup", "cgroup2", 0, ""); e != nil {
+	if e := unix.Mount("cgroup2", cgroupRootPath, "cgroup2", 0, ""); e != nil {
 		fmt.Printf("KVM-SKIP cgroup: %v\n", e)
 		return
 	}
-	root := "/sys/fs/cgroup"
+	root := cgroupRootPath
 	controllers, e := os.ReadFile(filepath.Join(root, "cgroup.controllers"))
 	if e != nil {
 		fail("cgroup controllers: %v", e)
 	}
 	available := false
 	for _, name := range strings.Fields(string(controllers)) {
-		if name == "cpu" {
+		if name == fieldCpu {
 			available = true
 		}
 	}
@@ -115,7 +115,7 @@ func cgroupCheck(newReq func(string, int64, time.Duration) guest.Request) {
 	must(e)
 	enabled := false
 	for _, name := range strings.Fields(string(before)) {
-		if name == "cpu" {
+		if name == fieldCpu {
 			enabled = true
 		}
 	}
@@ -188,14 +188,14 @@ func schedulerCheck() {
 		fmt.Printf("KVM-SKIP sched-mode: %v\n", e)
 		return
 	}
-	path := "/sys/kernel/debug/sched/cgroup_mode"
+	path := cgroupModePath
 	data, e := os.ReadFile(path)
 	if os.IsNotExist(e) {
 		fmt.Println("KVM-SKIP sched-mode unavailable")
 		return
 	}
 	must(e)
-	known := map[string]bool{"up": true, "smp": true, "concur": true, "max": true, "tasks": true}
+	known := map[string]bool{"up": true, smpLabel: true, modeConcur: true, maxLabel: true, tasksLabel: true}
 	active, alternate := "", ""
 	for _, field := range strings.Fields(string(data)) {
 		if strings.HasPrefix(field, "(") && strings.HasSuffix(field, ")") {
@@ -225,13 +225,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "refusing non-disposable guest:", err)
 		os.Exit(2)
 	}
-	if len(os.Args) == 3 && (os.Args[1] == "--s04" || os.Args[1] == "--g04" || os.Args[1] == "--s05") {
+	if len(os.Args) == 3 && (os.Args[1] == "--s04" || os.Args[1] == "--g04" || os.Args[1] == s05Flag) {
 		if err := guardChild(); err != nil {
 			fmt.Fprintln(os.Stderr, "refusing guest child:", err)
 			os.Exit(2)
 		}
 		var err error
-		if os.Args[1] == "--s05" {
+		if os.Args[1] == s05Flag {
 			err = runS05(os.Args[2])
 		} else {
 			err = runS04(os.Args[2], strings.TrimPrefix(os.Args[1], "--"))
@@ -275,9 +275,9 @@ func main() {
 	config := fmt.Sprintf(`{"state_root":"/state","cpu_binary":"/cpu_burn","cpu_sha256":%q}`, digest)
 	must(os.WriteFile("/etc/k8labs/guest.json", []byte(config), 0600))
 	newReq := func(id string, duration int64, expiry time.Duration) guest.Request {
-		return guest.Request{Version: guest.Version, Method: guest.Prepare, Identity: guest.Identity{RunID: "kvm", AttemptID: id, OperationID: "cpu", BootID: boot}, Deadline: time.Now().Add(20 * time.Second), Operation: "cpu-burn", CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}}, Expires: time.Now().Add(expiry)}}
+		return guest.Request{Version: guest.Version, Method: guest.Prepare, Identity: guest.Identity{RunID: "kvm", AttemptID: id, OperationID: fieldCpu, BootID: boot}, Deadline: time.Now().Add(20 * time.Second), Operation: "cpu-burn", CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}}, Expires: time.Now().Add(expiry)}}
 	}
-	identity := guest.Request{Version: guest.Version, Method: guest.Inspect, Identity: guest.Identity{RunID: "kvm", AttemptID: "identity", OperationID: "identity", BootID: boot}, Deadline: time.Now().Add(10 * time.Second), Operation: "identity"}
+	identity := guest.Request{Version: guest.Version, Method: guest.Inspect, Identity: guest.Identity{RunID: "kvm", AttemptID: identityLabel, OperationID: identityLabel, BootID: boot}, Deadline: time.Now().Add(10 * time.Second), Operation: identityLabel}
 	state(identity, guest.Inspect, "ready")
 	wrong := identity
 	wrong.Identity.BootID = "wrong"

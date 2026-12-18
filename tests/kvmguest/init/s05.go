@@ -162,7 +162,7 @@ func runS05(boot string) error {
 	if err = os.WriteFile("/state/s05-barrier", []byte("start"), 0600); err != nil {
 		return err
 	}
-	owner := ownership.Identity{Installation: "disposable-kvm", Network: "none", ClusterUID: "local", OwnerUID: "guest", Generation: 1}
+	owner := ownership.Identity{Installation: "disposable-kvm", Network: noneLabel, ClusterUID: "local", OwnerUID: "guest", Generation: 1}
 	env := &s05Env{owner: owner, boot: boot, target: target, pressure: pressure}
 	session := tuning.Session{Store: ownership.Store{Path: "/state/s05-journal.json"}, Env: env, Owner: owner, BootID: boot}
 	resource := tuning.Resource{Kind: tuning.HostAffinity}
@@ -239,7 +239,7 @@ func runS05(boot string) error {
 func s05Check(boot string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/init", "--s05", boot)
+	cmd := exec.CommandContext(ctx, initPath, s05Flag, boot)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		fail("S05 child: %v %s", err, out)

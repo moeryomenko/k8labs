@@ -161,7 +161,7 @@ func run(path string) (result error) {
 		return err
 	}
 	markerHash := sha256.Sum256(marker)
-	m := snapshot.Metadata{Paths: snapshot.Paths{Etcd: "metadata", KindConfig: "metadata", CAPIState: "metadata", Journal: "metadata"}, Files: []snapshot.File{{Name: "metadata", Size: uint64(len(marker)), SHA256: hex.EncodeToString(markerHash[:])}, {Name: "vm-disk.qcow2", Size: uint64(size), SHA256: hex.EncodeToString(hash.Sum(nil))}}, VMDisks: json.RawMessage(`[{"file":"vm-disk.qcow2"}]`)}
+	m := snapshot.Metadata{Paths: snapshot.Paths{Etcd: metadataLabel, KindConfig: metadataLabel, CAPIState: metadataLabel, Journal: metadataLabel}, Files: []snapshot.File{{Name: metadataLabel, Size: uint64(len(marker)), SHA256: hex.EncodeToString(markerHash[:])}, {Name: "vm-disk.qcow2", Size: uint64(size), SHA256: hex.EncodeToString(hash.Sum(nil))}}, VMDisks: json.RawMessage(`[{"file":"vm-disk.qcow2"}]`)}
 	if err = snapshot.VerifyFiles(dir, m); err != nil {
 		return fmt.Errorf("valid disk rejected: %w", err)
 	}
