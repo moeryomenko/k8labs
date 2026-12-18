@@ -246,8 +246,7 @@ func Write(dir string, files map[string][]byte) error {
 			e = os.Rename(tmp, path)
 		}
 		if e != nil {
-			os.Remove(tmp)
-			return e
+			return errors.Join(e, os.Remove(tmp))
 		}
 	}
 	return nil
