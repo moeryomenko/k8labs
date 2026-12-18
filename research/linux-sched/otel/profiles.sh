@@ -47,7 +47,8 @@ SCENARIOS="${OTEL_SCENARIOS:-http postgres ffmpeg stress-ng mixed-http-ffmpeg}"
 LINUX_SCHED_DATA_DIR="${LINUX_SCHED_DATA_DIR:-linux-sched}"
 DATA_ROOT="${K8LABS_RESEARCH_DATA_ROOT:+${K8LABS_RESEARCH_DATA_ROOT}/${LINUX_SCHED_DATA_DIR}}"
 DATA_ROOT="${DATA_ROOT:-$(project_root)/build/research/${LINUX_SCHED_DATA_DIR}}"
-RECORD="${DATA_ROOT}/sessions.json"
+RECORD="$(realpath -ms -- "${DATA_ROOT}/sessions.json")"
+otel_helper() { (cd -- "${_LINUX_SCHED_PROJECT_ROOT}" && go run ./cmd/linux-sched-otel-helpers "$@"); }
 PROFILE_TMP="$(mktemp -d)"
 trap 'rm -rf "${PROFILE_TMP}"' EXIT
 
@@ -145,7 +146,7 @@ start_forward() {
     local pod port
     pod="$(alloy_pod_on "$TARGET_NODE")"
     [[ -n "$pod" ]] || die "no Ready Alloy pod on ${TARGET_NODE}; run 'task linux-sched-otel-apply' first"
-    port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
+    port="$(otel_helper port)"
     kubectl_wl -n "$OBSERVER_NAMESPACE" port-forward "pod/${pod}" "${port}:12345" \
         >"${PROFILE_TMP}/forward-${port}.log" 2>&1 &
     FORWARD_PID=$!
@@ -275,49 +276,18 @@ alloy_pod_on() {
     kubectl_wl -n "$OBSERVER_NAMESPACE" get pods \
         -l app.kubernetes.io/name=linux-sched-otel-alloy \
         --field-selector "spec.nodeName=$1" -o json 2>/dev/null \
-        | python3 -c '
-import json, sys
-try:
-    pods = json.load(sys.stdin)["items"]
-except Exception:
-    print(""); raise SystemExit
-for pod in pods:
-    if pod["metadata"].get("deletionTimestamp"):
-        continue
-    ready = [c for c in pod.get("status", {}).get("conditions", []) if c["type"] == "Ready"]
-    if ready and ready[0]["status"] == "True":
-        print(pod["metadata"]["name"]); break
-else:
-    print("")
-'
+        | otel_helper ready-pod
 }
 
 record_session() {
-    python3 - "$RECORD" <<PY
-import json, pathlib, sys
-path = pathlib.Path(sys.argv[1])
-sessions = json.loads(path.read_text()) if path.exists() else []
-sessions.append({
-    "service_name": "linux-sched-profile",
-    "workload": "$1",
-    "scheduler": "$2",
-    "node": "$3",
-    "kernel": "$4",
-    "image": "$5",
-    "run_id": "$6",
-    "start_utc": "$7",
-    "end_utc": "$8",
-    "seconds": $SESSION_SECONDS,
-    "target_node": "$TARGET_NODE",
-    "profile_bytes_before": int("$9" or 0),
-    "profile_bytes_after": int("${10}" or 0),
-})
-path.write_text(json.dumps(sessions, indent=2) + "\n")
-PY
+    otel_helper append --file "${RECORD}" --workload "$1" --scheduler "$2" \
+        --node "$3" --kernel "$4" --image "$5" --run-id "$6" \
+        --start-utc "$7" --end-utc "$8" --seconds "${SESSION_SECONDS}" \
+        --target-node "${TARGET_NODE}" --bytes-before "${9:-0}" --bytes-after "${10:-0}"
 }
 
 main() {
-    require_cmd kubectl curl jq python3 du awk sed
+    require_cmd kubectl curl jq go du awk sed
     mkdir -p "$DATA_ROOT"
 
     local scenario arm

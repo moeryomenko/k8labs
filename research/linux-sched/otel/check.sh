@@ -48,7 +48,8 @@ EXPECTED_SESSIONS="${OTEL_EXPECTED_SESSIONS:-15}"
 LINUX_SCHED_DATA_DIR="${LINUX_SCHED_DATA_DIR:-linux-sched}"
 DATA_ROOT="${K8LABS_RESEARCH_DATA_ROOT:+${K8LABS_RESEARCH_DATA_ROOT}/${LINUX_SCHED_DATA_DIR}}"
 DATA_ROOT="${DATA_ROOT:-$(project_root)/build/research/${LINUX_SCHED_DATA_DIR}}"
-RECORD="${DATA_ROOT}/sessions.json"
+RECORD="$(realpath -ms -- "${DATA_ROOT}/sessions.json")"
+otel_helper() { (cd -- "${_LINUX_SCHED_PROJECT_ROOT}" && go run ./cmd/linux-sched-otel-helpers "$@"); }
 
 failures=0
 fail() { printf 'FAIL: %s\n' "$*" >&2; failures=$(( failures + 1 )); }
@@ -74,13 +75,14 @@ printf 'node clock lags this host by %ss\n' "$NODE_SKEW_S"
 [[ -s "$RECORD" ]] || { echo "FATAL: no sessions.json at ${RECORD}; run the campaign first" >&2; exit 1; }
 
 # 1. Every session answers an exact-label, exact-time-range query.
-total_sessions="$(python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))))' "$RECORD")"
+total_sessions="$(otel_helper count --file "${RECORD}")"
 if (( total_sessions != EXPECTED_SESSIONS )); then
     fail "sessions.json holds ${total_sessions} session(s), expected ${EXPECTED_SESSIONS}"
 else
     pass "sessions.json holds ${total_sessions} sessions"
 fi
 
+sessions="$(otel_helper list --file "${RECORD}")"
 while IFS=$'\t' read -r workload scheduler run_id start end run_id_check; do
     [[ -n "$workload" ]] || continue
     # Convert the recorded window into the clock that timestamped the profiles.
@@ -101,36 +103,13 @@ while IFS=$'\t' read -r workload scheduler run_id start end run_id_check; do
         fail "${workload}/${scheduler}: query failed: $(printf '%s' "$out" | tail -1)"
         continue
     }
-    total="$(printf '%s' "$out" | python3 -c '
-import json, re, sys
-raw = sys.stdin.read()
-# profilecli logs a line before the payload, and that line contains braces (the
-# query itself). Take the JSON from its own line, or every successful response
-# parses as a failure and reads as "no samples".
-match = re.search(r"(?m)^\{", raw)
-if not match:
-    print(0); raise SystemExit
-try:
-    payload = json.loads(raw[match.start():])
-except Exception:
-    print(0); raise SystemExit
-series = payload.get("series") or []
-print(max((s.get("total") or 0) for s in series) if series else 0)
-' 2>/dev/null || echo 0)"
+    total="$(printf '%s' "$out" | otel_helper profile-total 2>/dev/null || echo 0)"
     if [[ "${total:-0}" =~ ^[0-9]+$ ]] && (( total > 0 )); then
         pass "${workload}/${scheduler}: query returned ${total} samples"
     else
         fail "${workload}/${scheduler}: query returned no nonzero samples"
     fi
-done < <(python3 - "$RECORD" <<'PY'
-import json, sys
-for session in json.load(open(sys.argv[1])):
-    print("\t".join([
-        session["workload"], session["scheduler"], session["run_id"],
-        session["start_utc"], session["end_utc"], session["run_id"],
-    ]))
-PY
-)
+done <<< "${sessions}"
 
 # 2. Alloy health and profile counters, read live.
 pod="$(kubectl_wl -n linux-sched get pods -l app.kubernetes.io/name=linux-sched-otel-alloy \
@@ -138,7 +117,7 @@ pod="$(kubectl_wl -n linux-sched get pods -l app.kubernetes.io/name=linux-sched-
 if [[ -z "$pod" ]]; then
     fail "no Alloy pod is running"
 else
-    port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
+    port="$(otel_helper port)"
     kubectl_wl -n linux-sched port-forward "pod/${pod}" "${port}:12345" >/dev/null 2>&1 &
     forward=$!
     deadline=$(( SECONDS + 60 ))
@@ -199,13 +178,7 @@ else
     fail "Pyroscope is not running with -retention-period=${RETENTION}"
 fi
 
-over="$(python3 - "$RECORD" "$STOP_BYTES" <<'PY'
-import json, sys
-stop = int(sys.argv[2])
-over = [s["run_id"] for s in json.load(open(sys.argv[1])) if int(s.get("profile_bytes_after") or 0) > stop]
-print(len(over))
-PY
-)"
+over="$(otel_helper over --file "${RECORD}" --limit "${STOP_BYTES}")"
 if [[ "$over" == "0" ]]; then
     pass "no session recorded stored bytes past the stop threshold"
 else
