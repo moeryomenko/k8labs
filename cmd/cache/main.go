@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,8 +17,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/moeryomenko/k8labs/internal/tempfile"
 
 	store "github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/lockfile"
@@ -44,7 +43,7 @@ func upgradeInventory(raw []byte) ([]store.Artifact, error) {
 			CRIO    string `json:"cri_o_artifact"`
 		} `json:"kubernetes_upgrade_matrix"`
 	}
-	if err = json.Unmarshal(canonical, &doc); err != nil {
+	if err := json.Unmarshal(canonical, &doc); err != nil {
 		return nil, err
 	}
 	byID := map[string]store.Artifact{}
@@ -67,44 +66,102 @@ func upgradeInventory(raw []byte) ([]store.Artifact, error) {
 	}
 	return items, nil
 }
-func checkedDir(path string) error {
+func openCheckedDir(path string) (*os.Root, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return errors.New("absolute clean directory required")
+		return nil, errors.New("absolute clean directory required")
 	}
-	p := string(filepath.Separator)
-	for _, part := range strings.Split(strings.TrimPrefix(path, p), string(filepath.Separator)) {
-		p = filepath.Join(p, part)
-		info, err := os.Lstat(p)
-		if os.IsNotExist(err) {
-			if err = os.Mkdir(p, 0700); err != nil {
-				return err
-			}
+	rootPath := filepath.VolumeName(path) + string(filepath.Separator)
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range strings.Split(strings.TrimPrefix(path, rootPath), string(filepath.Separator)) {
+		if part == "" {
 			continue
 		}
+		info, err := root.Lstat(part)
+		if os.IsNotExist(err) {
+			if err := root.Mkdir(part, 0o700); err != nil {
+				_ = root.Close()
+				return nil, err
+			}
+			info, err = root.Lstat(part)
+		}
 		if err != nil {
-			return err
+			_ = root.Close()
+			return nil, err
 		}
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("unsafe cache directory")
+			_ = root.Close()
+			return nil, errors.New("unsafe cache directory")
 		}
+		next, err := root.OpenRoot(part)
+		if err != nil {
+			_ = root.Close()
+			return nil, err
+		}
+		opened, err := next.Stat(".")
+		again, statErr := root.Lstat(part)
+		if err != nil || statErr != nil || !again.IsDir() || !os.SameFile(info, opened) || !os.SameFile(info, again) {
+			_ = next.Close()
+			_ = root.Close()
+			return nil, errors.New("cache directory changed while opening")
+		}
+		if err := root.Close(); err != nil {
+			_ = next.Close()
+			return nil, err
+		}
+		root = next
 	}
-	return nil
+	return root, nil
+}
+
+func checkedDir(path string) error {
+	root, err := openCheckedDir(path)
+	if err != nil {
+		return err
+	}
+	return root.Close()
+}
+
+func createRootTemp(root *os.Root, prefix string) (*os.File, string, error) {
+	for range 10 {
+		name := prefix + rand.Text()
+		f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return f, name, err
+	}
+	return nil, "", errors.New("cannot allocate temporary cache file")
 }
 func download(ctx context.Context, client *http.Client, dir string, item store.Artifact) (result error) {
 	dest := filepath.Join(dir, filepath.FromSlash(item.CachePath))
 	if !strings.HasPrefix(dest, dir+string(filepath.Separator)) {
 		return errors.New("invalid artifact path")
 	}
-	if err := checkedDir(filepath.Dir(dest)); err != nil {
+	parent, err := openCheckedDir(filepath.Dir(dest))
+	if err != nil {
 		return err
 	}
-	if info, err := os.Lstat(dest); err == nil {
+	defer func() {
+		if e := parent.Close(); e != nil {
+			result = errors.Join(result, e)
+		}
+	}()
+	leaf := filepath.Base(dest)
+	if info, err := parent.Lstat(leaf); err == nil {
 		if !info.Mode().IsRegular() {
 			return errors.New("unsafe existing artifact")
 		}
-		f, e := os.Open(dest)
+		f, e := parent.Open(leaf)
 		if e != nil {
 			return e
+		}
+		opened, e := f.Stat()
+		if e != nil || !os.SameFile(info, opened) {
+			_ = f.Close()
+			return errors.New("cache artifact changed while opening")
 		}
 		h := sha256.New()
 		_, e = io.Copy(h, f)
@@ -127,16 +184,18 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s: %s", item.ID, response.Status)
 	}
-	temp, err := os.CreateTemp(filepath.Dir(dest), ".download-")
+	temp, name, err := createRootTemp(parent, ".download-")
 	if err != nil {
 		return err
 	}
-	name := temp.Name()
-	cleanup, err := tempfile.New(name, false)
-	if err != nil {
-		return errors.Join(err, temp.Close())
-	}
-	defer func() { result = errors.Join(result, cleanup.Close()) }()
+	published := false
+	defer func() {
+		if !published {
+			if e := parent.Remove(name); e != nil && !errors.Is(e, os.ErrNotExist) {
+				result = errors.Join(result, e)
+			}
+		}
+	}()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(temp, h), io.LimitReader(response.Body, (64<<30)+1))
 	if err == nil && n > 64<<30 {
@@ -155,10 +214,10 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(name, dest); err != nil {
+	if err := parent.Rename(name, leaf); err != nil {
 		return err
 	}
-	cleanup.Published()
+	published = true
 	return nil
 }
 func httpClient() *http.Client {
@@ -177,13 +236,13 @@ func populate(ctx context.Context, root string, raw []byte, inv store.Inventory)
 	defer func() { _ = os.RemoveAll(mirror) }()
 	client := httpClient()
 	for _, item := range inv.Artifacts {
-		if err = download(ctx, client, mirror, item); err != nil {
+		if err := download(ctx, client, mirror, item); err != nil {
 			return "", err
 		}
 	}
 	for _, item := range inv.Images {
 		target := filepath.Join(mirror, item.CachePath)
-		if err = checkedDir(filepath.Dir(target)); err != nil {
+		if err := checkedDir(filepath.Dir(target)); err != nil {
 			return "", err
 		}
 		osName, arch, ok := strings.Cut(item.Platform, "/")
@@ -211,6 +270,15 @@ func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 	if err != nil {
 		return err
 	}
+	return writeCacheMetadata(inv, dir, canonical)
+}
+
+func writeCacheMetadata(inv store.Inventory, dir string, canonical []byte) error {
+	root, err := openCheckedDir(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
 	type artifact struct {
 		ID   string `json:"id"`
 		Path string `json:"cache_path"`
@@ -224,8 +292,8 @@ func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 		Digest    string `json:"manifest_digest"`
 		Platform  string `json:"platform"`
 	}
-	aa := []artifact{}
-	images := []image{}
+	aa := make([]artifact, 0, len(inv.Artifacts))
+	images := make([]image, 0, len(inv.Images))
 	var checks strings.Builder
 	for _, a := range inv.Artifacts {
 		aa = append(aa, artifact{a.ID, a.CachePath, a.SHA256, a.URL})
@@ -244,17 +312,15 @@ func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 		data []byte
 	}{{"lock.json", canonical}, {"checksums.txt", []byte(checks.String())}, {"artifacts.json", encode(aa)}, {"oci-images.json", encode(images)}, {"complete.json", encode(map[string]any{"schema_version": 1, "lock_sha256": inv.Digest, "artifact_count": len(aa), "oci_image_count": len(images)})}}
 	for _, f := range files {
-		target := filepath.Join(dir, f.name)
-		if info, e := os.Lstat(target); e == nil && !info.Mode().IsRegular() {
+		if info, e := root.Lstat(f.name); e == nil && !info.Mode().IsRegular() {
 			return errors.New("unsafe metadata path")
 		} else if e != nil && !os.IsNotExist(e) {
 			return e
 		}
-		tmp, e := os.CreateTemp(dir, ".metadata-")
+		tmp, name, e := createRootTemp(root, ".metadata-")
 		if e != nil {
 			return e
 		}
-		name := tmp.Name()
 		_, e = tmp.Write(f.data)
 		if e == nil {
 			e = tmp.Sync()
@@ -264,10 +330,10 @@ func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 			e = closeErr
 		}
 		if e == nil {
-			e = os.Rename(name, target)
+			e = root.Rename(name, f.name)
 		}
 		if e != nil {
-			_ = os.Remove(name)
+			_ = root.Remove(name)
 			return e
 		}
 	}

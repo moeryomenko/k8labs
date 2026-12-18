@@ -110,3 +110,37 @@ func TestWriteMetadataRequiresVerifiedFiles(t *testing.T) {
 		t.Fatalf("cache rejected: %v", problems)
 	}
 }
+
+func TestDownloadRejectsSymlinkDirectory(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	payload := "artifact"
+	hash := sha256.Sum256([]byte(payload))
+	item := store.Artifact{ID: "test", CachePath: "sub/file", SHA256: fmt.Sprintf("%x", hash), URL: "https://example.test/file"}
+	if err := download(context.Background(), &http.Client{Transport: fakeTransport{payload}}, dir, item); err == nil {
+		t.Fatal("followed symlinked cache directory")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "file")); !os.IsNotExist(err) {
+		t.Fatalf("outside file was created: %v", err)
+	}
+}
+
+func TestMetadataRejectsSymlinkDestination(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("sentinel"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "lock.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCacheMetadata(store.Inventory{}, dir, []byte("{}")); err == nil {
+		t.Fatal("accepted symlinked metadata destination")
+	}
+	data, err := os.ReadFile(outside)
+	if err != nil || string(data) != "sentinel" {
+		t.Fatalf("outside file changed: %q %v", data, err)
+	}
+}
