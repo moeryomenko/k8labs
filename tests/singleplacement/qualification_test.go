@@ -176,6 +176,7 @@ var _ = Describe("isolated Kind placement", func() {
 		Expect(summary.CleanupVerified).To(BeTrue())
 		Expect(summary.DefaultSchedulerUnchanged).To(BeTrue())
 		Expect(summary.ExternalSchedulerStopped).To(BeTrue())
-		fmt.Fprintf(GinkgoWriter, "qualification complete: %d bound and %d rejected per profile\n", summary.Bound, summary.Rejected)
+		_, err = fmt.Fprintf(GinkgoWriter, "qualification complete: %d bound and %d rejected per profile\n", summary.Bound, summary.Rejected)
+		Expect(err).NotTo(HaveOccurred())
 	})
 })

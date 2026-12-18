@@ -21,7 +21,7 @@ func main() {
 	if e != nil {
 		fail(e)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var magic [4]byte
 	if _, e = io.ReadFull(f, magic[:]); e != nil || string(magic[:]) != "QFI\xfb" {
 		fail(fmt.Errorf("not qcow2"))

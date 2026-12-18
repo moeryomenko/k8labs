@@ -39,7 +39,7 @@ func read(root *os.Root, path string, limit int64) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, e := f.Stat()
 	if e != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("evidence is not a regular file")
@@ -63,7 +63,7 @@ func readDir(root *os.Root, name string) ([]os.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	entries, err := f.ReadDir(20)
 	if err != nil && err != io.EOF {
 		return nil, err
@@ -193,7 +193,7 @@ func verify(dir string) error {
 	if e != nil {
 		return e
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	entries, e := readDir(root, ".")
 	if e != nil {
 		return e

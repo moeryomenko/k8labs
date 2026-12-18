@@ -159,7 +159,7 @@ func main() {
 	}
 	f, e := os.Open(os.Args[1])
 	if e == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		e = extract(f, os.Args[2])
 	}
 	if e != nil {

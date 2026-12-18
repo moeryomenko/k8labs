@@ -15,7 +15,7 @@ func stage(path string) string {
 	if err != nil {
 		return "invalid-failure"
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, 65537))
 	if err != nil || len(b) > 65536 {
 		return "invalid-failure"

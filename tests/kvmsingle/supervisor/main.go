@@ -29,7 +29,7 @@ func scriptsUserFailed(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
 	if err != nil {
 		return false, err
