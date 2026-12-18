@@ -236,48 +236,15 @@ running it: a process started through `kubectl exec` dies with that exec, so the
 scheduler is supervised by a long-lived local `kubectl exec`; and the binary is
 exec'd through `sh -c` because the runtime refuses a hostPath binary directly.
 
-### Rebuilding the schedulers against the pinned kernel
+### Historical scheduler build against the pinned kernel
 
-The binaries must be built against the running kernel's BTF, or the struct_ops
-match fails. Do this in a **worktree**, so the user's scx checkout stays clean,
-and put that worktree **outside `/tmp`**: `/tmp` is a tmpfs here and a cleanup
-wiped a previous worktree and its built binaries, which is what
-`linux-sched-scx-stage` then fails on. (`<ver>` is the kernel version, `<sha12>`
-the first 12 hex of the kernel commit; on `7.3.0-0.rc7…fc46` that is
-`7.3.0-rc7` and `4056b3c9d3c9`.)
-
-```sh
-git worktree add <durable-path>/scx-kern <rev> && cd <durable-path>/scx-kern
-
-# 1. Dump the running kernel's BTF. bpftool and the BTF mount live in the
-#    observer, so run this there and write the result outside the Pod.
-kubectl -n linux-sched exec <observer-pod> -- \
-    bpftool btf dump file /sys/kernel/btf/vmlinux format c > dump.h
-
-# 2. bpftool's output has no diagnostic pragmas, but scx's vendored dumps do;
-#    build the header the same way, then apply the cpumask fixup.
-{ printf '#pragma clang diagnostic push\n#pragma clang diagnostic ignored "-Wmissing-declarations"\n'; \
-  cat dump.h; \
-  printf '#pragma clang diagnostic pop\n'; } > wrapped.h
-cp wrapped.h vmlinux.h
-python3 scripts/fixup_vmlinux_h.py vmlinux.h
-
-# For the pinned kernel this must come out at exactly 3646786 bytes. A different
-# size means a different kernel or a missed step.
-
-# 3. Install it beside the vendored dumps and repoint the symlink.
-install -m 0644 vmlinux.h "scheds/vmlinux/arch/x86/vmlinux-v<ver>-g<sha12>.h"
-ln -sfT "vmlinux-v<ver>-g<sha12>.h" scheds/vmlinux/arch/x86/vmlinux.h
-
-# 4. Rebuild the tarball the build actually consumes, then build. The tarball
-#    mirrors scheds/vmlinux/ (25 members, every arch), so it is built from that
-#    directory rather than assembled by hand; a fresh worktree needs no
-#    `cargo clean`, but an existing one does, because the compiler BPF object is
-#    cached and `cargo clean -p` does not remove it — a partial clean silently
-#    rebuilds against the old dump.
-tar --zstd -cf rust/scx_utils/vmlinux.tar.zst -C scheds vmlinux
-cargo build --release -p scx_bpfland -p scx_lavd
-```
+The recorded external scx build used a separate worktree and the running
+kernel's BTF to satisfy the struct_ops match. The generated header included
+diagnostic pragmas and the upstream cpumask fixup, and measured exactly
+3,646,786 bytes for the pinned kernel. The build replaced the header in the
+25-member vendored archive before rebuilding release scheduler binaries.
+That third-party scx build used its own Rust toolchain and fixup script. It is
+historical provenance, not a build step supplied by this repository.
 
 The result is a container-side `sched_ext_ops` of 512/51 against the kernel's
 512/51. Stage the binaries with that worktree as the source:
@@ -489,10 +456,10 @@ that previously produced nothing now yields an 8 KB runqlat histogram and a
 
 ## Containers cannot unlink socket files
 
-A container on this lab cannot remove a socket file, even as root:
+A container on this lab could not remove a bound Unix socket file, even as root.
+The recorded removal and directory rename behaved as follows:
 
 ```
-$ python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('/tmp/x.sock')"
 $ rm -f /tmp/x.sock
 rm: cannot remove '/tmp/x.sock': Permission denied
 $ mv /tmp/x.sock.d /tmp/x.sock.old     # renaming the directory does work

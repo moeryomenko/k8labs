@@ -68,18 +68,16 @@ export KBUILD_BUILD_HOST=k8labs-build
 export TAR_OPTIONS="--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name"
 ```
 
-For the mock build, the same values belong in the mock configuration:
+For the mock build, set the following values in its configuration.
 
-```python
-config_opts['macros']['_buildtime'] = '1792368000'
-config_opts['environment']['SOURCE_DATE_EPOCH'] = '1792368000'
-config_opts['environment']['KBUILD_BUILD_TIMESTAMP'] = 'Mon Oct 19 00:00:00 UTC 2026'
-config_opts['environment']['KBUILD_BUILD_USER'] = 'k8labs'
-config_opts['environment']['KBUILD_BUILD_HOST'] = 'k8labs-build'
-config_opts['environment']['TAR_OPTIONS'] = (
-    '--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name'
-)
-```
+| Setting | Value |
+|---|---|
+| `_buildtime` macro | `1792368000` |
+| `SOURCE_DATE_EPOCH` | `1792368000` |
+| `KBUILD_BUILD_TIMESTAMP` | `Mon Oct 19 00:00:00 UTC 2026` |
+| `KBUILD_BUILD_USER` | `k8labs` |
+| `KBUILD_BUILD_HOST` | `k8labs-build` |
+| `TAR_OPTIONS` | `--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name` |
 
 Two builds with those settings were compared. `System.map` and `config` are
 byte-identical, which means the compiled code is deterministic; `vmlinuz` and
