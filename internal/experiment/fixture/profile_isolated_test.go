@@ -52,7 +52,7 @@ func (p *processProfileTransport) Observe(ctx context.Context) (ProfileState, er
 		return ProfileState{}, fmt.Errorf("scheduler configz status %d", response.StatusCode)
 	}
 	var body map[string]any
-	if err = json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&body); err != nil {
 		return ProfileState{}, err
 	}
 	component, ok := body["componentconfig"].(map[string]any)
@@ -84,12 +84,12 @@ func (p *processProfileTransport) start(ctx context.Context, profile, operation 
 	if profile == wrongSchedulerLabel || profile == "desired-scheduler" {
 		profileFile = "most-allocated.yaml"
 	}
-	raw, err := os.ReadFile(filepath.Join("../../../research/kube-sched/profiles", profileFile))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "research", "kube-sched", "profiles", profileFile))
 	if err != nil {
 		return err
 	}
 	var config map[string]any
-	if err = yaml.Unmarshal(raw, &config); err != nil {
+	if err := yaml.Unmarshal(raw, &config); err != nil {
 		return err
 	}
 	profiles, ok := config["profiles"].([]any)
@@ -105,13 +105,13 @@ func (p *processProfileTransport) start(ctx context.Context, profile, operation 
 	}
 	p.count++
 	path := filepath.Join(p.directory, fmt.Sprintf("scheduler-%d.yaml", p.count))
-	if err = os.WriteFile(path, configBytes, 0600); err != nil {
+	if err := os.WriteFile(path, configBytes, 0o600); err != nil {
 		return err
 	}
 	port := strings.TrimPrefix(p.endpoint, "https://127.0.0.1:")
 	cmd := exec.Command(p.binary, "--config="+path, "--bind-address=127.0.0.1", "--secure-port="+port, "--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez")
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	if err = cmd.Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return err
 	}
 	p.cmd, p.operation, p.version = cmd, operation, fmt.Sprintf("version-%d", p.count)

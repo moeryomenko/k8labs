@@ -38,6 +38,10 @@ func (c PodCleaner) Cleanup(ctx context.Context, refs []PodRef) error {
 	if c.Workload.Reader == nil || c.Workload.Client == nil || c.Workload.Identity.SystemNamespaceUID == "" || c.Namespace == "" || c.NamespaceUID == "" || c.RunID == "" || c.OwnerUID == "" || len(refs) == 0 {
 		return errors.New("incomplete cleanup identity")
 	}
+	return verifyPodsBeforeCleanup(c, ctx, refs)
+}
+
+func verifyPodsBeforeCleanup(c PodCleaner, ctx context.Context, refs []PodRef) error {
 	names := map[string]bool{}
 	uids := map[types.UID]bool{}
 	for _, r := range refs {
@@ -55,6 +59,10 @@ func (c PodCleaner) Cleanup(ctx context.Context, refs []PodRef) error {
 			return err
 		}
 	}
+	return deleteObservedPods(c, ctx, refs)
+}
+
+func deleteObservedPods(c PodCleaner, ctx context.Context, refs []PodRef) error {
 	for _, ref := range refs {
 		if err := c.verifyNamespace(ctx); err != nil {
 			return err
