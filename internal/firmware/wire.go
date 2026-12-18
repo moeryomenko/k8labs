@@ -40,8 +40,8 @@ func Wire(root, source string) error {
 		return errors.New("absolute EDK2 and driver paths required")
 	}
 	for _, path := range []string{root, source} {
-		real, err := filepath.EvalSymlinks(path)
-		if err != nil || real != filepath.Clean(path) {
+		realValue, err := filepath.EvalSymlinks(path)
+		if err != nil || realValue != filepath.Clean(path) {
 			return errors.New("linked or invalid input directory")
 		}
 	}
@@ -146,12 +146,12 @@ func Wire(root, source string) error {
 	} else if !os.IsNotExist(e) {
 		return e
 	} else {
-		if e = os.Mkdir(target, 0700); e != nil {
+		if e := os.Mkdir(target, 0o700); e != nil {
 			return e
 		}
 		for rel, data := range files {
 			dest := filepath.Join(target, rel)
-			if e = os.MkdirAll(filepath.Dir(dest), 0700); e != nil {
+			if e := os.MkdirAll(filepath.Dir(dest), 0o700); e != nil {
 				return e
 			}
 			f, e := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

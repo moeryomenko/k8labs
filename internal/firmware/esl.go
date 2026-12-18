@@ -44,16 +44,20 @@ func SignatureList(certs [][]byte) ([]byte, error) {
 			return nil, errors.New("certificates must have equal size")
 		}
 	}
-	entry := size + 16
-	if uint64(entry)*uint64(len(certs))+28 > math.MaxUint32 {
+	entrySize := uint64(size) + 16
+	if uint64(len(certs)) > (math.MaxUint32-28)/entrySize {
+		return nil, errors.New("signature list too large")
+	}
+	listSize := 28 + entrySize*uint64(len(certs))
+	if listSize > math.MaxUint32 || entrySize > math.MaxUint32 {
 		return nil, errors.New("signature list too large")
 	}
 	kind, _ := GUID(CertX509GUID)
 	owner, _ := GUID(OwnerGUID)
-	out := make([]byte, 28, 28+entry*len(certs))
+	out := make([]byte, 28, listSize)
 	copy(out, kind)
-	binary.LittleEndian.PutUint32(out[16:], uint32(28+entry*len(certs)))
-	binary.LittleEndian.PutUint32(out[24:], uint32(entry))
+	binary.LittleEndian.PutUint32(out[16:], uint32(listSize))
+	binary.LittleEndian.PutUint32(out[24:], uint32(entrySize))
 	for _, c := range certs {
 		out = append(out, owner...)
 		out = append(out, c...)

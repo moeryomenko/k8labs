@@ -28,7 +28,7 @@ func LoadManifest(path string) (map[string]any, error) {
 		return nil, err
 	}
 	var m map[string]any
-	if err = yaml.Unmarshal(raw, &m); err != nil {
+	if err := yaml.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
 	if len(m) == 0 {
@@ -57,6 +57,11 @@ func Flatten(m map[string]any) map[string]any {
 			add(section, 0)
 		}
 	}
+	addManifestAliases(out)
+	return out
+}
+
+func addManifestAliases(out map[string]any) {
 	for canonical, aliases := range map[string][]string{"uki_sha256": {"uki_hash", "uki_sha"}, "qcow2_sha256": {"qcow2_hash"}, fieldPublicKeyFingerprint: {"public_cert_fingerprint", "key_fingerprint", "fingerprint"}} {
 		if _, ok := out[canonical]; !ok {
 			for _, alias := range aliases {
@@ -67,7 +72,6 @@ func Flatten(m map[string]any) map[string]any {
 			}
 		}
 	}
-	return out
 }
 func SHA256(path string) (string, error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
@@ -87,14 +91,19 @@ func SHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 func ScanPrivateKeys(root string) ([]string, error) {
+	input, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = input.Close() }()
 	findings := []string{}
 	ignored := map[string]bool{".git": true, ".venv": true, "build": true, "__pycache__": true, ".pytest_cache": true, ".ruff_cache": true, "node_modules": true}
 	binary := map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".ico": true, ".qcow2": true, ".raw": true, ".fd": true, ".efi": true, ".rpm": true}
-	markers := [][]byte{}
+	markers := make([][]byte, 0, 5)
 	for _, p := range []string{"", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED "} {
 		markers = append(markers, []byte("-----BEGIN "+p+"PRIVATE KEY-----"))
 	}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -113,7 +122,11 @@ func ScanPrivateKeys(root string) ([]string, error) {
 		if binary[strings.ToLower(filepath.Ext(path))] {
 			return nil
 		}
-		f, e := os.Open(path)
+		relative, e := filepath.Rel(root, path)
+		if e != nil {
+			return e
+		}
+		f, e := input.Open(relative)
 		if e != nil {
 			return e
 		}
@@ -147,20 +160,12 @@ func Check(manifestPath, root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return checkFirmwareManifest(root, m)
+}
+
+func checkFirmwareManifest(root string, m map[string]any) ([]string, error) {
 	flat := Flatten(m)
-	issues := []string{}
-	for _, field := range []string{firmwareRepoKey, firmwareCommitKey, firmwareTagKey, fieldFirmwareArch, fieldPublicKeyFingerprint} {
-		value, ok := flat[field]
-		if !ok || value == nil || value == "" {
-			issues = append(issues, "missing required pin field: "+field)
-		}
-	}
-	expectedPins := map[string]string{firmwareRepoKey: "https://github.com/tianocore/edk2.git", firmwareCommitKey: FirmwareCommit, firmwareTagKey: FirmwareTag, fieldFirmwareArch: "x86_64", fieldPublicKeyFingerprint: PublicKeyFingerprint}
-	for key, want := range expectedPins {
-		if value, ok := flat[key]; ok && value != want {
-			issues = append(issues, "firmware pin mismatch: "+key)
-		}
-	}
+	issues := validateFirmwareFields(flat)
 	if section, ok := m["firmware"].(map[string]any); ok {
 		nested := map[string]string{"source_repo": firmwareRepoKey, "source_commit": firmwareCommitKey, "source_tag": firmwareTagKey, "architecture": fieldFirmwareArch, fieldPublicKeyFingerprint: fieldPublicKeyFingerprint}
 		for name, flatName := range nested {
@@ -185,6 +190,10 @@ func Check(manifestPath, root string) ([]string, error) {
 	} else if !os.IsNotExist(e) {
 		return nil, e
 	}
+	return validateFirmwareArtifacts(root, flat, issues)
+}
+
+func validateFirmwareArtifacts(root string, flat map[string]any, issues []string) ([]string, error) {
 	for _, artifact := range []struct{ label, path, field string }{{"UKI", UKIPath, "uki_sha256"}, {"QCOW2", QCOW2Path, "qcow2_sha256"}} {
 		path := filepath.Join(root, artifact.path)
 		if _, err := os.Lstat(path); os.IsNotExist(err) {
@@ -208,4 +217,21 @@ func Check(manifestPath, root string) ([]string, error) {
 		return nil, err
 	}
 	return append(issues, findings...), nil
+}
+
+func validateFirmwareFields(flat map[string]any) []string {
+	issues := []string{}
+	for _, field := range []string{firmwareRepoKey, firmwareCommitKey, firmwareTagKey, fieldFirmwareArch, fieldPublicKeyFingerprint} {
+		value, ok := flat[field]
+		if !ok || value == nil || value == "" {
+			issues = append(issues, "missing required pin field: "+field)
+		}
+	}
+	expectedPins := map[string]string{firmwareRepoKey: "https://github.com/tianocore/edk2.git", firmwareCommitKey: FirmwareCommit, firmwareTagKey: FirmwareTag, fieldFirmwareArch: "x86_64", fieldPublicKeyFingerprint: PublicKeyFingerprint}
+	for key, want := range expectedPins {
+		if value, ok := flat[key]; ok && value != want {
+			issues = append(issues, "firmware pin mismatch: "+key)
+		}
+	}
+	return issues
 }
