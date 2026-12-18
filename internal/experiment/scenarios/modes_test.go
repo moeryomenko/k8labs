@@ -2,12 +2,12 @@ package scenarios
 
 import (
 	"math"
-	"reflect"
+	"strings"
 	"testing"
 )
 
 func TestModeCatalogAndModel(t *testing.T) {
-	if !reflect.DeepEqual(ModeNames(), []string{"up", "smp", "concur", "max", "tasks"}) {
+	if strings.Join(ModeNames(), ",") != "up,smp,concur,max,tasks" {
 		t.Fatal("wrong mode set")
 	}
 	for _, name := range ModeScenarioNames() {
@@ -27,7 +27,7 @@ func TestModeCatalogAndModel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if name == "quota" {
+			if name == modeQuota {
 				if shares != nil {
 					t.Fatal("quota has modeled share")
 				}
@@ -42,29 +42,30 @@ func TestModeCatalogAndModel(t *testing.T) {
 			}
 		}
 	}
-	weighted, err := ExpectedShares("weighted_threads", "tasks", 2)
+	weighted, err := ExpectedShares("weighted_threads", tasksLabel, 2)
 	if err != nil || math.Abs(weighted["w100-t4"]-1.0/3) > 1e-12 {
 		t.Fatalf("task shares %v: %v", weighted, err)
 	}
-	qos, err := ExpectedShares("qos_nested", "concur", 2)
+	qos, err := ExpectedShares("qos_nested", modeConcur, 2)
 	if err != nil || len(qos) != 2 || math.Abs(qos["qos-burstable"]-2.0/3) > 1e-12 {
 		t.Fatalf("qos %v: %v", qos, err)
 	}
-	if _, err = ExpectedShares("quota", "unknown", 2); err == nil {
+	if _, err = ExpectedShares(modeQuota, "unknown", 2); err == nil {
 		t.Fatal("unknown mode accepted")
 	}
 }
 func TestModeCatalogIsIndependentCopyAndParsesState(t *testing.T) {
-	a, err := ModeGroups("quota")
+	a, err := ModeGroups(modeQuota)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a[0].Weight = 1
-	b, _ := ModeGroups("quota")
+	b, _ := ModeGroups(modeQuota)
 	if b[0].Weight != 100 {
 		t.Fatal("catalog was mutable")
 	}
-	if mode, err := ParseActiveMode("up smp (concur) max tasks"); err != nil || mode != "concur" {
+	const expectedMode = "concur"
+	if mode, err := ParseActiveMode("up smp (concur) max tasks"); err != nil || mode != expectedMode {
 		t.Fatalf("%s %v", mode, err)
 	}
 	for _, s := range []string{"up smp", "(up) (smp)", "(fifo)"} {

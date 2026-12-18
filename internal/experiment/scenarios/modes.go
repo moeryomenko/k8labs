@@ -23,12 +23,12 @@ type ModeGroup struct {
 	Subtree  bool   `json:"subtree"`
 }
 
-func ModeNames() []string { return []string{"up", "smp", "concur", "max", "tasks"} }
+func ModeNames() []string { return []string{"up", valueSmp, modeConcur, valueMax, tasksLabel} }
 func ModeScenarioNames() []string {
-	return []string{"weighted_threads", "qos_nested", "quota", "latency"}
+	return []string{"weighted_threads", "qos_nested", modeQuota, "latency"}
 }
 func ModeSummaries() map[string]string {
-	return map[string]string{"up": "full group weight on every CPU (F_g_n = 1)", "smp": "group weight distributed across the CPUs its tasks use", "concur": "min(tasks, cpus) x weight (per active CPU)", "max": "cpus x weight, clipped at nice -20", "tasks": "tasks x weight (weight per runnable task)"}
+	return map[string]string{"up": "full group weight on every CPU (F_g_n = 1)", valueSmp: "group weight distributed across the CPUs its tasks use", modeConcur: "min(tasks, cpus) x weight (per active CPU)", valueMax: "cpus x weight, clipped at nice -20", tasksLabel: "tasks x weight (weight per runnable task)"}
 }
 
 // ModeGroups returns a fresh copy of the complete direct and nested groups.
@@ -50,13 +50,13 @@ func ModeMultiplier(mode string, threads, cpus int) (int, error) {
 		return 0, errors.New("invalid thread or CPU count")
 	}
 	switch mode {
-	case "up", "smp":
+	case "up", valueSmp:
 		return 1, nil
-	case "concur":
+	case modeConcur:
 		return min(threads, cpus), nil
-	case "max":
+	case valueMax:
 		return cpus, nil
-	case "tasks":
+	case tasksLabel:
 		return threads, nil
 	default:
 		return 0, errors.New("unknown mode")
@@ -74,7 +74,7 @@ func ExpectedShares(scenario, mode string, cpus int) (map[string]float64, error)
 	if _, err = ModeMultiplier(mode, 1, cpus); err != nil {
 		return nil, err
 	}
-	if scenario == "quota" {
+	if scenario == modeQuota {
 		return nil, nil
 	}
 	weights := map[string]float64{}

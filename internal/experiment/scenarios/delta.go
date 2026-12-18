@@ -39,10 +39,10 @@ type DeltaMetric struct {
 }
 
 func DeltaScenarioNames() []string {
-	return []string{"wakeup", "slice", "fairness", "quota", "churn", "steal"}
+	return []string{"wakeup", "slice", "fairness", modeQuota, "churn", stealLabel}
 }
 func DeltaDefaultScenarios() []string {
-	return []string{"wakeup", "slice", "fairness", "quota", "churn"}
+	return []string{"wakeup", "slice", "fairness", modeQuota, "churn"}
 }
 func DeltaArms() []string { return []string{"stock", "custom", "custom-nogov", "custom-gov"} }
 func DeltaGroups(name string) ([]DeltaGroup, error) {
@@ -63,11 +63,11 @@ func DeltaMetrics() ([]DeltaMetric, error) {
 	}
 	return specs, nil
 }
-func DeltaContrast(name string) (string, string, error) {
+func DeltaContrast(name string) (controlPolicy, treatmentPolicy string, resultErr error) {
 	if _, err := DeltaGroups(name); err != nil {
 		return "", "", err
 	}
-	if name == "steal" {
+	if name == stealLabel {
 		return "custom-nogov", "custom-gov", nil
 	}
 	return "stock", "custom", nil
