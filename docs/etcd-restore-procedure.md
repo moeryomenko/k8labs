@@ -1,5 +1,11 @@
 # etcd snapshot and restore procedure for the Kind management plane
 
+> Historical procedure for the implementation at
+> [revision 5ac6e73](https://github.com/moeryomenko/k8labs/tree/5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed).
+> It is not a qualified Go CLI recovery procedure. Current snapshot restore
+> is guarded and live recovery remains unqualified; see
+> [GO-MIGRATION.md](GO-MIGRATION.md) before considering any operation.
+
 This document records the exact etcd snapshot and restore procedure the k8labs
 snapshot module implements, and the failures measured on this host when the
 procedure is applied to a *recreated* Kind cluster.
@@ -442,7 +448,7 @@ archived CA.
 
 A snapshot written before this build has no `kind-pki.tar`. The module refuses
 `--path kind-recreate` for it with
-[`KIND_RECREATE_LIMITATION`](../k8labs-core/src/snapshot/restore.rs): the
+[`KIND_RECREATE_LIMITATION`](https://github.com/moeryomenko/k8labs/blob/5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed/k8labs-core/src/snapshot/restore.rs): the
 procedure would install nothing and the recreated node would reject the
 restored certificates exactly as section 5.1 shows. `--path etcd` and the
 running plane still work for such a snapshot; take a new snapshot with this
@@ -463,30 +469,17 @@ These were measured while finding the working procedure:
   apiserver writing against `lease not found`; the running-plane restore
   (section 4, step 5) restarts them.
 
-### 5.9 What the CLI presents
+### 5.9 Historical CLI behavior
 
-`k8labs snapshot restore` defaults to `--path kind-recreate`, the working
-restore. `--path etcd` keeps the running-plane procedure, and `--path check`
-verifies without touching the host. `SnapshotManager::restore()` is the API
-`cluster up` calls:
-
-```rust
-let report = manager.restore(
-    None,                                     // `current`, or the newest snapshot
-    &RestoreOptions {
-        path: RestorePath::KindRecreate,
-        kind_ready_timeout: config.global.timeouts.kind_ready,
-    },
-    &SystemRunner::new(),
-    &tools,                                   // SnapshotTools::discover_node first
-)?;
-```
+The historical CLI exposed `kind-recreate`, `etcd` and `check` restore
+paths. This is retained as context, not a guarantee of current Go behavior.
+The current Go lifecycle routes fail closed without qualified adapters.
 
 ## 6. VM side: what "VM disk state" means
 
 The HostAgent keeps per-VM artifacts under its state root
-(`global.agent_config_dir`, default `~/.config/k8labs/host-agent`), staged by
-`scripts/host_agent.py` and mounted into the agent container as `/state`:
+(`global.agent_config_dir`, default `~/.config/k8labs/host-agent`), intended to
+be staged by a qualified HostAgent lifecycle adapter and mounted as `/state`:
 
 | Path | Content | In a snapshot? |
 | --- | --- | --- |
