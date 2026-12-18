@@ -529,34 +529,15 @@ assumptions, not observed revenue.
 
 ---
 
-## How to Reproduce
+## Current offline tools
 
-```bash
-cd research/cpu-limits/phase7
-PHASE7_NODE=<node name> ./run-all-phase7.sh
-```
-
-Runtime is 20-30 minutes. `PHASE7_NAMESPACE` defaults to
-`cpu-limits-research`. Without `PHASE7_NODE` the scheduler picks the node and
-the scripts follow the pods.
-
-Individual topics:
-
-```bash
-cd 7.1-real-apps         && python3 test-nginx-throttling.py
-cd 7.2-qos-comparison    && python3 test-qos-classes.py
-cd 7.3-interference      && python3 test-noisy-neighbor.py
-cd 7.4-live-bpf          && python3 trace-scheduler.py
-cd 7.5-cgroup-deep-dive  && python3 analyze-cgroup-v2.py
-# Topic 7.6 live dispatch is unavailable. See the kernel-comparison evidence README for offline analysis.
-cd 7.7-incidents         && python3 test-incidents.py
-# See REAL_WORLD_PLAYBOOK.md for the required cost model inputs.
-```
-
-Every topic except 7.8 needs cluster access and reaches the node through a
-reader pod that mounts the host cgroupfs. 7.6 additionally needs the
-`7.3.0-k8labs` node: the CFS group modes and sched_ext do not exist on a stock
-kernel. 7.7 drains one worker and uncordons it afterwards.
+These are historical observations, not instructions to repeat the live
+campaign. Live dispatch and node drain are unqualified. From the repository
+root, `research/cpu-limits/phase7/run-phase7-experiments.sh --help` lists the
+available explicit cgroup, scheduler-matrix and trace inputs. The 7.7 incident
+tool can print an offline plan. See `REAL_WORLD_PLAYBOOK.md` for cost-model
+inputs. Historical commands can be inspected using local Git revision
+`4746053` and the path `research/cpu-limits/PHASE7_COMPLETE.md`.
 
 ---
 
