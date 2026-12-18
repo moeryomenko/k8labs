@@ -17,7 +17,7 @@ func stagedFixture(t *testing.T) (string, Manifest) {
 	t.Helper()
 	root := t.TempDir()
 	for _, d := range []string{"images", "firmware"} {
-		if err := os.Mkdir(filepath.Join(root, d), 0700); err != nil {
+		if err := os.Mkdir(filepath.Join(root, d), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -27,10 +27,10 @@ func stagedFixture(t *testing.T) (string, Manifest) {
 	fh := sha256.Sum256(firmware)
 	ip := filepath.Join(root, "images", "base.qcow2")
 	fp := filepath.Join(root, "firmware", "CLOUDHV.fd")
-	if err := os.WriteFile(ip, image, 0600); err != nil {
+	if err := os.WriteFile(ip, image, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(fp, firmware, 0600); err != nil {
+	if err := os.WriteFile(fp, firmware, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m := Manifest{Images: map[string]Entry{"/host-state/images/base.qcow2": {Path: ip, SHA256: hex.EncodeToString(ih[:])}}, Firmware: Entry{Path: fp, SHA256: hex.EncodeToString(fh[:])}}
@@ -43,7 +43,7 @@ func writeStagedManifest(t *testing.T, root string, m Manifest) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(root, "manifest.json"), data, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(root, "manifest.json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,7 +72,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 			writeStagedManifest(t, r, *m)
 		}, false},
 		{"empty image", func(t *testing.T, r string, m *Manifest) {
-			if err := os.WriteFile(filepath.Join(r, "images", "base.qcow2"), nil, 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(r, "images", "base.qcow2"), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -81,7 +81,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 			if err := os.Remove(p); err != nil {
 				t.Fatal(err)
 			}
-			if err := syscall.Mkfifo(p, 0600); err != nil {
+			if err := syscall.Mkfifo(p, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -104,7 +104,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 			}
 		}, false},
 		{"public manifest", func(t *testing.T, r string, m *Manifest) {
-			if err := os.Chmod(filepath.Join(r, "manifest.json"), 0644); err != nil {
+			if err := os.Chmod(filepath.Join(r, "manifest.json"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -115,7 +115,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			b = append([]byte(`{"images":{},`), b[1:]...)
-			if err = os.WriteFile(p, b, 0600); err != nil {
+			if err = os.WriteFile(p, b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -126,7 +126,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			b = []byte(strings.Replace(string(b), `"images":`, `"Images":`, 1))
-			if err = os.WriteFile(p, b, 0600); err != nil {
+			if err = os.WriteFile(p, b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -137,7 +137,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			b = append([]byte(`{"extra":true,`), b[1:]...)
-			if err = os.WriteFile(p, b, 0600); err != nil {
+			if err = os.WriteFile(p, b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, false},

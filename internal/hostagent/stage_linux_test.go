@@ -26,7 +26,7 @@ func (f *fakeFence) Check(context.Context) error { f.calls++; return f.err }
 func artifact(t *testing.T, dir, name string, data []byte) (string, string) {
 	t.Helper()
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, data, 0600); err != nil {
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(data)
@@ -35,7 +35,7 @@ func artifact(t *testing.T, dir, name string, data []byte) (string, string) {
 func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "host")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
@@ -82,7 +82,7 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 func TestRejectsUnapprovedAndUnfencedArtifacts(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "host")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	img, digest := artifact(t, dir, "image", []byte("not qcow"))

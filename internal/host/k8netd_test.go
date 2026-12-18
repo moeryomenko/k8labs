@@ -12,7 +12,7 @@ import (
 
 func TestK8netdInspection(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "k8snet"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, "k8snet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "k8snet", "control.sock")
@@ -34,7 +34,7 @@ func TestK8netdInspection(t *testing.T) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path, []byte("not a socket"), 0600); err != nil {
+	if err = os.WriteFile(path, []byte("not a socket"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	state, err = InspectK8netd(context.Background(), run, "/usr/bin/systemctl", nil, root)

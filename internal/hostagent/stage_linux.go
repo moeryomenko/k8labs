@@ -52,7 +52,7 @@ func copyApproved(ctx context.Context, source, dest, want string) error {
 	if !before.Mode().IsRegular() || !ok || stat.Nlink != 1 || before.Size() <= 0 || before.Size() > 64<<30 {
 		return errors.New("artifact must be a bounded single-link regular file")
 	}
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	if err != nil {
 		return zero, err
 	}
-	manifestFile, err := os.OpenFile(filepath.Join(stage, "manifest.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	manifestFile, err := os.OpenFile(filepath.Join(stage, "manifest.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return zero, err
 	}

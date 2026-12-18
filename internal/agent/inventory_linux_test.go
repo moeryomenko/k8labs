@@ -29,16 +29,16 @@ func qcow(backing string) []byte {
 }
 func TestVerifiedDiskInventory(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "state/vms"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "state", "vms"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "snapshots"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "snapshots"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "state/vms/disk"), qcow("../../snapshots/base"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "state", "vms", "disk"), qcow("../../snapshots/base"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "snapshots/base"), qcow(""), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "snapshots", "base"), qcow(""), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -53,7 +53,7 @@ func TestVerifiedDiskInventory(t *testing.T) {
 		t.Fatal("incomplete inventory accepted")
 	}
 	src.o.Complete = true
-	if err = os.Remove(filepath.Join(root, "snapshots/base")); err != nil {
+	if err = os.Remove(filepath.Join(root, "snapshots", "base")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = VerifyDiskInventory(context.Background(), root, owner, time.Minute, now, src); err == nil {

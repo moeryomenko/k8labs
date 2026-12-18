@@ -56,7 +56,7 @@ func readHealthFile(dir *os.File, name string, private bool) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("health input is not a regular file")
 	}
-	if private && info.Mode().Perm()&0077 != 0 {
+	if private && info.Mode().Perm()&0o077 != 0 {
 		return nil, errors.New("manager key must not permit group or world access")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 65537))

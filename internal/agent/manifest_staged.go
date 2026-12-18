@@ -49,7 +49,7 @@ func VerifyStaged(ctx context.Context, stateDir string) error {
 		return err
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0077 != 0 {
+	if !ok || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 {
 		return errors.New("manifest must be private and owned by the caller")
 	}
 	data, err := io.ReadAll(io.LimitReader(manifest, (1<<20)+1))

@@ -21,7 +21,7 @@ func TestRPCDryRunDoesNotReadConfiguration(t *testing.T) {
 func TestRPCRejectsUnexpectedSettingsBeforeCredentials(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, commandAgent)
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.ReadFile("../../k8labs.yaml")
@@ -30,11 +30,11 @@ func TestRPCRejectsUnexpectedSettingsBeforeCredentials(t *testing.T) {
 	}
 	cfg := filepath.Join(dir, "k8labs.yaml")
 	contents := strings.Replace(string(original), "agent_config_dir: ~/.config/k8labs/host-agent", "agent_config_dir: "+root, 1)
-	if err = os.WriteFile(cfg, []byte(contents), 0600); err != nil {
+	if err = os.WriteFile(cfg, []byte(contents), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, raw := range []string{`{"agent_address":"localhost","server_name":"hypervisor-agent","manager_identity":"spiffe://k8labs/provider/manager"}`, `{"agent_address":"127.0.0.1","server_name":"wrong","manager_identity":"spiffe://k8labs/provider/manager"}`, `{"agent_address":"127.0.0.1","server_name":"hypervisor-agent","manager_identity":"wrong"}`} {
-		if err = os.WriteFile(filepath.Join(root, "settings.json"), []byte(raw), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(root, "settings.json"), []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err = (systemProbes{}).AgentRPC(context.Background(), Options{ConfigPath: cfg}); err == nil {
@@ -50,13 +50,13 @@ func TestRPCInputRejectsSymlinksAndExposedKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = dir.Close() }()
-	if err = os.WriteFile(filepath.Join(root, "manager.key"), []byte("key"), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(root, "manager.key"), []byte("key"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = readHealthFile(dir, "manager.key", true); err == nil {
 		t.Fatal("accepted exposed key")
 	}
-	if err = os.Chmod(filepath.Join(root, "manager.key"), 0600); err != nil {
+	if err = os.Chmod(filepath.Join(root, "manager.key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = readHealthFile(dir, "manager.key", true); err != nil {
