@@ -169,7 +169,12 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 		}
 		desired.SetUID(r.TargetUID)
 		desired.SetResourceVersion(obj.GetResourceVersion())
-		if e = c.Patch(ctx, desired, client.Apply, client.FieldOwner(r.FieldManager)); e != nil {
+		// The raw apply patch retains support for arbitrary reviewed object types.
+		payload, e := json.Marshal(desired)
+		if e != nil {
+			return nil, e
+		}
+		if e = c.Patch(ctx, desired, client.RawPatch(types.ApplyPatchType, payload), client.FieldOwner(r.FieldManager)); e != nil {
 			return nil, fmt.Errorf("server-side apply: %w", e)
 		}
 		return json.RawMessage(`{"applied":true}`), nil
