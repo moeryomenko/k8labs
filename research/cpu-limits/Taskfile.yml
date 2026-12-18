@@ -143,7 +143,7 @@ tasks:
         --data-root "{{.CPU_LIMITS_DATA_ROOT}}"
 
   cpu-limits-sample-size:
-    desc: Freeze confirmatory sample size from complete pilot data
+    desc: Calculate unqualified sample-size estimates from pilot data
     cmd: |
       set -eu
       for path in \
@@ -156,11 +156,9 @@ tasks:
           exit 1
         }
       done
-      PYTHONPATH="{{.CPU_LIMITS_DIR}}" python3 "{{.CPU_LIMITS_ANALYSIS_DIR}}/sample_size.py" \
-        --blocks "{{.CPU_LIMITS_DATA_ROOT}}/pilot/blocks.csv" \
-        --cgroups "{{.CPU_LIMITS_DATA_ROOT}}/pilot/cgroups.csv" \
-        --metrics "{{.CPU_LIMITS_DATA_ROOT}}/pilot/metrics.csv" \
-        --output "{{.CPU_LIMITS_DATA_ROOT}}/sample-size.json"
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits pilot-sizing \
+        --evidence-dir "{{.CPU_LIMITS_DATA_ROOT}}/pilot" \
+        --output "{{.CPU_LIMITS_DATA_ROOT}}/pilot-sizing-unqualified.json"
 
   cpu-limits-confirm:
     desc: Run confirmatory blocks after policy and sample-size freeze

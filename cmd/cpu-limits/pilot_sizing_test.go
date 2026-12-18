@@ -58,6 +58,13 @@ func TestPilotSizingUnqualified(t *testing.T) {
 	if result.Status != "UNQUALIFIED" || result.Admissible || result.Estimate.Status != "COMPLETE" {
 		t.Fatalf("unexpected result: %+v", result)
 	}
+	sizingFile := filepath.Join(dir, "unqualified-sizing.json")
+	if err := pilotSizing([]string{"--evidence-dir", dir, "--output", sizingFile}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := pilotSizing([]string{"--evidence-dir", dir, "--output", sizingFile}, &out); err == nil {
+		t.Fatal("overwrote sizing output")
+	}
 	out.Reset()
 	if err := pilotAnalysis([]string{"--evidence-dir", dir}, &out); err != nil {
 		t.Fatal(err)
