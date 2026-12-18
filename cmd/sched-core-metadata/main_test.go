@@ -13,8 +13,8 @@ func TestPortPreservesFirstEligibleEntry(t *testing.T) {
 }
 
 func TestMetadata(t *testing.T) {
-	path, got, err := metadata("modes", []string{"out", "run", "worker", "node", "ip", "kernel", "full", "3", "8", "2", "1", "quota,latency", "up,smp"})
-	if err != nil || path != "out" || got["reps"] != 3 || got["duration_s"] != 8.0 || len(got["scenarios"].([]string)) != 2 {
+	path, got, err := metadata(modesLabel, []string{outLabel, runLabel, "worker", nodeLabel, "ip", "kernel", "full", "3", "8", "2", "1", "quota,latency", "up,smp"})
+	if err != nil || path != outLabel || got[repetitionsLabel] != 3 || got[durationSecondsField] != 8.0 || len(got[scenariosLabel].([]string)) != 2 {
 		t.Fatalf("%q %+v %v", path, got, err)
 	}
 	if _, _, err = metadata("delta", []string{"too-few"}); err == nil {
@@ -26,16 +26,16 @@ func TestMetadata(t *testing.T) {
 }
 
 func TestDeltaAndStealMetadata(t *testing.T) {
-	_, delta, err := metadata("delta", []string{"out", "run", "stock", "b1", "node", "ip", "kernel", "full", "3", "8", "2", "1", "quota,wakeup", "10000"})
-	if err != nil || delta["parent_weight"] != 10000 || delta["arm"] != "stock" || len(delta["scenarios"].([]string)) != 2 {
+	_, delta, err := metadata("delta", []string{outLabel, runLabel, "stock", "b1", nodeLabel, "ip", "kernel", "full", "3", "8", "2", "1", "quota,wakeup", "10000"})
+	if err != nil || delta["parent_weight"] != 10000 || delta["arm"] != "stock" || len(delta[scenariosLabel].([]string)) != 2 {
 		t.Fatalf("delta %+v: %v", delta, err)
 	}
-	_, steal, err := metadata("steal", []string{"out", "run", "3", "2", "8", "2", "node", "2,4", "2", "1000", "500", "200", "data"})
+	_, steal, err := metadata(stealLabel, []string{outLabel, runLabel, "3", "2", "8", "2", nodeLabel, "2,4", "2", "1000", "500", "200", "data"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	governor, ok := steal["governor"].(map[string]any)
-	if !ok || governor["interval_ms"] != 1000 || governor["high_threshold"] != 500 || steal["scenarios"] != "steal" {
+	if !ok || governor[intervalMSField] != 1000 || governor[fieldHighThreshold] != 500 || steal[scenariosLabel] != stealLabel {
 		t.Fatalf("steal %+v", steal)
 	}
 }

@@ -27,6 +27,10 @@ func port(r io.Reader) (string, error) {
 		return "", nil
 	}
 	d := json.NewDecoder(bytes.NewReader(top.Publish.Entries))
+	return decodePort(d)
+}
+
+func decodePort(d *json.Decoder) (string, error) {
 	tok, e := d.Token()
 	if e != nil {
 		return "", e
@@ -40,7 +44,7 @@ func port(r io.Reader) (string, error) {
 			return "", e
 		}
 		var ports map[string]any
-		if e = d.Decode(&ports); e != nil {
+		if e := d.Decode(&ports); e != nil {
 			return "", e
 		}
 		name, ok := key.(string)
@@ -63,8 +67,8 @@ func number(s string, integer bool) (any, error) {
 	}
 	return v, nil
 }
-func metadata(kind string, args []string) (string, map[string]any, error) {
-	expected := map[string]int{"modes": 13, "delta": 14, "steal": 13}
+func metadata(kind string, args []string) (metadataName string, metadataValues map[string]any, resultErr error) {
+	expected := map[string]int{modesLabel: 13, "delta": 14, stealLabel: 13}
 	if len(args) != expected[kind] || expected[kind] == 0 {
 		return "", nil, errors.New("invalid metadata arguments")
 	}
@@ -72,42 +76,48 @@ func metadata(kind string, args []string) (string, map[string]any, error) {
 	var keys []string
 	var nums map[string]bool
 	switch kind {
-	case "modes":
-		keys = []string{"run_id", "worker", "node", "ip", "kernel", "profile", "reps", "duration_s", "warmup_s", "cooldown_s", "scenarios", "modes"}
-		nums = map[string]bool{"reps": true, "duration_s": false, "warmup_s": false, "cooldown_s": false}
+	case modesLabel:
+		keys = []string{runIDField, "worker", nodeLabel, "ip", "kernel", "profile", repetitionsLabel, durationSecondsField, warmupSecondsField, fieldCooldownS, scenariosLabel, modesLabel}
+		nums = map[string]bool{repetitionsLabel: true, durationSecondsField: false, warmupSecondsField: false, fieldCooldownS: false}
 	case "delta":
-		keys = []string{"run_id", "arm", "block", "node", "ip", "kernel", "profile", "reps", "duration_s", "warmup_s", "cooldown_s", "scenarios", "parent_weight"}
-		nums = map[string]bool{"reps": true, "parent_weight": true, "duration_s": false, "warmup_s": false, "cooldown_s": false}
-	case "steal":
-		keys = []string{"run_id", "blocks", "reps", "duration_s", "warmup_s", "node", "cpus", "hogs", "interval_ms", "high_threshold", "low_threshold", "data_root"}
-		nums = map[string]bool{"blocks": true, "reps": true, "duration_s": false, "warmup_s": false, "hogs": true, "interval_ms": true, "high_threshold": true, "low_threshold": true}
+		keys = []string{runIDField, "arm", "block", nodeLabel, "ip", "kernel", "profile", repetitionsLabel, durationSecondsField, warmupSecondsField, fieldCooldownS, scenariosLabel, "parent_weight"}
+		nums = map[string]bool{repetitionsLabel: true, "parent_weight": true, durationSecondsField: false, warmupSecondsField: false, fieldCooldownS: false}
+	case stealLabel:
+		keys = []string{runIDField, "blocks", repetitionsLabel, durationSecondsField, warmupSecondsField, nodeLabel, "cpus", "hogs", intervalMSField, fieldHighThreshold, lowThresholdField, "data_root"}
+		nums = map[string]bool{"blocks": true, repetitionsLabel: true, durationSecondsField: false, warmupSecondsField: false, "hogs": true, intervalMSField: true, fieldHighThreshold: true, lowThresholdField: true}
 	}
+	return collectMetadata(kind, args, path, keys, nums)
+}
+
+func collectMetadata(kind string, args []string, path string, keys []string, nums map[string]bool) (metadataPath string, metadataValues map[string]any, resultErr error) {
 	if len(keys) != len(args)-1 {
 		return "", nil, errors.New("invalid metadata argument count")
 	}
 	m := map[string]any{}
-	for i, k := range keys {
-		v := args[i+1]
+	values := args[1:]
+	for len(keys) > 0 && len(values) > 0 {
+		k, v := keys[0], values[0]
+		keys, values = keys[1:], values[1:]
 		if integer, ok := nums[k]; ok {
 			n, e := number(v, integer)
 			if e != nil {
 				return "", nil, fmt.Errorf("%s: %w", k, e)
 			}
 			m[k] = n
-		} else if k == "scenarios" || k == "modes" {
+		} else if k == scenariosLabel || k == modesLabel {
 			m[k] = strings.Split(v, ",")
 		} else {
 			m[k] = v
 		}
 	}
-	if kind == "steal" {
-		m["profile"] = "steal"
-		m["scenarios"] = "steal"
+	if kind == stealLabel {
+		m["profile"] = stealLabel
+		m[scenariosLabel] = stealLabel
 		m["contrast"] = "custom-gov vs custom-nogov"
-		m["governor"] = map[string]any{"interval_ms": m["interval_ms"], "high_threshold": m["high_threshold"], "low_threshold": m["low_threshold"]}
-		delete(m, "interval_ms")
-		delete(m, "high_threshold")
-		delete(m, "low_threshold")
+		m["governor"] = map[string]any{intervalMSField: m[intervalMSField], fieldHighThreshold: m[fieldHighThreshold], lowThresholdField: m[lowThresholdField]}
+		delete(m, intervalMSField)
+		delete(m, fieldHighThreshold)
+		delete(m, lowThresholdField)
 	}
 	return path, m, nil
 }
@@ -119,6 +129,7 @@ func run(args []string) error {
 		if len(args) != 2 {
 			return errors.New("port requires state JSON")
 		}
+		// #nosec G703 -- The caller selects the exact state JSON file to read.
 		f, e := os.Open(args[1])
 		if e != nil {
 			return e
@@ -138,7 +149,8 @@ func run(args []string) error {
 	if e != nil {
 		return e
 	}
-	return os.WriteFile(path, append(raw, 10), 0644)
+	// #nosec G703 -- The caller selects the exact output metadata file.
+	return os.WriteFile(path, append(raw, 10), 0o600)
 }
 func main() {
 	if err := run(os.Args[1:]); err != nil {
