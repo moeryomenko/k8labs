@@ -184,6 +184,10 @@ func run(args []string, out io.Writer) error {
 }
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Println("Usage: cpu-phase3-traces --output-dir NEW_DIR [--trace-dir DIR] [--workload NAME] [--compare]")
+			return
+		}
 		fmt.Fprintln(os.Stderr, "cpu-phase3-traces:", err)
 		os.Exit(1)
 	}
