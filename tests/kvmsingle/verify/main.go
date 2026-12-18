@@ -198,7 +198,7 @@ func verify(dir string) error {
 	if e != nil {
 		return e
 	}
-	expected := map[string]bool{"binding.json": true, "result.json": true, "SHA256SUMS": true, "markers.log": true, "result.txt": true, "least": true, "most": true}
+	expected := map[string]bool{"binding.json": true, "result.json": true, "SHA256SUMS": true, "markers.log": true, "result.txt": true, leastLabel: true, mostLabel: true}
 	if len(entries) != len(expected) {
 		return fail("unexpected or incomplete evidence directory")
 	}
@@ -207,7 +207,7 @@ func verify(dir string) error {
 			return fail("unexpected evidence path")
 		}
 	}
-	for _, p := range []string{"least", "most"} {
+	for _, p := range []string{leastLabel, mostLabel} {
 		children, e := readDir(root, p)
 		if e != nil || len(children) != 4 {
 			return fail("invalid profile directory")
@@ -358,7 +358,7 @@ func verify(dir string) error {
 	if b.Format != "k8labs.single-placement-binding/v1" || b.Protocol != "k8labs.disposable-kind-dynamic-cpu/v1" || result.Format != "k8labs.single-placement-qualification/v1" || result.Protocol != b.Protocol || result.BindingSHA256 != hex.EncodeToString(sum[:]) || string(result.ClusterUID) != clusterUID || string(result.NamespaceUID) != nsUID || b.ClusterUID != clusterUID || b.NamespaceUID != nsUID || b.Namespace != ns || b.RunID != run || b.OwnerID != "disposable-"+boot || b.Control.Name != "k8labs-single-control-plane" || string(b.Control.UID) != cpUID || b.Scheduler != qual.SchedulerDigest || b.Image != qual.PauseImage || !uuid.MatchString(b.Default.UID) || !hex64.MatchString(b.Default.SpecDigest) {
 		return fail("binding identity mismatch")
 	}
-	if !result.CleanupVerified || !result.DefaultSchedulerUnchanged || !result.ExternalSchedulerStopped || result.Bound != 12 || result.Rejected != 3 || result.Ready != 12 || !reflect.DeepEqual(result.Profiles, []string{"least", "most"}) || result.CPUMillicores != b.CPU || result.MemoryBytes != b.Memory || b.Memory != qual.MemoryBytes {
+	if !result.CleanupVerified || !result.DefaultSchedulerUnchanged || !result.ExternalSchedulerStopped || result.Bound != 12 || result.Rejected != 3 || result.Ready != 12 || !reflect.DeepEqual(result.Profiles, []string{leastLabel, mostLabel}) || result.CPUMillicores != b.CPU || result.MemoryBytes != b.Memory || b.Memory != qual.MemoryBytes {
 		return fail("incomplete result")
 	}
 	workers := []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"}
@@ -384,7 +384,7 @@ func verify(dir string) error {
 		return fail("capacity worker mismatch")
 	}
 	allUIDs := map[string]bool{}
-	for _, profile := range []string{"least", "most"} {
+	for _, profile := range []string{leastLabel, mostLabel} {
 		if e = verifyProfile(profile, files, b, workers, allUIDs); e != nil {
 			return fmt.Errorf("%s: %w", profile, e)
 		}

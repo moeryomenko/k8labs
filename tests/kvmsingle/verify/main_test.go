@@ -46,7 +46,7 @@ func checksum(t *testing.T, dir string) {
 func fixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, p := range []string{"least", "most"} {
+	for _, p := range []string{leastLabel, mostLabel} {
 		if e := os.Mkdir(filepath.Join(dir, p), 0700); e != nil {
 			t.Fatal(e)
 		}
@@ -67,8 +67,8 @@ func fixture(t *testing.T) string {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(raw)
-	writeJSON(t, dir, "result.json", qual.Summary{Format: "k8labs.single-placement-qualification/v1", Protocol: b.Protocol, BindingSHA256: fmt.Sprintf("%x", hash), ClusterUID: types.UID(b.ClusterUID), NamespaceUID: types.UID(b.NamespaceUID), CPUMillicores: b.CPU, MemoryBytes: b.Memory, Profiles: []string{"least", "most"}, Bound: 12, Rejected: 3, Ready: 12, CleanupVerified: true, DefaultSchedulerUnchanged: true, ExternalSchedulerStopped: true})
-	for pi, p := range []string{"least", "most"} {
+	writeJSON(t, dir, "result.json", qual.Summary{Format: "k8labs.single-placement-qualification/v1", Protocol: b.Protocol, BindingSHA256: fmt.Sprintf("%x", hash), ClusterUID: types.UID(b.ClusterUID), NamespaceUID: types.UID(b.NamespaceUID), CPUMillicores: b.CPU, MemoryBytes: b.Memory, Profiles: []string{leastLabel, mostLabel}, Bound: 12, Rejected: 3, Ready: 12, CleanupVerified: true, DefaultSchedulerUnchanged: true, ExternalSchedulerStopped: true})
+	for pi, p := range []string{leastLabel, mostLabel} {
 		j := journal{Namespace: b.Namespace, NamespaceUID: b.NamespaceUID, RunID: b.RunID, OwnerID: b.OwnerID, Created: map[string]string{}}
 		readyMap := map[string]ready{}
 		pods := []placement.Pod{}
