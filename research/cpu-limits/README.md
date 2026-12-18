@@ -2,6 +2,12 @@
 
 **Comprehensive empirical analysis of how Kubernetes CPU requests and limits affect cgroup parameters, scheduler behavior, and application performance**
 
+For offline cgroup mapping, run `go run ./cmd/cpu-limits cgroup-mapping
+--blocks BLOCKS.csv --cgroups CGROUPS.csv --phase pilot --output mapping.json`
+from the repository root. Add `--synthetic` for synthetic inputs. The command
+requires a fresh output and rejects mixed runs and unknown cells. Mapping values
+are descriptive observations and do not establish experiment admission.
+
 [![Research Status](https://img.shields.io/badge/status-investigation%20complete-brightgreen)]()
 [![Evidence Files](https://img.shields.io/badge/evidence%20files-32%20JSON-green)]()
 [![Documentation](https://img.shields.io/badge/docs-comprehensive-brightgreen)]()
@@ -172,9 +178,9 @@ cd k8labs/research/cpu-limits
 cd phase4/experiments
 python3 run-throttling-experiments.py
 
-# Phase 6: BPF correlation (< 1 minute, theoretical)
+# Phase 6: paired Phase 4 observations (no BPF inference)
 cd ../../phase6/6.2-bpf-correlation
-python3 analyze-scheduler-correlation.py
+go -C ../../../.. run ./cmd/cpu-phase6-report --evidence-dir /path/to/phase4-evidence
 
 # Phase 7: Real app testing (6-8 minutes)
 cd ../../phase7/7.1-real-apps
@@ -346,8 +352,8 @@ cd research/cpu-limits
 # Phase 4 (CPU-bound throttling)
 cd phase4/experiments && python3 run-throttling-experiments.py
 
-# Phase 6 (BPF correlation analysis over Phase 4 data)
-cd ../../phase6/6.2-bpf-correlation && python3 analyze-scheduler-correlation.py
+# Phase 6 (paired Phase 4 observations; no BPF inference)
+cd ../../phase6/6.2-bpf-correlation && go -C ../../../.. run ./cmd/cpu-phase6-report --evidence-dir /path/to/phase4-evidence
 
 # Phase 7 (all six measured topics, against a cluster)
 cd ../../phase7 && PHASE7_NODE=<node> ./run-all-phase7.sh
@@ -499,3 +505,26 @@ Part of the [k8labs](https://github.com/your-org/k8labs) project.
 
 [![Research Complete](https://img.shields.io/badge/phases%201--6-complete-brightgreen)]()
 [![Phase 7](https://img.shields.io/badge/phase%207-6%20of%208%20measured-blue)]()
+
+## Offline trace summaries
+
+Summarize one recorded trace for explicit target PIDs into a fresh directory:
+
+```bash
+go run ./cmd/cpu-trace-summary --trace-csv /path/to/trace.csv --target-pid 123 --output-dir /tmp/cpu-trace-summary
+```
+
+For pilot aggregation, supply a JSON file that binds each selected block and
+cell to its run ID, observed Pod UID and explicit target PIDs. For example:
+
+```json
+{"cells":[{"run_id":"run-1","block":"block-001","cell_id":"solo-cpu-bound-fit","pod_uid":"pod-uid","pids":[123]}]}
+```
+
+```bash
+go run ./cmd/cpu-trace-summary pilot --pilot-root /path/to/pilot --targets-json /path/to/bindings.json --output-dir /tmp/cpu-pilot-traces
+```
+
+The pilot command requires a matching completed status and trace for every
+binding. The supplied PID mapping is not proof of process identity, trace
+coverage, loss accounting or continuity; the output is explicitly unqualified.

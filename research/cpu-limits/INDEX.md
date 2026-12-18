@@ -118,8 +118,7 @@ unknown
 phase2/
 ├── workloads/                  (6 test manifests)
 ├── run-experiments.py          (Automation)
-├── generate-guide.py           (GUIDE.md generator)
-├── evidence/                   (6 JSON results)
+├── evidence/                   (inputs to the Go guide generator)
 ├── GUIDE.md                    ⭐ main deliverable
 └── README.md
 ```
@@ -162,7 +161,7 @@ phase3/
 phase4/
 ├── workloads/                  (4 throttling manifests)
 ├── run-throttling-experiments.py
-├── analyze-throttling.py
+├── evidence/  (inputs to the Go report)
 ├── evidence/                   (4 JSON results) ⭐
 │   ├── cpu-bound-no-throttle-*.json
 │   ├── cpu-bound-light-throttle-*.json
@@ -458,13 +457,13 @@ phase5/experiments/latency-sensitive/run-latency-test.py
 
 ```bash
 # Phase 2: Generate GUIDE.md
-phase2/generate-guide.py
+go run ./cmd/cpu-phase2-report guide > research/cpu-limits/GUIDE.md
 
 # Phase 2: Generate dashboard
-phase2/generate-dashboard.py
+go run ./cmd/cpu-phase2-report dashboard > research/cpu-limits/dashboard.html
 
 # Phase 4: Analyze throttling
-phase4/analyze-throttling.py
+go run ./cmd/cpu-phase4-report > research/cpu-limits/phase4/THROTTLING_ANALYSIS.md
 ```
 
 ### Monitoring Deployment

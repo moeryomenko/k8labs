@@ -233,8 +233,8 @@ cd research/cpu-limits
 # Phase 4: CPU-bound throttling (about 8 minutes)
 cd phase4/experiments && python3 run-throttling-experiments.py
 
-# Phase 6: correlation analysis over Phase 4 data
-cd ../../phase6/6.2-bpf-correlation && python3 analyze-scheduler-correlation.py
+# Phase 6: paired Phase 4 observations, without BPF inference
+cd ../../phase6/6.2-bpf-correlation && go -C ../../../.. run ./cmd/cpu-phase6-report --evidence-dir /path/to/phase4-evidence
 
 # Phase 7: all six measured topics against a cluster (20-30 minutes)
 cd ../../phase7 && PHASE7_NODE=<node name> ./run-all-phase7.sh

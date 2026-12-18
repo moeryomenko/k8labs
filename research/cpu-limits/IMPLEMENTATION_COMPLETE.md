@@ -82,7 +82,7 @@ Each experiment captured:
 - Handles cleanup between experiments
 
 **Guide Generator:**
-`research/cpu-limits/phase2/generate-guide.py`
+`go run ./cmd/cpu-phase2-report guide` from the repository root
 - Parses all evidence files
 - Extracts performance metrics from stress-ng output
 - Calculates CPU deltas from /proc/stat
@@ -175,7 +175,7 @@ python3 run-experiments.py 2>&1 | tee experiment-run.log
 ### To Regenerate Guide
 ```bash
 cd research/cpu-limits/phase2
-python3 generate-guide.py
+go -C ../../.. run ./cmd/cpu-phase2-report guide > ../GUIDE.md
 ```
 
 ---
@@ -268,7 +268,6 @@ research/cpu-limits/
 │   └── workloads/                    # 6 Pod manifests (besteffort, burstable, guaranteed)
 ├── phase2/
 │   ├── run-experiments.py            # Automated experiment runner
-│   ├── generate-guide.py             # Guide generator from evidence
 │   ├── experiment-run.log            # Last run log
 │   └── evidence/
 │       ├── *.json                    # 14 experiment results

@@ -365,19 +365,16 @@ topk(20,
 
 ### What the cost model actually says
 
-`phase7/7.8-cost-analysis/calculate-tco.py` produces an upper bound of about
-$2,755/month per throttled scenario on a 10-node, 8 vCPU, $2,803.20/month
-shape. The model's own `model_limits` field states the assumption: it counts
-every throttled period as if it would otherwise have done full-price work.
-That is not money you automatically recover.
-
-The model reports **zero** throughput cost, because no baseline rps or
-revenue per request was supplied. To make the model meaningful, supply both:
+The Go cost model uses an explicit reference run, node count, and hourly cost.
+Its throttled-period cost index is illustrative: a throttled-period fraction
+does not establish the amount or monetary value of lost CPU work. Optional
+revenue inputs model an assumed relationship, not measured savings.
 
 ```bash
-PHASE7_BASELINE_RPS=<your rps> \
-PHASE7_REVENUE_PER_REQUEST=<your value> \
-python3 calculate-tco.py
+PHASE7_REFERENCE_RUN=example-reference-run \
+PHASE7_NODE_COUNT=10 PHASE7_HOURLY_NODE_COST=0.384 \
+PHASE7_COST_OUTPUT=/tmp/cpu-cost-model.json \
+bash research/cpu-limits/phase7/7.8-cost-analysis/calculate-tco.sh
 ```
 
 Right-sizing requests is the saving this research can defend: 7.5 shows a

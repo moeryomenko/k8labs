@@ -625,7 +625,7 @@ behaviour of other sched_ext schedulers, and the behaviour of other kernels.
 ### Phase 2
 - `phase2/workloads/*.yaml` - 6 QoS test manifests
 - `phase2/run-experiments.py` - Experiment automation
-- `phase2/generate-guide.py` - GUIDE.md generator
+- `go run ./cmd/cpu-phase2-report guide` - evidence guide generator
 - `phase2/evidence/*.json` - 6 experiment results
 - `phase2/GUIDE.md` - developer/admin guide ⭐
 
@@ -637,7 +637,7 @@ behaviour of other sched_ext schedulers, and the behaviour of other kernels.
 ### Phase 4
 - `phase4/workloads/*.yaml` - 4 throttling test manifests
 - `phase4/run-throttling-experiments.py` - Experiment automation
-- `phase4/analyze-throttling.py` - Evidence analysis
+- `go run ./cmd/cpu-phase4-report` - Evidence analysis
 - `phase4/evidence/*.json` - 4 throttling results ⭐
 - `phase4/THROTTLING_ANALYSIS.md` - 300-line analysis ⭐
 - `phase4/monitoring/` - Prometheus + Grafana configs

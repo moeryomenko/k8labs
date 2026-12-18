@@ -343,7 +343,7 @@ research/cpu-limits/
     ├── README.md
     ├── THROTTLING_ANALYSIS.md        # Complete analysis
     ├── run-throttling-experiments.py
-    ├── analyze-throttling-fixed.py
+    ├── evidence/  # Inputs to the Go report
     ├── workloads/
     │   ├── cpu-bound-heavy-throttle.yaml
     │   ├── cpu-bound-moderate-throttle.yaml
@@ -532,7 +532,7 @@ cd ../phase3
 # Phase 4: Throttling Analysis
 cd ../phase4
 python3 run-throttling-experiments.py
-python3 analyze-throttling-fixed.py
+go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
 
 # Deploy Monitoring
 ./deploy-prometheus.sh
