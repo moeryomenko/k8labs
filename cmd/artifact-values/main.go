@@ -46,9 +46,10 @@ type manifest struct {
 	} `yaml:"sysexts"`
 }
 
-func load(path string) (lock, error) {
+func load(lockPath string) (lock, error) {
 	var v lock
-	b, err := os.ReadFile(path)
+	// #nosec G703 -- The caller supplies the exact lockfile path to read.
+	b, err := os.ReadFile(lockPath)
 	if err != nil {
 		return v, err
 	}
@@ -112,12 +113,13 @@ func run(args []string, out io.Writer) error {
 		if e != nil {
 			return e
 		}
+		// #nosec G703 -- MANIFEST is the exact input path chosen by the caller.
 		b, e := os.ReadFile(args[1])
 		if e != nil {
 			return e
 		}
 		var m manifest
-		if e = yaml.Unmarshal(b, &m); e != nil {
+		if e := yaml.Unmarshal(b, &m); e != nil {
 			return e
 		}
 		artifacts := map[string]artifact{}
