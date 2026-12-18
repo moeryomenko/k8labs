@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -188,7 +187,7 @@ func Wire(root, source string) error {
 			e = f.Chmod(info.Mode().Perm())
 		}
 		if e == nil {
-			_, e = io.WriteString(f, text)
+			_, e = f.WriteString(text)
 		}
 		if e == nil {
 			e = f.Sync()

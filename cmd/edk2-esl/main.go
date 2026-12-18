@@ -3,8 +3,9 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/firmware"
 	"os"
+
+	"github.com/moeryomenko/k8labs/internal/firmware"
 )
 
 func main() {
