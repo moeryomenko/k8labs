@@ -73,7 +73,7 @@ func createRecord(path string, v any) error {
 		_ = f.Close()
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
 	return syncDir(filepath.Dir(path))
@@ -105,10 +105,10 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	if s.Now == nil {
 		return "", errors.New("missing clock")
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if err = r.Validate(s.Now()); err != nil {
+	if err := r.Validate(s.Now()); err != nil {
 		return "", err
 	}
 	boot, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
@@ -119,59 +119,13 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 		return "", errors.New("boot identity changed")
 	}
 	if r.Method == Prepare {
-		if r.CPU == nil {
-			return "", errors.New("missing CPU manifest")
-		}
-		if err = r.CPU.Validate(s.Now()); err != nil {
+		if err := validateCPURequest(s, r, dir); err != nil {
 			return "", err
-		}
-		if r.CPU.BinarySHA256 != s.ApprovedDigest || s.ApprovedDigest == "" {
-			return "", errors.New("unapproved binary")
-		}
-		f, e := os.Open(s.Binary)
-		if e != nil {
-			return "", e
-		}
-		h := sha256.New()
-		_, e = io.Copy(h, f)
-		_ = f.Close()
-		if e != nil {
-			return "", e
-		}
-		if hex.EncodeToString(h.Sum(nil)) != s.ApprovedDigest {
-			return "", errors.New("binary digest mismatch")
-		}
-		if e = os.Mkdir(dir, 0700); e != nil {
-			return "", e
-		}
-		if e = syncDir(s.Root); e != nil {
-			return "", e
-		}
-		record := cpuRecord{r.Identity, *r.CPU}
-		if e = createRecord(filepath.Join(dir, "record.json"), record); e != nil {
-			return "", e
-		}
-		lease, e := acquireWorkers(dir)
-		if e != nil {
-			return "", e
-		}
-		if e = createRecord(filepath.Join(dir, "baseline.json"), struct {
-			NoWorkers     bool `json:"no_workers"`
-			BarrierAbsent bool `json:"barrier_absent"`
-		}{true, true}); e != nil {
-			_ = lease.Close()
-			return "", e
-		}
-		if e := lease.Close(); e != nil {
-			return "", e
-		}
-		if e = syncDir(dir); e != nil {
-			return "", e
 		}
 		return "prepared", nil
 	}
 	var rec cpuRecord
-	if err = readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
+	if err := readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
 		return "", err
 	}
 	if rec.Identity != r.Identity || rec.Manifest.BinarySHA256 != s.ApprovedDigest {
@@ -206,29 +160,29 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 		if s.Launch == nil {
 			return "", errors.New("missing supervisor launcher")
 		}
-		if err = rec.Manifest.Validate(s.Now()); err != nil {
+		if err := rec.Manifest.Validate(s.Now()); err != nil {
 			return "", err
 		}
-		if err = ensureAbsent(filepath.Join(dir, "stop")); err != nil {
+		if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
 			return "", err
 		}
-		if err = createRecord(filepath.Join(dir, "started"), struct {
+		if err := createRecord(filepath.Join(dir, statusStarted), struct {
 			Started bool `json:"started"`
 		}{true}); err != nil {
 			return "", err
 		}
-		if err = s.Launch(token); err != nil {
+		if err := s.Launch(token); err != nil {
 			return "", err
 		}
 		return statusStarted, nil
 	case Collect:
-		if err = ensureRegular(filepath.Join(dir, "complete")); err != nil {
+		if err := ensureRegular(filepath.Join(dir, "complete")); err != nil {
 			return "", err
 		}
 		for i := range rec.Manifest.Workers {
 			p := filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))
 			var data map[string]any
-			if err = readJSON(p, &data); err != nil {
+			if err := readJSON(p, &data); err != nil {
 				return "", err
 			}
 			if len(data) == 0 {
@@ -237,7 +191,7 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 		}
 		return "complete", nil
 	case Stop, Restore:
-		if err = s.stop(ctx, dir); err != nil {
+		if err := s.stop(ctx, dir); err != nil {
 			return "", err
 		}
 		if r.Method == Restore {
@@ -250,6 +204,66 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	default:
 		return "", errors.New("unsupported CPU method")
 	}
+}
+
+func validateCPURequest(s CPUService, r Request, dir string) error {
+	if r.CPU == nil {
+		return errors.New("missing CPU manifest")
+	}
+	if err := r.CPU.Validate(s.Now()); err != nil {
+		return err
+	}
+	if r.CPU.BinarySHA256 != s.ApprovedDigest || s.ApprovedDigest == "" {
+		return errors.New("unapproved binary")
+	}
+	if err := verifyCPUBinary(s, r, dir); err != nil {
+		return err
+	}
+	if e := syncDir(dir); e != nil {
+		return e
+	}
+	return nil
+}
+
+func verifyCPUBinary(s CPUService, r Request, dir string) error {
+	f, e := os.Open(s.Binary)
+	if e != nil {
+		return e
+	}
+	h := sha256.New()
+	_, e = io.Copy(h, f)
+	_ = f.Close()
+	if e != nil {
+		return e
+	}
+	if hex.EncodeToString(h.Sum(nil)) != s.ApprovedDigest {
+		return errors.New("binary digest mismatch")
+	}
+	if e := os.Mkdir(dir, 0o700); e != nil {
+		return e
+	}
+	if e := syncDir(s.Root); e != nil {
+		return e
+	}
+	record := cpuRecord{r.Identity, *r.CPU}
+	if e := createRecord(filepath.Join(dir, "record.json"), record); e != nil {
+		return e
+	}
+	lease, e := acquireWorkers(dir)
+	if e != nil {
+		return e
+	}
+	if e = createRecord(filepath.Join(dir, "baseline.json"), struct {
+		NoWorkers     bool `json:"no_workers"`
+		BarrierAbsent bool `json:"barrier_absent"`
+	}{true, true}); e != nil {
+		_ = lease.Close()
+		return e
+	}
+	if e := lease.Close(); e != nil {
+		return e
+	}
+	return nil
 }
 func exists(path string) bool { _, err := os.Lstat(path); return err == nil }
 func (s CPUService) stop(ctx context.Context, dir string) error {
@@ -265,11 +279,13 @@ func (s CPUService) stop(ctx context.Context, dir string) error {
 		}
 		lease, err := acquireWorkers(dir)
 		if err == nil {
-			defer func() { _ = lease.Close() }()
 			if err = os.Remove(filepath.Join(dir, "start")); err != nil && !errors.Is(err, os.ErrNotExist) {
+				_ = lease.Close()
 				return err
 			}
-			return syncDir(dir)
+			err = syncDir(dir)
+			_ = lease.Close()
+			return err
 		}
 		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
 			return err
@@ -300,7 +316,7 @@ func (s CPUService) Monitor(ctx context.Context, token string) error {
 		return err
 	}
 	var rec cpuRecord
-	if err = readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
+	if err := readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
 		return err
 	}
 	expected, err := s.token(rec.Identity)
@@ -314,7 +330,7 @@ func (s CPUService) Monitor(ctx context.Context, token string) error {
 	if strings.TrimSpace(string(boot)) != rec.Identity.BootID {
 		return errors.New("boot changed")
 	}
-	if err = ensureRegular(filepath.Join(dir, "started")); err != nil {
+	if err := ensureRegular(filepath.Join(dir, statusStarted)); err != nil {
 		return err
 	}
 	lease, err := acquireWorkers(dir)
@@ -329,20 +345,20 @@ func (s CPUService) Monitor(ctx context.Context, token string) error {
 	if err = readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
 		return errors.New("missing verified baseline")
 	}
-	if err = ensureAbsent(filepath.Join(dir, "stop")); err != nil {
+	if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
 		return err
 	}
-	if err = createRecord(filepath.Join(dir, "monitor-claimed"), true); err != nil {
+	if err := createRecord(filepath.Join(dir, "monitor-claimed"), true); err != nil {
 		return err
 	}
 	id, err := ObserveProcess(os.Getpid())
 	if err != nil {
 		return err
 	}
-	if err = createRecord(filepath.Join(dir, "monitor.json"), id); err != nil {
+	if err := createRecord(filepath.Join(dir, "monitor.json"), id); err != nil {
 		return err
 	}
-	if err = ensureAbsent(filepath.Join(dir, "stop")); err != nil {
+	if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithDeadline(ctx, rec.Manifest.Expires)
@@ -372,12 +388,12 @@ func (s CPUService) Evidence(ctx context.Context, r Request) ([]Artifact, error)
 		return nil, err
 	}
 	var rec cpuRecord
-	if err = readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
+	if err := readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
 		return nil, err
 	}
 	out := make([]Artifact, 0, len(rec.Manifest.Workers))
 	for i, w := range rec.Manifest.Workers {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		name := fmt.Sprintf("worker-%03d.json", i)
@@ -387,24 +403,31 @@ func (s CPUService) Evidence(ctx context.Context, r Request) ([]Artifact, error)
 		}
 		data, e := io.ReadAll(io.LimitReader(f, 8193))
 		_ = f.Close()
-		if e != nil {
-			return nil, e
-		}
-		if len(data) > 8192 {
-			return nil, errors.New("worker result too large")
-		}
-		var parsed struct {
-			Threads     int     `json:"threads"`
-			Iterations  *uint64 `json:"iterations"`
-			Accumulator *uint64 `json:"accumulator"`
-		}
-		if e = json.Unmarshal(data, &parsed); e != nil || parsed.Threads != w.Threads || parsed.Iterations == nil || parsed.Accumulator == nil {
-			return nil, errors.New("invalid worker result")
+		if err := parseWorkerEvidence(w, e, data); err != nil {
+			return nil, err
 		}
 		hash := sha256.Sum256(data)
 		out = append(out, Artifact{Name: name, SHA256: hex.EncodeToString(hash[:]), Data: data})
 	}
 	return out, nil
+}
+
+func parseWorkerEvidence(w CPUWorker, e error, data []byte) error {
+	if e != nil {
+		return e
+	}
+	if len(data) > 8192 {
+		return errors.New("worker result too large")
+	}
+	var parsed struct {
+		Threads     int     `json:"threads"`
+		Iterations  *uint64 `json:"iterations"`
+		Accumulator *uint64 `json:"accumulator"`
+	}
+	if e = json.Unmarshal(data, &parsed); e != nil || parsed.Threads != w.Threads || parsed.Iterations == nil || parsed.Accumulator == nil {
+		return errors.New("invalid worker result")
+	}
+	return nil
 }
 
 func ensureAbsent(path string) error {

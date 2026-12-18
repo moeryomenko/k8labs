@@ -35,17 +35,8 @@ func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUM
 }
 
 func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest, lease *os.File) (cleanupResult error) {
-	if approvedDigest == "" || approvedDigest != m.BinarySHA256 {
-		return errors.New("workload digest not approved")
-	}
-	if err := m.Validate(time.Now()); err != nil {
+	if err := validateCPUWorkloadInput(ctx, binary, approvedDigest, dir, m); err != nil {
 		return err
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		return errors.New("missing supervisor deadline")
-	}
-	if !filepath.IsAbs(binary) || !filepath.IsAbs(dir) {
-		return errors.New("absolute paths required")
 	}
 	ctx, cancel := context.WithDeadline(ctx, m.Expires)
 	defer cancel()
@@ -58,24 +49,9 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() {
-		return errors.New("invalid workload binary")
-	}
-	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		return err
-	}
-	if hex.EncodeToString(h.Sum(nil)) != m.BinarySHA256 {
-		return errors.New("workload digest mismatch")
-	}
-	barrier := filepath.Join(dir, "start")
-	if _, err = os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
-		return errors.New("start barrier exists or is inaccessible")
-	}
-	for i := range m.Workers {
-		if _, err = os.Lstat(filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))); !errors.Is(err, os.ErrNotExist) {
-			return errors.New("output exists or is inaccessible")
-		}
+	barrier, barrierErr := verifyWorkloadBinary(dir, m, f, info)
+	if barrierErr != nil {
+		return barrierErr
 	}
 	type child struct {
 		cmd   *exec.Cmd
@@ -121,31 +97,7 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		}
 		children = append(children, child{cmd, fd})
 	}
-	if startErr == nil {
-		// Legacy matrix gives all processes 500 ms to reach the shared barrier.
-		timer := time.NewTimer(500 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			startErr = ctx.Err()
-		case <-timer.C:
-		}
-	}
-	if startErr == nil {
-		if e := ctx.Err(); e != nil {
-			startErr = e
-		} else {
-			marker, e := os.OpenFile(barrier, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-			if e != nil {
-				startErr = e
-			} else {
-				startErr = marker.Sync()
-				if e = marker.Close(); startErr == nil {
-					startErr = e
-				}
-			}
-		}
-	}
+	startErr = releaseCPUBarrier(ctx, barrier, startErr)
 	if startErr != nil {
 		startErr = errors.Join(startErr, signalAll())
 		for _, c := range children {
@@ -186,6 +138,75 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 		result = err
 	}
 	return result
+}
+
+func verifyWorkloadBinary(dir string, m CPUManifest, f *os.File, info os.FileInfo) (string, error) {
+	var err error
+	if !info.Mode().IsRegular() {
+		return "", errors.New("invalid workload binary")
+	}
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != m.BinarySHA256 {
+		return "", errors.New("workload digest mismatch")
+	}
+	barrier := filepath.Join(dir, "start")
+	if _, err = os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
+		return "", errors.New("start barrier exists or is inaccessible")
+	}
+	for i := range m.Workers {
+		if _, err = os.Lstat(filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))); !errors.Is(err, os.ErrNotExist) {
+			return "", errors.New("output exists or is inaccessible")
+		}
+	}
+	return barrier, nil
+}
+
+func releaseCPUBarrier(ctx context.Context, barrier string, startErr error) error {
+	if startErr == nil {
+		// Legacy matrix gives all processes 500 ms to reach the shared barrier.
+		timer := time.NewTimer(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			startErr = ctx.Err()
+		case <-timer.C:
+		}
+	}
+	if startErr == nil {
+		if e := ctx.Err(); e != nil {
+			startErr = e
+		} else {
+			marker, e := os.OpenFile(barrier, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			if e != nil {
+				startErr = e
+			} else {
+				startErr = marker.Sync()
+				if e = marker.Close(); startErr == nil {
+					startErr = e
+				}
+			}
+		}
+	}
+	return startErr
+}
+
+func validateCPUWorkloadInput(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest) error {
+	if approvedDigest == "" || approvedDigest != m.BinarySHA256 {
+		return errors.New("workload digest not approved")
+	}
+	if err := m.Validate(time.Now()); err != nil {
+		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("missing supervisor deadline")
+	}
+	if !filepath.IsAbs(binary) || !filepath.IsAbs(dir) {
+		return errors.New("absolute paths required")
+	}
+	return nil
 }
 
 // The shared inode is never unlinked or explicitly unlocked; child processes

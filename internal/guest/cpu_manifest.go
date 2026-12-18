@@ -27,6 +27,10 @@ func (m CPUManifest) Validate(now time.Time) error {
 	if len(m.Workers) == 0 || len(m.Workers) > 32 || m.Expires.IsZero() || !m.Expires.After(now) {
 		return errors.New("invalid block expiry or worker count")
 	}
+	return validateWorkers(m)
+}
+
+func validateWorkers(m CPUManifest) error {
 	total := 0
 	for _, w := range m.Workers {
 		total += w.Threads

@@ -36,25 +36,36 @@ func (s Server) Handle(ctx context.Context, r Request) (Response, error) {
 	}
 	ctx, cancel := context.WithDeadline(ctx, r.Deadline)
 	defer cancel()
-	boot, err := s.BootID(ctx)
-	if err != nil {
-		return zero, err
-	}
-	if boot != r.Identity.BootID {
-		return zero, errors.New("guest boot identity changed")
-	}
-	if err = ctx.Err(); err != nil {
-		return zero, err
-	}
-	state, err := h.Handle(ctx, r)
-	if err != nil {
-		return zero, err
+	resp, respErr := executeGuestRequest(s, ctx, r, h)
+	if respErr != nil {
+		return zero, respErr
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
+	return resp, nil
+}
+
+func executeGuestRequest(s Server, ctx context.Context, r Request, h Handler) (Response, error) {
+	boot, err := s.BootID(ctx)
+	if err != nil {
+		return Response{}, err
+	}
+	if boot != r.Identity.BootID {
+		return Response{}, errors.New("guest boot identity changed")
+	}
+	if err := ctx.Err(); err != nil {
+		return Response{}, err
+	}
+	state, err := h.Handle(ctx, r)
+	if err != nil {
+		return Response{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Response{}, err
+	}
 	if state == "" {
-		return zero, errors.New("missing guest state")
+		return Response{}, errors.New("missing guest state")
 	}
 	resp := Response{Version: Version, Identity: r.Identity, State: state}
 	if r.Method == Collect {
@@ -63,12 +74,9 @@ func (s Server) Handle(ctx context.Context, r Request) (Response, error) {
 		}); ok {
 			resp.Evidence, err = h.Evidence(ctx, r)
 			if err != nil {
-				return zero, err
+				return Response{}, err
 			}
 		}
-	}
-	if err = ctx.Err(); err != nil {
-		return zero, err
 	}
 	return resp, nil
 }

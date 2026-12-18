@@ -3,6 +3,7 @@
 package guest
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -28,7 +29,7 @@ func processStart(pid int) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	i := strings.LastIndexByte(string(b), byte(41))
+	i := bytes.LastIndexByte(b, byte(41))
 	if i < 0 {
 		return 0, errors.New("invalid process stat")
 	}

@@ -83,6 +83,11 @@ func Call(ctx context.Context, t Transport, req Request, now time.Time) (Respons
 	if err := req.Validate(now); err != nil {
 		return zero, err
 	}
+	return callTransport(ctx, t, req)
+}
+
+func callTransport(ctx context.Context, t Transport, req Request) (Response, error) {
+	var zero Response
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}

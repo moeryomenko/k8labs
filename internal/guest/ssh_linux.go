@@ -40,6 +40,10 @@ func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 	if !ok || deadline.After(req.Deadline) {
 		return zero, errors.New("SSH deadline exceeds request deadline")
 	}
+	return callSSHTransport(s, ctx, req, zero)
+}
+
+func callSSHTransport(s SSH, ctx context.Context, req Request, zero Response) (Response, error) {
 	data, err := json.Marshal(req)
 	if err != nil {
 		return zero, err
@@ -55,7 +59,7 @@ func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 	dec := json.NewDecoder(bytes.NewReader(result.Stdout))
 	dec.DisallowUnknownFields()
 	var resp Response
-	if err = dec.Decode(&resp); err != nil {
+	if err := dec.Decode(&resp); err != nil {
 		return zero, err
 	}
 	var extra any
@@ -65,7 +69,7 @@ func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 	if resp.Version != Version || resp.Identity != req.Identity || resp.State == "" {
 		return zero, errors.New("guest response identity mismatch")
 	}
-	if err = validateArtifacts(resp.Evidence); err != nil {
+	if err := validateArtifacts(resp.Evidence); err != nil {
 		return zero, err
 	}
 	return resp, nil
