@@ -40,7 +40,7 @@ func TestPlanRejectsUnknownDuplicateAndSymlink(t *testing.T) {
 	if _, err := plan(d, []string{"cpu-bound-burstable"}); err == nil {
 		t.Fatal("accepted symlink")
 	}
-	if err := os.WriteFile(filepath.Join(d, "cpu-bound-guaranteed.yaml"), []byte("kind: Pod\nkind: Pod\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(d, "cpu-bound-guaranteed.yaml"), []byte("kind: Pod\nkind: Pod\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := plan(d, []string{"cpu-bound-guaranteed"}); err == nil {

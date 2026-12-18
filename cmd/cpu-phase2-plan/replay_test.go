@@ -34,7 +34,7 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(path, raw, 0600); err != nil {
+		if err = os.WriteFile(path, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(path, mutated, 0600); err != nil {
+		if err = os.WriteFile(path, mutated, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		badPath := filepath.Join(dir, kind)

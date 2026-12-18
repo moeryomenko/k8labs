@@ -12,7 +12,7 @@ func TestDashboardObservedRatesAndEscaping(t *testing.T) {
 	dir := t.TempDir()
 	rows := []string{`{"workload_type":"cpu<script>","qos_class":"best","experiment_id":"one","workload_exit_code":0,"workload_logs":"cpu 11854 120.02 453.95 0.14 98.76 26.10"}`, `{"workload_type":"cpu<script>","qos_class":"best","experiment_id":"two","workload_exit_code":1,"workload_logs":"cpu 11854 120.02 453.95 0.14 20.00 26.10"}`, `{"workload_type":"other","qos_class":"best","experiment_id":"three"}`}
 	for i, row := range rows {
-		if err := os.WriteFile(filepath.Join(dir, string(rune('a'+i))+".json"), []byte(row), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, string(rune('a'+i))+".json"), []byte(row), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -32,7 +32,7 @@ func TestDashboardObservedRatesAndEscaping(t *testing.T) {
 }
 func TestDashboardRejectsInvalidEvidence(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(`{}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

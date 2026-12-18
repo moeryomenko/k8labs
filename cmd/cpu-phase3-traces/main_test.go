@@ -12,7 +12,7 @@ import (
 func TestTraceSummaryDistinguishesObservedAndClaimed(t *testing.T) {
 	dir := t.TempDir()
 	raw := "header\n100 worker 123 20\n200 worker 123 40\nTotal throttle events: 3\n"
-	if err := os.WriteFile(filepath.Join(dir, "bpf-trace-cpu-bound.txt"), []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bpf-trace-cpu-bound.txt"), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "out")

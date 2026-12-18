@@ -11,7 +11,7 @@ import (
 func TestThrottleReport(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"workload_name":"cpu-fit","workload_type":"cpu-bound","qos_class":"guaranteed","duration_seconds":10,"cgroup_samples":[{"timestamp":"2026-01-01T00:00:00Z","cpu_weight":"100","cpu_max":"100000 100000","cpu_stat":"nr_periods 10\nnr_throttled 2\nthrottled_usec 20"},{"timestamp":"2026-01-01T00:00:02Z","cpu_weight":null,"cpu_max":null,"cpu_stat":"nr_periods 30\nnr_throttled 7\nthrottled_usec 1000020"}]}`
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -28,7 +28,7 @@ func TestThrottleRejectsResetsAndBadTimes(t *testing.T) {
 	for _, second := range []string{`{"timestamp":"2026-01-01T00:00:02Z","cpu_stat":"nr_periods 5\nnr_throttled 2\nthrottled_usec 20"}`, `{"timestamp":"2025-01-01T00:00:00Z","cpu_stat":"nr_periods 30\nnr_throttled 7\nthrottled_usec 30"}`} {
 		dir := t.TempDir()
 		data := `{"workload_name":"cpu","workload_type":"cpu","qos_class":"best","duration_seconds":10,"cgroup_samples":[{"timestamp":"2026-01-01T00:00:00Z","cpu_stat":"nr_periods 10\nnr_throttled 2\nthrottled_usec 20"},` + second + `]}`
-		if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer

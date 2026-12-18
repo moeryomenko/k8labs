@@ -12,7 +12,7 @@ import (
 func TestChartsAndFreshPublication(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"experiment_id":"run<&","workload_type":"cpu-bound","qos_class":"guaranteed","workload_exit_code":0,"workload_logs":"cpu 11854 120.02 453.95 0.14 98.76 26.10","baseline_cgroup":{"cpu_stat":"nr_periods 10\nnr_throttled 2"},"final_cgroup":{"cpu_stat":"nr_periods 30\nnr_throttled 7"}}`
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "charts")
@@ -40,7 +40,7 @@ func TestChartsAndFreshPublication(t *testing.T) {
 func TestChartsRejectIncompleteCounters(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"experiment_id":"run","workload_type":"cpu-bound","qos_class":"best","baseline_cgroup":{"cpu_stat":"nr_periods 10"},"final_cgroup":{"cpu_stat":"nr_periods 20"}}`
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := charts(dir); err == nil {

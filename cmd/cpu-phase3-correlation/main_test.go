@@ -13,10 +13,10 @@ func TestComparisonUsesPairedEvidenceAndLabelsBPF(t *testing.T) {
 	evidence := t.TempDir()
 	traces := t.TempDir()
 	data := `{"experiment_id":"run-1","workload_type":"cpu|bound","qos_class":"best","duration_seconds":10,"workload_exit_code":0,"baseline_cgroup":{"cpu_stat":"usage_usec 10\nthrottled_usec 20\nnr_periods 10\nnr_throttled 1"},"final_cgroup":{"cpu_stat":"usage_usec 2000010\nthrottled_usec 1000020\nnr_periods 30\nnr_throttled 6"}}`
-	if err := os.WriteFile(filepath.Join(evidence, "a.json"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(evidence, "a.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(traces, "run-1-bpf.json"), []byte(`{"throttle":{"total_events":5,"avg_duration_us":10},"latency":{"avg_latency_us":4}}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(traces, "run-1-bpf.json"), []byte(`{"throttle":{"total_events":5,"avg_duration_us":10},"latency":{"avg_latency_us":4}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "report")
@@ -48,7 +48,7 @@ func TestComparisonUsesPairedEvidenceAndLabelsBPF(t *testing.T) {
 func TestRejectsUnsafeIdentityAndMissingCounters(t *testing.T) {
 	for _, data := range []string{`{"experiment_id":"../bad","workload_type":"cpu","qos_class":"best"}`, `{"experiment_id":"safe","workload_type":"cpu","qos_class":"best","baseline_cgroup":{"cpu_stat":"nr_periods 1"},"final_cgroup":{"cpu_stat":"nr_periods 2"}}`} {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := read(dir, ""); err == nil {

@@ -19,7 +19,7 @@ func TestStageServiceWithoutInstallation(t *testing.T) {
 	hash := hex.EncodeToString(sum[:])
 	d := t.TempDir()
 	binary := filepath.Join(d, "echo")
-	if err = os.WriteFile(binary, raw, 0700); err != nil {
+	if err = os.WriteFile(binary, raw, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	script, err := filepath.Abs("../../research/cpu-limits/phase3/systemd/install.sh")

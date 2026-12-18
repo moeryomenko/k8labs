@@ -36,7 +36,7 @@ func TestHistoricalParsers(t *testing.T) {
 func TestReadOnlyInputs(t *testing.T) {
 	d := t.TempDir()
 	p := filepath.Join(d, "data")
-	if err := os.WriteFile(p, []byte("Switches in: 8\n"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("Switches in: 8\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

@@ -91,14 +91,14 @@ func TestCLIRejectsUnqualifiedAndMalformed(t *testing.T) {
 	}
 	d := t.TempDir()
 	p := filepath.Join(d, "e.json")
-	if err := os.WriteFile(p, []byte(`{"node_name":"x","node_name":"y"}`), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(`{"node_name":"x","node_name":"y"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run([]string{"--kind", "environment", "--input", p}, &bytes.Buffer{}); err == nil {
 		t.Fatal("duplicate JSON accepted")
 	}
 	raw, _ := json.Marshal([]group{})
-	if err := os.WriteFile(p, raw, 0600); err != nil {
+	if err := os.WriteFile(p, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
