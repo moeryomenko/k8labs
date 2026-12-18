@@ -214,10 +214,10 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	data = append(data, '\n')
-	if err = os.MkdirAll(filepath.Dir(*output), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(*output), 0o755); err != nil {
 		return err
 	}
-	if err = evidencefile.Publish(*output, data, *in); err != nil {
+	if err := evidencefile.Publish(*output, data, *in); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %s\n", *output)

@@ -67,7 +67,7 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	if *floor != "" {
-		min, err := quantity(*floor)
+		minValue, err := quantity(*floor)
 		if err != nil {
 			return err
 		}
@@ -75,7 +75,7 @@ func run(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if v < min {
+		if v < minValue {
 			return fmt.Errorf("cannot reach the target above the request floor %s", *floor)
 		}
 	}

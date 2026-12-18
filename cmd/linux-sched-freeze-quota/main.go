@@ -22,8 +22,6 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
 )
 
-var workloads = []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
-
 type canonicalFloat float64
 
 func (v canonicalFloat) MarshalJSON() ([]byte, error) {
@@ -35,6 +33,7 @@ func (v canonicalFloat) MarshalJSON() ([]byte, error) {
 }
 
 func build(data []byte) (map[string]any, error) {
+	workloads := []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
 	r := csv.NewReader(bytes.NewReader(data))
 	header, err := r.Read()
 	if err != nil {
@@ -106,7 +105,11 @@ func run(args []string, out io.Writer) error {
 	if *in == "" || *output == "" || f.NArg() != 0 {
 		return fmt.Errorf("calibrations and output are required")
 	}
-	data, err := evidencefile.Read(*in, 4<<20)
+	return publishQuotaPlan(out, *in, *output, *asJSON)
+}
+
+func publishQuotaPlan(out io.Writer, in, output string, asJSON bool) error {
+	data, err := evidencefile.Read(in, 4<<20)
 	if err != nil {
 		return err
 	}
@@ -120,7 +123,7 @@ func run(args []string, out io.Writer) error {
 	}
 	digest := sha256.Sum256(canonical)
 	var result []byte
-	if *asJSON {
+	if asJSON {
 		result, err = json.MarshalIndent(record, "", "  ")
 		result = append(result, '\n')
 	} else {
@@ -129,13 +132,13 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(filepath.Dir(*output), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return err
 	}
-	if err = evidencefile.Publish(*output, result, *in); err != nil {
+	if err := evidencefile.Publish(output, result, in); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "frozen quotas: %s\nmanifest sha256: %x\n", *output, digest)
+	_, err = fmt.Fprintf(out, "frozen quotas: %s\nmanifest sha256: %x\n", output, digest)
 	return err
 }
 
