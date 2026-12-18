@@ -74,10 +74,10 @@ func (c Config) Validate() error {
 	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("invalid target URL")
 	}
-	if c.Mode != "open" && c.Mode != "closed" {
+	if c.Mode != openLabel && c.Mode != closedLabel {
 		return errors.New("mode must be open or closed")
 	}
-	if c.Mix != "read-heavy" && c.Mix != "write-heavy" && c.Mix != "balanced" && c.Mix != "cpu-heavy" {
+	if c.Mix != "read-heavy" && c.Mix != "write-heavy" && c.Mix != modeBalanced && c.Mix != "cpu-heavy" {
 		return errors.New("invalid mix")
 	}
 	if c.Duration <= 0 || c.Duration > 24*time.Hour || c.Warmup < 0 || c.Warmup > 24*time.Hour || c.Timeout <= 0 || c.Timeout > 5*time.Minute {
@@ -86,7 +86,7 @@ func (c Config) Validate() error {
 	if c.Concurrency < 1 || c.Concurrency > 4096 {
 		return errors.New("concurrency must be 1..4096")
 	}
-	if c.Mode == "open" && (math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
+	if c.Mode == openLabel && (math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
 		return errors.New("invalid or excessive offered rate")
 	}
 	return nil
@@ -167,7 +167,7 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 			mu.Unlock()
 		}
 	}
-	if c.Mode == "closed" {
+	if c.Mode == closedLabel {
 		for range c.Concurrency {
 			wg.Add(1)
 			go func() {
@@ -219,7 +219,7 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 		return Report{}, err
 	}
 	r := Report{Mode: c.Mode, Mix: c.Mix, URL: c.URL, Concurrency: c.Concurrency, DurationSecs: c.Duration.Seconds(), WarmupSecs: c.Warmup.Seconds(), Completed: len(outcomes), CompletedAfterWindow: lateCount, ErrorsAfterWindow: lateErrors, MaxScheduleSlipMS: maxSlip, ScheduleLagRatio: 1}
-	if c.Mode == "open" {
+	if c.Mode == openLabel {
 		r.OfferedRateRPS = c.Rate
 	}
 	values := make([]float64, 0, len(outcomes))
@@ -243,14 +243,14 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 		reason = "requests started in the measured window failed after it ended"
 	} else if overflow {
 		reason = "measurement exceeds the sample limit"
-	} else if c.Mode == "open" && dropped {
+	} else if c.Mode == openLabel && dropped {
 		reason = "generator could not sustain the offered load: scheduler capacity exceeded"
-	} else if c.Mode == "open" && r.AchievedRateRPS/c.Rate < .9 {
+	} else if c.Mode == openLabel && r.AchievedRateRPS/c.Rate < .9 {
 		reason = fmt.Sprintf("generator could not sustain the offered load: offered %.2f rps, achieved %.2f rps (%.1f%% short)", c.Rate, r.AchievedRateRPS, (1-r.AchievedRateRPS/c.Rate)*100)
-	} else if c.Mode == "open" && r.ErrorRatio > .5 {
+	} else if c.Mode == openLabel && r.ErrorRatio > .5 {
 		reason = fmt.Sprintf("%d of %d requests failed; the load generator cannot characterise a failing target", r.Errors, r.Completed)
 	}
-	if c.Mode == "open" {
+	if c.Mode == openLabel {
 		r.ScheduleLagRatio = math.Min(1, r.AchievedRateRPS/c.Rate)
 	}
 	r.Valid = reason == ""

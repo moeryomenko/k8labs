@@ -61,9 +61,9 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 	if o.CompletedRequests < 1 {
 		return phase8.Invalid, "no requests completed in the measured window", nil
 	}
-	fields := map[string]*float64{"p50_latency_ms": o.P50LatencyMS, "p99_latency_ms": o.P99LatencyMS, "throughput_rps": o.ThroughputRPS, "error_ratio": o.ErrorRatio, "availability_ratio": o.AvailabilityRatio, "cpu_usage_millicores": o.CPUUsageMillicores, "throttled_ms_per_second": o.ThrottledMSPerSecond}
+	fields := map[string]*float64{"p50_latency_ms": o.P50LatencyMS, p99LatencyMetric: o.P99LatencyMS, throughputMetric: o.ThroughputRPS, errorRatioMetric: o.ErrorRatio, fieldAvailabilityRatio: o.AvailabilityRatio, "cpu_usage_millicores": o.CPUUsageMillicores, "throttled_ms_per_second": o.ThrottledMSPerSecond}
 	if required == nil {
-		required = []string{"p50_latency_ms", "p99_latency_ms", "throughput_rps", "error_ratio", "availability_ratio", "cpu_usage_millicores", "throttled_ms_per_second"}
+		required = []string{"p50_latency_ms", p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio, "cpu_usage_millicores", "throttled_ms_per_second"}
 	}
 	var missing []string
 	for _, name := range required {
@@ -76,7 +76,7 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 		}
 	}
 	// These four fields are always needed to evaluate objectives.
-	for _, name := range []string{"p99_latency_ms", "throughput_rps", "error_ratio", "availability_ratio"} {
+	for _, name := range []string{p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio} {
 		if fields[name] == nil && !contains(missing, name) {
 			missing = append(missing, name)
 		}
@@ -84,7 +84,7 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 	if len(missing) > 0 {
 		return phase8.Invalid, "missing measurement(s): " + strings.Join(missing, ", "), nil
 	}
-	for _, name := range []string{"p99_latency_ms", "throughput_rps", "error_ratio", "availability_ratio"} {
+	for _, name := range []string{p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio} {
 		if !finite(*fields[name]) {
 			return phase8.Invalid, fmt.Sprintf("%s is not finite (%v)", name, *fields[name]), nil
 		}

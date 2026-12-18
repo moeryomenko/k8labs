@@ -26,7 +26,7 @@ func TestVerdict(t *testing.T) {
 		{"error", func(o *Observation) { o.ErrorRatio = number(.01) }, phase8.BreachesSLO, "error ratio"},
 		{"availability", func(o *Observation) { o.AvailabilityRatio = number(.95) }, phase8.BreachesSLO, "availability"},
 		{"missing", func(o *Observation) { o.ThrottledMSPerSecond = nil }, phase8.Invalid, "throttled_ms_per_second"},
-		{"nan", func(o *Observation) { o.P99LatencyMS = number(math.NaN()) }, phase8.Invalid, "p99_latency_ms"},
+		{"nan", func(o *Observation) { o.P99LatencyMS = number(math.NaN()) }, phase8.Invalid, p99LatencyMetric},
 		{"no requests", func(o *Observation) { o.CompletedRequests = 0 }, phase8.Invalid, "no requests"},
 		{"generator", func(o *Observation) { o.LoadgenValid = false; o.LoadgenInvalidReason = "scheduler fell behind" }, phase8.Invalid, "fell behind"},
 		{"unknown target", func(o *Observation) { o.LoadgenValid = false; o.LoadgenInvalidReason = "900 of 1000 requests failed" }, phase8.Invalid, "load generator"},

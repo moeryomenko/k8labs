@@ -56,7 +56,7 @@ func TestMeasureWithInjectedBackend(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	f := new(fakeBackend)
-	got, err := Measure(ctx, f, Cell{ID: "cell", LimitMillicores: 500, RequestMillicores: 100, Mix: "http"}, SLO{100, 40, 0, .99}, .5)
+	got, err := Measure(ctx, f, Cell{ID: fieldCell, LimitMillicores: 500, RequestMillicores: 100, Mix: httpProtocol}, SLO{100, 40, 0, .99}, .5)
 	if err != nil || got.Outcome != phase8.MeetsSLO || !reflect.DeepEqual(f.calls, []string{"prepare", "ready", "warm", "sample", "load", "sample", "cleanup"}) {
 		t.Fatalf("%+v %v %v", got, err, f.calls)
 	}
@@ -65,12 +65,12 @@ func TestMeasureCancellationAndCleanupFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	f := &fakeBackend{cancel: cancel, cleanupErr: errors.New("cleanup failure")}
-	_, err := Measure(ctx, f, Cell{ID: "cell", LimitMillicores: 500, RequestMillicores: 100, Mix: "http"}, SLO{100, 40, 0, .99}, .5)
+	_, err := Measure(ctx, f, Cell{ID: fieldCell, LimitMillicores: 500, RequestMillicores: 100, Mix: httpProtocol}, SLO{100, 40, 0, .99}, .5)
 	if !errors.Is(err, context.Canceled) || err == nil || f.calls[len(f.calls)-1] != "cleanup" {
 		t.Fatalf("%v %v", err, f.calls)
 	}
 	f = new(fakeBackend)
-	if _, err = Measure(context.Background(), f, Cell{ID: "cell", LimitMillicores: 500, RequestMillicores: 100, Mix: "http"}, SLO{100, 40, 0, .99}, .5); err == nil || len(f.calls) > 0 {
+	if _, err = Measure(context.Background(), f, Cell{ID: fieldCell, LimitMillicores: 500, RequestMillicores: 100, Mix: httpProtocol}, SLO{100, 40, 0, .99}, .5); err == nil || len(f.calls) > 0 {
 		t.Fatal("accepted missing deadline")
 	}
 }
