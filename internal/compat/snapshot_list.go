@@ -162,14 +162,22 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		return encoder.Encode(report)
 	}
 	if len(entries) == 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "no snapshots for %s under %s\n", name, store)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "no snapshots for %s under %s\n", name, store); err != nil {
+			return err
+		}
 		if current != nil || currentDesc != "there is no `current` link" {
-			fmt.Fprintf(cmd.OutOrStdout(), "  warning: %s\n", currentDesc)
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: %s\n", currentDesc); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%d snapshot(s) for %s under %s\n", len(entries), name, store)
-	fmt.Fprintf(cmd.OutOrStdout(), "    %-21s  %-18s  %10s  %10s  NOTES\n", "SNAPSHOT", "STATUS", "SIZE", "AGE")
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d snapshot(s) for %s under %s\n", len(entries), name, store); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "    %-21s  %-18s  %10s  %10s  NOTES\n", "SNAPSHOT", "STATUS", "SIZE", "AGE"); err != nil {
+		return err
+	}
 	for _, e := range entries {
 		status := "unreadable"
 		if e.Status != nil {
@@ -194,15 +202,25 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 				notes = append(notes, "journal "+*e.JournalPhase)
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "  %s %-21s  %-18s  %10s  %10s  %s\n", mark, e.ID, status, formatBytes(e.Size), formatAge(e.Age), strings.Join(notes, ", "))
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s %-21s  %-18s  %10s  %10s  %s\n", mark, e.ID, status, formatBytes(e.Size), formatAge(e.Age), strings.Join(notes, ", ")); err != nil {
+			return err
+		}
 		for _, p := range e.Problems {
-			fmt.Fprintf(cmd.OutOrStdout(), "        - %s\n", p)
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "        - %s\n", p); err != nil {
+				return err
+			}
 		}
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), "* marks the restore point `current` names")
-	fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", currentDesc)
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "* marks the restore point `current` names"); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", currentDesc); err != nil {
+		return err
+	}
 	for _, p := range append(dangling, pins.Problems...) {
-		fmt.Fprintf(cmd.OutOrStdout(), "  warning: overlay %s\n", p)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: overlay %s\n", p); err != nil {
+			return err
+		}
 	}
 	return nil
 }

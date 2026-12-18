@@ -2,6 +2,7 @@ package compat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,22 +87,32 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 		}
 		lines = append(lines, line)
 	}
+	var damageErr error
+	if len(damaged) > 0 {
+		damageErr = fmt.Errorf("snapshot error: %d damaged snapshot(s): %s", len(damaged), strings.Join(damaged, ", "))
+	}
 	jsonMode, _ := cmd.Flags().GetBool("json")
 	if jsonMode {
 		b, err := json.MarshalIndent(lines, "", "  ")
 		if err != nil {
-			return err
+			return errors.Join(damageErr, err)
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), string(b))
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+			return errors.Join(damageErr, err)
+		}
 	} else {
 		for _, line := range lines {
 			status := "verified"
 			if !line.OK {
 				status = "DAMAGED"
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", line.Snapshot, status)
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", line.Snapshot, status); err != nil {
+				return errors.Join(damageErr, err)
+			}
 			for _, problem := range line.Problems {
-				fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem)
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem); err != nil {
+					return errors.Join(damageErr, err)
+				}
 			}
 		}
 	}
@@ -109,7 +120,7 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 		snapshotInfo(cmd, len(lines))
 	}
 	if len(damaged) > 0 {
-		return fmt.Errorf("snapshot error: %d damaged snapshot(s): %s", len(damaged), strings.Join(damaged, ", "))
+		return damageErr
 	}
 	return nil
 }
@@ -134,8 +145,8 @@ func snapshotInfo(cmd *cobra.Command, count int) {
 		event.Fields.Message = "every snapshot verified"
 		event.Fields.Count = count
 		b, _ := json.Marshal(event)
-		fmt.Fprintln(cmd.ErrOrStderr(), string(b))
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
 		return
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO every snapshot verified count=%d\n", stamp, count)
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO every snapshot verified count=%d\n", stamp, count)
 }

@@ -35,19 +35,28 @@ type validationReport struct {
 	Problems       []string         `json:"problems"`
 }
 
-func printManifest(cmd *cobra.Command, report manifestReport) {
+func printManifest(cmd *cobra.Command, report manifestReport) error {
 	status := "valid"
 	if !report.OK {
 		status = "invalid"
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Manifests %s: %s\n", status, report.Cluster)
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Manifests %s: %s\n", status, report.Cluster); err != nil {
+		return err
+	}
 	for _, file := range report.Files {
-		fmt.Fprintf(cmd.OutOrStdout(), "  file: %s\n", file)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  file: %s\n", file); err != nil {
+			return err
+		}
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "  %d object(s) checked\n", report.Objects)
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %d object(s) checked\n", report.Objects); err != nil {
+		return err
+	}
 	for _, problem := range report.Problems {
-		fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 func printJSON(cmd *cobra.Command, value any) error {
 	b, err := json.MarshalIndent(value, "", "  ")
@@ -90,13 +99,13 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 			Fields    any    `json:"fields"`
 			Target    string `json:"target"`
 		}{stamp, "INFO", fields, "k8labs::dispatch"})
-		fmt.Fprintln(cmd.ErrOrStderr(), string(b))
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
 		return
 	}
 	if cluster != "" {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO %s cluster=%q manifest=%s\n", stamp, message, cluster, path)
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO %s cluster=%q manifest=%s\n", stamp, message, cluster, path)
 	} else {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO %s config=%s\n", stamp, message, path)
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO %s config=%s\n", stamp, message, path)
 	}
 }
 
@@ -185,18 +194,26 @@ func validateConfigured(cmd *cobra.Command, args []string) error {
 		problems = append(problems, r.Problems...)
 	}
 	report := validationReport{len(problems) == 0, configPath, names, c.DefaultCluster, config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home), len(inventory.Artifacts), len(inventory.Images), reports, []string{}}
+	var reportErr error
+	if !report.OK {
+		reportErr = fmt.Errorf("validation error: %s", strings.Join(problems, "; "))
+	}
 	if wantsJSON(cmd) {
 		if err := printJSON(cmd, report); err != nil {
-			return err
+			return errors.Join(reportErr, err)
 		}
 	} else {
-		fmt.Fprintf(cmd.OutOrStdout(), "Configuration valid: %s\nDependency lock valid: %s\n  %d cluster(s): %s (default: %s)\n  lock pins %d artifact(s) and %d OCI image(s)\n", report.Config, report.Lock, len(names), strings.Join(names, ", "), report.DefaultCluster, report.LockArtifacts, report.LockOCIImages)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Configuration valid: %s\nDependency lock valid: %s\n  %d cluster(s): %s (default: %s)\n  lock pins %d artifact(s) and %d OCI image(s)\n", report.Config, report.Lock, len(names), strings.Join(names, ", "), report.DefaultCluster, report.LockArtifacts, report.LockOCIImages); err != nil {
+			return errors.Join(reportErr, err)
+		}
 		for _, r := range reports {
-			printManifest(cmd, r)
+			if err := printManifest(cmd, r); err != nil {
+				return errors.Join(reportErr, err)
+			}
 		}
 	}
 	if !report.OK {
-		return fmt.Errorf("validation error: %s", strings.Join(problems, "; "))
+		return reportErr
 	}
 	validationLog(cmd, "validation succeeded", "", report.Config)
 	return nil
@@ -382,15 +399,21 @@ func validateManifests(cmd *cobra.Command, args []string) error {
 		label = "manifests"
 	}
 	report := makeManifestReport(label, paths, checkErr)
+	var reportErr error
+	if !report.OK {
+		reportErr = fmt.Errorf("validation error: %s:\n  - %s", label, strings.Join(report.Problems, "\n  - "))
+	}
 	if wantsJSON(cmd) {
 		if err := printJSON(cmd, report); err != nil {
-			return err
+			return errors.Join(reportErr, err)
 		}
 	} else {
-		printManifest(cmd, report)
+		if err := printManifest(cmd, report); err != nil {
+			return errors.Join(reportErr, err)
+		}
 	}
 	if !report.OK {
-		return fmt.Errorf("validation error: %s:\n  - %s", label, strings.Join(report.Problems, "\n  - "))
+		return reportErr
 	}
 	return nil
 }

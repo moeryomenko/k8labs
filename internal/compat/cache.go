@@ -2,6 +2,7 @@ package compat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,21 +73,29 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 	if output != "" && output != "table" && output != "json" {
 		return fmt.Errorf("invalid output %q", output)
 	}
+	var reportErr error
+	if !report.OK {
+		reportErr = fmt.Errorf("cache error: cache %s is not usable: %d problem(s)", directory, len(problems))
+	}
 	if output == "json" || wantJSON {
 		b, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), string(b))
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+			return errors.Join(reportErr, err)
+		}
 	} else if report.OK {
-		fmt.Fprintf(cmd.OutOrStdout(), "artifact cache ready: %s\n  lock %s pins %d artifact(s) and %d OCI image(s)\n", directory, inv.Digest, len(inv.Artifacts), len(inv.Images))
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "artifact cache ready: %s\n  lock %s pins %d artifact(s) and %d OCI image(s)\n", directory, inv.Digest, len(inv.Artifacts), len(inv.Images)); err != nil {
+			return err
+		}
 	} else {
 		for _, p := range problems {
-			fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", p)
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", p)
 		}
 	}
 	if !report.OK {
-		return fmt.Errorf("cache error: cache %s is not usable: %d problem(s)", directory, len(problems))
+		return reportErr
 	}
 	return nil
 }
@@ -226,10 +235,14 @@ func pruneCache(cmd *cobra.Command, args []string) error {
 		if dry {
 			verb = "would remove"
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s locks/%s\n", verb, id)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s locks/%s\n", verb, id); err != nil {
+			return err
+		}
 	}
 	if len(ids) == 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "no stale cache generations under %s\n", filepath.Join(root, "locks"))
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "no stale cache generations under %s\n", filepath.Join(root, "locks")); err != nil {
+			return err
+		}
 	}
 	return nil
 }
