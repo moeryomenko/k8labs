@@ -21,7 +21,7 @@ func TestSyntheticCampaignJoins108Cells(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer func() { _ = f.Close() }()
+		t.Cleanup(func() { _ = f.Close() })
 		readers = append(readers, f)
 	}
 	cells, e := Join(readers[0], readers[1], readers[2])
@@ -101,7 +101,7 @@ func TestPilotSampleSizeFixture(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer func() { _ = f.Close() }()
+		t.Cleanup(func() { _ = f.Close() })
 		readers = append(readers, f)
 	}
 	cells, e := JoinPhase(readers[0], readers[1], readers[2], modePilot)
@@ -142,7 +142,7 @@ func TestS07PhaseUnknownCellAndMissingPair(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer func() { _ = f.Close() }()
+		t.Cleanup(func() { _ = f.Close() })
 		readers = append(readers, f)
 	}
 	cells, e := Join(readers[0], readers[1], readers[2])
@@ -216,13 +216,13 @@ func TestSyntheticCompatibilityExports(t *testing.T) {
 	base := "../../../../testdata/migration/reference/synthetic/cpu-limits"
 	for _, phase := range []string{modePilot, phaseConfirmatory} {
 		t.Run(phase, func(t *testing.T) {
-			fs := []*os.File{}
+			fs := make([]*os.File, 0, 3)
 			for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 				f, e := os.Open(filepath.Join(base, phase, name))
 				if e != nil {
 					t.Fatal(e)
 				}
-				defer func() { _ = f.Close() }()
+				t.Cleanup(func() { _ = f.Close() })
 				fs = append(fs, f)
 			}
 			cells, e := JoinPhase(fs[0], fs[1], fs[2], phase)
@@ -268,13 +268,13 @@ func TestSyntheticCompatibilityExports(t *testing.T) {
 
 func TestCSVCompatibilityExport(t *testing.T) {
 	base := "../../../../testdata/migration/reference/synthetic/cpu-limits"
-	files := []*os.File{}
+	files := make([]*os.File, 0, 3)
 	for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 		f, e := os.Open(filepath.Join(base, phaseConfirmatory, name))
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer func() { _ = f.Close() }()
+		t.Cleanup(func() { _ = f.Close() })
 		files = append(files, f)
 	}
 	cells, e := Join(files[0], files[1], files[2])

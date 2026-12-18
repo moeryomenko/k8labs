@@ -71,19 +71,14 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 		if p, ok := r[fieldPhase]; ok && p != phase {
 			return nil, errors.New("mixed phase")
 		}
-		if r["window"] != "end" || (r["level"] != "pod_slice" && r["level"] != "container_scope" && r["level"] != "container_leaf") {
+		if invalidCgroupWindow(r) {
 			continue
 		}
 		if r["key"] != valueCpuWeight && r["key"] != valueCpuMaxQuota && r["key"] != cpuMaxPeriodField {
 			continue
 		}
-		if r[valueField] == "" {
-			return nil, errors.New("empty cgroup parameter")
-		}
-		if r[valueField] != "max" || r["key"] != valueCpuMaxQuota {
-			if _, err := numeric(r[valueField]); err != nil {
-				return nil, err
-			}
+		if err := validateCgroupParameter(r); err != nil {
+			return nil, err
 		}
 		g := group{d.Workload, d.Policy}
 		config[g] = d
@@ -130,4 +125,20 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 		out = append(out, CgroupMapping{g.workload, g.policy, d.Request, d.Limit, value(v["pod_slice.cpu.weight"]), maxValue(v, "pod_slice"), value(v["container_leaf.cpu.weight"]), maxValue(v, "container_leaf")})
 	}
 	return out, nil
+}
+
+func validateCgroupParameter(r map[string]string) error {
+	if r[valueField] == "" {
+		return errors.New("empty cgroup parameter")
+	}
+	if r[valueField] != "max" || r["key"] != valueCpuMaxQuota {
+		if _, err := numeric(r[valueField]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invalidCgroupWindow(r map[string]string) bool {
+	return r["window"] != "end" || (r["level"] != "pod_slice" && r["level"] != "container_scope" && r["level"] != "container_leaf")
 }

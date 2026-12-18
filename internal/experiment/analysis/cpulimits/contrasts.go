@@ -55,22 +55,9 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 		return nil, err
 	}
 	families := []family{{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4}, {"request_weight", "request-high", "request-low", valueContention, 0.05, 4}, {"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4}, {valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8}}
-	workloads := map[string]bool{}
-	seen := map[string]bool{}
-	for _, c := range cells {
-		if c.Synthetic != synthetic || c.Phase != phase || c.BlockID == "" || c.CellID == "" {
-			return nil, errors.New("invalid cell")
-		}
-		id := c.RunID + "/" + c.BlockID + "/" + c.CellID
-		if seen[id] {
-			return nil, errors.New("duplicate cell")
-		}
-		seen[id] = true
-		workloads[c.Workload] = true
-	}
-	names := []string{}
-	for n := range workloads {
-		names = append(names, n)
+	names, namesErr := collectWorkloadNames(cells, phase, synthetic)
+	if namesErr != nil {
+		return nil, namesErr
 	}
 	sort.Strings(names)
 	out := []Contrast{}
@@ -82,7 +69,8 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 			treat := map[string]*float64{}
 			lower := false
 			selectedMetric := ""
-			for _, cell := range cells {
+			for i := range cells {
+				cell := &cells[i]
 				if cell.Workload != workload || cell.Condition != f.condition {
 					continue
 				}
@@ -153,7 +141,7 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 				se := math.Sqrt(variance / float64(len(logs)-1) / float64(len(logs)))
 				half := studentQuantile(.975, len(logs)-1) * se
 				est, low, high := math.Exp(mean), math.Exp(mean-half), math.Exp(mean+half)
-				if est <= 0 || low <= 0 || high <= 0 || math.IsInf(est, 0) || math.IsInf(low, 0) || math.IsInf(high, 0) || math.IsNaN(est) || math.IsNaN(low) || math.IsNaN(high) {
+				if invalidRatioInterval(est, low, high) {
 					return nil, errors.New("nonfinite contrast interval")
 				}
 				c.Estimate, c.CILow, c.CIHigh = &est, &low, &high
@@ -185,22 +173,54 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 		stopped := false
 		for rank, index := range order {
 			c := &out[index]
-			threshold := 0.05 / float64(f.size-rank)
-			reject := !stopped && *c.PValue <= threshold
-			if !reject {
-				stopped = true
-			}
-			c.HolmThreshold = &threshold
-			c.HolmRejected = &reject
-			band := math.Log(1 + f.margin)
-			if reject && *c.Estimate >= 1+f.margin {
-				c.Decision = "improvement"
-			} else if reject && *c.Estimate <= 1/(1+f.margin) {
-				c.Decision = "regression"
-			} else if math.Log(*c.CILow) >= -band && math.Log(*c.CIHigh) <= band {
-				c.Decision = "equivalent"
-			}
+			stopped = applyHolmDecision(f, stopped, rank, c)
 		}
 	}
 	return out, nil
+}
+
+func applyHolmDecision(f family, stopped bool, rank int, c *Contrast) bool {
+	threshold := 0.05 / float64(f.size-rank)
+	reject := !stopped && *c.PValue <= threshold
+	if !reject {
+		stopped = true
+	}
+	c.HolmThreshold = &threshold
+	c.HolmRejected = &reject
+	band := math.Log(1 + f.margin)
+	switch {
+	case reject && *c.Estimate >= 1+f.margin:
+		c.Decision = "improvement"
+	case reject && *c.Estimate <= 1/(1+f.margin):
+		c.Decision = "regression"
+	case math.Log(*c.CILow) >= -band && math.Log(*c.CIHigh) <= band:
+		c.Decision = "equivalent"
+	}
+	return stopped
+}
+
+func collectWorkloadNames(cells []Cell, phase string, synthetic bool) ([]string, error) {
+	workloads := map[string]bool{}
+	seen := map[string]bool{}
+	for i := range cells {
+		c := &cells[i]
+		if c.Synthetic != synthetic || c.Phase != phase || c.BlockID == "" || c.CellID == "" {
+			return nil, errors.New("invalid cell")
+		}
+		id := c.RunID + "/" + c.BlockID + "/" + c.CellID
+		if seen[id] {
+			return nil, errors.New("duplicate cell")
+		}
+		seen[id] = true
+		workloads[c.Workload] = true
+	}
+	names := []string{}
+	for n := range workloads {
+		names = append(names, n)
+	}
+	return names, nil
+}
+
+func invalidRatioInterval(est, low, high float64) bool {
+	return est <= 0 || low <= 0 || high <= 0 || math.IsInf(est, 0) || math.IsInf(low, 0) || math.IsInf(high, 0) || math.IsNaN(est) || math.IsNaN(low) || math.IsNaN(high)
 }

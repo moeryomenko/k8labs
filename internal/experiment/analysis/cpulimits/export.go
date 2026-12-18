@@ -11,7 +11,8 @@ import (
 // ExportSummary emits the versioned historical synthetic compatibility shape.
 func ExportSummary(cells []Cell, contrasts []Contrast) map[string]any {
 	rows := make([]any, 0, len(cells))
-	for _, c := range cells {
+	for i := range cells {
+		c := &cells[i]
 		metrics := map[string]any{syntheticField: true}
 		for k, v := range c.Metrics {
 			metrics[k] = v
@@ -23,7 +24,8 @@ func ExportSummary(cells []Cell, contrasts []Contrast) map[string]any {
 		rows = append(rows, map[string]any{blockIDField: c.BlockID, valueCellId: c.CellID, valueWorkload: c.Workload, valuePolicy: c.Policy, valueCondition: c.Condition, "cpu_usage_seconds": c.CPUUsage, "quota_utilization": c.QuotaUtilization, throttledPeriodRatioMetric: c.ThrottledRatio, "throttled_time_seconds": c.ThrottledTime, "psi_some_seconds": c.PSISome, "psi_full_seconds": c.PSIFull, throughputMetric: c.Throughput, latencyP99Metric: c.Latency, "metrics": metrics, "cgroup_parameters": params, syntheticField: true})
 	}
 	results := make([]any, 0, len(contrasts))
-	for _, c := range contrasts {
+	for i := range contrasts {
+		c := &contrasts[i]
 		b, _ := json.Marshal(c)
 		m := map[string]any{}
 		_ = json.Unmarshal(b, &m)
@@ -71,7 +73,12 @@ func writeSummaryCSV(w io.Writer, cells []Cell, synthetic bool) error {
 		}
 		return strconv.FormatFloat(*v, 'g', -1, 64)
 	}
-	for _, c := range cells {
+	return writeSummaryRows(cells, synthetic, writer, number)
+}
+
+func writeSummaryRows(cells []Cell, synthetic bool, writer *csv.Writer, number func(v *float64) string) error {
+	for i := range cells {
+		c := &cells[i]
 		params := map[string]any{}
 		if synthetic {
 			params[syntheticField] = true
@@ -88,7 +95,7 @@ func writeSummaryCSV(w io.Writer, cells []Cell, synthetic bool) error {
 			qualification = "true"
 		}
 		row := []string{c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition, number(c.CPUUsage), number(c.QuotaUtilization), number(c.ThrottledRatio), number(c.ThrottledTime), number(c.PSISome), number(c.PSIFull), number(c.Throughput), number(c.Latency), string(b), qualification}
-		if err = writer.Write(row); err != nil {
+		if err := writer.Write(row); err != nil {
 			return err
 		}
 	}

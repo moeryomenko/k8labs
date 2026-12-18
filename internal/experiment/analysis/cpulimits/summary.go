@@ -29,6 +29,10 @@ func summarize(c *Cell) error {
 	if pok && tok && throttled > periods {
 		return errors.New("throttled periods exceed total")
 	}
+	return summarizeThrottling(c, periods, pok, throttled, tok)
+}
+
+func summarizeThrottling(c *Cell, periods float64, pok bool, throttled float64, tok bool) error {
 	if pok && tok && periods > 0 {
 		c.ThrottledRatio = new(throttled / periods)
 	}

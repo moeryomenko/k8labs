@@ -23,7 +23,7 @@ func PairLogRatios(control, treatment map[string]*float64) (PairedLogResult, err
 			if k == "" {
 				return PairedLogResult{}, errors.New("empty block identity")
 			}
-			if v != nil && (*v <= 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
+			if invalidPositiveRatio(v) {
 				return PairedLogResult{}, errors.New("measurement must be positive and finite")
 			}
 			names[k] = true
@@ -44,6 +44,10 @@ func PairLogRatios(control, treatment map[string]*float64) (PairedLogResult, err
 		result.Logs = append(result.Logs, math.Log(*b)-math.Log(*a))
 	}
 	return result, nil
+}
+
+func invalidPositiveRatio(v *float64) bool {
+	return v != nil && (*v <= 0 || math.IsNaN(*v) || math.IsInf(*v, 0))
 }
 func finiteMean(values []float64) (float64, error) {
 	if len(values) == 0 {
@@ -98,7 +102,7 @@ type RatioInterval struct {
 // PairedTInterval reports a two-sided paired-t interval on the ratio scale.
 func PairedTInterval(logs []float64, confidence float64) (RatioInterval, error) {
 	var zero RatioInterval
-	if len(logs) < 2 || confidence <= 0 || confidence >= 1 || math.IsNaN(confidence) {
+	if invalidTIntervalInputs(logs, confidence) {
 		return zero, errors.New("invalid sample count or confidence")
 	}
 	m, e := finiteMean(logs)
@@ -133,21 +137,22 @@ func PairedTInterval(logs []float64, confidence float64) (RatioInterval, error) 
 	return RatioInterval{estimate, low, high, len(logs)}, nil
 }
 
+func invalidTIntervalInputs(logs []float64, confidence float64) bool {
+	return len(logs) < 2 || confidence <= 0 || confidence >= 1 || math.IsNaN(confidence)
+}
+
 // BootstrapInterval resamples complete paired blocks using CPython-compatible
 // seeded draws. Work is bounded; the result does not qualify its input data.
 func BootstrapInterval(logs []float64, resamples int, seed int64, confidence float64) (RatioInterval, error) {
 	var zero RatioInterval
-	if len(logs) == 0 || resamples < 1 || resamples > 100000 || len(logs) > 10000000/resamples || confidence <= 0 || confidence >= 1 || math.IsNaN(confidence) {
+	if invalidBootstrapInputs(logs, resamples, confidence) {
 		return zero, errors.New("invalid bootstrap size or confidence")
 	}
 	mean, e := finiteMean(logs)
 	if e != nil {
 		return zero, e
 	}
-	magnitude := uint64(seed)
-	if seed < 0 {
-		magnitude = uint64(-(seed + 1)) + 1
-	}
+	magnitude := legacyrand.SeedMagnitude(seed)
 	rng := legacyrand.New(magnitude)
 	means := make([]float64, resamples)
 	for i := range means {
@@ -180,6 +185,10 @@ func BootstrapInterval(logs []float64, resamples int, seed int64, confidence flo
 	return RatioInterval{estimate, low, high, len(logs)}, nil
 }
 
+func invalidBootstrapInputs(logs []float64, resamples int, confidence float64) bool {
+	return len(logs) == 0 || resamples < 1 || resamples > 100000 || len(logs) > 10000000/resamples || confidence <= 0 || confidence >= 1 || math.IsNaN(confidence)
+}
+
 type HolmDecision struct {
 	PValue, Threshold float64
 	Rejected          bool
@@ -192,7 +201,7 @@ func Holm(pvalues []float64, planned int, alpha float64) ([]HolmDecision, error)
 	}
 	indices := make([]int, len(pvalues))
 	for i, p := range pvalues {
-		if p < 0 || p > 1 || math.IsNaN(p) || math.IsInf(p, 0) {
+		if invalidPValue(p) {
 			return nil, errors.New("invalid p-value")
 		}
 		indices[i] = i
@@ -203,10 +212,12 @@ func Holm(pvalues []float64, planned int, alpha float64) ([]HolmDecision, error)
 	for rank, index := range indices {
 		threshold := alpha / float64(planned-rank)
 		rejected := !stopped && pvalues[index] <= threshold
-		if !rejected {
-			stopped = true
-		}
+		stopped = !rejected
 		out[index] = HolmDecision{pvalues[index], threshold, rejected}
 	}
 	return out, nil
+}
+
+func invalidPValue(p float64) bool {
+	return p < 0 || p > 1 || math.IsNaN(p) || math.IsInf(p, 0)
 }

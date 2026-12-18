@@ -16,9 +16,10 @@ func validateEvidenceCells(cells []Cell, phase string, synthetic bool) error {
 	}
 	run := ""
 	seen := map[string]bool{}
-	for _, c := range cells {
+	for i := range cells {
+		c := &cells[i]
 		d, ok := known[c.CellID]
-		if c.Synthetic != synthetic || c.Phase != phase || !ok || c.Workload != d.Workload || c.Policy != d.Policy || c.Condition != d.Condition || c.RunID == "" || c.BlockID == "" {
+		if invalidEvidenceCell(phase, synthetic, c, d, ok) {
 			return errors.New("unknown cell or wrong phase")
 		}
 		if run == "" {
@@ -34,4 +35,8 @@ func validateEvidenceCells(cells []Cell, phase string, synthetic bool) error {
 		seen[key] = true
 	}
 	return nil
+}
+
+func invalidEvidenceCell(phase string, synthetic bool, c *Cell, d design.Cell, ok bool) bool {
+	return c.Synthetic != synthetic || c.Phase != phase || !ok || c.Workload != d.Workload || c.Policy != d.Policy || c.Condition != d.Condition || c.RunID == "" || c.BlockID == ""
 }

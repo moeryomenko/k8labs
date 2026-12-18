@@ -62,19 +62,26 @@ func read(r io.Reader, required []string, synthetic bool) ([]map[string]string, 
 			return nil, e
 		}
 		row := map[string]string{}
-		for i, h := range header {
-			row[h] = v[i]
-		}
-		if row["protocol"] != "cpu-limits-v1" {
-			return nil, errors.New("unsupported evidence protocol")
-		}
-		value, present := row["synthetic"]
-		if (synthetic && (!present || value != "true")) || (!synthetic && present && value != "false") {
-			return nil, errors.New("invalid or mixed synthetic evidence")
+		if err := decodeCSVRow(synthetic, header, v, row); err != nil {
+			return nil, err
 		}
 		result = append(result, row)
 	}
 	return result, nil
+}
+
+func decodeCSVRow(synthetic bool, header, v []string, row map[string]string) error {
+	for i, h := range header {
+		row[h] = v[i]
+	}
+	if row[valueProtocol] != cpuLimitsSchema {
+		return errors.New("unsupported evidence protocol")
+	}
+	value, present := row[syntheticField]
+	if (synthetic && (!present || value != "true")) || (!synthetic && present && value != "false") {
+		return errors.New("invalid or mixed synthetic evidence")
+	}
+	return nil
 }
 func rowKey(r map[string]string) key { return key{r[fieldRunId], r[blockIDField], r[valueCellId]} }
 func numeric(s string) (float64, error) {
@@ -109,52 +116,9 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 	if phase != modePilot && phase != phaseConfirmatory {
 		return nil, errors.New("unsupported phase")
 	}
-	b, e := read(blocks, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, fieldPhase, "status", valueWorkload, valuePolicy, valueCondition}, synthetic)
-	if e != nil {
-		return nil, e
-	}
-	m, e := read(metrics, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "metric", "timestamp", valueField}, synthetic)
-	if e != nil {
-		return nil, e
-	}
-	c, e := read(cgroups, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField}, synthetic)
-	if e != nil {
-		return nil, e
-	}
-	for _, rows := range [][]map[string]string{m, c} {
-		for _, row := range rows {
-			if sourcePhase, present := row[fieldPhase]; present && sourcePhase != phase {
-				return nil, errors.New("evidence phase does not match analysis")
-			}
-		}
-	}
-	cells := map[key]*Cell{}
-	for _, r := range b {
-		k := rowKey(r)
-		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r[fieldPhase] != phase || r["status"] != statusComplete {
-			return nil, errors.New("invalid, duplicate or incomplete cell")
-		}
-		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r[valueWorkload], Policy: r[valuePolicy], Condition: r[valueCondition], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: synthetic}
-	}
-	times := map[key]map[string]string{}
-	for _, r := range m {
-		k := rowKey(r)
-		cell := cells[k]
-		if cell == nil || r["metric"] == "" {
-			return nil, errors.New("metric references unknown cell")
-		}
-		v, e := numeric(r[valueField])
-		if e != nil {
-			return nil, e
-		}
-		if times[k] == nil {
-			times[k] = map[string]string{}
-		}
-		old, ok := times[k][r["metric"]]
-		if !ok || r["timestamp"] >= old {
-			times[k][r["metric"]] = r["timestamp"]
-			cell.Metrics[r["metric"]] = v
-		}
+	c, cells, cErr := loadJoinedEvidence(blocks, metrics, cgroups, phase, synthetic)
+	if cErr != nil {
+		return nil, cErr
 	}
 	byLevel := map[key]map[string][]map[string]string{}
 	for _, r := range c {
@@ -184,9 +148,7 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 		}
 		values := map[string]map[string]float64{}
 		for _, r := range selected {
-			if (r["key"] == valueCpuWeight || r["key"] == valueCpuMaxQuota || r["key"] == cpuMaxPeriodField) && (r["window"] == "start" || r["window"] == "end") {
-				cell.CgroupParameters[r["key"]] = r[valueField]
-			}
+			recordCgroupParameter(cell, r)
 			if r["key"] == valueCpuMaxQuota && r[valueField] == "max" {
 				continue
 			}
@@ -202,21 +164,8 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 			}
 			values[r["key"]][r["window"]] = v
 		}
-		for name, w := range values {
-			if v, ok := w["measurement_delta"]; ok {
-				cell.CgroupDeltas[name] = v
-				continue
-			}
-			start, haveStart := w["start"]
-			end, haveEnd := w["end"]
-			if haveStart && haveEnd {
-				if end < start && name != valueCpuWeight && name != valueCpuMaxQuota && name != cpuMaxPeriodField {
-					return nil, errors.New("counter reset")
-				}
-				if end >= start {
-					cell.CgroupDeltas[name] = end - start
-				}
-			}
+		if err := collectCgroupDeltas(cell, values); err != nil {
+			return nil, err
 		}
 		if err := summarize(cell); err != nil {
 			return nil, err
@@ -238,4 +187,95 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 		}
 	}
 	return out, nil
+}
+
+func recordCgroupParameter(cell *Cell, r map[string]string) {
+	if (r["key"] == valueCpuWeight || r["key"] == valueCpuMaxQuota || r["key"] == cpuMaxPeriodField) && (r["window"] == "start" || r["window"] == "end") {
+		cell.CgroupParameters[r["key"]] = r[valueField]
+	}
+}
+
+func loadJoinedEvidence(blocks, metrics, cgroups io.Reader, phase string, synthetic bool) (cgroupRows []map[string]string, joinedCells map[key]*Cell, loadErr error) {
+	b, e := read(blocks, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, fieldPhase, "status", valueWorkload, valuePolicy, valueCondition}, synthetic)
+	if e != nil {
+		return nil, nil, e
+	}
+	m, e := read(metrics, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "metric", "timestamp", valueField}, synthetic)
+	if e != nil {
+		return nil, nil, e
+	}
+	c, e := read(cgroups, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField}, synthetic)
+	if e != nil {
+		return nil, nil, e
+	}
+	for _, rows := range [][]map[string]string{m, c} {
+		for _, row := range rows {
+			if sourcePhase, present := row[fieldPhase]; present && sourcePhase != phase {
+				return nil, nil, errors.New("evidence phase does not match analysis")
+			}
+		}
+	}
+	cells := map[key]*Cell{}
+	if err := collectCompletedCells(phase, synthetic, b, cells); err != nil {
+		return nil, nil, err
+	}
+	if err := collectLatestMetrics(m, cells); err != nil {
+		return nil, nil, err
+	}
+	return c, cells, nil
+}
+
+func collectCompletedCells(phase string, synthetic bool, b []map[string]string, cells map[key]*Cell) error {
+	for _, r := range b {
+		k := rowKey(r)
+		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r[fieldPhase] != phase || r["status"] != statusComplete {
+			return errors.New("invalid, duplicate or incomplete cell")
+		}
+		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r[valueWorkload], Policy: r[valuePolicy], Condition: r[valueCondition], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: synthetic}
+	}
+	return nil
+}
+
+func collectLatestMetrics(m []map[string]string, cells map[key]*Cell) error {
+	times := map[key]map[string]string{}
+	for _, r := range m {
+		k := rowKey(r)
+		cell := cells[k]
+		if cell == nil || r["metric"] == "" {
+			return errors.New("metric references unknown cell")
+		}
+		v, e := numeric(r[valueField])
+		if e != nil {
+			return e
+		}
+		if times[k] == nil {
+			times[k] = map[string]string{}
+		}
+		old, ok := times[k][r["metric"]]
+		if !ok || r["timestamp"] >= old {
+			times[k][r["metric"]] = r["timestamp"]
+			cell.Metrics[r["metric"]] = v
+		}
+	}
+	return nil
+}
+
+func collectCgroupDeltas(cell *Cell, values map[string]map[string]float64) error {
+	for name, w := range values {
+		if v, ok := w["measurement_delta"]; ok {
+			cell.CgroupDeltas[name] = v
+			continue
+		}
+		start, haveStart := w["start"]
+		end, haveEnd := w["end"]
+		if haveStart && haveEnd {
+			if end < start && name != valueCpuWeight && name != valueCpuMaxQuota && name != cpuMaxPeriodField {
+				return errors.New("counter reset")
+			}
+			if end >= start {
+				cell.CgroupDeltas[name] = end - start
+			}
+		}
+	}
+	return nil
 }

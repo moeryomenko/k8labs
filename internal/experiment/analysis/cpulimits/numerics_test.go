@@ -20,7 +20,7 @@ func TestPairedLogRatiosPreserveMissing(t *testing.T) {
 	}
 }
 func TestIntervalsMatchLegacyFixtures(t *testing.T) {
-	logs := []float64{}
+	logs := make([]float64, 0, 5)
 	for _, v := range []float64{1.05, 1.10, 1.15, 1.20, 1.25} {
 		logs = append(logs, math.Log(v))
 	}
@@ -33,7 +33,7 @@ func TestIntervalsMatchLegacyFixtures(t *testing.T) {
 			t.Fatalf("t interval %d: %v", i, pair)
 		}
 	}
-	logs = nil
+	logs = make([]float64, 0, 4)
 	for _, v := range []float64{.8, .9, 1.1, 1.2} {
 		logs = append(logs, math.Log(v))
 	}

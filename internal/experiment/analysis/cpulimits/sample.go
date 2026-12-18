@@ -64,7 +64,8 @@ func SizeUnqualifiedPilot(cells []Cell) (UnqualifiedSizing, error) {
 
 func completePilotBlocks(cells []Cell) bool {
 	blocks := make(map[string]int)
-	for _, cell := range cells {
+	for i := range cells {
+		cell := &cells[i]
 		blocks[cell.BlockID]++
 	}
 	if len(blocks) < 3 {
@@ -88,7 +89,8 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 		result.Status = "FAIL"
 	}
 	namesSet := map[string]bool{}
-	for _, c := range cells {
+	for i := range cells {
+		c := &cells[i]
 		namesSet[c.Workload] = true
 	}
 	names := []string{}
@@ -103,7 +105,8 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 			treat := map[string]float64{}
 			lower := false
 			selectedMetric := ""
-			for _, c := range cells {
+			for i := range cells {
+				c := &cells[i]
 				if c.Workload != name || c.Condition != f.condition {
 					continue
 				}
