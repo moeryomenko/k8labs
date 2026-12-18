@@ -76,7 +76,7 @@ func run(args []string) error {
 		return err
 	}
 	data = append(data, '\n')
-	if err = os.MkdirAll(filepath.Dir(*out), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
 		return err
 	}
 	return evidencefile.Publish(*out, data, "")

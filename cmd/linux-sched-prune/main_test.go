@@ -40,14 +40,14 @@ func TestPlanAndApply(t *testing.T) {
 		t.Fatal(p, err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"--data-root", root, "--keep-blocks", "2"}, &out); err != nil {
+	if err := run([]string{dataRootFlag, root, keepBlocksFlag, "2"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "pilot", "http", "block-01", "perf.data.gz")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"--data-root", root, "--keep-blocks", "2", "--apply"}, &out); err != nil {
+	if err := run([]string{dataRootFlag, root, keepBlocksFlag, "2", "--apply"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -66,10 +66,10 @@ func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 	root := t.TempDir()
 	makeBlock(t, root, "http", 1)
 	block := filepath.Join(root, "http", "block-01")
-	if err := os.Mkdir(filepath.Join(block, "analysis"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(block, analysisLabel), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(block, "analysis", "perf.data"), []byte("keep"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(block, analysisLabel, "perf.data"), []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside")
@@ -109,10 +109,10 @@ func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 }
 func TestInvalid(t *testing.T) {
 	var out bytes.Buffer
-	if err := run([]string{"--data-root", filepath.Join(t.TempDir(), "missing")}, &out); err == nil {
+	if err := run([]string{dataRootFlag, filepath.Join(t.TempDir(), "missing")}, &out); err == nil {
 		t.Fatal("missing accepted")
 	}
-	if err := run([]string{"--data-root", t.TempDir(), "--keep-blocks", "-1"}, &out); err == nil {
+	if err := run([]string{dataRootFlag, t.TempDir(), keepBlocksFlag, "-1"}, &out); err == nil {
 		t.Fatal("negative accepted")
 	}
 	if !strings.HasSuffix(human(2048), "KiB") {

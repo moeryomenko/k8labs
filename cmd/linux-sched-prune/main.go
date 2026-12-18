@@ -71,7 +71,7 @@ func planPrune(root *os.Root, keep int) (plan, error) {
 	}
 	sort.Slice(top, func(i, j int) bool { return top[i].Name() < top[j].Name() })
 	for _, e := range top {
-		if !e.IsDir() || e.Name() == "analysis" {
+		if !e.IsDir() || e.Name() == analysisLabel {
 			continue
 		}
 		path := e.Name()
@@ -89,7 +89,7 @@ func planPrune(root *os.Root, keep int) (plan, error) {
 		}
 		sort.Slice(children, func(i, j int) bool { return children[i].Name() < children[j].Name() })
 		for _, c := range children {
-			if !c.IsDir() || c.Name() == "analysis" {
+			if !c.IsDir() || c.Name() == analysisLabel {
 				continue
 			}
 			child := filepath.Join(path, c.Name())
@@ -114,7 +114,7 @@ func planPrune(root *os.Root, keep int) (plan, error) {
 					return err
 				}
 				if d.IsDir() {
-					if path != block && d.Name() == "analysis" {
+					if path != block && d.Name() == analysisLabel {
 						return fs.SkipDir
 					}
 					return nil
@@ -204,20 +204,24 @@ func run(args []string, out io.Writer) (result error) {
 	if !os.SameFile(info, opened) {
 		return fmt.Errorf("data root changed while opening")
 	}
-	p, err := planPrune(root, *keep)
+	return reportAndPrune(out, *path, *keep, *apply, root)
+}
+
+func reportAndPrune(out io.Writer, path string, keep int, apply bool, root *os.Root) error {
+	p, err := planPrune(root, keep)
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintf(out, "data root: %s\n  scenarios walked %d\n  total            %s\n  retained in blocks %s\n  prunable (bulk)  %s in %d file(s)\n", *path, len(p.scenarios), human(p.kept+p.removable), human(p.kept), human(p.removable), len(p.files)); err != nil {
+	if _, err = fmt.Fprintf(out, "data root: %s\n  scenarios walked %d\n  total            %s\n  retained in blocks %s\n  prunable (bulk)  %s in %d file(s)\n", path, len(p.scenarios), human(p.kept+p.removable), human(p.kept), human(p.removable), len(p.files)); err != nil {
 		return err
 	}
-	if !*apply {
+	if !apply {
 		_, err = fmt.Fprintln(out, "report only; pass --apply to remove the prunable files")
 		return err
 	}
 	removed := 0
 	for _, c := range p.files {
-		if err = removeCandidate(root, c); err != nil {
+		if err := removeCandidate(root, c); err != nil {
 			return err
 		}
 		removed++

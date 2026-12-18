@@ -21,7 +21,7 @@ import (
 )
 
 var safe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
-var hist = regexp.MustCompile(`^\s*([^:]+?)\s*:\s*([0-9]+)(?:\s|$)`)
+var hist = regexp.MustCompile(`^\s*([^:]+?)\s*:\s*(\d+)(?:\s|$)`)
 
 type bucket struct {
 	name  string
@@ -44,24 +44,9 @@ func histogram(text string) ([]bucket, error) {
 	return out, nil
 }
 func svg(title, subtitle, ylabel string, categories []string, series map[string][]float64) ([]byte, error) {
-	if len(categories) == 0 || len(series) == 0 {
-		return nil, fmt.Errorf("empty plot")
-	}
-	arms := make([]string, 0, len(series))
-	top := 0.0
-	for arm, values := range series {
-		if len(values) != len(categories) {
-			return nil, fmt.Errorf("histogram bucket mismatch")
-		}
-		arms = append(arms, arm)
-		for _, v := range values {
-			if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
-				return nil, fmt.Errorf("invalid plot value")
-			}
-			if v > top {
-				top = v
-			}
-		}
+	arms, top, armsErr := validatePlotSeries(categories, series)
+	if armsErr != nil {
+		return nil, armsErr
 	}
 	if top == 0 {
 		top = 1
@@ -92,6 +77,29 @@ func svg(title, subtitle, ylabel string, categories []string, series map[string]
 	}
 	b.WriteString("</svg>\n")
 	return b.Bytes(), nil
+}
+
+func validatePlotSeries(categories []string, series map[string][]float64) (seriesNames []string, maximum float64, resultErr error) {
+	if len(categories) == 0 || len(series) == 0 {
+		return nil, 0, fmt.Errorf("empty plot")
+	}
+	arms := make([]string, 0, len(series))
+	top := 0.0
+	for arm, values := range series {
+		if len(values) != len(categories) {
+			return nil, 0, fmt.Errorf("histogram bucket mismatch")
+		}
+		arms = append(arms, arm)
+		for _, v := range values {
+			if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+				return nil, 0, fmt.Errorf("invalid plot value")
+			}
+			if v > top {
+				top = v
+			}
+		}
+	}
+	return arms, top, nil
 }
 
 type row struct {
@@ -196,7 +204,7 @@ func primary(rows []row, out string) ([]string, error) {
 		if len(ids) == 0 {
 			continue
 		}
-		cats := []string{}
+		cats := make([]string, 0, len(ids))
 		series := map[string][]float64{}
 		for _, id := range ids {
 			cats = append(cats, fmt.Sprintf("block %d", id))
@@ -209,7 +217,7 @@ func primary(rows []row, out string) ([]string, error) {
 			return nil, err
 		}
 		name := "primary-" + k.workload + "-" + k.metric + ".svg"
-		if err = publish(out, name, img); err != nil {
+		if err := publish(out, name, img); err != nil {
 			return nil, err
 		}
 		written = append(written, filepath.Join(out, name))
@@ -278,13 +286,13 @@ func runq(root, out string) ([]string, error) {
 				}
 				for _, e := range entries {
 					if e.IsDir() && strings.HasPrefix(e.Name(), "observer-") {
-						if err = load(strings.TrimPrefix(e.Name(), "observer-"), filepath.Join(dir, e.Name(), queue+".txt")); err != nil {
+						if err := load(strings.TrimPrefix(e.Name(), "observer-"), filepath.Join(dir, e.Name(), queue+".txt")); err != nil {
 							return nil, err
 						}
 					}
 				}
 				if len(series) == 0 {
-					if err = load("(arm not recorded)", filepath.Join(dir, queue+".txt")); err != nil {
+					if err := load("(arm not recorded)", filepath.Join(dir, queue+".txt")); err != nil {
 						return nil, err
 					}
 				}
@@ -296,7 +304,7 @@ func runq(root, out string) ([]string, error) {
 					return nil, err
 				}
 				name := queue + "-" + sc.Name() + "-" + block.Name() + ".svg"
-				if err = publish(out, name, img); err != nil {
+				if err := publish(out, name, img); err != nil {
 					return nil, err
 				}
 				written = append(written, filepath.Join(out, name))
@@ -315,7 +323,11 @@ func run(args []string, out io.Writer) error {
 	if *root == "" || *output == "" || f.NArg() != 0 {
 		return fmt.Errorf("data-root and output-dir required")
 	}
-	raw, err := evidencefile.Read(filepath.Join(*root, "blocks.csv"), 16<<20)
+	return renderPlots(out, *root, *output)
+}
+
+func renderPlots(out io.Writer, root, output string) error {
+	raw, err := evidencefile.Read(filepath.Join(root, "blocks.csv"), 16<<20)
 	if err != nil {
 		return err
 	}
@@ -323,15 +335,15 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(*output, "plots")
-	if err = os.MkdirAll(dir, 0755); err != nil {
+	dir := filepath.Join(output, "plots")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	files, err := primary(rows, dir)
 	if err != nil {
 		return err
 	}
-	more, err := runq(*root, dir)
+	more, err := runq(root, dir)
 	if err != nil {
 		return err
 	}
