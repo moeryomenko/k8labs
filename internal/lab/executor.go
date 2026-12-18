@@ -61,7 +61,8 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 		if dirty {
 			return reconcile.Observation{}, fmt.Errorf("lab journal is dirty")
 		}
-		for _, record := range records {
+		for i := range records {
+			record := &records[i]
 			if record.State != ownership.Verified && record.Cleanup != "verified" {
 				return reconcile.Observation{}, fmt.Errorf("unfinished journal requires recovery")
 			}
@@ -172,6 +173,10 @@ func (e Executor) Recover(ctx context.Context, adapter ownership.RecoveryAdapter
 	if adapter == nil || !filepath.IsAbs(e.LeaseDir) || !filepath.IsAbs(e.JournalPath) || e.PlanDigest == "" {
 		return fmt.Errorf("missing recovery inputs")
 	}
+	return recoverOwnedOperations(e, ctx, adapter)
+}
+
+func recoverOwnedOperations(e Executor, ctx context.Context, adapter ownership.RecoveryAdapter) error {
 	release, err := ownership.Acquire(ctx, e.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: e.Owner.Installation}, {Level: ownership.Cluster, Name: e.Owner.ClusterUID}})
 	if err != nil {
 		return err
@@ -182,7 +187,8 @@ func (e Executor) Recover(ctx context.Context, adapter ownership.RecoveryAdapter
 	if err != nil {
 		return err
 	}
-	for _, r := range records {
+	for i := range records {
+		r := &records[i]
 		if err = e.Owner.Match(r.Owner); err != nil {
 			return fmt.Errorf("recovery owner mismatch: %w", err)
 		}

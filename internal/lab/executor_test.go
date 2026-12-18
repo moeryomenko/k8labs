@@ -21,10 +21,10 @@ type fakeAdapter struct {
 }
 
 func (f *fakeAdapter) Observe(context.Context, Goal) (Observation, error) { return f.o, nil }
-func (f *fakeAdapter) Intent(context.Context, Decision) (json.RawMessage, json.RawMessage, error) {
+func (f *fakeAdapter) Intent(context.Context, Decision) (before, preconditions json.RawMessage, resultErr error) {
 	return json.RawMessage(`{"old":"value"}`), json.RawMessage(`{"generation":1}`), nil
 }
-func (f *fakeAdapter) InspectEffect(_ context.Context, d Decision) (ownership.Identity, bool, json.RawMessage, error) {
+func (f *fakeAdapter) InspectEffect(_ context.Context, d Decision) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	done := false
 	switch d {
 	case Publish:
@@ -158,7 +158,7 @@ type fakeRecovery struct {
 }
 
 func (r *fakeRecovery) Fence(context.Context) error { r.fenced = true; return nil }
-func (r *fakeRecovery) Inspect(_ context.Context, record ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (r *fakeRecovery) Inspect(_ context.Context, record ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.a.o.Owner, !r.a.o.Healthy, json.RawMessage(`{"restored":true}`), nil
 }
 func (r *fakeRecovery) Restore(_ context.Context, record ownership.Record, key string) error {

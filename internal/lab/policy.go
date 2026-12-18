@@ -68,69 +68,88 @@ func Decide(goal Goal, want ownership.Identity, o Observation) (Decision, error)
 	if goal == Inspect {
 		return Observe, nil
 	}
-	if goal != Up && goal != Down && goal != Restore {
-		return "", fmt.Errorf("unknown goal %q", goal)
-	}
-	if !o.Known || o.Dirty {
-		return "", fmt.Errorf("inventory unknown or lab dirty")
-	}
-	if err := want.Match(o.Owner); err != nil {
-		return "", fmt.Errorf("identity mismatch: %w", err)
-	}
-	if o.NamedSnapshot != "" && (!o.SnapshotAvailable || !o.SnapshotVerified) {
-		return "", fmt.Errorf("named snapshot unavailable or unverified")
+	if err := validateLabGoal(goal, want, o); err != nil {
+		return "", err
 	}
 	switch goal {
 	case Up:
-		if o.NamedSnapshot != "" {
-			if o.RestoredSnapshotID == o.NamedSnapshot {
-				if o.ManagementReady && o.WorkloadReady && o.SentinelVerified {
-					return Noop, nil
-				}
-				return Incomplete, nil
-			}
-			return Recover, nil
-		}
-		if o.Healthy {
-			return Noop, nil
-		}
-		if !o.Absent {
-			return "", fmt.Errorf("unhealthy existing lab requires recovery")
-		}
-		return Create, nil
+		return decideStart(o)
 	case Down:
-		if o.DisksReleased {
-			if !o.SnapshotPublished || !o.SnapshotVerified {
-				return "", fmt.Errorf("release without verified publication")
-			}
-			return Noop, nil
-		}
-		if err := ValidateDisks(want, o.ExpectedDisks, o.ActualDisks); err != nil {
-			return "", err
-		}
-		if o.SnapshotPublished {
-			if !o.SnapshotVerified {
-				return "", fmt.Errorf("publication not verified")
-			}
-			return Release, nil
-		}
-		return Publish, nil
+		return decideShutdown(want, o)
 	case Restore:
-		if !o.SnapshotAvailable || !o.SnapshotVerified {
-			return "", fmt.Errorf("snapshot unavailable or unverified")
-		}
-		if o.RestoredSnapshotID == "" {
-			return Recover, nil
-		}
-		if o.NamedSnapshot != "" && o.RestoredSnapshotID != o.NamedSnapshot {
-			return "", fmt.Errorf("restored snapshot identity mismatch")
-		}
-		if !o.ManagementReady || !o.WorkloadReady || !o.SentinelVerified {
-			return Incomplete, nil
+		return decideRestore(o)
+	}
+	panic("unreachable")
+}
+
+func decideShutdown(want ownership.Identity, o Observation) (Decision, error) {
+	if o.DisksReleased {
+		if !o.SnapshotPublished || !o.SnapshotVerified {
+			return "", fmt.Errorf("release without verified publication")
 		}
 		return Noop, nil
 	}
-	panic("unreachable")
+	if err := ValidateDisks(want, o.ExpectedDisks, o.ActualDisks); err != nil {
+		return "", err
+	}
+	if o.SnapshotPublished {
+		if !o.SnapshotVerified {
+			return "", fmt.Errorf("publication not verified")
+		}
+		return Release, nil
+	}
+	return Publish, nil
+}
+
+func decideStart(o Observation) (Decision, error) {
+	if o.NamedSnapshot != "" {
+		if o.RestoredSnapshotID == o.NamedSnapshot {
+			if o.ManagementReady && o.WorkloadReady && o.SentinelVerified {
+				return Noop, nil
+			}
+			return Incomplete, nil
+		}
+		return Recover, nil
+	}
+	if o.Healthy {
+		return Noop, nil
+	}
+	if !o.Absent {
+		return "", fmt.Errorf("unhealthy existing lab requires recovery")
+	}
+	return Create, nil
+}
+
+func decideRestore(o Observation) (Decision, error) {
+	if !o.SnapshotAvailable || !o.SnapshotVerified {
+		return "", fmt.Errorf("snapshot unavailable or unverified")
+	}
+	if o.RestoredSnapshotID == "" {
+		return Recover, nil
+	}
+	if o.NamedSnapshot != "" && o.RestoredSnapshotID != o.NamedSnapshot {
+		return "", fmt.Errorf("restored snapshot identity mismatch")
+	}
+	if !o.ManagementReady || !o.WorkloadReady || !o.SentinelVerified {
+		return Incomplete, nil
+	}
+	return Noop, nil
+}
+
+func validateLabGoal(goal Goal, want ownership.Identity, o Observation) error {
+	if goal != Up && goal != Down && goal != Restore {
+		return fmt.Errorf("unknown goal %q", goal)
+	}
+	if !o.Known || o.Dirty {
+		return fmt.Errorf("inventory unknown or lab dirty")
+	}
+	if err := want.Match(o.Owner); err != nil {
+		return fmt.Errorf("identity mismatch: %w", err)
+	}
+	if o.NamedSnapshot != "" && (!o.SnapshotAvailable || !o.SnapshotVerified) {
+		return fmt.Errorf("named snapshot unavailable or unverified")
+	}
+	return nil
 }
 
 // ValidateDisks requires exact identities, including owner and generation.
@@ -183,20 +202,8 @@ func Retain(entries []Snapshot, keep int, inventoryComplete bool) ([]string, err
 	}
 	seen := map[string]bool{}
 	protected := map[string]bool{}
-	for _, s := range entries {
-		if _, err := time.Parse("2006-01-02T15-04-05Z", s.ID); err != nil {
-			return nil, fmt.Errorf("invalid snapshot ID %q", s.ID)
-		}
-		if s.ID == "" || seen[s.ID] {
-			return nil, fmt.Errorf("invalid snapshot inventory")
-		}
-		seen[s.ID] = true
-		if !s.Complete || s.Current || s.Pinned {
-			protected[s.ID] = true
-		}
-		for _, d := range s.Dependencies {
-			protected[d] = true
-		}
+	if err := validateRetentionEntries(entries, seen, protected); err != nil {
+		return nil, err
 	}
 	for id := range protected {
 		if !seen[id] {
@@ -217,6 +224,25 @@ func Retain(entries []Snapshot, keep int, inventoryComplete bool) ([]string, err
 		}
 	}
 	return remove, nil
+}
+
+func validateRetentionEntries(entries []Snapshot, seen, protected map[string]bool) error {
+	for _, s := range entries {
+		if _, err := time.Parse("2006-01-02T15-04-05Z", s.ID); err != nil {
+			return fmt.Errorf("invalid snapshot ID %q", s.ID)
+		}
+		if s.ID == "" || seen[s.ID] {
+			return fmt.Errorf("invalid snapshot inventory")
+		}
+		seen[s.ID] = true
+		if !s.Complete || s.Current || s.Pinned {
+			protected[s.ID] = true
+		}
+		for _, d := range s.Dependencies {
+			protected[d] = true
+		}
+	}
+	return nil
 }
 
 // ValidatePublication binds a published root-disk snapshot to this operation.

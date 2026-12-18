@@ -36,125 +36,7 @@ func Register(root *cobra.Command) {
 		return c
 	}
 	cluster, snapshot := group(commandCluster), group(commandSnapshot)
-	add := func(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command {
-		for _, c := range parent.Commands() {
-			if c.Name() == name {
-				return c
-			}
-		}
-		c := &cobra.Command{Use: name, Args: args}
-		c.RunE = func(c *cobra.Command, args []string) error {
-			if f := c.Root().PersistentFlags().Lookup("json"); f != nil && f.Value.String() == trueText {
-				return errors.New("JSON preview unavailable")
-			}
-			local := c.Flags().Lookup("dry-run")
-			global := c.Root().PersistentFlags().Lookup("dry-run")
-			if (local == nil || local.Value.String() != trueText) && (global == nil || global.Value.String() != trueText) {
-				return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
-			}
-			if parent.Name() == commandSnapshot && len(args) > 0 && !validSnapshot(args[0]) {
-				return errors.New("invalid snapshot ID")
-			}
-			cwd, err := os.Getwd()
-			if err != nil {
-				return err
-			}
-			value := func(n string) string {
-				f := c.Root().PersistentFlags().Lookup(n)
-				if f == nil {
-					return ""
-				}
-				return f.Value.String()
-			}
-			cfg, path, err := config.Discover(value("config"), cwd)
-			if err != nil {
-				return err
-			}
-			clusterName := value(commandCluster)
-			if f := c.Root().PersistentFlags().Lookup(commandCluster); f != nil && f.Changed && clusterName == "" {
-				return errors.New("validation error: explicit cluster is empty")
-			}
-			if clusterName == "" {
-				clusterName = cfg.DefaultCluster
-			}
-			cluster, ok := cfg.Clusters[clusterName]
-			if !ok {
-				return fmt.Errorf("unknown cluster %q", clusterName)
-			}
-			workloadName := cluster.CAPIName
-			if workloadName == "" {
-				workloadName = clusterName
-			}
-			lockPath := cfg.Management.LockFile
-			if !filepath.IsAbs(lockPath) {
-				lockPath = filepath.Join(filepath.Dir(path), lockPath)
-			}
-			lf, err := os.Open(lockPath)
-			if err != nil {
-				return fmt.Errorf("read versions lock: %w", err)
-			}
-			lock, err := io.ReadAll(io.LimitReader(lf, (1<<20)+1))
-			_ = lf.Close()
-			if err != nil {
-				return err
-			}
-			if len(lock) > 1<<20 {
-				return errors.New("versions lock too large")
-			}
-			lockDigest, err := lockfile.Digest(lock)
-			if err != nil {
-				return fmt.Errorf("invalid versions lock: %w", err)
-			}
-			workers := uint64(0)
-			for _, w := range cluster.Workers {
-				workers += uint64(w.Replicas)
-			}
-			flags := []string{}
-			c.LocalNonPersistentFlags().Visit(func(f *pflag.Flag) { flags = append(flags, "--"+f.Name+"="+f.Value.String()) })
-			decision := ""
-			switch parent.Name() + " " + name {
-			case "cluster up":
-				mode, _ := c.Flags().GetString("restore")
-				snap, _ := c.Flags().GetString("from-snapshot")
-				fresh, _ := c.Flags().GetBool("force-fresh")
-				decision = fmt.Sprintf("Restore policy: %s; snapshot: %s; force fresh: %t", mode, snap, fresh)
-			case "cluster down":
-				mgmt, _ := c.Flags().GetBool("management-only")
-				noSnap, _ := c.Flags().GetBool("no-snapshot")
-				scope := "management and workload"
-				if mgmt {
-					scope = "management only"
-				}
-				take := cfg.Snapshots.OnDown == commandSnapshot && !noSnap
-				keep := cluster.Retention.Keep
-				if c.Flags().Changed("keep") {
-					v, _ := c.Flags().GetUint("keep")
-					keep = uint64(v)
-				}
-				decision = fmt.Sprintf("Scope: %s; snapshot: %t; retention: %d", scope, take, keep)
-			case "snapshot restore":
-				path, _ := c.Flags().GetString("path")
-				id := "current"
-				if len(args) > 0 {
-					id = args[0]
-				}
-				decision = fmt.Sprintf("Snapshot: %s; strategy: %s", id, path)
-			case "snapshot delete":
-				decision = "Snapshot: " + args[0]
-			case "snapshot prune":
-				keep := cluster.Retention.Keep
-				if c.Flags().Changed("keep") {
-					v, _ := c.Flags().GetUint("keep")
-					keep = uint64(v)
-				}
-				decision = fmt.Sprintf("Retention: %d; eligible snapshots unknown until inventory", keep)
-			}
-			_, err = fmt.Fprintf(c.OutOrStdout(), "Plan: %s %s\nManagement: %s; workload: %s/%s; workers: %d\nVersions lock SHA256: %s\nArguments: %s %s\n%s\n%s\nPrerequisites: explicit isolated inventory, verified ownership and fresh observations. Inventory was not inspected; no changes made.\n", parent.Name(), name, cfg.Management.Name, cluster.Namespace, workloadName, workers, lockDigest, strings.Join(args, " "), strings.Join(flags, " "), decision, steps)
-			return err
-		}
-		parent.AddCommand(c)
-		return c
-	}
+	add := addLifecycleCommand
 	up := add(cluster, "up", cobra.NoArgs, "Inspect management and workload inventory; choose fresh creation or a verified snapshot; converge providers and wait for readiness.")
 	up.Flags().Bool("force-fresh", false, "recreate instead of restoring")
 	up.Flags().Bool("force", false, "reapply manifests")
@@ -193,6 +75,158 @@ func Register(root *cobra.Command) {
 	shutdown := add(cluster, "shutdown", cobra.NoArgs, "Inspect owned cluster and snapshots; verify dependencies; delete owned resources and verify removal.")
 	shutdown.Flags().Bool("force", false, "force deletion")
 	shutdown.Flags().BoolP("yes", "y", false, "skip confirmation")
+	registerInspectionCommands(cluster, snapshot, add)
+}
+
+func addLifecycleCommand(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command {
+	for _, c := range parent.Commands() {
+		if c.Name() == name {
+			return c
+		}
+	}
+	c := &cobra.Command{Use: name, Args: args}
+	c.RunE = func(c *cobra.Command, args []string) error { return runLifecycleCommand(parent, name, steps, c, args) }
+	parent.AddCommand(c)
+	return c
+}
+
+func runLifecycleCommand(parent *cobra.Command, name, steps string, c *cobra.Command, args []string) error {
+	if err := validatePreviewRequest(parent, name, c, args); err != nil {
+		return err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	value := func(n string) string {
+		f := c.Root().PersistentFlags().Lookup(n)
+		if f == nil {
+			return ""
+		}
+		return f.Value.String()
+	}
+	cfg, path, err := config.Discover(value("config"), cwd)
+	if err != nil {
+		return err
+	}
+	clusterName, cluster, clusterNameErr := selectPreviewCluster(c, value(commandCluster), cfg)
+	if clusterNameErr != nil {
+		return clusterNameErr
+	}
+	workloadName := cluster.CAPIName
+	if workloadName == "" {
+		workloadName = clusterName
+	}
+	lockDigest, err := previewLockDigest(cfg.Management.LockFile, path)
+	if err != nil {
+		return err
+	}
+	workers := uint64(0)
+	for _, w := range cluster.Workers {
+		workers += uint64(w.Replicas)
+	}
+	flags := []string{}
+	c.LocalNonPersistentFlags().Visit(func(f *pflag.Flag) { flags = append(flags, "--"+f.Name+"="+f.Value.String()) })
+	decision := describeLifecycleDecision(parent, name, c, args, cfg, cluster)
+	_, err = fmt.Fprintf(c.OutOrStdout(), "Plan: %s %s\nManagement: %s; workload: %s/%s; workers: %d\nVersions lock SHA256: %s\nArguments: %s %s\n%s\n%s\nPrerequisites: explicit isolated inventory, verified ownership and fresh observations. Inventory was not inspected; no changes made.\n", parent.Name(), name, cfg.Management.Name, cluster.Namespace, workloadName, workers, lockDigest, strings.Join(args, " "), strings.Join(flags, " "), decision, steps)
+	return err
+}
+
+func previewLockDigest(lockPath, configPath string) (string, error) {
+	if !filepath.IsAbs(lockPath) {
+		lockPath = filepath.Join(filepath.Dir(configPath), lockPath)
+	}
+	lf, err := os.Open(lockPath)
+	if err != nil {
+		return "", fmt.Errorf("read versions lock: %w", err)
+	}
+	lock, err := io.ReadAll(io.LimitReader(lf, (1<<20)+1))
+	_ = lf.Close()
+	if err != nil {
+		return "", err
+	}
+	if len(lock) > 1<<20 {
+		return "", errors.New("versions lock too large")
+	}
+	digest, err := lockfile.Digest(lock)
+	if err != nil {
+		return "", fmt.Errorf("invalid versions lock: %w", err)
+	}
+	return digest, nil
+}
+
+func selectPreviewCluster(c *cobra.Command, clusterName string, cfg config.Config) (selectedName string, selected config.Cluster, resultErr error) {
+	if f := c.Root().PersistentFlags().Lookup(commandCluster); f != nil && f.Changed && clusterName == "" {
+		return "", config.Cluster{}, errors.New("validation error: explicit cluster is empty")
+	}
+	if clusterName == "" {
+		clusterName = cfg.DefaultCluster
+	}
+	cluster, ok := cfg.Clusters[clusterName]
+	if !ok {
+		return "", config.Cluster{}, fmt.Errorf("unknown cluster %q", clusterName)
+	}
+	return clusterName, cluster, nil
+}
+
+func describeLifecycleDecision(parent *cobra.Command, name string, c *cobra.Command, args []string, cfg config.Config, cluster config.Cluster) string {
+	decision := ""
+	switch parent.Name() + " " + name {
+	case "cluster up":
+		mode, _ := c.Flags().GetString("restore")
+		snap, _ := c.Flags().GetString("from-snapshot")
+		fresh, _ := c.Flags().GetBool("force-fresh")
+		decision = fmt.Sprintf("Restore policy: %s; snapshot: %s; force fresh: %t", mode, snap, fresh)
+	case "cluster down":
+		mgmt, _ := c.Flags().GetBool("management-only")
+		noSnap, _ := c.Flags().GetBool("no-snapshot")
+		scope := "management and workload"
+		if mgmt {
+			scope = "management only"
+		}
+		take := cfg.Snapshots.OnDown == commandSnapshot && !noSnap
+		keep := previewRetention(c, cluster.Retention.Keep)
+		decision = fmt.Sprintf("Scope: %s; snapshot: %t; retention: %d", scope, take, keep)
+	case "snapshot restore":
+		path, _ := c.Flags().GetString("path")
+		id := "current"
+		if len(args) > 0 {
+			id = args[0]
+		}
+		decision = fmt.Sprintf("Snapshot: %s; strategy: %s", id, path)
+	case "snapshot delete":
+		decision = "Snapshot: " + args[0]
+	case "snapshot prune":
+		keep := previewRetention(c, cluster.Retention.Keep)
+		decision = fmt.Sprintf("Retention: %d; eligible snapshots unknown until inventory", keep)
+	}
+	return decision
+}
+
+func previewRetention(c *cobra.Command, configured uint64) uint64 {
+	if c.Flags().Changed("keep") {
+		value, _ := c.Flags().GetUint("keep")
+		return uint64(value)
+	}
+	return configured
+}
+
+func validatePreviewRequest(parent *cobra.Command, name string, c *cobra.Command, args []string) error {
+	if f := c.Root().PersistentFlags().Lookup("json"); f != nil && f.Value.String() == trueText {
+		return errors.New("JSON preview unavailable")
+	}
+	local := c.Flags().Lookup("dry-run")
+	global := c.Root().PersistentFlags().Lookup("dry-run")
+	if (local == nil || local.Value.String() != trueText) && (global == nil || global.Value.String() != trueText) {
+		return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
+	}
+	if parent.Name() == commandSnapshot && len(args) > 0 && !validSnapshot(args[0]) {
+		return errors.New("invalid snapshot ID")
+	}
+	return nil
+}
+
+func registerInspectionCommands(cluster, snapshot *cobra.Command, add func(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command) {
 	kubeconfig := add(cluster, "kubeconfig", cobra.NoArgs, "Inspect the workload identity and export destination; obtain and verify its admin kubeconfig.")
 	kubeconfig.Flags().String("path", "", "output path")
 	kubeconfig.Flags().Bool("stdout", false, "print instead of writing")

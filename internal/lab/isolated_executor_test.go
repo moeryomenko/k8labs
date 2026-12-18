@@ -88,11 +88,11 @@ func (a *isolatedObservedAdapter) Observe(ctx context.Context, _ Goal) (Observat
 	}
 	return observation, nil
 }
-func (a *isolatedObservedAdapter) Intent(context.Context, Decision) (json.RawMessage, json.RawMessage, error) {
+func (a *isolatedObservedAdapter) Intent(context.Context, Decision) (before, preconditions json.RawMessage, resultErr error) {
 	a.effects.Add(1)
 	return nil, nil, errors.New("effects unavailable")
 }
-func (a *isolatedObservedAdapter) InspectEffect(context.Context, Decision) (ownership.Identity, bool, json.RawMessage, error) {
+func (a *isolatedObservedAdapter) InspectEffect(context.Context, Decision) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	a.effects.Add(1)
 	return ownership.Identity{}, false, nil, errors.New("effects unavailable")
 }
