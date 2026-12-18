@@ -59,7 +59,7 @@ func readRegular(root *os.Root, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	st, err := file.Stat()
 	if err != nil {
 		return nil, err
@@ -183,7 +183,7 @@ func ReadReservation(rootPath, runID, blockID string) (Reservation, error) {
 	if err != nil {
 		return r, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	data, err := readRegular(root, reservationName(runID, blockID))
 	if err != nil {
 		return r, err
@@ -240,16 +240,16 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return result, err
 	}
 	rootLock := os.NewFile(uintptr(rootFD), "replacement-root")
-	defer rootLock.Close()
+	defer func() { _ = rootLock.Close() }()
 	if err = syscall.Flock(rootFD, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return result, fmt.Errorf("replacement root busy: %w", err)
 	}
-	defer syscall.Flock(rootFD, syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(rootFD, syscall.LOCK_UN) }()
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {
 		return result, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	name := filepath.Base(originalDir)
 	st, err := root.Lstat(name)
 	if err != nil {
@@ -262,16 +262,16 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err != nil {
 		return result, err
 	}
-	defer old.Close()
+	defer func() { _ = old.Close() }()
 	attemptFD, err := old.OpenFile("lease.lock", os.O_RDWR|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return result, err
 	}
-	defer attemptFD.Close()
+	defer func() { _ = attemptFD.Close() }()
 	if err = syscall.Flock(int(attemptFD.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return result, fmt.Errorf("attempt lease busy: %w", err)
 	}
-	defer syscall.Flock(int(attemptFD.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(attemptFD.Fd()), syscall.LOCK_UN) }()
 	lockDir := filepath.Join(rootPath, ".simulation-locks")
 	lockStat, err := root.Lstat(".simulation-locks")
 	if err != nil {
@@ -426,8 +426,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err != nil {
 		return Reservation{}, err
 	}
-	err = parent.Sync()
-	parent.Close()
+	err = errors.Join(parent.Sync(), parent.Close())
 	if err != nil {
 		return Reservation{}, err
 	}

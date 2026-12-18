@@ -34,7 +34,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err != nil {
 		return "", err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	st, err := root.Lstat(runID)
 	if err != nil {
 		return "", err
@@ -46,7 +46,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err != nil {
 		return "", err
 	}
-	defer original.Close()
+	defer func() { _ = original.Close() }()
 	data := map[string][]byte{}
 	for _, item := range []struct{ name, digest string }{{"attempt.json", reserved.OriginalAttemptDigest}, {"design.json", reserved.DesignDigest}, {"binding.json", reserved.BindingDigest}, {"fixture-journal.json", reserved.OriginalJournalDigest}} {
 		b, e := readRegular(original, item.name)
@@ -129,13 +129,13 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		if e != nil {
 			return e
 		}
-		defer dir.Close()
+		defer func() { _ = dir.Close() }()
 		f, e := dir.Open(".")
 		if e != nil {
 			return e
 		}
 		entries, e := f.ReadDir(-1)
-		f.Close()
+		_ = f.Close()
 		if e != nil {
 			return e
 		}
@@ -187,7 +187,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err != nil {
 		return "", err
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	for _, name := range []string{"attempt.json", "design.json", "binding.json", "reservation.json", "ordered-cells.json"} {
 		want := expected[name]
 		existing, e := readRegular(s, name)
@@ -228,8 +228,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err != nil {
 		return "", err
 	}
-	err = d.Sync()
-	d.Close()
+	err = errors.Join(d.Sync(), d.Close())
 	if err != nil {
 		return "", err
 	}
@@ -237,7 +236,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err != nil {
 		return "", err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	if err = unix.Renameat2(int(parent.Fd()), stage, int(parent.Fd()), dest, unix.RENAME_NOREPLACE); err != nil {
 		return "", err
 	}
