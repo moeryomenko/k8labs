@@ -6,16 +6,17 @@ import (
 	"encoding/csv"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
-	"go.yaml.in/yaml/v3"
 	"io"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
+	"go.yaml.in/yaml/v3"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 func run(args []string, out io.Writer) error {

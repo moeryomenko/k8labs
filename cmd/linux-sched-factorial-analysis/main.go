@@ -8,15 +8,16 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 )
 
 func rows(data []byte) ([]analysis.FactorialRow, error) {

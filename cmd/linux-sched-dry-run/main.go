@@ -3,10 +3,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
-	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 	"io"
 	"os"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
+	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 )
 
 var workloads = []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}

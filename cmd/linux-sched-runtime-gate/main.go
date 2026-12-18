@@ -10,12 +10,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 var checks = []string{"build", "verifier", "attach", "progress", "detach"}

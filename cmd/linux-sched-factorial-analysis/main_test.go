@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
-	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
+	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 )
 
 func TestSyntheticParity(t *testing.T) {

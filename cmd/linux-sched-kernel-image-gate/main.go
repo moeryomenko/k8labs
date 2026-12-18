@@ -4,12 +4,13 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"go.yaml.in/yaml/v3"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"go.yaml.in/yaml/v3"
 )
 
 const stock = "7.3.0-65.fc46"

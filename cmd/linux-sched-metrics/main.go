@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/collector"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"math"
 	"os"
 	"strconv"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/collector"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 func run(args []string, out io.Writer) error {
