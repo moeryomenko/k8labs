@@ -13,7 +13,7 @@
 
 **Files Created:**
 - `phase4/run-throttling-experiments.py` - Automated experiment runner
-- `phase4/analyze-throttling.py` - Report generator  
+- `go run ./cmd/cpu-phase4-report` - Report generator
 - `phase4/workloads/*.yaml` - 4 Pod manifests with varying limits
 - `phase4/evidence/*.json` - Structured results (complete)
 - `phase4/THROTTLING_ANALYSIS.md` - Comprehensive report (complete)
@@ -179,8 +179,8 @@ python3 analyze-scheduler-comparison.py
 
 **Generate:**
 ```bash
-python3 research/cpu-limits/generate-research-dashboard.py
-# Open: research/cpu-limits/research-dashboard.html
+go run ./cmd/cpu-research-dashboard --phase2-dir /path/to/phase2-evidence --phase4-dir /path/to/phase4-evidence > /tmp/research-dashboard.html
+# Open: /tmp/research-dashboard.html
 ```
 
 ---
@@ -224,7 +224,6 @@ research/cpu-limits/
 ├── GUIDE.md                            # Comprehensive guide
 ├── dashboard.html                      # Phase 2 visual results
 ├── research-dashboard.html             # Complete Phase 1-4 summary
-├── generate-research-dashboard.py      # Dashboard generator
 │
 ├── phase1/                             # ✅ Workload manifests
 │   ├── README.md
@@ -259,7 +258,7 @@ research/cpu-limits/
     ├── IMPLEMENTATION_SUMMARY.md
     ├── THROTTLING_ANALYSIS.md          # Written from the evidence
     ├── run-throttling-experiments.py
-    ├── analyze-throttling.py
+    ├── evidence/  # Inputs to the Go report
     ├── deploy-prometheus.sh
     ├── workloads/
     │   ├── cpu-bound-heavy-throttle.yaml
@@ -310,7 +309,7 @@ cd research/cpu-limits/phase4
 tail -f throttling-experiments.log
 
 # Generate analysis report
-python3 analyze-throttling.py
+go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
 
 # View report
 cat THROTTLING_ANALYSIS.md
