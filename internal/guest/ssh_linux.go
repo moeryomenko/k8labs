@@ -27,7 +27,7 @@ type SSH struct {
 
 func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 	var zero Response
-	if s.Run == nil || !filepath.IsAbs(s.Binary) || !filepath.IsAbs(s.KnownHosts) || !filepath.IsAbs(s.PrivateKey) || !sshTarget.MatchString(s.Target) || strings.ContainsAny(s.KnownHosts+s.PrivateKey, "\r\n\x00") {
+	if invalidCommandSettings(s) {
 		return zero, errors.New("invalid SSH configuration")
 	}
 	if err := req.Validate(time.Now()); err != nil {
@@ -41,6 +41,10 @@ func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 		return zero, errors.New("SSH deadline exceeds request deadline")
 	}
 	return callSSHTransport(s, ctx, req, zero)
+}
+
+func invalidCommandSettings(s SSH) bool {
+	return s.Run == nil || !filepath.IsAbs(s.Binary) || !filepath.IsAbs(s.KnownHosts) || !filepath.IsAbs(s.PrivateKey) || !sshTarget.MatchString(s.Target) || strings.ContainsAny(s.KnownHosts+s.PrivateKey, "\r\n\x00")
 }
 
 func callSSHTransport(s SSH, ctx context.Context, req Request, zero Response) (Response, error) {

@@ -102,21 +102,8 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s.Now == nil {
-		return "", errors.New("missing clock")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := validateCPUServiceRequest(s, ctx, r); err != nil {
 		return "", err
-	}
-	if err := r.Validate(s.Now()); err != nil {
-		return "", err
-	}
-	boot, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
-	if e != nil {
-		return "", e
-	}
-	if strings.TrimSpace(string(boot)) != r.Identity.BootID {
-		return "", errors.New("boot identity changed")
 	}
 	if r.Method == Prepare {
 		if err := validateCPURequest(s, r, dir); err != nil {
@@ -136,60 +123,11 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	}
 	switch r.Method {
 	case Inspect:
-		for _, name := range []string{"restored", "complete", statusStarted} {
-			ok, e := present(filepath.Join(dir, name))
-			if e != nil {
-				return "", e
-			}
-			if ok {
-				if name == statusStarted && !rec.Manifest.Expires.After(s.Now()) {
-					return "invalid", nil
-				}
-				return name, nil
-			}
-		}
-		return "prepared", nil
+		return inspectCPUState(s, dir, &rec)
 	case Start:
-		var baseline struct {
-			NoWorkers     bool `json:"no_workers"`
-			BarrierAbsent bool `json:"barrier_absent"`
-		}
-		if err = readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
-			return "", errors.New("missing verified baseline")
-		}
-		if s.Launch == nil {
-			return "", errors.New("missing supervisor launcher")
-		}
-		if err := rec.Manifest.Validate(s.Now()); err != nil {
-			return "", err
-		}
-		if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
-			return "", err
-		}
-		if err := createRecord(filepath.Join(dir, statusStarted), struct {
-			Started bool `json:"started"`
-		}{true}); err != nil {
-			return "", err
-		}
-		if err := s.Launch(token); err != nil {
-			return "", err
-		}
-		return statusStarted, nil
+		return prepareCPUStart(s, token, dir, &rec)
 	case Collect:
-		if err := ensureRegular(filepath.Join(dir, "complete")); err != nil {
-			return "", err
-		}
-		for i := range rec.Manifest.Workers {
-			p := filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))
-			var data map[string]any
-			if err := readJSON(p, &data); err != nil {
-				return "", err
-			}
-			if len(data) == 0 {
-				return "", errors.New("empty worker result")
-			}
-		}
-		return "complete", nil
+		return verifyWorkerCompletion(dir, &rec)
 	case Stop, Restore:
 		if err := s.stop(ctx, dir); err != nil {
 			return "", err
@@ -204,6 +142,87 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	default:
 		return "", errors.New("unsupported CPU method")
 	}
+}
+
+func validateCPUServiceRequest(s CPUService, ctx context.Context, r Request) error {
+	if s.Now == nil {
+		return errors.New("missing clock")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := r.Validate(s.Now()); err != nil {
+		return err
+	}
+	boot, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if e != nil {
+		return e
+	}
+	if strings.TrimSpace(string(boot)) != r.Identity.BootID {
+		return errors.New("boot identity changed")
+	}
+	return nil
+}
+
+func verifyWorkerCompletion(dir string, rec *cpuRecord) (string, error) {
+	if err := ensureRegular(filepath.Join(dir, "complete")); err != nil {
+		return "", err
+	}
+	for i := range rec.Manifest.Workers {
+		p := filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))
+		var data map[string]any
+		if err := readJSON(p, &data); err != nil {
+			return "", err
+		}
+		if len(data) == 0 {
+			return "", errors.New("empty worker result")
+		}
+	}
+	return "complete", nil
+}
+
+func inspectCPUState(s CPUService, dir string, rec *cpuRecord) (string, error) {
+	for _, name := range []string{"restored", "complete", statusStarted} {
+		ok, e := present(filepath.Join(dir, name))
+		if e != nil {
+			return "", e
+		}
+		if ok {
+			if name == statusStarted && !rec.Manifest.Expires.After(s.Now()) {
+				return "invalid", nil
+			}
+			return name, nil
+		}
+	}
+	return "prepared", nil
+}
+
+func prepareCPUStart(s CPUService, token, dir string, rec *cpuRecord) (string, error) {
+	var baseline struct {
+		NoWorkers     bool `json:"no_workers"`
+		BarrierAbsent bool `json:"barrier_absent"`
+	}
+	if err := readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
+		return "", errors.New("missing verified baseline")
+	}
+	if s.Launch == nil {
+		return "", errors.New("missing supervisor launcher")
+	}
+	if err := rec.Manifest.Validate(s.Now()); err != nil {
+		return "", err
+	}
+	if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
+		return "", err
+	}
+	if err := createRecord(filepath.Join(dir, statusStarted), struct {
+		Started bool `json:"started"`
+	}{true}); err != nil {
+		return "", err
+	}
+	if err := s.Launch(token); err != nil {
+		return "", err
+	}
+	return statusStarted, nil
 }
 
 func validateCPURequest(s CPUService, r Request, dir string) error {
@@ -337,12 +356,16 @@ func (s CPUService) Monitor(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
+	return monitorCPUWorkers(s, ctx, dir, &rec, lease)
+}
+
+func monitorCPUWorkers(s CPUService, ctx context.Context, dir string, rec *cpuRecord, lease *os.File) error {
 	defer func() { _ = lease.Close() }()
 	var baseline struct {
 		NoWorkers     bool `json:"no_workers"`
 		BarrierAbsent bool `json:"barrier_absent"`
 	}
-	if err = readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
+	if err := readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
 		return errors.New("missing verified baseline")
 	}
 	if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
