@@ -34,7 +34,7 @@ func TestFrozenSourceDigests(t *testing.T) {
 // The frozen map is a target inventory, not evidence that a route is ported.
 func TestFrozenInventory(t *testing.T) {
 	root := filepath.Join("..", "..")
-	f, err := os.Open(filepath.Join(root, "testdata/migration/migration-map.csv"))
+	f, err := os.Open(filepath.Join(root, "testdata", "migration", "migration-map.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestFrozenInventory(t *testing.T) {
 		if len(parts) != 2 {
 			t.Fatalf("missing tasks section in %s", family)
 		}
-		taskRE := regexp.MustCompile(`(?m)^  ([a-z0-9][a-z0-9-]*):\s*$`)
+		taskRE := regexp.MustCompile(`(?m)^ {2}([a-z0-9][a-z0-9-]*):\s*$`)
 		for _, match := range taskRE.FindAllStringSubmatch(parts[1], -1) {
 			if !seen["Research\x00"+family+"\x00"+match[1]] {
 				t.Errorf("unmapped task %s/%s", family, match[1])
