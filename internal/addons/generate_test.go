@@ -94,11 +94,11 @@ func TestRejectsDuplicatesOversizedAndSymlink(t *testing.T) {
 	if _, err := Generate(root, 1, "cluster"); err == nil {
 		t.Fatal("accepted oversized payload")
 	}
-	if err := os.Mkdir(filepath.Join(root, "cilium", "nested"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ciliumLabel, "nested"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"nested--dup.yaml", "nested/dup.yaml"} {
-		if err := os.WriteFile(filepath.Join(root, "cilium", p), []byte("x"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, ciliumLabel, p), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

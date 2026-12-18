@@ -18,7 +18,7 @@ import (
 )
 
 const DefaultLimit = 900 * 1024
-const secretType = "addons.cluster.x-k8s.io/resource-set"
+const resourceSetType = "addons.cluster.x-k8s.io/resource-set"
 
 type entry struct {
 	key  string
@@ -54,9 +54,14 @@ type crs struct {
 
 func discover(root, addon string, recursive bool) ([]entry, error) {
 	dir := filepath.Join(root, addon)
+	input, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = input.Close() }()
 	var entries []entry
 	keys := map[string]bool{}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -81,7 +86,7 @@ func discover(root, addon string, recursive bool) ([]entry, error) {
 			return fmt.Errorf("duplicate canonical key %s", key)
 		}
 		keys[key] = true
-		data, e := os.ReadFile(path)
+		data, e := input.ReadFile(relative)
 		if e != nil {
 			return e
 		}
@@ -110,40 +115,9 @@ func Generate(root string, limit int, cluster string) (map[string][]byte, error)
 		if err != nil {
 			return nil, err
 		}
-		groups := [][]entry{}
-		if addon != ciliumLabel {
-			groups = append(groups, entries)
-		} else {
-			var size int
-			for _, v := range entries {
-				if v.size > limit {
-					return nil, fmt.Errorf("manifest %s exceeds cilium limit", v.key)
-				}
-				if len(groups) == 0 || size+v.size > limit {
-					groups = append(groups, []entry{})
-					size = 0
-				}
-				last := len(groups) - 1
-				groups[last] = append(groups[last], v)
-				size += v.size
-			}
-		}
-		names := []string{}
-		for i, g := range groups {
-			name := addon + "-manifests"
-			if addon == ciliumLabel {
-				name = fmt.Sprintf("%s-%d", name, i+1)
-			}
-			names = append(names, name)
-			data := map[string]string{}
-			for _, v := range g {
-				data[v.key] = base64.StdEncoding.EncodeToString(v.data)
-			}
-			encoded, err := encode(secret{APIVersion: "v1", Kind: "Secret", Metadata: metadata{Name: name, Namespace: "default"}, Type: secretType, Data: data})
-			if err != nil {
-				return nil, err
-			}
-			files[name+".yaml"] = encoded
+		names, namesErr := writeAddonSecrets(limit, files, addon, entries)
+		if namesErr != nil {
+			return nil, namesErr
 		}
 		doc := crs{APIVersion: "addons.cluster.x-k8s.io/v1beta2", Kind: "ClusterResourceSet", Metadata: metadata{Name: addon + "-crs", Namespace: "default"}}
 		doc.Spec.ClusterSelector.MatchLabels = map[string]string{"cluster.x-k8s.io/cluster-name": cluster}
@@ -157,6 +131,45 @@ func Generate(root string, limit int, cluster string) (map[string][]byte, error)
 		files[addon+"-crs.yaml"] = encoded
 	}
 	return files, nil
+}
+
+func writeAddonSecrets(limit int, files map[string][]byte, addon string, entries []entry) ([]string, error) {
+	groups := [][]entry{}
+	if addon != ciliumLabel {
+		groups = append(groups, entries)
+	} else {
+		var size int
+		for _, v := range entries {
+			if v.size > limit {
+				return nil, fmt.Errorf("manifest %s exceeds cilium limit", v.key)
+			}
+			if len(groups) == 0 || size+v.size > limit {
+				groups = append(groups, []entry{})
+				size = 0
+			}
+			last := len(groups) - 1
+			groups[last] = append(groups[last], v)
+			size += v.size
+		}
+	}
+	names := []string{}
+	for i, g := range groups {
+		name := addon + "-manifests"
+		if addon == ciliumLabel {
+			name = fmt.Sprintf("%s-%d", name, i+1)
+		}
+		names = append(names, name)
+		data := map[string]string{}
+		for _, v := range g {
+			data[v.key] = base64.StdEncoding.EncodeToString(v.data)
+		}
+		encoded, err := encode(secret{APIVersion: "v1", Kind: "Secret", Metadata: metadata{Name: name, Namespace: "default"}, Type: resourceSetType, Data: data})
+		if err != nil {
+			return nil, err
+		}
+		files[name+".yaml"] = encoded
+	}
+	return names, nil
 }
 
 func decodeDocument(raw []byte, target *any) error {
@@ -177,6 +190,10 @@ func Check(dir string, expected map[string][]byte) error {
 	if err != nil {
 		return err
 	}
+	return checkDirectoryEntries(dir, expected, entries)
+}
+
+func checkDirectoryEntries(dir string, expected map[string][]byte, entries []os.DirEntry) error {
 	seen := map[string]bool{}
 	for _, e := range entries {
 		if filepath.Ext(e.Name()) != ".yaml" {
@@ -207,19 +224,9 @@ func Check(dir string, expected map[string][]byte) error {
 
 // Write publishes generated files; existing symlinks are refused.
 func Write(dir string, files map[string][]byte) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return errors.New("invalid output directory")
-	}
-	names := make([]string, 0, len(files))
-	for name := range files {
-		if filepath.Base(name) != name || name == "." {
-			return errors.New("invalid generated filename")
-		}
-		names = append(names, name)
+	names, namesErr := prepareOutputDirectory(dir, files)
+	if namesErr != nil {
+		return namesErr
 	}
 	sort.Strings(names)
 	for _, name := range names {
@@ -250,4 +257,22 @@ func Write(dir string, files map[string][]byte) error {
 		}
 	}
 	return nil
+}
+
+func prepareOutputDirectory(dir string, files map[string][]byte) ([]string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("invalid output directory")
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		if filepath.Base(name) != name || name == "." {
+			return nil, errors.New("invalid generated filename")
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
