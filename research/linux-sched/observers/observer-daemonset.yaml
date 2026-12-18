@@ -168,7 +168,6 @@ spec:
         - name: host-cgroup
           hostPath:
             path: /sys/fs/cgroup
-            type: Directory
             type: DirectoryOrCreate
         # Baked at image-bake time. `Directory`, not `DirectoryOrCreate`: an
         # observer without fixtures cannot measure anything, so it should fail

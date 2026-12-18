@@ -24,7 +24,7 @@ MANIFEST="${HERE}/observer-daemonset.yaml"
 KUBECONFIG_PATH="$(workload_kubeconfig)"
 
 run_offline_validation() {
-    uv run python "${HERE}/validate.py"
+    (cd -- "${LINUX_SCHED_DIR}/../.." && go run ./cmd/linux-sched-observer-validate --manifest "${MANIFEST}")
 }
 
 case "${1:-}" in
