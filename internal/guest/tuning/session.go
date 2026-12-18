@@ -82,15 +82,8 @@ var groupName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 var cpuList = regexp.MustCompile(`^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$`)
 
 func valid(r Resource, v json.RawMessage) error {
-	if !json.Valid(v) {
-		return errors.New("invalid tuning value")
-	}
-	if r.Kind == Cgroup || r.Kind == CgroupConfig {
-		if !groupName.MatchString(r.Name) {
-			return errors.New("invalid cgroup name")
-		}
-	} else if r.Name != "" {
-		return errors.New("unexpected resource name")
+	if err := validateTuningResource(r, v); err != nil {
+		return err
 	}
 	switch r.Kind {
 	case Mode:
@@ -122,12 +115,33 @@ func valid(r Resource, v json.RawMessage) error {
 			return err
 		}
 	case Governor:
-		var x GovernorConfig
-		if json.Unmarshal(v, &x) != nil || x.Loaded && (x.IntervalMS <= 0 || x.High <= x.Low || x.Low < 0) {
-			return errors.New("invalid governor state")
+		if err := validateGovernorConfig(v); err != nil {
+			return err
 		}
 	default:
 		return errors.New("unknown tuning resource")
+	}
+	return nil
+}
+
+func validateTuningResource(r Resource, v json.RawMessage) error {
+	if !json.Valid(v) {
+		return errors.New("invalid tuning value")
+	}
+	if r.Kind == Cgroup || r.Kind == CgroupConfig {
+		if !groupName.MatchString(r.Name) {
+			return errors.New("invalid cgroup name")
+		}
+	} else if r.Name != "" {
+		return errors.New("unexpected resource name")
+	}
+	return nil
+}
+
+func validateGovernorConfig(v json.RawMessage) error {
+	var x GovernorConfig
+	if json.Unmarshal(v, &x) != nil || x.Loaded && (x.IntervalMS <= 0 || x.High <= x.Low || x.Low < 0) {
+		return errors.New("invalid governor state")
 	}
 	return nil
 }
@@ -311,6 +325,10 @@ func (r recovery) Inspect(ctx context.Context, record ownership.Record) (owner o
 	if err := json.Unmarshal(record.Before, &b); err != nil {
 		return ownership.Identity{}, false, nil, err
 	}
+	return inspectTuningRecord(r, ctx, &record, &b)
+}
+
+func inspectTuningRecord(r recovery, ctx context.Context, record *ownership.Record, b *before) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
 	if b.BootID != r.s.BootID || record.Action != "tuning/"+string(b.Resource.Kind) {
 		return ownership.Identity{}, false, nil, errors.New("invalid recovery record")
 	}
