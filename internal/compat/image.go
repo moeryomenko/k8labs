@@ -1,0 +1,140 @@
+package compat
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"github.com/moeryomenko/k8labs/internal/config"
+	"github.com/spf13/cobra"
+)
+
+type imageFile struct {
+	Path      string `json:"path"`
+	Present   bool   `json:"present"`
+	SizeBytes *int64 `json:"size_bytes"`
+}
+
+func imageInputs(cmd *cobra.Command) (config.Config, string, string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return config.Config{}, "", "", err
+	}
+	explicit, _ := cmd.Flags().GetString("config")
+	c, _, err := config.Discover(explicit, cwd)
+	if err != nil {
+		return c, "", "", err
+	}
+	if _, err := selectedCluster(cmd, c); err != nil {
+		return c, "", "", err
+	}
+	home, err := os.UserHomeDir()
+	return c, cwd, home, err
+}
+func inspectImage(path string) (imageFile, error) {
+	result := imageFile{Path: path}
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return result, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	if !info.Mode().IsRegular() {
+		return result, fmt.Errorf("image path is not a regular file: %s", path)
+	}
+	size := info.Size()
+	result.Present = true
+	result.SizeBytes = &size
+	return result, nil
+}
+func imageJSON(cmd *cobra.Command) bool {
+	output, _ := cmd.Flags().GetString("output")
+	global, _ := cmd.Flags().GetBool("json")
+	return global || output == "json"
+}
+func imageList(cmd *cobra.Command, args []string) error {
+	started := time.Now()
+	defer timing(cmd, "image list", started)
+	c, cwd, home, err := imageInputs(cmd)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(config.ExpandPath(c.Global.BaseImage, cwd, home))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	names := []string{}
+	for _, e := range entries {
+		if filepath.Ext(e.Name()) == ".qcow2" {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	images := make([]imageFile, 0, len(names))
+	for _, name := range names {
+		v, e := inspectImage(filepath.Join(dir, name))
+		if e != nil {
+			return e
+		}
+		if !v.Present {
+			return fmt.Errorf("image disappeared during inspection: %s", v.Path)
+		}
+		images = append(images, v)
+	}
+	if imageJSON(cmd) {
+		enc := json.NewEncoder(cmd.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			Directory string      `json:"directory"`
+			Images    []imageFile `json:"images"`
+		}{dir, images})
+	}
+	if len(images) == 0 {
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "no images under %s\n", dir)
+		return err
+	}
+	for _, v := range images {
+		if _, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%d bytes)\n", v.Path, *v.SizeBytes); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func imageStatus(cmd *cobra.Command, args []string) error {
+	started := time.Now()
+	defer timing(cmd, "image status", started)
+	c, cwd, home, err := imageInputs(cmd)
+	if err != nil {
+		return err
+	}
+	base, err := inspectImage(config.ExpandPath(c.Global.BaseImage, cwd, home))
+	if err != nil {
+		return err
+	}
+	firmware, err := inspectImage(config.ExpandPath(c.Global.Firmware, cwd, home))
+	if err != nil {
+		return err
+	}
+	if imageJSON(cmd) {
+		enc := json.NewEncoder(cmd.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			BaseImage imageFile `json:"base_image"`
+			Firmware  imageFile `json:"firmware"`
+			BakeImage string    `json:"bake_image"`
+		}{base, firmware, c.Global.Build.BakeImage})
+	}
+	present := func(v imageFile) string {
+		if v.Present {
+			return "present"
+		}
+		return "missing"
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "base image: %s (%s)\nfirmware:   %s (%s)\nbake image: %s\n", base.Path, present(base), firmware.Path, present(firmware), c.Global.Build.BakeImage)
+	return err
+}

@@ -1,0 +1,234 @@
+package compat
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/moeryomenko/k8labs/internal/config"
+	"github.com/moeryomenko/k8labs/internal/snapshot"
+	"github.com/spf13/cobra"
+)
+
+type snapshotSummary struct {
+	ID       string   `json:"id"`
+	Created  uint64   `json:"created_at"`
+	Current  bool     `json:"current"`
+	Size     uint64   `json:"size_bytes"`
+	Status   *string  `json:"status"`
+	Problems []string `json:"problems"`
+}
+type snapshotEntry struct {
+	ID              string   `json:"id"`
+	Created         uint64   `json:"created_at"`
+	Age             uint64   `json:"age_seconds"`
+	Size            uint64   `json:"size_bytes"`
+	Status          *string  `json:"status"`
+	Current         bool     `json:"current"`
+	JournalComplete bool     `json:"journal_complete"`
+	JournalPhase    *string  `json:"journal_phase"`
+	Verified        bool     `json:"verified"`
+	Problems        []string `json:"problems"`
+	PinnedBy        []string `json:"pinned_by"`
+}
+
+func listSnapshots(cmd *cobra.Command, args []string) error {
+	started := time.Now()
+	defer timing(cmd, "snapshot list", started)
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	explicit, _ := cmd.Flags().GetString("config")
+	c, _, err := config.Discover(explicit, cwd)
+	if err != nil {
+		return err
+	}
+	name, err := selectedCluster(cmd, c)
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
+	clusterDir := filepath.Join(store, name)
+	snapDir := filepath.Join(clusterDir, "snapshots")
+	items, err := os.ReadDir(snapDir)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	ids := map[string]bool{}
+	for _, it := range items {
+		if _, err := time.Parse("2006-01-02T15-04-05Z", it.Name()); err == nil {
+			if !it.IsDir() || it.Type()&os.ModeSymlink != 0 {
+				return fmt.Errorf("snapshot error: snapshot %s is not a real directory", it.Name())
+			}
+			ids[it.Name()] = true
+		}
+	}
+	currentDesc := "there is no `current` link"
+	var current *string
+	link := filepath.Join(clusterDir, "current")
+	if info, e := os.Lstat(link); e == nil {
+		if info.Mode()&os.ModeSymlink == 0 {
+			currentDesc = fmt.Sprintf("%s exists but is not a symlink", link)
+		} else {
+			target, e := os.Readlink(link)
+			if e != nil {
+				return e
+			}
+			id := filepath.Base(target)
+			if ids[id] && filepath.Clean(filepath.Join(clusterDir, target)) == filepath.Join(snapDir, id) {
+				current = &id
+				currentDesc = fmt.Sprintf("`current` -> %s (%s)", target, id)
+			} else {
+				currentDesc = fmt.Sprintf("`current` is dangling: %s (%q is not a published snapshot)", target, id)
+			}
+		}
+	} else if !os.IsNotExist(e) {
+		return e
+	}
+	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
+	pins := snapshot.ScanPins(snapDir, []string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")}, ids)
+	entries := make([]snapshotEntry, 0, len(ids))
+	summaries := make([]snapshotSummary, 0, len(ids))
+	now := uint64(time.Now().Unix())
+	for id := range ids {
+		entry := snapshotEntry{ID: id, Current: current != nil && *current == id, Problems: []string{}, PinnedBy: []string{}}
+		for _, pin := range pins.Pins {
+			if pin.Snapshot == id {
+				entry.PinnedBy = append(entry.PinnedBy, pin.Overlay)
+			}
+		}
+		t, _ := time.Parse("2006-01-02T15-04-05Z", id)
+		entry.Created = uint64(t.Unix())
+		m, j, e := snapshot.ReadPublished(store, name, id)
+		if e != nil {
+			entry.Problems = append(entry.Problems, e.Error())
+		} else {
+			entry.Created = m.CreatedAt
+			entry.Status = &m.Status
+			for _, f := range m.Files {
+				entry.Size += f.Size
+			}
+			if e = snapshot.VerifySnapshot(store, name, id); e != nil {
+				entry.Problems = append(entry.Problems, e.Error())
+			} else {
+				entry.Verified = true
+			}
+			entry.JournalPhase = &j.Phase
+			entry.JournalComplete = j.Phase == "complete"
+			if len(m.Dependencies) > 0 && string(m.Dependencies) != "null" && string(m.Dependencies) != "[]" {
+				entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
+			}
+		}
+		if entry.Created < now {
+			entry.Age = now - entry.Created
+		}
+		entries = append(entries, entry)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Created > entries[j].Created })
+	for _, e := range entries {
+		summaries = append(summaries, snapshotSummary{e.ID, e.Created, e.Current, e.Size, e.Status, e.Problems})
+	}
+	dangling := make([]string, 0, len(pins.Dangling))
+	for _, p := range pins.Dangling {
+		dangling = append(dangling, fmt.Sprintf("%s -> %s (no published snapshot)", p.Overlay, p.Backing))
+	}
+	report := struct {
+		Cluster         string            `json:"cluster"`
+		Current         *string           `json:"current"`
+		CurrentLink     string            `json:"current_link"`
+		Snapshots       []snapshotSummary `json:"snapshots"`
+		Entries         []snapshotEntry   `json:"entries"`
+		Dangling        []string          `json:"dangling_overlays"`
+		OverlayProblems []string          `json:"overlay_problems"`
+	}{name, current, currentDesc, summaries, entries, dangling, pins.Problems}
+	output, _ := cmd.Flags().GetString("output")
+	wantJSON, _ := cmd.Flags().GetBool("json")
+	if output != "" && output != "table" && output != "json" {
+		return fmt.Errorf("invalid output %q", output)
+	}
+	if output == "json" || wantJSON {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		encoder.SetEscapeHTML(false)
+		return encoder.Encode(report)
+	}
+	if len(entries) == 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "no snapshots for %s under %s\n", name, store)
+		if current != nil || currentDesc != "there is no `current` link" {
+			fmt.Fprintf(cmd.OutOrStdout(), "  warning: %s\n", currentDesc)
+		}
+		return nil
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "%d snapshot(s) for %s under %s\n", len(entries), name, store)
+	fmt.Fprintf(cmd.OutOrStdout(), "    %-21s  %-18s  %10s  %10s  NOTES\n", "SNAPSHOT", "STATUS", "SIZE", "AGE")
+	for _, e := range entries {
+		status := "unreadable"
+		if e.Status != nil {
+			status = *e.Status
+			if status == "complete" && (!e.JournalComplete || !e.Verified || len(e.Problems) > 0) {
+				status += " (untrusted)"
+			}
+		}
+		var notes []string
+		mark := " "
+		if e.Current {
+			mark = "*"
+			notes = append(notes, "current")
+		}
+		if len(e.PinnedBy) > 0 {
+			notes = append(notes, fmt.Sprintf("pinned by %d overlay(s)", len(e.PinnedBy)))
+		}
+		if !e.JournalComplete {
+			if e.JournalPhase == nil {
+				notes = append(notes, "journal unreadable")
+			} else {
+				notes = append(notes, "journal "+*e.JournalPhase)
+			}
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "  %s %-21s  %-18s  %10s  %10s  %s\n", mark, e.ID, status, formatBytes(e.Size), formatAge(e.Age), strings.Join(notes, ", "))
+		for _, p := range e.Problems {
+			fmt.Fprintf(cmd.OutOrStdout(), "        - %s\n", p)
+		}
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), "* marks the restore point `current` names")
+	fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", currentDesc)
+	for _, p := range append(dangling, pins.Problems...) {
+		fmt.Fprintf(cmd.OutOrStdout(), "  warning: overlay %s\n", p)
+	}
+	return nil
+}
+
+func formatAge(s uint64) string {
+	if s >= 86400 {
+		return fmt.Sprintf("%dd %dh", s/86400, (s%86400)/3600)
+	}
+	if s >= 3600 {
+		return fmt.Sprintf("%dh %dm", s/3600, (s%3600)/60)
+	}
+	if s >= 60 {
+		return fmt.Sprintf("%dm %ds", s/60, s%60)
+	}
+	return fmt.Sprintf("%ds", s)
+}
+func formatBytes(n uint64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
+	v := float64(n)
+	i := 0
+	for v >= 1024 && i < len(units)-1 {
+		v /= 1024
+		i++
+	}
+	return fmt.Sprintf("%.1f %s", v, units[i])
+}
