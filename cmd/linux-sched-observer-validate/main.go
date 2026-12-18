@@ -4,15 +4,17 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"go.yaml.in/yaml/v3"
 	"io"
-	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
 	"os"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"go.yaml.in/yaml/v3"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 )
 
 var allowed = map[string]bool{"/sys/kernel/tracing": true, "/sys/kernel/btf": true, "/boot": true, "/lib/modules": true, "/usr/src/kernels": true, "/var/tmp/linux-sched": true, "/var/lib/linux-sched/fixtures": true, "/var/lib/linux-sched/bin": true, "/sys/fs/cgroup": true}
@@ -24,7 +26,7 @@ func validate(raw []byte, allowNetwork bool) error {
 	for {
 		var data map[string]any
 		err := dec.Decode(&data)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

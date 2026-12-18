@@ -2,13 +2,15 @@ package main
 
 import (
 	"bytes"
-	"go.yaml.in/yaml/v3"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func containers(t *testing.T, data string) []map[string]any {
@@ -18,7 +20,7 @@ func containers(t *testing.T, data string) []map[string]any {
 	for {
 		var d map[string]any
 		err := dec.Decode(&d)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

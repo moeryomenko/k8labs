@@ -2,13 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"go.yaml.in/yaml/v3"
 	"io"
-	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
 	"regexp"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 )
 
 var digestImage = regexp.MustCompile(`@sha256:[a-f0-9]{64}$`)
@@ -20,7 +22,7 @@ func validateDaemonset(text string) error {
 		return err
 	}
 	var extra any
-	if err := dec.Decode(&extra); err != io.EOF {
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("daemonset must contain one document")
 	}
 	b, err := json.Marshal(raw)

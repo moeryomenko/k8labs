@@ -4,10 +4,11 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 func check(root string) error {

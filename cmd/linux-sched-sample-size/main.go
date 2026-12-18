@@ -5,10 +5,9 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 	"io"
 	"math"
 	"os"
@@ -16,6 +15,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 )
 
 type key struct{ workload, metric, direction string }
@@ -71,7 +73,7 @@ func build(data []byte) (map[string]any, error) {
 	groups := map[key]map[string]map[string]float64{}
 	for {
 		row, err := r.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
