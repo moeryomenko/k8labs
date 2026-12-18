@@ -1,0 +1,80 @@
+package cpulimits
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strconv"
+)
+
+// ExportSummary emits the versioned historical synthetic compatibility shape.
+func ExportSummary(cells []Cell, contrasts []Contrast) map[string]any {
+	rows := make([]any, 0, len(cells))
+	for _, c := range cells {
+		metrics := map[string]any{"synthetic": true}
+		for k, v := range c.Metrics {
+			metrics[k] = v
+		}
+		params := map[string]any{"synthetic": true}
+		for k, v := range c.CgroupParameters {
+			params[k] = v
+		}
+		rows = append(rows, map[string]any{"block_id": c.BlockID, "cell_id": c.CellID, "workload": c.Workload, "policy": c.Policy, "condition": c.Condition, "cpu_usage_seconds": c.CPUUsage, "quota_utilization": c.QuotaUtilization, "throttled_period_ratio": c.ThrottledRatio, "throttled_time_seconds": c.ThrottledTime, "psi_some_seconds": c.PSISome, "psi_full_seconds": c.PSIFull, "throughput": c.Throughput, "latency_p99_ms": c.Latency, "metrics": metrics, "cgroup_parameters": params, "synthetic": true})
+	}
+	results := make([]any, 0, len(contrasts))
+	for _, c := range contrasts {
+		b, _ := json.Marshal(c)
+		m := map[string]any{}
+		_ = json.Unmarshal(b, &m)
+		m["synthetic"] = true
+		if c.Estimate != nil {
+			m["oriented"] = true
+		}
+		results = append(results, m)
+	}
+	return map[string]any{"protocol": "cpu-limits-v1", "phase": "confirmatory", "cells": rows, "contrasts": results, "incomplete_cells": []any{}, "synthetic": true}
+}
+func ExportSizing(s SizingResult) map[string]any {
+	b, _ := json.Marshal(s)
+	m := map[string]any{}
+	_ = json.Unmarshal(b, &m)
+	m["synthetic"] = true
+	for _, raw := range m["scenarios"].([]any) {
+		raw.(map[string]any)["synthetic"] = true
+	}
+	return m
+}
+
+// WriteSummaryCSV emits the historical column order, including synthetic label.
+func WriteSummaryCSV(w io.Writer, cells []Cell) error {
+	writer := csv.NewWriter(w)
+	if err := writer.Write([]string{"block_id", "cell_id", "workload", "policy", "condition", "cpu_usage_seconds", "quota_utilization", "throttled_period_ratio", "throttled_time_seconds", "psi_some_seconds", "psi_full_seconds", "throughput", "latency_p99_ms", "cgroup_parameters", "synthetic"}); err != nil {
+		return err
+	}
+	number := func(v *float64) string {
+		if v == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*v, 'g', -1, 64)
+	}
+	for _, c := range cells {
+		params := map[string]any{"synthetic": true}
+		for k, v := range c.CgroupParameters {
+			params[k] = v
+		}
+		b, err := json.Marshal(params)
+		if err != nil {
+			return err
+		}
+		row := []string{c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition, number(c.CPUUsage), number(c.QuotaUtilization), number(c.ThrottledRatio), number(c.ThrottledTime), number(c.PSISome), number(c.PSIFull), number(c.Throughput), number(c.Latency), string(b), "true"}
+		if err = writer.Write(row); err != nil {
+			return err
+		}
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return fmt.Errorf("write summary CSV: %w", err)
+	}
+	return nil
+}

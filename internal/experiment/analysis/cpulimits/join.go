@@ -1,0 +1,217 @@
+// Package cpulimits joins synthetic CPU-limits evidence by run, block and cell.
+package cpulimits
+
+import (
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"sort"
+	"strconv"
+)
+
+type Cell struct {
+	Phase            string             `json:"phase"`
+	RunID            string             `json:"run_id"`
+	BlockID          string             `json:"block_id"`
+	CellID           string             `json:"cell_id"`
+	Workload         string             `json:"workload"`
+	Policy           string             `json:"policy"`
+	Condition        string             `json:"condition"`
+	Metrics          map[string]float64 `json:"metrics"`
+	CgroupDeltas     map[string]float64 `json:"cgroup_deltas"`
+	CgroupParameters map[string]string  `json:"cgroup_parameters"`
+	Throughput       *float64           `json:"throughput"`
+	Latency          *float64           `json:"latency_p99_ms"`
+	CPUUsage         *float64           `json:"cpu_usage_seconds"`
+	ThrottledRatio   *float64           `json:"throttled_period_ratio"`
+	ThrottledTime    *float64           `json:"throttled_time_seconds"`
+	PSISome          *float64           `json:"psi_some_seconds"`
+	PSIFull          *float64           `json:"psi_full_seconds"`
+	QuotaUtilization *float64           `json:"quota_utilization"`
+	Synthetic        bool               `json:"synthetic"`
+}
+type key struct{ run, block, cell string }
+
+func read(r io.Reader, required []string) ([]map[string]string, error) {
+	reader := csv.NewReader(r)
+	header, e := reader.Read()
+	if e != nil {
+		return nil, e
+	}
+	indices := map[string]int{}
+	for i, h := range header {
+		if _, ok := indices[h]; ok {
+			return nil, fmt.Errorf("duplicate column %s", h)
+		}
+		indices[h] = i
+	}
+	for _, h := range required {
+		if _, ok := indices[h]; !ok {
+			return nil, fmt.Errorf("missing column %s", h)
+		}
+	}
+	result := []map[string]string{}
+	for {
+		v, e := reader.Read()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			return nil, e
+		}
+		row := map[string]string{}
+		for i, h := range header {
+			row[h] = v[i]
+		}
+		if row["protocol"] != "cpu-limits-v1" || row["synthetic"] != "true" {
+			return nil, errors.New("only synthetic cpu-limits-v1 evidence is supported")
+		}
+		result = append(result, row)
+	}
+	return result, nil
+}
+func rowKey(r map[string]string) key { return key{r["run_id"], r["block_id"], r["cell_id"]} }
+func numeric(s string) (float64, error) {
+	v, e := strconv.ParseFloat(s, 64)
+	if e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0, errors.New("invalid numeric evidence")
+	}
+	return v, nil
+}
+
+// Join refuses missing, duplicated, foreign or non-synthetic evidence.
+func Join(blocks, metrics, cgroups io.Reader) ([]Cell, error) {
+	return JoinPhase(blocks, metrics, cgroups, "confirmatory")
+}
+
+func JoinPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error) {
+	if phase != "pilot" && phase != "confirmatory" {
+		return nil, errors.New("unsupported phase")
+	}
+	b, e := read(blocks, []string{"protocol", "synthetic", "run_id", "block_id", "cell_id", "phase", "status", "workload", "policy", "condition"})
+	if e != nil {
+		return nil, e
+	}
+	m, e := read(metrics, []string{"protocol", "synthetic", "run_id", "block_id", "cell_id", "metric", "timestamp", "value"})
+	if e != nil {
+		return nil, e
+	}
+	c, e := read(cgroups, []string{"protocol", "synthetic", "run_id", "block_id", "cell_id", "level", "window", "key", "value"})
+	if e != nil {
+		return nil, e
+	}
+	for _, rows := range [][]map[string]string{m, c} {
+		for _, row := range rows {
+			if sourcePhase, present := row["phase"]; present && sourcePhase != phase {
+				return nil, errors.New("evidence phase does not match analysis")
+			}
+		}
+	}
+	cells := map[key]*Cell{}
+	for _, r := range b {
+		k := rowKey(r)
+		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r["phase"] != phase || r["status"] != "complete" {
+			return nil, errors.New("invalid, duplicate or incomplete cell")
+		}
+		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r["workload"], Policy: r["policy"], Condition: r["condition"], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: true}
+	}
+	times := map[key]map[string]string{}
+	for _, r := range m {
+		k := rowKey(r)
+		cell := cells[k]
+		if cell == nil || r["metric"] == "" {
+			return nil, errors.New("metric references unknown cell")
+		}
+		v, e := numeric(r["value"])
+		if e != nil {
+			return nil, e
+		}
+		if times[k] == nil {
+			times[k] = map[string]string{}
+		}
+		old, ok := times[k][r["metric"]]
+		if !ok || r["timestamp"] >= old {
+			times[k][r["metric"]] = r["timestamp"]
+			cell.Metrics[r["metric"]] = v
+		}
+	}
+	byLevel := map[key]map[string][]map[string]string{}
+	for _, r := range c {
+		k := rowKey(r)
+		if cells[k] == nil {
+			return nil, errors.New("cgroup references unknown cell")
+		}
+		if byLevel[k] == nil {
+			byLevel[k] = map[string][]map[string]string{}
+		}
+		byLevel[k][r["level"]] = append(byLevel[k][r["level"]], r)
+	}
+	out := make([]Cell, 0, len(cells))
+	for k, cell := range cells {
+		if len(cell.Metrics) == 0 {
+			return nil, errors.New("cell missing metrics")
+		}
+		var selected []map[string]string
+		for _, level := range []string{"container_leaf", "container_scope", "pod_slice"} {
+			if len(byLevel[k][level]) > 0 {
+				selected = byLevel[k][level]
+				break
+			}
+		}
+		if len(selected) == 0 {
+			return nil, errors.New("cell missing cgroup evidence")
+		}
+		values := map[string]map[string]float64{}
+		for _, r := range selected {
+			if (r["key"] == "cpu.weight" || r["key"] == "cpu.max.quota" || r["key"] == "cpu.max.period") && (r["window"] == "start" || r["window"] == "end") {
+				cell.CgroupParameters[r["key"]] = r["value"]
+			}
+			if r["key"] == "cpu.max.quota" && r["value"] == "max" {
+				continue
+			}
+			v, e := numeric(r["value"])
+			if e != nil {
+				return nil, e
+			}
+			if values[r["key"]] == nil {
+				values[r["key"]] = map[string]float64{}
+			}
+			if _, ok := values[r["key"]][r["window"]]; ok {
+				return nil, errors.New("duplicate cgroup sample")
+			}
+			values[r["key"]][r["window"]] = v
+		}
+		for name, w := range values {
+			if v, ok := w["measurement_delta"]; ok {
+				cell.CgroupDeltas[name] = v
+				continue
+			}
+			start, haveStart := w["start"]
+			end, haveEnd := w["end"]
+			if haveStart && haveEnd {
+				if end < start && name != "cpu.weight" && name != "cpu.max.quota" && name != "cpu.max.period" {
+					return nil, errors.New("counter reset")
+				}
+				if end >= start {
+					cell.CgroupDeltas[name] = end - start
+				}
+			}
+		}
+		if err := summarize(cell); err != nil {
+			return nil, err
+		}
+		out = append(out, *cell)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].RunID != out[j].RunID {
+			return out[i].RunID < out[j].RunID
+		}
+		if out[i].BlockID != out[j].BlockID {
+			return out[i].BlockID < out[j].BlockID
+		}
+		return out[i].CellID < out[j].CellID
+	})
+	return out, nil
+}

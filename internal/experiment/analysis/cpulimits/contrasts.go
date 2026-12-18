@@ -1,0 +1,169 @@
+package cpulimits
+
+import (
+	"errors"
+	"math"
+	"sort"
+)
+
+type Contrast struct {
+	Family            string   `json:"family"`
+	Workload          string   `json:"workload"`
+	Metric            string   `json:"metric"`
+	Control           string   `json:"control"`
+	Treatment         string   `json:"treatment"`
+	Condition         string   `json:"condition"`
+	Margin            float64  `json:"margin"`
+	PlannedFamilySize int      `json:"planned_family_size"`
+	PairedBlocks      []string `json:"paired_blocks"`
+	MissingBlocks     []string `json:"missing_blocks"`
+	Decision          string   `json:"decision"`
+	Estimate          *float64 `json:"estimate"`
+	CILow             *float64 `json:"ci_low"`
+	CIHigh            *float64 `json:"ci_high"`
+	PValue            *float64 `json:"p_value,omitempty"`
+	HolmThreshold     *float64 `json:"holm_threshold,omitempty"`
+	HolmRejected      *bool    `json:"holm_rejected,omitempty"`
+}
+type family struct {
+	name, control, treatment, condition string
+	margin                              float64
+	size                                int
+}
+
+// Analyze computes synthetic complete-pair summaries with planned-family Holm correction.
+func Analyze(cells []Cell) ([]Contrast, error) {
+	if err := validateCells(cells, "confirmatory"); err != nil {
+		return nil, err
+	}
+	families := []family{{"limit_effect", "fit", "burstable-low", "solo", 0.05, 4}, {"request_weight", "request-high", "request-low", "contention", 0.05, 4}, {"guaranteed_vs_burstable", "burstable-low", "guaranteed-low", "contention", 0.05, 4}, {"throttle_gap", "fit", "burstable-low", "solo", 0.1, 8}}
+	workloads := map[string]bool{}
+	seen := map[string]bool{}
+	for _, c := range cells {
+		if !c.Synthetic || c.Phase != "confirmatory" || c.BlockID == "" || c.CellID == "" {
+			return nil, errors.New("invalid synthetic cell")
+		}
+		id := c.RunID + "/" + c.BlockID + "/" + c.CellID
+		if seen[id] {
+			return nil, errors.New("duplicate cell")
+		}
+		seen[id] = true
+		workloads[c.Workload] = true
+	}
+	names := []string{}
+	for n := range workloads {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := []Contrast{}
+	for _, f := range families {
+		start := len(out)
+		for _, workload := range names {
+			c := Contrast{Family: f.name, Workload: workload, Metric: "throughput", Control: f.control, Treatment: f.treatment, Condition: f.condition, Margin: f.margin, PlannedFamilySize: f.size, PairedBlocks: []string{}, MissingBlocks: []string{}, Decision: "incomplete"}
+			ctrl := map[string]*float64{}
+			treat := map[string]*float64{}
+			lower := false
+			for _, cell := range cells {
+				if cell.Workload != workload || cell.Condition != f.condition {
+					continue
+				}
+				value := cell.Throughput
+				if f.name == "throttle_gap" {
+					c.Metric = "throttled_period_ratio"
+					value = cell.ThrottledRatio
+				} else if (workload == "io-bound" || workload == "hybrid") && cell.Latency != nil {
+					c.Metric = "latency_p99_ms"
+					value = cell.Latency
+					lower = true
+				}
+				if cell.Policy == f.control {
+					ctrl[cell.BlockID] = value
+				}
+				if cell.Policy == f.treatment {
+					treat[cell.BlockID] = value
+				}
+			}
+			blockset := map[string]bool{}
+			for k := range ctrl {
+				blockset[k] = true
+			}
+			for k := range treat {
+				blockset[k] = true
+			}
+			blocks := []string{}
+			for b := range blockset {
+				blocks = append(blocks, b)
+			}
+			sort.Strings(blocks)
+			logs := []float64{}
+			for _, b := range blocks {
+				a, aok := ctrl[b]
+				z, zok := treat[b]
+				if !aok || !zok || a == nil || z == nil {
+					c.MissingBlocks = append(c.MissingBlocks, b)
+					continue
+				}
+				if *a <= 0 || *z <= 0 {
+					return nil, errors.New("nonpositive paired value")
+				}
+				v := math.Log(*z / *a)
+				if lower {
+					v = -v
+				}
+				logs = append(logs, v)
+				c.PairedBlocks = append(c.PairedBlocks, b)
+			}
+			if len(c.MissingBlocks) == 0 && len(logs) >= 3 {
+				mean := 0.0
+				for _, v := range logs {
+					mean += v
+				}
+				mean /= float64(len(logs))
+				variance := 0.0
+				for _, v := range logs {
+					variance += (v - mean) * (v - mean)
+				}
+				se := math.Sqrt(variance / float64(len(logs)-1) / float64(len(logs)))
+				half := studentQuantile(.975, len(logs)-1) * se
+				est, low, high := math.Exp(mean), math.Exp(mean-half), math.Exp(mean+half)
+				c.Estimate, c.CILow, c.CIHigh = &est, &low, &high
+				p := 1.0
+				if se == 0 && mean != 0 {
+					p = 0
+				} else if se > 0 {
+					p = 2 * (1 - studentCDF(math.Abs(mean/se), len(logs)-1))
+				}
+				c.PValue = &p
+				c.Decision = "inconclusive"
+			}
+			out = append(out, c)
+		}
+		order := []int{}
+		for i := start; i < len(out); i++ {
+			if out[i].PValue != nil {
+				order = append(order, i)
+			}
+		}
+		sort.SliceStable(order, func(i, j int) bool { return *out[order[i]].PValue < *out[order[j]].PValue })
+		stopped := false
+		for rank, index := range order {
+			c := &out[index]
+			threshold := 0.05 / float64(f.size-rank)
+			reject := !stopped && *c.PValue <= threshold
+			if !reject {
+				stopped = true
+			}
+			c.HolmThreshold = &threshold
+			c.HolmRejected = &reject
+			band := math.Log(1 + f.margin)
+			if reject && *c.Estimate >= 1+f.margin {
+				c.Decision = "improvement"
+			} else if reject && *c.Estimate <= 1/(1+f.margin) {
+				c.Decision = "regression"
+			} else if math.Log(*c.CILow) >= -band && math.Log(*c.CIHigh) <= band {
+				c.Decision = "equivalent"
+			}
+		}
+	}
+	return out, nil
+}
