@@ -19,8 +19,12 @@ import (
 const source = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
 const image = "registry.fedoraproject.org/fedora@sha256:10667e171df877cedd245b7065238143e09eaae7da4656d3e62eb7c094378011"
 
-var required = []string{"CONFIG_SCHED_CLASS_EXT", "CONFIG_BPF_SYSCALL", "CONFIG_BPF_JIT", "CONFIG_DEBUG_INFO_BTF", "CONFIG_CGROUPS", "CONFIG_CGROUP_SCHED", "CONFIG_CFS_BANDWIDTH", "CONFIG_FAIR_GROUP_SCHED", "CONFIG_DEBUG_FS", "CONFIG_PREEMPT_DYNAMIC", "CONFIG_EFI_STUB", "CONFIG_MODULE_SIG"}
-var rpms = []string{"kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra"}
+func requiredConfig() []string {
+	return []string{"CONFIG_SCHED_CLASS_EXT", "CONFIG_BPF_SYSCALL", "CONFIG_BPF_JIT", "CONFIG_DEBUG_INFO_BTF", "CONFIG_CGROUPS", "CONFIG_CGROUP_SCHED", "CONFIG_CFS_BANDWIDTH", "CONFIG_FAIR_GROUP_SCHED", "CONFIG_DEBUG_FS", "CONFIG_PREEMPT_DYNAMIC", "CONFIG_EFI_STUB", "CONFIG_MODULE_SIG"}
+}
+func requiredRPMs() []string {
+	return []string{"kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra"}
+}
 
 func configDigest(fragment []byte) string {
 	s := strings.ReplaceAll(string(fragment), "\r\n", "\n")
@@ -55,17 +59,8 @@ func check(root string) error {
 	if err != nil {
 		return err
 	}
-	enabled := map[string]bool{}
-	for _, line := range strings.Split(string(b), "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if ok && strings.TrimSpace(value) == "y" {
-			enabled[strings.TrimSpace(key)] = true
-		}
-	}
-	for _, k := range required {
-		if !enabled[k] {
-			return fmt.Errorf("config fragment does not enable %s", k)
-		}
+	if err := checkRequiredConfig(b); err != nil {
+		return err
 	}
 	actualConfigDigest := configDigest(b)
 	if _, err = nvr(source, b); err != nil {
@@ -75,18 +70,7 @@ func check(root string) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range rpms {
-		found := false
-		for _, line := range strings.Split(string(attrs), "\n") {
-			if strings.Contains(line, name+"-") && strings.Contains(line, "filter=lfs") {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("missing Git LFS tracking for %s", name)
-		}
-	}
-	if err = lfs(root); err != nil {
+	if err := checkRPMTracking(root, attrs); err != nil {
 		return err
 	}
 	provisioner, err := os.ReadFile(filepath.Join(root, "packer", "scripts", "01-configure-system.sh"))
@@ -110,7 +94,7 @@ func check(root string) error {
 			Source string `yaml:"source_commit"`
 			Image  string `yaml:"fedora_image"`
 		}
-		if err = yaml.Unmarshal(b, &v); err != nil {
+		if err := yaml.Unmarshal(b, &v); err != nil {
 			return err
 		}
 		if v.Source != "" && v.Source != source {
@@ -165,6 +149,40 @@ func check(root string) error {
 	}
 	return nil
 }
+
+func checkRequiredConfig(b []byte) error {
+	enabled := map[string]bool{}
+	for _, line := range strings.Split(string(b), "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if ok && strings.TrimSpace(value) == "y" {
+			enabled[strings.TrimSpace(key)] = true
+		}
+	}
+	for _, k := range requiredConfig() {
+		if !enabled[k] {
+			return fmt.Errorf("config fragment does not enable %s", k)
+		}
+	}
+	return nil
+}
+
+func checkRPMTracking(root string, attrs []byte) error {
+	for _, name := range requiredRPMs() {
+		found := false
+		for _, line := range strings.Split(string(attrs), "\n") {
+			if strings.Contains(line, name+"-") && strings.Contains(line, "filter=lfs") {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("missing Git LFS tracking for %s", name)
+		}
+	}
+	if err := lfs(root); err != nil {
+		return err
+	}
+	return nil
+}
 func run(args []string, root string, out io.Writer) error {
 	fs := flag.NewFlagSet("kernel-build-harness", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -181,21 +199,26 @@ func run(args []string, root string, out io.Writer) error {
 		return fmt.Errorf("unexpected arguments")
 	}
 	if *write {
-		path := filepath.Join(root, ".gitattributes")
-		info, err := os.Lstat(path)
+		repo, err := os.OpenRoot(root)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = repo.Close() }()
+		const path = ".gitattributes"
+		info, err := repo.Lstat(path)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		if err == nil && (!info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
 			return fmt.Errorf("gitattributes is not a regular file")
 		}
-		existing, err := os.ReadFile(path)
+		existing, err := repo.ReadFile(path)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		text := string(existing)
 		var additions strings.Builder
-		for _, name := range rpms {
+		for _, name := range requiredRPMs() {
 			pattern := name + "-*.rpm"
 			found := false
 			for _, line := range strings.Split(text, "\n") {
@@ -212,7 +235,7 @@ func run(args []string, root string, out io.Writer) error {
 			}
 		}
 		if additions.Len() > 0 {
-			if len(text) > 0 && !strings.HasSuffix(text, "\n") {
+			if text != "" && !strings.HasSuffix(text, "\n") {
 				text += "\n"
 			}
 			text += additions.String()
@@ -220,7 +243,7 @@ func run(args []string, root string, out io.Writer) error {
 			if info != nil {
 				mode = info.Mode().Perm()
 			}
-			if err := os.WriteFile(path, []byte(text), mode); err != nil {
+			if err := repo.WriteFile(path, []byte(text), mode); err != nil {
 				return err
 			}
 		}

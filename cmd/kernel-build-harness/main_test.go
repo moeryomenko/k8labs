@@ -12,6 +12,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+const writeAttributesFlag = "--write-gitattributes"
+
 func TestNVRAndPinnedSource(t *testing.T) {
 	b, err := os.ReadFile("../../configs/fedora-44-kernel.config-fragment")
 	if err != nil {
@@ -33,13 +35,14 @@ func TestNVRAndPinnedSource(t *testing.T) {
 		t.Fatal("normalization differs")
 	}
 }
+
 func TestWriteAttributesOnlyInExplicitRoot(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, ".gitattributes"), []byte("unrelated filter=custom\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"--write-gitattributes"}, root, &out); err != nil {
+	if err := run([]string{writeAttributesFlag}, root, &out); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
@@ -49,12 +52,13 @@ func TestWriteAttributesOnlyInExplicitRoot(t *testing.T) {
 	if !strings.Contains(string(b), "unrelated filter=custom\n") {
 		t.Fatal("unrelated attributes lost")
 	}
-	for _, name := range rpms {
+	for _, name := range requiredRPMs() {
 		if !strings.Contains(string(b), name+"-*.rpm filter=lfs") {
 			t.Fatal(string(b))
 		}
 	}
 }
+
 func TestLFSUnavailableIsFailClosed(t *testing.T) {
 	t.Setenv("K8LABS_LFS_AVAILABLE", "0")
 	var out bytes.Buffer
@@ -85,6 +89,7 @@ func TestHashVerificationAndForbiddenOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestReproducibleRecipePins(t *testing.T) {
 	env := map[string]string{tarOptionsEnv: "--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name", "KBUILD_BUILD_TIMESTAMP": "Mon Oct 19 00:00:00 UTC 2026", "KBUILD_BUILD_USER": "k8labs", "KBUILD_BUILD_HOST": "k8labs-build"}
 	if err := validateRecipe(env, "%_buildtime 1792368000"); err != nil {
@@ -106,7 +111,7 @@ func TestAttributesConflictIsPreserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"--write-gitattributes"}, root, &out); err == nil {
+	if err := run([]string{writeAttributesFlag}, root, &out); err == nil {
 		t.Fatal("conflicting rule accepted")
 	}
 	after, err := os.ReadFile(p)
@@ -152,7 +157,7 @@ func TestCheckRejectsChangedLockedNVR(t *testing.T) {
 		t.Fatal(err)
 	}
 	var attrs strings.Builder
-	for _, name := range rpms {
+	for _, name := range requiredRPMs() {
 		fmt.Fprintf(&attrs, "%s-*.rpm filter=lfs\n", name)
 	}
 	if err := os.WriteFile(filepath.Join(root, ".gitattributes"), []byte(attrs.String()), 0o600); err != nil {
@@ -231,11 +236,11 @@ func TestRecordedKernelLockAndReleasePolicy(t *testing.T) {
 	if err = validateRecipe(env, doc.Recipe.Macro); err != nil {
 		t.Fatal(err)
 	}
-	if len(rpms) != 4 {
-		t.Fatalf("runtime RPM count %d", len(rpms))
+	if len(requiredRPMs()) != 4 {
+		t.Fatalf("runtime RPM count %d", len(requiredRPMs()))
 	}
 	want := map[string]bool{"kernel-core": true, "kernel-modules": true, "kernel-modules-core": true, "kernel-modules-extra": true}
-	for _, name := range rpms {
+	for _, name := range requiredRPMs() {
 		if !want[name] {
 			t.Fatalf("unexpected RPM %s", name)
 		}
@@ -243,5 +248,23 @@ func TestRecordedKernelLockAndReleasePolicy(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatal(want)
+	}
+}
+
+func TestWriteAttributesRejectsSymlink(t *testing.T) {
+	root, outside := t.TempDir(), filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("sentinel\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, ".gitattributes")); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{writeAttributesFlag}, root, &out); err == nil {
+		t.Fatal("accepted symlinked attributes")
+	}
+	data, err := os.ReadFile(outside)
+	if err != nil || string(data) != "sentinel\n" {
+		t.Fatalf("outside file changed: %q %v", data, err)
 	}
 }
