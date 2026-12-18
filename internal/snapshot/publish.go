@@ -16,9 +16,10 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/ownership"
 	"github.com/moeryomenko/k8labs/internal/reconcile"
-	"golang.org/x/sys/unix"
 )
 
 type PublicationRequest struct {

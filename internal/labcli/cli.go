@@ -10,10 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/config"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/moeryomenko/k8labs/internal/config"
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func validSnapshot(s string) bool {

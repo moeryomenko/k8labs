@@ -9,8 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/config"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/moeryomenko/k8labs/internal/config"
 )
 
 func lookup(m map[string]any, keys ...string) any {

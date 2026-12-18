@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/ownership"
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -24,6 +23,8 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	crclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
 // This opt-in test starts two disposable control planes. It never uses the

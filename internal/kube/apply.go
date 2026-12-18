@@ -9,11 +9,12 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/moeryomenko/k8labs/internal/ownership"
-	"github.com/moeryomenko/k8labs/internal/reconcile"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/moeryomenko/k8labs/internal/ownership"
+	"github.com/moeryomenko/k8labs/internal/reconcile"
 )
 
 // ApplyRequest applies only an existing, exactly identified resource. The

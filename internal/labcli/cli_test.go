@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"github.com/spf13/cobra"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func TestPlansAndFailClosed(t *testing.T) {
