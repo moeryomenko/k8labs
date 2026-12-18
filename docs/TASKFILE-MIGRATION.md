@@ -1,14 +1,11 @@
-# Taskfile retirement
+# Historical Taskfile mapping
 
-`Taskfile.yml` is replaced by the `k8labs` binary. This document records the
-mapping, so an operator who knows the Task targets can find the CLI command,
-and so a reviewer can confirm that nothing was dropped silently.
-
-The CLI is the single entry point for the lab: it creates, snapshots, restores,
-and destroys clusters, manages the HostAgent and the host network, verifies the
-artifact cache, and builds the workload image. `research/Taskfile.yml` and
-`research/cpu-limits/Taskfile.yml` are experiment series with their own build
-recipes; they are included by the retired root Taskfile and stay as they are.
+This table records the historical mapping of retired Task targets, not a claim
+that the Go CLI currently performs every listed operation. Live lifecycle
+writes remain guarded or unavailable; consult [GO-MIGRATION.md](GO-MIGRATION.md)
+for current scope. The original
+[revision 5ac6e73](https://github.com/moeryomenko/k8labs/tree/5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed)
+preserves the historical implementation. Research Taskfiles remain separate.
 
 ## Cluster lifecycle
 
@@ -81,7 +78,7 @@ recipes; they are included by the retired root Taskfile and stay as they are.
 `task clean`, `task prune-build`, `task prune-runs`, `task run-bundle`, and
 `task node-tools` manage build scratch, run bundles, and the Python tooling
 environment. They are shell housekeeping, not lab lifecycle; run the same
-commands directly. `task test` is replaced by `cargo test`.
+commands directly. Use `make verify` for the current Go checks.
 
 ## Removed with the Taskfile
 
@@ -91,7 +88,4 @@ commands directly. `task test` is replaced by `cargo test`.
   calling Python wrappers.
 
 The Python scripts under `scripts/` remain for the kernel, extension, and
-research pipelines that consume them; the lifecycle modules the CLI replaced
-(`cache.py`, `lock.py`, `bootstrap_management.py`, `host_agent.py`,
-`load_management_images.py`, `normalize_manifest.py`, `offline.py`,
-`generate_capi_addons.py`, `run_bundle.py`) are no longer on the CLI path.
+research pipelines that consume them.

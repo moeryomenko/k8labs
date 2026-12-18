@@ -1,6 +1,9 @@
 # k8labs
 
-k8labs provisions reproducible local Kubernetes workload clusters on KVM through Cluster API. The management plane is an owned Kind cluster; Cloud Hypervisor VMs and host integration remain outside it.
+k8labs is a Go CLI for a local Kubernetes lab built around Cluster API and
+Cloud Hypervisor. Its lifecycle implementation is guarded and incomplete:
+this checkout is not qualified for production deployment or general live lab
+recovery. Dry-run plans and isolated tests are not successful live operations.
 
 ## Architecture
 
@@ -10,7 +13,7 @@ Lab host
 │   ├── kindnet and CoreDNS
 │   ├── cert-manager
 │   ├── Cluster API core
-│   └── cluster-api-hypervisor v0.3.15 manager
+│   └── cluster-api-hypervisor manager
 │       └── mTLS connection to the host Agent
 └── HostAgent (rootless Podman/systemd user service)
     ├── /dev/kvm and Cloud Hypervisor
@@ -32,99 +35,67 @@ The HostAgent generates a local CA and distinct server/client leaves. The manage
 The workload image reference in `capi/cluster.yaml` is an Agent-visible artifact key:
 
 ```text
-/host-state/images/k8labs-custom-kernel.qcow2
+/host-state/images/k8labs-base.qcow2
 ```
 
 It must match the generated HostAgent artifact manifest exactly. Do not substitute a host filesystem path or a provider image reference.
 
-## Prerequisites
+## Build and installation
 
-- The `k8labs` binary (`cargo build --release`, or `cargo run --`).
-- Rootless Podman and a working systemd user instance.
-- A KVM-capable host with `/dev/kvm`; the current user belongs to `kvm`.
-- `kind`, `kubectl`, `skopeo`, `podman`, `cloud-hypervisor`, `openssl`,
-  `etcdctl`, `sqlite3`, and the tools checked by `k8labs validate --deep`.
-- `guestfs-tools` (`virt-resize`) and `dosfstools` (`mkfs.vfat`) for the
-  two-UKI comparison image's 256 MiB ESP.
-- A populated verified cache. Populate it while connected:
+Use the Go version in `go.mod`. Install to a clean prefix, or repeat an identical
+installation; existing partial or different installations are rejected.
 
 ```sh
-k8labs cache populate
+make help
+make build
+prefix="$HOME/.local/k8labs"
+make install PREFIX="$prefix"
+(cd "$prefix" && sha256sum -c share/k8labs/SHA256SUMS)
+"$prefix/bin/k8labs" --help
 ```
 
-No sibling capishim or provider checkout, source build fallback, mutable image
-tag, or implicit management-plane image pull is used.
+The installer checks that the CLI, guest helper and experiment suite report
+the same release manifest. Their checksums provide local byte-integrity checks,
+not provenance authentication. See [GO-TOOLS.md](docs/GO-TOOLS.md) for
+development targets and [GO-MIGRATION.md](docs/GO-MIGRATION.md) for checks
+and rollback.
 
-## Common workflow
+## Current command limits
 
-```sh
-k8labs cache populate      # download and verify the locked artifacts
-k8labs image build         # bake build/k8labs-base.qcow2 and build/CLOUDHV.fd
-k8labs cluster up          # network, HostAgent, Kind, CAPI/CAPH, workload, kubeconfig
-k8labs cluster kubeconfig  # print the workload admin kubeconfig
-k8labs cluster down        # snapshot the cluster, then stop it
-k8labs cluster up          # restore the latest snapshot
-```
+- Cluster and snapshot lifecycle writes require qualified ownership, inventory
+  and fencing adapters; exposed plans fail closed where those are unavailable.
+  `cluster adopt` is unsupported. Do not treat a dry-run as a deployment.
+- Cache mutation requires an isolated root; a cold population needs an
+  explicitly supplied local source. Image build is limited to preview and
+  injected test builders until its production supervisor is qualified.
+- `agent health` defaults to local checks. `agent health --rpc` makes an
+  authenticated HostAgent RPC; `--offline` with RPC is blocked. Local artifact
+  manifest digest checks verify local bytes, not the origin of those bytes.
+- `--offline` refuses live cluster status and experiment preflight
+  observations. `cluster status --dry-run --json` reports a skipped result.
+- Experiment replay and simulation are synthetic. Live collection, production
+  execution and recovery remain unqualified; the phase 8 fitter is absent and
+  model export remains blocked by missing contracts.
 
-The kernel pair is built by the scripts under `scripts/` and consumed by the
-bake; see `docs/TASKFILE-MIGRATION.md` for the one-to-one mapping from the
-retired Task targets.
-
-The comparison image needs a 256 MiB ESP for the two signed UKIs. Prepare
-`build/fedora-cloud-base-esp.qcow2` once from the Fedora Cloud source (resize
-`/dev/sda2` to 256M, format it, and update the `/boot/efi` UUID in
-`/etc/fstab`), then bake with the scratch variable file:
-
-```sh
-k8labs image build --var-file vars.scratch.pkrvars.hcl
-```
-
-Management API operations use `kind-k8labs-mgmt`:
-
-```sh
-kubectl --context kind-k8labs-mgmt get clusters.cluster.x-k8s.io
-```
-
-## Lifecycle commands
-
-| Command | Effect |
-|---|---|
-| `k8labs validate [--deep]` | Validate the configuration, the dependency lock, and the CAPI manifests. |
-| `k8labs cache populate` / `verify` / `prune` | Maintain the lock-keyed artifact cache. |
-| `k8labs image build` / `list` / `status` | Bake the workload image and report what is on disk. |
-| `k8labs agent install` / `start` / `status` / `health` / `logs` | Render, start, and inspect the separately managed HostAgent. |
-| `k8labs network setup` / `teardown` / `status` | Bring the workload bridge and k8netd up or down. |
-| `k8labs cluster up` | Create the cluster, or restore it from a snapshot. |
-| `k8labs cluster down` | Snapshot the cluster, then stop the VMs and the Kind management plane. |
-| `k8labs cluster shutdown` | Delete the cluster and every snapshot it owns. |
-| `k8labs cluster status` / `kubeconfig` / `list` | Inspect the cluster and export its admin kubeconfig. |
-| `k8labs snapshot list` / `restore` / `delete` / `verify` / `prune` | Manage the snapshot store. |
-
-`cluster down` is non-destructive for cluster state: it captures etcd, the Kind
-PKI, the CAPI objects, and the VM disks, then stops everything. `cluster
-shutdown` is the destructive one and asks for confirmation unless `--force` is
-given.
+Cloud Hypervisor is the active disposable VM qualification path. See
+[GO-CLOUD-HYPERVISOR.md](docs/GO-CLOUD-HYPERVISOR.md) for standalone guest
+and disk tests, [GO-CAPH.md](docs/GO-CAPH.md) for server mTLS tests and
+[GO-CAPH-VM.md](docs/GO-CAPH-VM.md) for the provider VM probe. These checks do
+not establish a production lab deployment.
 
 ## Development checks
 
 ```sh
-cargo test            # the CLI (unit, integration, and doctests)
-uv run pytest -q      # the remaining Python tooling
-uv run ruff check scripts tests
-```
-
-The focused migration tests cover cache identity, no-host-resource Kind
-configuration, HostAgent artifact/Quadlet boundaries, provider manager
-patching, NetworkPolicy, management lifecycle targets, and multicluster
-management-context use.
-
-## Development checks
-
-```sh
+make verify
 uv run pytest -q
 uv run ruff check scripts tests
 ```
 
-The focused migration tests cover cache identity, no-host-resource Kind configuration, HostAgent artifact/Quadlet boundaries, provider manager patching, NetworkPolicy, management lifecycle targets, and multicluster management-context use.
-
-For detailed host setup and offline operation, see [docs/setup.md](docs/setup.md).
+The verification script runs Go tests, race tests, synthetic smoke and frozen CLI
+fixtures; Go downloads verified dependencies as needed. The standalone comparison is
+`scripts/go-cli-parity.sh /absolute/path/to/k8labs`: it checks 63 historical
+fixture cases, three corrected image JSON results and invalid snapshot ID
+rejection. See [GO-EXPERIMENTS.md](docs/GO-EXPERIMENTS.md) for synthetic
+examples and their limits.
+The [Taskfile mapping](docs/TASKFILE-MIGRATION.md) is historical, not a claim
+that every mapped live operation is enabled.
