@@ -44,23 +44,11 @@ func PublishStaged(ctx context.Context, p PublicationRequest) error {
 	return publishStaged(ctx, p, nil)
 }
 func publishStaged(ctx context.Context, p PublicationRequest, fault func(string) error) (result error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return fmt.Errorf("publication requires deadline")
+	if err := validatePublicationRequest(ctx, &p); err != nil {
+		return err
 	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.VerifyInventory == nil || p.Fence == nil {
-		return fmt.Errorf("missing publication inputs")
-	}
-	if p.Cluster == "" || filepath.Base(p.Cluster) != p.Cluster || p.Cluster == ".." || p.Cluster == "." {
-		return fmt.Errorf("invalid cluster")
-	}
-	if _, err := time.Parse("2006-01-02T15-04-05Z", p.ID); err != nil {
-		return fmt.Errorf("invalid snapshot id")
-	}
-	for _, digest := range []string{p.MetadataSHA256, p.PlanSHA256} {
-		b, err := hex.DecodeString(digest)
-		if err != nil || len(b) != 32 {
-			return fmt.Errorf("invalid publication digest")
-		}
+	if err := validatePublicationIdentity(&p); err != nil {
+		return err
 	}
 	resolved, err := filepath.EvalSymlinks(p.Store)
 	if err != nil {
@@ -137,6 +125,24 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 			return err
 		}
 	}
+	effect := makePublicationEffect(&p, fault, stage, dest, inspect)
+	done, err := effect.Step(ctx)
+	if err != nil {
+		return err
+	}
+	if !done {
+		done, err = effect.Step(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	if !done {
+		return fmt.Errorf("publication not verified")
+	}
+	return nil
+}
+
+func makePublicationEffect(p *PublicationRequest, fault func(string) error, stage, dest *os.Root, inspect func(ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error)) reconcile.OwnedEffect {
 	before, _ := json.Marshal(struct {
 		Staging          string `json:"staging"`
 		CurrentUntouched bool   `json:"current_untouched"`
@@ -175,39 +181,56 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 			return nil, err
 		}
 		defer func() { result = errors.Join(result, df.Close()) }()
-		if err := unix.Renameat2(int(sf.Fd()), p.ID, int(df.Fd()), p.ID, unix.RENAME_NOREPLACE); err != nil {
-			return nil, err
-		}
-		if fault != nil {
-			if err := fault("renamed"); err != nil {
-				return nil, err
-			}
-		}
-		if err := sf.Sync(); err != nil {
-			return nil, err
-		}
-		if err := df.Sync(); err != nil {
-			return nil, err
-		}
-		if fault != nil {
-			if err := fault("synced"); err != nil {
-				return nil, err
-			}
-		}
-		return json.RawMessage(`{"renamed":true}`), nil
+		return publishStagedDirectory(p, fault, sf, df)
 	}}
-	done, err := effect.Step(ctx)
-	if err != nil {
-		return err
+	return effect
+}
+
+func publishStagedDirectory(p *PublicationRequest, fault func(string) error, sf, df *os.File) (json.RawMessage, error) {
+	if err := unix.Renameat2(int(sf.Fd()), p.ID, int(df.Fd()), p.ID, unix.RENAME_NOREPLACE); err != nil {
+		return nil, err
 	}
-	if !done {
-		done, err = effect.Step(ctx)
-		if err != nil {
-			return err
+	if fault != nil {
+		if err := fault("renamed"); err != nil {
+			return nil, err
 		}
 	}
-	if !done {
-		return fmt.Errorf("publication not verified")
+	if err := sf.Sync(); err != nil {
+		return nil, err
+	}
+	if err := df.Sync(); err != nil {
+		return nil, err
+	}
+	if fault != nil {
+		if err := fault("synced"); err != nil {
+			return nil, err
+		}
+	}
+	return json.RawMessage(`{"renamed":true}`), nil
+}
+
+func validatePublicationRequest(ctx context.Context, p *PublicationRequest) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return fmt.Errorf("publication requires deadline")
+	}
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.VerifyInventory == nil || p.Fence == nil {
+		return fmt.Errorf("missing publication inputs")
+	}
+	return nil
+}
+
+func validatePublicationIdentity(p *PublicationRequest) error {
+	if p.Cluster == "" || filepath.Base(p.Cluster) != p.Cluster || p.Cluster == ".." || p.Cluster == "." {
+		return fmt.Errorf("invalid cluster")
+	}
+	if _, err := time.Parse("2006-01-02T15-04-05Z", p.ID); err != nil {
+		return fmt.Errorf("invalid snapshot id")
+	}
+	for _, digest := range []string{p.MetadataSHA256, p.PlanSHA256} {
+		b, err := hex.DecodeString(digest)
+		if err != nil || len(b) != 32 {
+			return fmt.Errorf("invalid publication digest")
+		}
 	}
 	return nil
 }
@@ -299,37 +322,52 @@ func verifyStagedSnapshot(ctx context.Context, p PublicationRequest, r *os.Root)
 	if err != nil {
 		return err
 	}
+	jfile, jfileErr := verifyStagedMetadata(ctx, &p, r, b)
+	if jfileErr != nil {
+		return jfileErr
+	}
+	return verifyStagedJournal(p, jfile)
+}
+
+func verifyStagedMetadata(ctx context.Context, p *PublicationRequest, r *os.Root, b []byte) (*os.File, error) {
 	if len(b) > 4<<20 {
-		return fmt.Errorf("snapshot metadata exceeds limit")
+		return nil, fmt.Errorf("snapshot metadata exceeds limit")
 	}
 	sum := sha256.Sum256(b)
 	if hex.EncodeToString(sum[:]) != p.MetadataSHA256 {
-		return fmt.Errorf("metadata digest mismatch")
+		return nil, fmt.Errorf("metadata digest mismatch")
 	}
 	var m Metadata
-	if err := decode(b, &m); err != nil {
+	if err := validateStagedMetadata(p, b, &m); err != nil {
+		return nil, err
+	}
+	if err := validateNested(m); err != nil {
+		return nil, err
+	}
+	if err := p.VerifyInventory(ctx, m); err != nil {
+		return nil, fmt.Errorf("snapshot inventory: %w", err)
+	}
+	if err := verifyRoot(r, m); err != nil {
+		return nil, err
+	}
+	if err := checkPublishedFiles(r, m); err != nil {
+		return nil, err
+	}
+	jfile, err := r.OpenFile(m.Paths.Journal, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	return jfile, nil
+}
+
+func validateStagedMetadata(p *PublicationRequest, b []byte, m *Metadata) error {
+	if err := decode(b, m); err != nil {
 		return err
 	}
 	if m.SchemaVersion != 2 || m.ID != p.ID || m.Cluster != p.Cluster || m.Status != statusComplete {
 		return fmt.Errorf("snapshot identity or status mismatch")
 	}
-	if err := validateNested(m); err != nil {
-		return err
-	}
-	if err = p.VerifyInventory(ctx, m); err != nil {
-		return fmt.Errorf("snapshot inventory: %w", err)
-	}
-	if err := verifyRoot(r, m); err != nil {
-		return err
-	}
-	if err := checkPublishedFiles(r, m); err != nil {
-		return err
-	}
-	jfile, err := r.OpenFile(m.Paths.Journal, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return err
-	}
-	return verifyStagedJournal(p, jfile)
+	return nil
 }
 
 func verifyStagedJournal(p PublicationRequest, jfile *os.File) error {

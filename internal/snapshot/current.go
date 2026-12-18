@@ -30,17 +30,8 @@ type CurrentRequest struct {
 // SwitchCurrent journals and verifies an atomic current-link update. It must
 // only be called with an authoritative isolated-store adapter.
 func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return fmt.Errorf("current switch requires deadline")
-	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.Fence == nil || p.VerifyInventory == nil {
-		return fmt.Errorf("missing current switch inputs")
-	}
-	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
-		return fmt.Errorf("invalid cluster")
-	}
-	if _, err := time.Parse("2006-01-02T15-04-05Z", p.ID); err != nil {
-		return fmt.Errorf("invalid snapshot id")
+	if err := validateCurrentScope(ctx, &p); err != nil {
+		return err
 	}
 	digest, err := hex.DecodeString(p.PlanSHA256)
 	if err != nil || len(digest) != 32 {
@@ -174,6 +165,29 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		}
 	}
 	return fmt.Errorf("current switch was not verified")
+}
+
+func validateCurrentScope(ctx context.Context, p *CurrentRequest) error {
+	if err := validateCurrentSwitch(ctx, p); err != nil {
+		return err
+	}
+	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
+		return fmt.Errorf("invalid cluster")
+	}
+	if _, err := time.Parse("2006-01-02T15-04-05Z", p.ID); err != nil {
+		return fmt.Errorf("invalid snapshot id")
+	}
+	return nil
+}
+
+func validateCurrentSwitch(ctx context.Context, p *CurrentRequest) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return fmt.Errorf("current switch requires deadline")
+	}
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.Fence == nil || p.VerifyInventory == nil {
+		return fmt.Errorf("missing current switch inputs")
+	}
+	return nil
 }
 
 func readCurrentPointer(p CurrentRequest, root *os.Root) (string, error) {
