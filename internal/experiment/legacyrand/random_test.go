@@ -27,3 +27,16 @@ func TestInvalidBoundsPanic(t *testing.T) {
 		}()
 	}
 }
+
+func TestSeedMagnitudeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		seed int64
+		want uint64
+	}{
+		{0, 0}, {-1, 1}, {1, 1}, {-1 << 63, 1 << 63}, {1<<63 - 1, 1<<63 - 1},
+	} {
+		if got := SeedMagnitude(tc.seed); got != tc.want {
+			t.Errorf("SeedMagnitude(%d) = %d, want %d", tc.seed, got, tc.want)
+		}
+	}
+}

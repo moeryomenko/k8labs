@@ -14,7 +14,7 @@ func New(seed uint64) *Random {
 	for i := 1; i < 624; i++ {
 		r.state[i] = 1812433253*(r.state[i-1]^(r.state[i-1]>>30)) + uint32(i)
 	}
-	keys := []uint32{uint32(seed)}
+	keys := []uint32{uint32(seed & 0xffffffff)}
 	if seed>>32 != 0 {
 		keys = append(keys, uint32(seed>>32))
 	}
@@ -90,4 +90,12 @@ func (r *Random) Shuffle(n int, swap func(i, j int)) {
 		j := r.Below(i + 1)
 		swap(i, j)
 	}
+}
+
+// SeedMagnitude matches CPython integer seed handling, including MinInt64.
+func SeedMagnitude(seed int64) uint64 {
+	if seed >= 0 {
+		return uint64(seed)
+	}
+	return uint64(-(seed + 1)) + 1 // #nosec G115 -- seed is negative, so the intermediate is nonnegative and fits.
 }

@@ -12,10 +12,7 @@ func HistoricalOrder(blocks int, seed int64) ([][]Cell, error) {
 	if blocks < 1 || blocks > 10000 {
 		return nil, fmt.Errorf("invalid block count")
 	}
-	magnitude := uint64(seed)
-	if seed < 0 {
-		magnitude = uint64(-(seed + 1)) + 1
-	}
+	magnitude := legacyrand.SeedMagnitude(seed)
 	rng := legacyrand.New(magnitude)
 	out := make([][]Cell, blocks)
 	for i := range out {
