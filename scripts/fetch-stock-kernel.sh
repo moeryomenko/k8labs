@@ -16,25 +16,12 @@ manifest=$(mktemp)
 trap 'rm -f "${manifest}"' EXIT
 
 cd "${ROOT}"
-uv run python - "${LOCK}" "${VERSION}" > "${manifest}" <<'PY'
-import sys
-import yaml
-
-lock_path, version = sys.argv[1], sys.argv[2]
-with open(lock_path, encoding="utf-8") as handle:
-    lock = yaml.safe_load(handle)
-
-stock = lock["kernel_comparison"]["stock"]
-if stock["version"] != version:
-    raise SystemExit(f"lock stock kernel {stock['version']} != requested {version}")
-
-for rpm in stock["rpms"]:
-    print(f"{rpm['url']}\t{rpm['sha256']}\t{rpm['id']}")
-PY
+go run ./cmd/artifact-values stock "${LOCK}" "${VERSION}" > "${manifest}"
 
 while IFS=$'\t' read -r url sha256 _id; do
     file="${DEST}/${url##*/}"
     if [[ ! -f "${file}" ]]; then
+        if [[ ${OFFLINE:-0} == 1 ]]; then echo "ERROR: offline cache miss: ${file}" >&2; exit 1; fi
         echo "==> downloading ${url##*/}"
         curl -fL --retry 3 -o "${file}" "${url}"
     fi
