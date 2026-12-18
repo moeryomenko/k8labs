@@ -32,14 +32,15 @@ func exerciseFakePreflight(ctx context.Context) {
 	Expect(err).NotTo(HaveOccurred())
 	defer func() { _ = os.RemoveAll(dir) }()
 	artifacts, leases := filepath.Join(dir, "artifacts"), filepath.Join(dir, "leases")
-	Expect(os.Mkdir(artifacts, 0700)).To(Succeed())
-	Expect(os.Mkdir(leases, 0700)).To(Succeed())
+	Expect(os.Mkdir(artifacts, 0o700)).To(Succeed())
+	Expect(os.Mkdir(leases, 0o700)).To(Succeed())
 	namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "k8labs-qualification-fake", UID: "ns", Labels: map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"}}}
 	system := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "cluster"}}
 	cp := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "k8labs-single-control-plane", UID: "cp", Labels: map[string]string{"node-role.kubernetes.io/control-plane": ""}}, Spec: corev1.NodeSpec{Taints: []corev1.Taint{{Key: "node-role.kubernetes.io/control-plane", Effect: corev1.TaintEffectNoSchedule}}}}
 	resources := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi"), corev1.ResourcePods: resource.MustParse("110")}
-	objects := []runtime.Object{namespace, system, cp}
-	refs := []preflight.WorkerRef{}
+	objects := make([]runtime.Object, 0, 7)
+	objects = append(objects, namespace, system, cp)
+	refs := make([]preflight.WorkerRef, 0, 3)
 	for _, name := range []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"} {
 		uid := types.UID(name + "-uid")
 		refs = append(refs, preflight.WorkerRef{Name: name, UID: uid})
