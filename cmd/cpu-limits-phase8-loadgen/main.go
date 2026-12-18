@@ -42,6 +42,12 @@ func run(ctx context.Context, args []string, out, errout io.Writer) int {
 		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
+	if output != "" {
+		if _, err := os.Lstat(output); err == nil || !os.IsNotExist(err) {
+			_, _ = fmt.Fprintln(errout, "report destination already exists or is inaccessible")
+			return 1
+		}
+	}
 	report, err := loadgen.Run(ctx, c, &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: max(c.Concurrency, 64)}})
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
