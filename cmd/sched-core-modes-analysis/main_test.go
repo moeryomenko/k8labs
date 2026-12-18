@@ -27,7 +27,7 @@ func TestHistoricalReferenceReports(t *testing.T) {
 	}
 	dir := t.TempDir()
 	matrix, meta := filepath.Join(dir, "matrix"), filepath.Join(dir, "meta")
-	var lines []string
+	lines := make([]string, 0, len(f.Rows))
 	for _, row := range f.Rows {
 		lines = append(lines, string(row))
 	}

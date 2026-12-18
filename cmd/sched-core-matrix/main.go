@@ -51,19 +51,14 @@ func split(s string) []string {
 	return strings.Split(s, ",")
 }
 func shuffle(values []string, seed int64) []string {
-	var u uint64
-	if seed < 0 {
-		u = uint64(-(seed + 1)) + 1
-	} else {
-		u = uint64(seed)
-	}
+	u := legacyrand.SeedMagnitude(seed)
 	rng := legacyrand.New(u)
 	out := append([]string(nil), values...)
 	rng.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
 	return out
 }
-func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown float64, seed int64, scenarios, selectedModes []string, weight, cpus int, kernel, node string) (map[string]any, error) {
-	if family != "modes" && family != "delta" {
+func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown float64, seed int64, scenariosList, selectedModes []string, weight, cpus int, kernel, node string) (map[string]any, error) {
+	if family != modesLabel && family != deltaLabel {
 		return nil, errors.New("unknown family")
 	}
 	if reps < 1 || reps > 100000 || seed > math.MaxInt64-int64(reps) || duration <= 0 || warmup < 0 || cooldown < 0 || math.IsNaN(duration) || math.IsNaN(warmup) || math.IsNaN(cooldown) || math.IsInf(duration, 0) || math.IsInf(warmup, 0) || math.IsInf(cooldown, 0) || cpus < 1 {
@@ -73,7 +68,7 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 	if err != nil {
 		return nil, err
 	}
-	if family == "delta" {
+	if family == deltaLabel {
 		raw, err = deltaData()
 		if err != nil {
 			return nil, err
@@ -89,11 +84,11 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 	if e := json.Unmarshal(raw, &available); e != nil {
 		return nil, e
 	}
-	if len(scenarios) == 0 {
+	if len(scenariosList) == 0 {
 		return nil, errors.New("no scenarios")
 	}
 	groups := map[string]json.RawMessage{}
-	for _, name := range scenarios {
+	for _, name := range scenariosList {
 		value, ok := available[name]
 		if !ok {
 			return nil, fmt.Errorf("unknown scenario %s", name)
@@ -101,12 +96,12 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 		if _, exists := groups[name]; exists {
 			return nil, fmt.Errorf("duplicate scenario %s", name)
 		}
-		if family == "delta" && name == "steal" && !strings.HasPrefix(arm, "custom-") {
+		if family == deltaLabel && name == stealLabel && !strings.HasPrefix(arm, "custom-") {
 			return nil, errors.New("steal requires custom governor arm")
 		}
 		groups[name] = value
 	}
-	if family == "modes" {
+	if family == modesLabel {
 		if len(selectedModes) == 0 {
 			return nil, errors.New("no modes")
 		}
@@ -126,16 +121,16 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 	order := make([]repetition, 0, reps)
 	for i := 1; i <= reps; i++ {
 		r := repetition{Rep: i}
-		if family == "modes" {
+		if family == modesLabel {
 			r.ModeOrder = shuffle(selectedModes, seed+int64(i))
 		} else {
-			r.ScenarioOrder = shuffle(scenarios, seed+int64(i))
+			r.ScenarioOrder = shuffle(scenariosList, seed+int64(i))
 		}
 		order = append(order, r)
 	}
 	p := map[string]any{"run_id": runID, "reps": order, "scenarios": groups, "duration_s": duration, "warmup_s": warmup, "cooldown_s": cooldown, "cpus": cpus, "kernel": kernel, "node": node, "executable": false, "scope": "offline-preview"}
-	if family == "modes" {
-		p["modes"] = selectedModes
+	if family == modesLabel {
+		p[modesLabel] = selectedModes
 	} else {
 		p["arm"] = arm
 		p["block"] = block
@@ -153,15 +148,15 @@ func main() {
 	warmup := flag.Float64("warmup", 2, "")
 	cooldown := flag.Float64("cooldown", 1, "")
 	seed := flag.Int64("seed", 20261024, "")
-	scenarios := flag.String("scenarios", "", "")
-	modeNames := flag.String("modes", "up,smp,concur,max,tasks", "")
+	scenariosFlag := flag.String("scenarios", "", "")
+	modeNames := flag.String(modesLabel, "up,smp,concur,max,tasks", "")
 	weight := flag.Int("parent-weight", 10000, "")
 	flag.Parse()
-	if *scenarios == "" {
-		if *family == "modes" {
-			*scenarios = "weighted_threads,qos_nested,quota,latency"
+	if *scenariosFlag == "" {
+		if *family == modesLabel {
+			*scenariosFlag = "weighted_threads,qos_nested,quota,latency"
 		} else {
-			*scenarios = "wakeup,slice,fairness,quota,churn"
+			*scenariosFlag = "wakeup,slice,fairness,quota,churn"
 		}
 	}
 	if *id == "" {
@@ -179,7 +174,7 @@ func main() {
 	}
 	node, _ := os.Hostname()
 	kernel := unix.ByteSliceToString(u.Release[:])
-	p, e := plan(*family, *arm, *block, *id, *reps, *duration, *warmup, *cooldown, *seed, split(*scenarios), split(*modeNames), *weight, mask.Count(), kernel, node)
+	p, e := plan(*family, *arm, *block, *id, *reps, *duration, *warmup, *cooldown, *seed, split(*scenariosFlag), split(*modeNames), *weight, mask.Count(), kernel, node)
 	if e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)

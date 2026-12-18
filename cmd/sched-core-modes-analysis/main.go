@@ -32,8 +32,6 @@ type metadata struct {
 	Restored  string   `json:"restored_mode"`
 }
 
-var descriptions = scenarios.ModeSummaries()
-
 func writeCSV[T any](path string, rows []T) (err error) {
 	f, err := os.Create(path)
 	if err != nil {
@@ -54,7 +52,7 @@ func writeCSV[T any](path string, rows []T) (err error) {
 	for i := range header {
 		header[i] = strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]
 	}
-	if err = w.Write(header); err != nil {
+	if err := w.Write(header); err != nil {
 		return err
 	}
 	for _, r := range rows {
@@ -77,7 +75,7 @@ func writeCSV[T any](path string, rows []T) (err error) {
 				record[i] = strconv.FormatFloat(x.Float(), 102, -1, 64)
 			}
 		}
-		if err = w.Write(record); err != nil {
+		if err := w.Write(record); err != nil {
 			return err
 		}
 	}
@@ -91,7 +89,7 @@ func historicalRows[T any](rows []T) ([]map[string]any, error) {
 		return nil, err
 	}
 	var result []map[string]any
-	if err = json.Unmarshal(raw, &result); err != nil {
+	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
 	if result == nil {
@@ -107,6 +105,7 @@ func historicalRows[T any](rows []T) ([]map[string]any, error) {
 	return result, nil
 }
 func report(m metadata, r modes.Result, only string) string {
+	descriptions := scenarios.ModeSummaries()
 	var b strings.Builder
 	fmt.Fprintln(&b, "# cgroup_mode workload impact")
 	fmt.Fprintln(&b, "\nOffline historical input; provenance unverified. No campaign verdict.")
@@ -119,7 +118,8 @@ func report(m metadata, r modes.Result, only string) string {
 	}
 	for _, sc := range m.Scenarios {
 		fmt.Fprintf(&b, "\n## %s\n\nThe model assumes full concurrency; model deltas are references, not verdicts.\n\n| mode | group | weight | threads | share mean %% | share sd %% | expected %% | delta pp | per-task %% | relative to smp |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n", sc)
-		for _, v := range r.Shares {
+		for i := range r.Shares {
+			v := &r.Shares[i]
 			if v.Scenario != sc || (only != "" && v.Mode != only) {
 				continue
 			}
@@ -152,7 +152,8 @@ func report(m metadata, r modes.Result, only string) string {
 			fmt.Fprintln(&b, "\n### Detailed metrics")
 		}
 		fmt.Fprintln(&b, "\n| mode | group | metric | mean | sd | n | unit | expected | delta | note |\n|---|---|---|---:|---:|---:|---|---:|---:|---|")
-		for _, v := range r.Metrics {
+		for i := range r.Metrics {
+			v := &r.Metrics[i]
 			if v.Scenario != sc || (only != "" && v.Mode != only) {
 				continue
 			}
@@ -194,7 +195,7 @@ func run(matrix, meta, output string) error {
 		return e
 	}
 	var info metadata
-	if e = json.Unmarshal(br, &info); e != nil {
+	if e := json.Unmarshal(br, &info); e != nil {
 		return e
 	}
 	if info.RunID == "" || info.Node == "" || info.Kernel == "" || info.Duration == nil || info.Warmup == nil {
@@ -211,17 +212,17 @@ func run(matrix, meta, output string) error {
 	result.Synthetic = false
 	result.Scope = "historical-unverified"
 	result.CampaignEligible = false
-	if e = os.MkdirAll(output, 0755); e != nil {
+	if e := os.MkdirAll(output, 0o755); e != nil {
 		return e
 	}
-	if e = writeCSV(filepath.Join(output, "shares.csv"), result.Shares); e != nil {
+	if e := writeCSV(filepath.Join(output, "shares.csv"), result.Shares); e != nil {
 		return e
 	}
-	if e = writeCSV(filepath.Join(output, "metrics.csv"), result.Metrics); e != nil {
+	if e := writeCSV(filepath.Join(output, "metrics.csv"), result.Metrics); e != nil {
 		return e
 	}
 	if len(result.Pods) > 0 {
-		if e = writeCSV(filepath.Join(output, "pods.csv"), result.Pods); e != nil {
+		if e := writeCSV(filepath.Join(output, "pods.csv"), result.Pods); e != nil {
 			return e
 		}
 	}
@@ -237,19 +238,19 @@ func run(matrix, meta, output string) error {
 	if e != nil {
 		return e
 	}
-	summary := map[string]any{"run_id": info.RunID, "node": info.Node, "kernel": info.Kernel, "cpus": info.CPUs, "reps": info.Reps, "duration_s": info.Duration, "warmup_s": info.Warmup, "modes": info.Modes, "scenarios": info.Scenarios, "original_mode": info.Original, "restored_mode": info.Restored, "mode_summary": descriptions, "wide": wide, "metrics": metrics, "pods": pods, "scope": result.Scope, "campaign_eligible": false}
+	summary := map[string]any{"run_id": info.RunID, "node": info.Node, "kernel": info.Kernel, "cpus": info.CPUs, "reps": info.Reps, "duration_s": info.Duration, "warmup_s": info.Warmup, "modes": info.Modes, "scenarios": info.Scenarios, "original_mode": info.Original, "restored_mode": info.Restored, "mode_summary": scenarios.ModeSummaries(), "wide": wide, "metrics": metrics, "pods": pods, "scope": result.Scope, "campaign_eligible": false}
 	raw, e := json.MarshalIndent(summary, "", "  ")
 	if e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(output, "summary.json"), append(raw, 10), 0644); e != nil {
+	if e := os.WriteFile(filepath.Join(output, "summary.json"), append(raw, 10), 0o600); e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(output, "summary.md"), []byte(report(info, result, "")), 0644); e != nil {
+	if e := os.WriteFile(filepath.Join(output, "summary.md"), []byte(report(info, result, "")), 0o600); e != nil {
 		return e
 	}
 	for _, mode := range info.Modes {
-		if e = os.WriteFile(filepath.Join(output, "mode-"+mode+".md"), []byte(report(info, result, mode)), 0644); e != nil {
+		if e := os.WriteFile(filepath.Join(output, "mode-"+mode+".md"), []byte(report(info, result, mode)), 0o600); e != nil {
 			return e
 		}
 	}

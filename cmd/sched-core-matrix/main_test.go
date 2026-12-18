@@ -16,8 +16,8 @@ func TestHistoricalPlanOrdersAndScenarioDefinitions(t *testing.T) {
 		scenarios, modes  []string
 		cooldown          float64
 	}{
-		{"sched-core-modes", "modes", "", []string{"weighted_threads", "qos_nested", "quota", "latency"}, []string{"up", "smp", "concur", "max", "tasks"}, 1},
-		{"sched-core-delta", "delta", "custom", []string{"wakeup", "slice", "fairness", "quota", "churn"}, nil, .5},
+		{"sched-core-modes", modesLabel, "", []string{"weighted_threads", "qos_nested", quotaLabel, "latency"}, []string{"up", "smp", "concur", "max", "tasks"}, 1},
+		{"sched-core-delta", deltaLabel, "custom", []string{"wakeup", "slice", "fairness", quotaLabel, "churn"}, nil, .5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw, err := os.ReadFile("../../testdata/migration/reference/plans/" + tc.name + ".json")
@@ -103,7 +103,7 @@ func TestDeltaScenarioAndMetricContracts(t *testing.T) {
 	if err := json.Unmarshal(raw, &groups); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"wakeup", "slice", "fairness", "quota", "churn", "steal"} {
+	for _, name := range []string{"wakeup", "slice", "fairness", quotaLabel, "churn", stealLabel} {
 		list := groups[name]
 		if len(list) == 0 {
 			t.Fatalf("missing groups for %s", name)
@@ -137,16 +137,16 @@ func TestDeltaScenarioAndMetricContracts(t *testing.T) {
 		if !found {
 			t.Fatalf("unknown group %s/%s", s.Scenario, s.Group)
 		}
-		if s.Direction != "higher" && s.Direction != "lower" && s.Direction != "equivalent" {
+		if s.Direction != "higher" && s.Direction != "lower" && s.Direction != equivalentLabel {
 			t.Fatalf("invalid direction %s", s.Direction)
 		}
-		if s.Expected != "" && s.Expected != "improve" && s.Expected != "regress" && s.Expected != "equivalent" && s.Expected != "descriptive" {
+		if s.Expected != "" && s.Expected != "improve" && s.Expected != "regress" && s.Expected != equivalentLabel && s.Expected != "descriptive" {
 			t.Fatalf("invalid expectation %s", s.Expected)
 		}
-		if s.Scenario == "quota" && s.Expected == "equivalent" {
+		if s.Scenario == quotaLabel && s.Expected == equivalentLabel {
 			quotaEquivalent = true
 		}
-		if s.Scenario == "steal" && s.Contrast != "" && s.Contrast != "governor" {
+		if s.Scenario == stealLabel && s.Contrast != "" && s.Contrast != "governor" {
 			t.Fatal("wrong steal contrast")
 		}
 	}
@@ -159,7 +159,7 @@ func TestPlanRejectsInvalidInputs(t *testing.T) {
 		family, arm string
 		duration    float64
 		scenarios   []string
-	}{{"modes", "", math.NaN(), []string{"quota"}}, {"delta", "stock", 8, []string{"steal"}}, {"modes", "", 8, []string{"unknown"}}} {
+	}{{modesLabel, "", math.NaN(), []string{quotaLabel}}, {deltaLabel, "stock", 8, []string{stealLabel}}, {modesLabel, "", 8, []string{"unknown"}}} {
 		if _, err := plan(tc.family, tc.arm, "", "test", 1, tc.duration, 2, 1, 1, tc.scenarios, []string{"smp"}, 100, 2, "kernel", "node"); err == nil {
 			t.Fatalf("accepted %+v", tc)
 		}
