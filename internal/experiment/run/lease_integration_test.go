@@ -20,7 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var observed = errors.New("test observed lifecycle")
+var errObserved = errors.New("test observed lifecycle")
 
 type countingLabAdapter struct {
 	observations atomic.Int32
@@ -29,7 +29,7 @@ type countingLabAdapter struct {
 
 func (a *countingLabAdapter) Observe(context.Context, lab.Goal) (lab.Observation, error) {
 	a.observations.Add(1)
-	return lab.Observation{}, observed
+	return lab.Observation{}, errObserved
 }
 func (a *countingLabAdapter) Intent(context.Context, lab.Decision) (json.RawMessage, json.RawMessage, error) {
 	a.effects.Add(1)
@@ -152,7 +152,7 @@ func TestL05InheritedRunLeaseBlocksDownUntilChildDies(t *testing.T) {
 	childKilled = true
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err = executor.Run(ctx, lab.Down); !errors.Is(err, observed) {
+	if err = executor.Run(ctx, lab.Down); !errors.Is(err, errObserved) {
 		t.Fatalf("lease not released after child death: %v", err)
 	}
 	if adapter.observations.Load() != 1 || adapter.effects.Load() != 0 {

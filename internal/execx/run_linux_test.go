@@ -18,7 +18,9 @@ func TestChild(t *testing.T) {
 	if os.Getenv("EXECX_WAIT") == "yes" {
 		time.Sleep(time.Second)
 	}
-	os.Stdout.WriteString("abcdefgh")
+	if _, err := os.Stdout.WriteString("abcdefgh"); err != nil {
+		t.Fatal(err)
+	}
 	os.Exit(0)
 }
 func TestRunLimitsAndCancellation(t *testing.T) {
