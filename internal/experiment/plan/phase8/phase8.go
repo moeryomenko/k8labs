@@ -61,33 +61,9 @@ func Compile(factors []Factor, cfg Config) (Plan, error) {
 	if cfg.Repetitions < 1 || cfg.BudgetCap < 1 || cfg.SecondsPerTrial < 1 || cfg.CPUMillicoresPerTrial < 1 || len(factors) == 0 {
 		return Plan{}, errors.New("invalid campaign configuration")
 	}
-	names := map[string]bool{}
-	products := []map[string]int{{}}
-	for _, factor := range factors {
-		if factor.Name == "" || names[factor.Name] || len(factor.Levels) < 2 {
-			return Plan{}, errors.New("invalid factor")
-		}
-		names[factor.Name] = true
-		if len(products) > 100000/len(factor.Levels) {
-			return Plan{}, errors.New("factorial too large")
-		}
-		seen := map[int]bool{}
-		next := []map[string]int{}
-		for _, prior := range products {
-			for _, value := range factor.Levels {
-				cell := map[string]int{}
-				maps.Copy(cell, prior)
-				cell[factor.Name] = value
-				next = append(next, cell)
-			}
-		}
-		for _, v := range factor.Levels {
-			if seen[v] {
-				return Plan{}, errors.New("duplicate factor level")
-			}
-			seen[v] = true
-		}
-		products = next
+	products, productsErr := expandFactorialProducts(factors)
+	if productsErr != nil {
+		return Plan{}, productsErr
 	}
 	full := len(products)
 	if cfg.Repetitions > math.MaxInt/full {
@@ -148,4 +124,36 @@ func Compile(factors []Factor, cfg Config) (Plan, error) {
 		blocks = append(blocks, block)
 	}
 	return Plan{Format: "k8labs.phase8-preview/v1", Case: "cpu-limits/phase8", Phase: "preview", Factors: factors, Config: cfg, Blocks: blocks, Unresolved: []string{"factor units", "workload identity", "verified binding"}, Exclusions: []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"}, Claims: []string{"lab", "workload-cluster"}, Design: design, Ordering: "phase8-sha256/v1", FullCells: full, Cells: cells, TotalTrials: total, EstimatedSeconds: seconds, EstimatedCPUMillicoreSeconds: seconds * int64(cfg.CPUMillicoresPerTrial), Seed: cfg.Seed, Repetitions: cfg.Repetitions, Executable: false}, nil
+}
+
+func expandFactorialProducts(factors []Factor) ([]map[string]int, error) {
+	names := map[string]bool{}
+	products := []map[string]int{{}}
+	for _, factor := range factors {
+		if factor.Name == "" || names[factor.Name] || len(factor.Levels) < 2 {
+			return nil, errors.New("invalid factor")
+		}
+		names[factor.Name] = true
+		if len(products) > 100000/len(factor.Levels) {
+			return nil, errors.New("factorial too large")
+		}
+		seen := map[int]bool{}
+		next := []map[string]int{}
+		for _, prior := range products {
+			for _, value := range factor.Levels {
+				cell := map[string]int{}
+				maps.Copy(cell, prior)
+				cell[factor.Name] = value
+				next = append(next, cell)
+			}
+		}
+		for _, v := range factor.Levels {
+			if seen[v] {
+				return nil, errors.New("duplicate factor level")
+			}
+			seen[v] = true
+		}
+		products = next
+	}
+	return products, nil
 }

@@ -38,6 +38,10 @@ func ValidateQuotaBlock(design FactorialPreview, blockID string, statuses []Quot
 		}
 		byID[status.CellID] = status
 	}
+	return validateQuotaCellStatuses(design, block, byID)
+}
+
+func validateQuotaCellStatuses(design FactorialPreview, block *FactorialBlock, byID map[string]QuotaCellStatus) error {
 	directories := make(map[string]bool)
 	for _, cell := range block.OrderedCells {
 		status, ok := byID[cell.ID]
@@ -45,17 +49,24 @@ func ValidateQuotaBlock(design FactorialPreview, blockID string, statuses []Quot
 			return fmt.Errorf("invalid observer directory for %s", cell.ID)
 		}
 		directories[cell.ObserverDirectory] = true
-		observed := make(map[string]bool)
-		for _, observer := range status.Observers {
-			if observer.Name == "" || observed[observer.Name] || !observer.Complete || observer.LostEvents != 0 {
-				return fmt.Errorf("invalid observer status for %s", cell.ID)
-			}
-			observed[observer.Name] = true
+		if err := validateQuotaObservers(design, cell, status); err != nil {
+			return err
 		}
-		for _, observer := range design.Protocol.Observers {
-			if observer.Required && !observed[observer.Name] {
-				return fmt.Errorf("missing observer %s for %s", observer.Name, cell.ID)
-			}
+	}
+	return nil
+}
+
+func validateQuotaObservers(design FactorialPreview, cell FactorialCell, status QuotaCellStatus) error {
+	observed := make(map[string]bool)
+	for _, observer := range status.Observers {
+		if observer.Name == "" || observed[observer.Name] || !observer.Complete || observer.LostEvents != 0 {
+			return fmt.Errorf("invalid observer status for %s", cell.ID)
+		}
+		observed[observer.Name] = true
+	}
+	for _, observer := range design.Protocol.Observers {
+		if observer.Required && !observed[observer.Name] {
+			return fmt.Errorf("missing observer %s for %s", observer.Name, cell.ID)
 		}
 	}
 	return nil

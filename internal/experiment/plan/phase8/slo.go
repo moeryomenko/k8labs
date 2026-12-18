@@ -27,14 +27,8 @@ var failedRequests = regexp.MustCompile(`^(\d+) of (\d+) requests failed`)
 
 // EvaluateSLO separates missing or invalid measurements from service breaches.
 func EvaluateSLO(o Observation, s SLO) (Outcome, error) {
-	thresholds := []float64{s.MaxP99LatencyMS, s.MinThroughputRPS, s.MaxErrorRatio, s.MinAvailabilityRatio}
-	for _, value := range thresholds {
-		if math.IsNaN(value) || math.IsInf(value, 0) {
-			return Invalid, errors.New("non-finite SLO")
-		}
-	}
-	if s.MaxP99LatencyMS <= 0 || s.MinThroughputRPS < 0 || s.MaxErrorRatio < 0 || s.MaxErrorRatio > 1 || s.MinAvailabilityRatio < 0 || s.MinAvailabilityRatio > 1 {
-		return Invalid, errors.New("invalid SLO")
+	if err := validateSLOThresholds(s); err != nil {
+		return Invalid, err
 	}
 	if !o.LoadgenValid {
 		if o.CompletedRequests > 0 && o.TargetReached {
@@ -49,6 +43,23 @@ func EvaluateSLO(o Observation, s SLO) (Outcome, error) {
 		}
 		return Invalid, nil
 	}
+	return evaluateSLOMeasurements(o, s)
+}
+
+func validateSLOThresholds(s SLO) error {
+	thresholds := []float64{s.MaxP99LatencyMS, s.MinThroughputRPS, s.MaxErrorRatio, s.MinAvailabilityRatio}
+	for _, value := range thresholds {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return errors.New("non-finite SLO")
+		}
+	}
+	if s.MaxP99LatencyMS <= 0 || s.MinThroughputRPS < 0 || s.MaxErrorRatio < 0 || s.MaxErrorRatio > 1 || s.MinAvailabilityRatio < 0 || s.MinAvailabilityRatio > 1 {
+		return errors.New("invalid SLO")
+	}
+	return nil
+}
+
+func evaluateSLOMeasurements(o Observation, s SLO) (Outcome, error) {
 	if o.CompletedRequests < 1 {
 		return Invalid, nil
 	}

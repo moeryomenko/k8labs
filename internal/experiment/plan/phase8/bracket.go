@@ -34,15 +34,20 @@ func PlanLimits(minimum, capacity int, growth float64, maxCells int) ([]int, err
 	if minimum < 1 || capacity < minimum || maxCells < 1 || maxCells > 100000 || math.IsNaN(growth) || math.IsInf(growth, 0) || growth <= 1 {
 		return nil, errors.New("invalid pilot bounds")
 	}
+	return buildLimitSeries(minimum, capacity, growth, maxCells)
+}
+
+func buildLimitSeries(minimum, capacity int, growth float64, maxCells int) ([]int, error) {
 	limits := make([]int, 0, maxCells)
 	current := float64(minimum)
 	for len(limits) < maxCells {
 		var limit int
-		if current >= float64(capacity) {
+		switch {
+		case current >= float64(capacity):
 			limit = capacity
-		} else if current >= 100 {
+		case current >= 100:
 			limit = int(current/10+0.5) * 10
-		} else {
+		default:
 			limit = int(current + 0.5)
 		}
 		if limit < minimum {
@@ -68,12 +73,18 @@ func EvaluateTrials(trials []Trial, capacity int) (Bracket, error) {
 	if len(trials) == 0 || capacity < 1 {
 		return Bracket{}, errors.New("no admissible trials")
 	}
+	return evaluateOrderedTrials(trials, capacity)
+}
+
+func evaluateOrderedTrials(trials []Trial, capacity int) (Bracket, error) {
 	var failing *int
 	passing := 0
-	for i, trial := range trials {
-		if trial.LimitMillicores < 1 || trial.LimitMillicores > capacity || (i > 0 && trial.LimitMillicores <= trials[i-1].LimitMillicores) {
+	previousLimit := 0
+	for _, trial := range trials {
+		if trial.LimitMillicores < 1 || trial.LimitMillicores > capacity || (previousLimit > 0 && trial.LimitMillicores <= previousLimit) {
 			return Bracket{}, fmt.Errorf("invalid trial limit %d", trial.LimitMillicores)
 		}
+		previousLimit = trial.LimitMillicores
 		if trial.Outcome != MeetsSLO && trial.Outcome != BreachesSLO && trial.Outcome != Invalid {
 			return Bracket{}, errors.New("unknown trial outcome")
 		}

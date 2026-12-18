@@ -45,65 +45,12 @@ func Read(family string, data []byte) (Import, error) {
 	}
 	switch family {
 	case "kube-sched", "linux-sched":
-		var x struct {
-			Blocks []struct {
-				Block int      `json:"block"`
-				Order []string `json:"order"`
-			} `json:"blocks"`
-		}
-		if err := json.Unmarshal(data, &x); err != nil {
+		if err := validateHistoricalBlockOrder(family, data); err != nil {
 			return Import{}, err
-		}
-		if len(x.Blocks) == 0 {
-			return Import{}, errors.New("missing blocks")
-		}
-		allowed := set("least-allocated", "most-allocated", "topology-spread")
-		if family == "linux-sched" {
-			allowed = set("eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis")
-		}
-		for i, b := range x.Blocks {
-			if b.Block != i+1 {
-				return Import{}, errors.New("invalid block order")
-			}
-			if err := unique(b.Order, allowed); err != nil {
-				return Import{}, err
-			}
 		}
 	case "sched-core-modes", "sched-core-delta", "sched-core-delta-steal":
-		var x struct {
-			Plan struct {
-				Reps []struct {
-					Rep           int      `json:"rep"`
-					ModeOrder     []string `json:"mode_order"`
-					ScenarioOrder []string `json:"scenario_order"`
-				} `json:"reps"`
-				Scenarios map[string]json.RawMessage `json:"scenarios"`
-			} `json:"plan"`
-		}
-		if err := json.Unmarshal(data, &x); err != nil {
+		if err := validateRepetitionPlan(family, data); err != nil {
 			return Import{}, err
-		}
-		if len(x.Plan.Reps) == 0 || len(x.Plan.Scenarios) == 0 {
-			return Import{}, errors.New("missing repetitions or scenarios")
-		}
-		allowed := set("up", "smp", "concur", "max", "tasks")
-		if family == "sched-core-delta" {
-			allowed = set("slice", "fairness", "wakeup", "churn", "quota")
-		}
-		if family == "sched-core-delta-steal" {
-			allowed = set("steal")
-		}
-		for i, r := range x.Plan.Reps {
-			if r.Rep != i+1 {
-				return Import{}, errors.New("invalid repetition order")
-			}
-			order := r.ModeOrder
-			if family != "sched-core-modes" {
-				order = r.ScenarioOrder
-			}
-			if err := unique(order, allowed); err != nil {
-				return Import{}, err
-			}
 		}
 	case "cpu-limits-phase8":
 		var x struct {
@@ -133,35 +80,109 @@ func Read(family string, data []byte) (Import, error) {
 			seen[k] = true
 		}
 	case "cpu-limits":
-		var x struct {
-			Blocks []struct {
-				Block int `json:"block"`
-				Cells []struct {
-					ID string `json:"cell_id"`
-				} `json:"cells"`
-			} `json:"blocks"`
-		}
-		if err := json.Unmarshal(data, &x); err != nil {
+		if err := validateHistoricalCellBlocks(data); err != nil {
 			return Import{}, err
-		}
-		if len(x.Blocks) == 0 {
-			return Import{}, errors.New("missing blocks")
-		}
-		for i, b := range x.Blocks {
-			if b.Block != i+1 || len(b.Cells) != 36 {
-				return Import{}, errors.New("incomplete block")
-			}
-			seen := map[string]bool{}
-			for _, c := range b.Cells {
-				if c.ID == "" || seen[c.ID] {
-					return Import{}, errors.New("invalid cell identity")
-				}
-				seen[c.ID] = true
-			}
 		}
 	default:
 		return Import{}, fmt.Errorf("unsupported historical family %q", family)
 	}
 	h := sha256.Sum256(data)
 	return Import{Format: "k8labs.saved-order/v1", Family: family, SHA256: hex.EncodeToString(h[:]), Executable: false, Original: append(json.RawMessage(nil), data...)}, nil
+}
+
+func validateHistoricalBlockOrder(family string, data []byte) error {
+	var x struct {
+		Blocks []struct {
+			Block int      `json:"block"`
+			Order []string `json:"order"`
+		} `json:"blocks"`
+	}
+	if err := json.Unmarshal(data, &x); err != nil {
+		return err
+	}
+	if len(x.Blocks) == 0 {
+		return errors.New("missing blocks")
+	}
+	allowed := set("least-allocated", "most-allocated", "topology-spread")
+	if family == "linux-sched" {
+		allowed = set("eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis")
+	}
+	for i, b := range x.Blocks {
+		if b.Block != i+1 {
+			return errors.New("invalid block order")
+		}
+		if err := unique(b.Order, allowed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateHistoricalCellBlocks(data []byte) error {
+	var x struct {
+		Blocks []struct {
+			Block int `json:"block"`
+			Cells []struct {
+				ID string `json:"cell_id"`
+			} `json:"cells"`
+		} `json:"blocks"`
+	}
+	if err := json.Unmarshal(data, &x); err != nil {
+		return err
+	}
+	if len(x.Blocks) == 0 {
+		return errors.New("missing blocks")
+	}
+	for i, b := range x.Blocks {
+		if b.Block != i+1 || len(b.Cells) != 36 {
+			return errors.New("incomplete block")
+		}
+		seen := map[string]bool{}
+		for _, c := range b.Cells {
+			if c.ID == "" || seen[c.ID] {
+				return errors.New("invalid cell identity")
+			}
+			seen[c.ID] = true
+		}
+	}
+	return nil
+}
+
+func validateRepetitionPlan(family string, data []byte) error {
+	var x struct {
+		Plan struct {
+			Reps []struct {
+				Rep           int      `json:"rep"`
+				ModeOrder     []string `json:"mode_order"`
+				ScenarioOrder []string `json:"scenario_order"`
+			} `json:"reps"`
+			Scenarios map[string]json.RawMessage `json:"scenarios"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(data, &x); err != nil {
+		return err
+	}
+	if len(x.Plan.Reps) == 0 || len(x.Plan.Scenarios) == 0 {
+		return errors.New("missing repetitions or scenarios")
+	}
+	allowed := set("up", "smp", "concur", "max", "tasks")
+	if family == "sched-core-delta" {
+		allowed = set("slice", "fairness", "wakeup", "churn", "quota")
+	}
+	if family == "sched-core-delta-steal" {
+		allowed = set("steal")
+	}
+	for i, r := range x.Plan.Reps {
+		if r.Rep != i+1 {
+			return errors.New("invalid repetition order")
+		}
+		order := r.ModeOrder
+		if family != "sched-core-modes" {
+			order = r.ScenarioOrder
+		}
+		if err := unique(order, allowed); err != nil {
+			return err
+		}
+	}
+	return nil
 }
