@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/types"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
 	qual "github.com/moeryomenko/k8labs/internal/experiment/singleplacement"
-	"k8s.io/apimachinery/pkg/types"
 )
 
 func uid(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }

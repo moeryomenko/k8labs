@@ -8,10 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/fixture"
-	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
-	qual "github.com/moeryomenko/k8labs/internal/experiment/singleplacement"
-	"github.com/moeryomenko/k8labs/internal/kube"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -20,6 +16,11 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	fakekube "k8s.io/client-go/kubernetes/fake"
 	crfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/fixture"
+	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
+	qual "github.com/moeryomenko/k8labs/internal/experiment/singleplacement"
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 // Runs inside the real Ginkgo node, but all Kubernetes reads use fake clients.

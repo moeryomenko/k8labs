@@ -13,11 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/guest"
-	"github.com/moeryomenko/k8labs/internal/ownership"
 	. "github.com/onsi/ginkgo/v2"
 	"github.com/onsi/ginkgo/v2/types"
 	. "github.com/onsi/gomega"
+
+	"github.com/moeryomenko/k8labs/internal/guest"
+	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
 func guard() error {

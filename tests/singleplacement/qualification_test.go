@@ -15,9 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
-	qual "github.com/moeryomenko/k8labs/internal/experiment/singleplacement"
-	"github.com/moeryomenko/k8labs/internal/kube"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
@@ -26,6 +23,10 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 	crclient "sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
+	qual "github.com/moeryomenko/k8labs/internal/experiment/singleplacement"
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 var kubeconfig = flag.String("qualification-kubeconfig", "", "explicit disposable Kind kubeconfig")

@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/attempt"
 	"github.com/moeryomenko/k8labs/internal/experiment/binding"
 	"github.com/moeryomenko/k8labs/internal/experiment/burst"
@@ -21,8 +24,6 @@ import (
 	"github.com/moeryomenko/k8labs/internal/ownership"
 	"github.com/moeryomenko/k8labs/internal/reconcile"
 	"github.com/moeryomenko/k8labs/internal/release"
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
 )
 
 var showVersion = flag.Bool("version", false, "print release manifest")

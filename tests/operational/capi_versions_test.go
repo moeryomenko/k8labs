@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/addons"
 	"go.yaml.in/yaml/v3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/moeryomenko/k8labs/internal/addons"
 )
 
 const (

@@ -14,10 +14,11 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/guest"
 	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 	"github.com/moeryomenko/k8labs/internal/ownership"
-	"golang.org/x/sys/unix"
 )
 
 type s05Process struct {

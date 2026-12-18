@@ -17,8 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/guest"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/guest"
 )
 
 func fail(format string, args ...any) {

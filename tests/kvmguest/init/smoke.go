@@ -15,9 +15,10 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/kernel"
 	"github.com/moeryomenko/k8labs/internal/guest/tuning"
-	"golang.org/x/sys/unix"
 )
 
 type smokeGroup struct {

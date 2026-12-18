@@ -14,8 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 )
 
 // fiveModes is a guest-only capability and readback check, not a campaign.
