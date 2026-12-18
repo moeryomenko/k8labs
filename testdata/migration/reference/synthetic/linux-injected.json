@@ -1,0 +1,5726 @@
+{
+  "expected": {
+    "skipped": [
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_bpfland",
+        "workload": "ffmpeg"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_mlfq",
+        "workload": "ffmpeg"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_nitosis",
+        "workload": "ffmpeg"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_bpfland",
+        "workload": "http"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_mlfq",
+        "workload": "http"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_nitosis",
+        "workload": "http"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_bpfland",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_mlfq",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_nitosis",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_bpfland",
+        "workload": "postgres"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_mlfq",
+        "workload": "postgres"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_nitosis",
+        "workload": "postgres"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_bpfland",
+        "workload": "stress-ng"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_mlfq",
+        "workload": "stress-ng"
+      },
+      {
+        "metric": "throttled_period_ratio",
+        "reason": "scheduler cannot honour cpu.max",
+        "scheduler": "scx_nitosis",
+        "workload": "stress-ng"
+      }
+    ],
+    "verdicts": [
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0555683717781281,
+        "bootstrap_low": 0.9725774574807138,
+        "ci_high": 1.0761521287275455,
+        "ci_low": 0.9572483508246048,
+        "contrast": "throttling",
+        "decision": "inconclusive",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 1.0149605167004434,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_lavd",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.7809251830281468,
+        "bootstrap_low": 0.750304565447136,
+        "ci_high": 0.7901543650753494,
+        "ci_low": 0.7451125089467797,
+        "contrast": "throttling",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.7673030049573267,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_mavd",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0266090655777227,
+        "bootstrap_low": 0.9890480326823538,
+        "ci_high": 1.0328570522927054,
+        "ci_low": 0.9805182616210828,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0063474556121854,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_bpfland",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0147516851837586,
+        "bootstrap_low": 0.9916756624298837,
+        "ci_high": 1.0193798196993569,
+        "ci_low": 0.9860704525164671,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0025868142445817,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_lavd",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0096434305026503,
+        "bootstrap_low": 0.9865850620447458,
+        "ci_high": 1.0143925946543808,
+        "ci_low": 0.9811192490097046,
+        "contrast": "performance_interaction",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.9976172114936229,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_lavd",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.017952840228217,
+        "bootstrap_low": 0.9979416087479247,
+        "ci_high": 1.0237222982988614,
+        "ci_low": 0.993552530630597,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0085246056184274,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mavd",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.8004934292878042,
+        "bootstrap_low": 0.7772801266794711,
+        "ci_high": 0.8061806376878956,
+        "ci_low": 0.7717887735283079,
+        "contrast": "performance_interaction",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.7887972905654596,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_mavd",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0175827836314622,
+        "bootstrap_low": 0.9944827125162136,
+        "ci_high": 1.02351734952856,
+        "ci_low": 0.9900267084150982,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0066327595302598,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mlfq",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0078180876922214,
+        "bootstrap_low": 0.98032783881379,
+        "ci_high": 1.0158370431173926,
+        "ci_low": 0.9760960466556315,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9957683073050845,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_nitosis",
+        "workload": "ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.03796722568851,
+        "bootstrap_low": 0.9997065272738141,
+        "ci_high": 1.0455548172720857,
+        "ci_low": 0.9905180256278672,
+        "contrast": "throttling",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 1.0176644305909741,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_lavd",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.7978536563514942,
+        "bootstrap_low": 0.7699748392182032,
+        "ci_high": 0.8078527339045214,
+        "ci_low": 0.7650638279107578,
+        "contrast": "throttling",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.7861672245706787,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_mavd",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0092320233178307,
+        "bootstrap_low": 0.9831795943078899,
+        "ci_high": 1.0159084360220252,
+        "ci_low": 0.9786886053828469,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9971248720431483,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_bpfland",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.013003956349262,
+        "bootstrap_low": 0.9896948018343078,
+        "ci_high": 1.018274833854586,
+        "ci_low": 0.9861277861942472,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0020724063890483,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_lavd",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.014197048593578,
+        "bootstrap_low": 0.9814368647908597,
+        "ci_high": 1.0229221789923673,
+        "ci_low": 0.9759372459611085,
+        "contrast": "performance_interaction",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.99915356887635,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_lavd",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0056322419633046,
+        "bootstrap_low": 0.9766794500596983,
+        "ci_high": 1.0153214463262736,
+        "ci_low": 0.9720071999387178,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9934282843171571,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mavd",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.8140741907804124,
+        "bootstrap_low": 0.7884651003483717,
+        "ci_high": 0.8183548647298536,
+        "ci_low": 0.7815139966798785,
+        "contrast": "performance_interaction",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.7997223149552908,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_mavd",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0013698846569068,
+        "bootstrap_low": 0.9809485629103699,
+        "ci_high": 1.0085455590585448,
+        "ci_low": 0.9776985797400731,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9930022964196494,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mlfq",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0068010028912902,
+        "bootstrap_low": 0.9849385262880055,
+        "ci_high": 1.0120495236683593,
+        "ci_low": 0.9807733601324488,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.996288719171637,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_nitosis",
+        "workload": "http"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0137192699248045,
+        "bootstrap_low": 0.9808582656113038,
+        "ci_high": 1.0200581834815294,
+        "ci_low": 0.973009182088613,
+        "contrast": "throttling",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.9962559805552784,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_lavd",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.79970745761373,
+        "bootstrap_low": 0.7514306695560306,
+        "ci_high": 0.814579192652438,
+        "ci_low": 0.7443409293512422,
+        "contrast": "throttling",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.7786685002548263,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_mavd",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0123780275623384,
+        "bootstrap_low": 0.9847968000787515,
+        "ci_high": 1.018777009185572,
+        "ci_low": 0.9794292566457329,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9989094097035965,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_bpfland",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0040447519238982,
+        "bootstrap_low": 0.9763613959610984,
+        "ci_high": 1.0106311562899672,
+        "ci_low": 0.970546208097247,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.990385902828874,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_lavd",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0259738023315594,
+        "bootstrap_low": 0.9902328674066257,
+        "ci_high": 1.0330567734164893,
+        "ci_low": 0.9809945661179589,
+        "contrast": "performance_interaction",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 1.0066891681213856,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_lavd",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0054655504095722,
+        "bootstrap_low": 0.9804832521475326,
+        "ci_high": 1.0111090909855747,
+        "ci_low": 0.9750395679971711,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9929105555248101,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mavd",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.8210279733299353,
+        "bootstrap_low": 0.7914409482876004,
+        "ci_high": 0.8271260233300074,
+        "ci_low": 0.785012288285254,
+        "contrast": "performance_interaction",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.8057940756015594,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_mavd",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0147988203160783,
+        "bootstrap_low": 0.9861127204260824,
+        "ci_high": 1.021971165883206,
+        "ci_low": 0.9801920686817489,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0008636426707478,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mlfq",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0081232091240042,
+        "bootstrap_low": 0.9829722481902319,
+        "ci_high": 1.012744336713472,
+        "ci_low": 0.97698726433983,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9947051417386716,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_nitosis",
+        "workload": "mixed-http-ffmpeg"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.014244541830758,
+        "bootstrap_low": 0.980812622217952,
+        "ci_high": 1.024427386553615,
+        "ci_low": 0.974365918227167,
+        "contrast": "throttling",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.9990831452668842,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_lavd",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.7734573893867998,
+        "bootstrap_low": 0.7482171425766208,
+        "ci_high": 0.7789551865670412,
+        "ci_low": 0.7427116987447995,
+        "contrast": "throttling",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.7606175976542217,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_mavd",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0196158838257243,
+        "bootstrap_low": 1.0017614992458426,
+        "ci_high": 1.0228855830741423,
+        "ci_low": 0.9974006256024947,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0100627309617567,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_bpfland",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0145017379311994,
+        "bootstrap_low": 0.9979842628463633,
+        "ci_high": 1.0183294924925597,
+        "ci_low": 0.9941425387472951,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0061633400933458,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_lavd",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.004241210693973,
+        "bootstrap_low": 0.9883988760387882,
+        "ci_high": 1.008225257605169,
+        "ci_low": 0.9854218435352555,
+        "contrast": "performance_interaction",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.9967583418502668,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_lavd",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0031315899870974,
+        "bootstrap_low": 0.9860817328803858,
+        "ci_high": 1.007477465853699,
+        "ci_low": 0.982876190044098,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9951008055436225,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mavd",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.8200905368437734,
+        "bootstrap_low": 0.7977258715398949,
+        "ci_high": 0.823059101587182,
+        "ci_low": 0.7929749256812716,
+        "contrast": "performance_interaction",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.8078769893445349,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_mavd",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0143090120147935,
+        "bootstrap_low": 0.9971834056651997,
+        "ci_high": 1.0181066998275765,
+        "ci_low": 0.9933955496729419,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0056752282426569,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mlfq",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0116439822682153,
+        "bootstrap_low": 0.9949478259862257,
+        "ci_high": 1.0152498696384575,
+        "ci_low": 0.9914974973983739,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0033033962767972,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_nitosis",
+        "workload": "postgres"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.037653515459986,
+        "bootstrap_low": 0.9888757366193106,
+        "ci_high": 1.0503785034102666,
+        "ci_low": 0.977888215057991,
+        "contrast": "throttling",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 1.0134854512202676,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_lavd",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.7877472891319317,
+        "bootstrap_low": 0.7506077447784258,
+        "ci_high": 0.7958532351378469,
+        "ci_low": 0.7423433146465238,
+        "contrast": "throttling",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.1,
+        "family": "throttling",
+        "geometric_mean_ratio": 0.7686327657239109,
+        "metric": "throttled_period_ratio",
+        "policy": "limited",
+        "scheduler": "scx_mavd",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0062723402900713,
+        "bootstrap_low": 0.9850468999758455,
+        "ci_high": 1.0117614942429969,
+        "ci_low": 0.9808211569378117,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9961712098472558,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_bpfland",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.01295978728744,
+        "bootstrap_low": 0.9947159654281313,
+        "ci_high": 1.0159960360296412,
+        "ci_low": 0.9899421935440005,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0028845120646706,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_lavd",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0124457384895444,
+        "bootstrap_low": 0.9858462345936126,
+        "ci_high": 1.018206543846626,
+        "ci_low": 0.9814629276527316,
+        "contrast": "performance_interaction",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.9996659319387047,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_lavd",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.0133241808021285,
+        "bootstrap_low": 1.0028130229055632,
+        "ci_high": 1.0153480554512602,
+        "ci_low": 1.0002034787288614,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.0077473181224226,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mavd",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 0.8061747003662529,
+        "bootstrap_low": 0.7844791380082814,
+        "ci_high": 0.8114108267477496,
+        "ci_low": 0.7805011796345127,
+        "contrast": "performance_interaction",
+        "decision": "regression",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "quota_interaction",
+        "geometric_mean_ratio": 0.7958059483597957,
+        "metric": "throughput_ops",
+        "policy": null,
+        "scheduler": "scx_mavd",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.01709237143458,
+        "bootstrap_low": 0.9970051367782208,
+        "ci_high": 1.0219541294308638,
+        "ci_low": 0.9915502624883242,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 1.006637415005125,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_mlfq",
+        "workload": "stress-ng"
+      },
+      {
+        "blocks": 6,
+        "bootstrap_high": 1.003897129344161,
+        "bootstrap_low": 0.9908050395568608,
+        "ci_high": 1.006305319821994,
+        "ci_low": 0.9875040302660931,
+        "contrast": "performance",
+        "decision": "equivalent",
+        "descriptive": false,
+        "effect": 0.05,
+        "family": "scheduler_unlimited",
+        "geometric_mean_ratio": 0.9968603508026732,
+        "metric": "throughput_ops",
+        "policy": "unlimited",
+        "scheduler": "scx_nitosis",
+        "workload": "stress-ng"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "987.834",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1003.783",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1010.000",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "994.881",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "986.798",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "999.345",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "904.312",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "909.938",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "889.123",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "710.751",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "906.376",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "904.277",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15467",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15298",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14969",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19393",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15791",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14914",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "992.181",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "988.681",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1000.955",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "1001.454",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "996.557",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "999.379",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "902.461",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "906.253",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "909.926",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "721.512",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "884.035",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "906.338",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14580",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14949",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14564",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19501",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14768",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15064",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1033.554",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "999.514",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1008.459",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "986.854",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "997.124",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1006.647",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "899.166",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "903.338",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "900.930",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "712.792",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "905.088",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "892.721",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15572",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14849",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15207",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19501",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15288",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14820",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1010.039",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "998.762",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1012.713",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "1006.261",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "1001.414",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "992.228",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "906.937",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "904.223",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "914.899",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "717.291",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "905.007",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "904.583",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15085",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15063",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15055",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19268",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14699",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14882",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1005.926",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1015.227",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1009.819",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "1010.588",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "1007.803",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1007.009",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "901.652",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "906.971",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "916.106",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "717.645",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "893.777",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "917.815",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15074",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15294",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15264",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19062",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15748",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15542",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1001.771",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1007.553",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1001.270",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "991.197",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "998.880",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1003.747",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "910.098",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "906.406",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "900.536",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "729.821",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "893.180",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "907.164",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15337",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14913",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14472",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19150",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15071",
+      "workload": "http"
+    },
+    {
+      "block_id": "http-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15159",
+      "workload": "http"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "2031.205",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1980.017",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "2000.041",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2013.018",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "1996.849",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1953.163",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "1814.575",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "1842.105",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "1818.169",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "1426.849",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "1792.592",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "1803.997",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15766",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15186",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15034",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.20117",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14976",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15569",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1986.347",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1990.526",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "2014.469",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2028.691",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "2013.121",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "2006.041",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "1767.508",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "1787.214",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "1789.042",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "1432.336",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "1810.587",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "1793.977",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15238",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15025",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14900",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19546",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15129",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15260",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1990.473",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1995.351",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1972.913",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2032.335",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "2029.247",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1996.427",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "1791.410",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "1777.891",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "1803.061",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "1442.974",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "1839.703",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "1804.440",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14768",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14284",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15429",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19574",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14525",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15054",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1968.086",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "2070.833",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "2022.504",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2011.482",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "1996.501",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1957.660",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "1797.726",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "1772.234",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "1810.764",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "1409.527",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "1783.735",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "1822.087",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15501",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14650",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14547",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19846",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15258",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14707",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1986.162",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "1986.169",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1976.352",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "1986.442",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "2025.172",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "2013.841",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "1837.402",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "1798.447",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "1797.565",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "1425.922",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "1797.773",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "1776.519",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14476",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15211",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15438",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19829",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15405",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15076",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "1985.687",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "2001.728",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "1992.533",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "1977.893",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "1966.435",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "1970.563",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "1799.901",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "1802.715",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "1791.478",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "1460.725",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "1803.225",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "1810.521",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15370",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14756",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14421",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19796",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14795",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15398",
+      "workload": "ffmpeg"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "3010.144",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3030.353",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "3022.998",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2938.228",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3021.655",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "2979.874",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "2679.662",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "2688.278",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "2720.820",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2179.188",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "2727.443",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "2655.558",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14824",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14304",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14969",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19735",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14773",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15074",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "3006.949",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3030.381",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "2975.459",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2975.233",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "2977.189",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3053.041",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "2729.608",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "2696.664",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "2706.098",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2162.472",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "2705.487",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "2694.373",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14900",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14628",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14809",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.20154",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15162",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15019",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "2993.562",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3001.880",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "3010.619",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2980.685",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3005.896",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3007.209",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "2679.863",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "2678.781",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "2673.162",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2137.154",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "2724.134",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "2637.022",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14920",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14818",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14815",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19538",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15342",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15023",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "2995.796",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "2981.684",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "2996.134",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "3027.487",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "2988.202",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "2965.802",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "2666.083",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "2670.283",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "2662.732",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2183.870",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "2709.607",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "2693.599",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15444",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14804",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15228",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19815",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14543",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14540",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "2972.303",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3027.326",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "3039.136",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2963.398",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3031.622",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "2988.531",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "2689.397",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "2685.160",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "2691.266",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2121.079",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "2673.101",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "2666.843",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15148",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15640",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15842",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19369",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14492",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14878",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "2971.954",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3060.092",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "3017.178",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "2978.219",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3028.205",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3016.120",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "2656.472",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "2685.688",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "2693.545",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2160.409",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "2703.570",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "2690.862",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15057",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14825",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14733",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.20100",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15108",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "postgres-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15132",
+      "workload": "postgres"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "3936.707",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3993.357",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4032.901",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "3948.683",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "4044.154",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3984.453",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "3614.526",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "3595.208",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "3607.874",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2914.867",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "3585.505",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "3656.761",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14767",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14723",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15215",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19089",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14889",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15275",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4048.714",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3929.629",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4020.289",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4076.065",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "4048.086",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3990.407",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "3578.442",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "3589.340",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "3558.736",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2872.390",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "3593.265",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "3594.759",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15359",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14931",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14569",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19914",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14682",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14866",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "3994.652",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3986.257",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "3960.078",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "3990.055",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "4088.327",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3975.798",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "3595.095",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "3640.688",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "3626.908",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2902.068",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "3631.172",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "3529.845",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14743",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15039",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15150",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.20011",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15142",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14929",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4001.572",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3991.566",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4009.893",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4027.061",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3986.431",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3967.587",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "3569.360",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "3639.709",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "3646.412",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2908.716",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "3630.979",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "3630.125",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14999",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15200",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14688",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19421",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14781",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15220",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "3976.869",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3995.675",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4016.047",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4054.558",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3968.447",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "3962.626",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "3629.542",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "3560.390",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "3616.323",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2863.629",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "3596.197",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "3535.041",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15216",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14851",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14733",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.20327",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15215",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.16090",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4016.348",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "3986.097",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4004.311",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4064.792",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "3998.922",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "4018.080",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "3618.645",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "3567.386",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "3604.642",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "2865.557",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "3555.441",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "3631.532",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15201",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15022",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14730",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.18733",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15146",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "stress-ng-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14971",
+      "workload": "stress-ng"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4916.513",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "4996.994",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4924.516",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4998.669",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "5007.157",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "5017.771",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "4509.776",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "4507.698",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "4448.997",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "3586.215",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "4477.051",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-0",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "4489.407",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15081",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15187",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15499",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.18524",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15121",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-0",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14941",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "5115.111",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "5046.894",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4918.025",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "5020.120",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "4974.032",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "5049.926",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "4452.750",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "4495.426",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "4494.084",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "3596.518",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "4473.794",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-1",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "4418.048",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15139",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15303",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14980",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19107",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15061",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-1",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15171",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4991.221",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "4999.305",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "5070.935",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4944.377",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "4972.182",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "4905.620",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "4468.616",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "4466.843",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "4456.999",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "3575.104",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "4581.595",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-2",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "4491.174",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14966",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15674",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.14982",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.18835",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15121",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-2",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14721",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "5082.615",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "4938.092",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4971.062",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4920.348",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "5004.876",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "4949.478",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "4497.056",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "4483.072",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "4472.501",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "3634.116",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "4542.294",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-3",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "4502.807",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14732",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.14682",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15081",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.20455",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14864",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-3",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.14766",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4965.252",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "4945.535",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4951.624",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4989.759",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "5072.209",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "4999.949",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "4477.076",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "4427.913",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "4509.604",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "3599.035",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "4445.149",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-4",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "4451.365",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.14987",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15307",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15189",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19580",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.14903",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-4",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15096",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "eevdf",
+      "value": "4999.394",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_bpfland",
+      "value": "5109.830",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_lavd",
+      "value": "4943.704",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mavd",
+      "value": "4981.616",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_mlfq",
+      "value": "5063.807",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "unlimited",
+      "scheduler": "scx_nitosis",
+      "value": "4986.736",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "4564.580",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "4498.028",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "4506.551",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "3586.683",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "4438.305",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-5",
+      "direction": "higher-is-better",
+      "metric": "throughput_ops",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "4456.530",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "eevdf",
+      "value": "0.15679",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_bpfland",
+      "value": "0.15195",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_lavd",
+      "value": "0.15183",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mavd",
+      "value": "0.19875",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_mlfq",
+      "value": "0.15172",
+      "workload": "mixed-http-ffmpeg"
+    },
+    {
+      "block_id": "mixed-http-ffmpeg-throttle-5",
+      "direction": "lower-is-better",
+      "metric": "throttled_period_ratio",
+      "policy": "limited",
+      "scheduler": "scx_nitosis",
+      "value": "0.15310",
+      "workload": "mixed-http-ffmpeg"
+    }
+  ],
+  "synthetic": true
+}
