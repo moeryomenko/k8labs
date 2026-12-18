@@ -7,11 +7,12 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/spf13/cobra"
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan"
-	"github.com/spf13/cobra"
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 type quotaDesign struct {

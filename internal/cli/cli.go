@@ -13,13 +13,14 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/compat"
 	"github.com/moeryomenko/k8labs/internal/experiment/collectorcli"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan"
 	"github.com/moeryomenko/k8labs/internal/hostcli"
 	"github.com/moeryomenko/k8labs/internal/labcli"
 	"github.com/moeryomenko/k8labs/internal/release"
-	"github.com/spf13/cobra"
 )
 
 type UsageError struct{ Err error }

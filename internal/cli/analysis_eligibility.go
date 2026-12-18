@@ -6,8 +6,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
 	"github.com/spf13/cobra"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
 )
 
 // registerAnalysisEligibility adds a validation-only guard; it does not

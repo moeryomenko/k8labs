@@ -10,10 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/config"
 	"github.com/moeryomenko/k8labs/internal/validation"
-	"github.com/spf13/cobra"
 )
 
 type manifestReport struct {

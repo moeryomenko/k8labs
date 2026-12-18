@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/analysis/modes"
 	"github.com/spf13/cobra"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis/modes"
 )
 
 func registerModes(experiment *cobra.Command) {

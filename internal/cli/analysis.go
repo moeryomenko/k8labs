@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
 	cpuanalysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
-	"github.com/spf13/cobra"
 )
 
 func registerAnalysis(experiment *cobra.Command) {

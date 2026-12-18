@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 	"github.com/moeryomenko/k8labs/internal/experiment/plot"
 	"github.com/moeryomenko/k8labs/internal/experiment/run"
-	"github.com/spf13/cobra"
 )
 
 func registerWorkflow(experiment *cobra.Command) {

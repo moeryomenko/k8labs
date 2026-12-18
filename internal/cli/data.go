@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/dataview"
 	"github.com/spf13/cobra"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/dataview"
 )
 
 func registerData(experiment *cobra.Command) {

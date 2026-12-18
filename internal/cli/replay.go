@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/binding"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 	"github.com/moeryomenko/k8labs/internal/experiment/placement"
-	"github.com/spf13/cobra"
 )
 
 func registerReplay(experiment *cobra.Command) {

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/execx"
 	apiext "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,6 +20,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/moeryomenko/k8labs/internal/execx"
 )
 
 func readKind(ctx context.Context, tool string) ([]byte, error) {

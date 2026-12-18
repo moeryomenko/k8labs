@@ -12,12 +12,13 @@ import (
 	"os"
 	"reflect"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/attempt"
 	"github.com/moeryomenko/k8labs/internal/experiment/binding"
 	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/phase8"
-	"github.com/spf13/cobra"
 )
 
 func registerInspection(experiment *cobra.Command) {

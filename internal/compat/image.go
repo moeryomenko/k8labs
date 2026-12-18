@@ -8,8 +8,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/config"
 	"github.com/spf13/cobra"
+
+	"github.com/moeryomenko/k8labs/internal/config"
 )
 
 type imageFile struct {

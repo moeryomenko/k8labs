@@ -8,12 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
-	"github.com/moeryomenko/k8labs/internal/kube"
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
+	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
 func registerPreflight(experiment *cobra.Command) {

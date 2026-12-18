@@ -8,12 +8,13 @@ import (
 	"os"
 	"sort"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/experiments/catalog"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/historical"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/phase8"
-	"github.com/spf13/cobra"
 )
 
 func registerPlanning(experiment *cobra.Command) {
