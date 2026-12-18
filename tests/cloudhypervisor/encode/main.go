@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -22,7 +23,7 @@ func encode(ctx context.Context, source, destination string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { err = errors.Join(err, in.Close()) }()
 	opened, err := in.Stat()
 	if err != nil || !os.SameFile(info, opened) {
 		return fmt.Errorf("source changed while opening")

@@ -55,7 +55,7 @@ func validateNamespace() error {
 	}
 	return nil
 }
-func run() error {
+func run() (result error) {
 	if err := validateNamespace(); err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	defer func() { result = errors.Join(result, log.Close()) }()
 	cmd.Stdout = log
 	cmd.Stderr = log
 	type watchFailure struct {

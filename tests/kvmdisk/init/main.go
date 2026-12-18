@@ -19,7 +19,9 @@ func end(ok bool, detail string) {
 	} else {
 		fmt.Println("DISK-FAIL " + detail)
 	}
-	unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF)
+	if err := unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF); err != nil {
+		fmt.Fprintln(os.Stderr, "poweroff failed:", err)
+	}
 	for {
 		time.Sleep(time.Second)
 	}
@@ -47,7 +49,9 @@ func main() {
 	con, e := os.OpenFile("/dev/console", os.O_RDWR, 0)
 	if e == nil {
 		for i := 0; i < 3; i++ {
-			unix.Dup2(int(con.Fd()), i)
+			if err := unix.Dup2(int(con.Fd()), i); err != nil {
+				end(false, err.Error())
+			}
 		}
 	}
 	cmdline, e := os.ReadFile("/proc/cmdline")
@@ -81,7 +85,6 @@ func main() {
 	if e != nil {
 		end(false, "virtual disk missing")
 	}
-	defer f.Close()
 	const offset = 4096
 	sentinel := []byte("k8labs-disposable-kvm-disk-sentinel-v1\n")
 	got := make([]byte, len(sentinel))
@@ -111,6 +114,9 @@ func main() {
 	}
 	if !bytes.Equal(got, sentinel) {
 		end(false, "sentinel missing")
+	}
+	if e = f.Close(); e != nil {
+		end(false, e.Error())
 	}
 	end(true, "sentinel-restored")
 }

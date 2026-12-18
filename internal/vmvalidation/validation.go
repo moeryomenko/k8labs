@@ -141,7 +141,7 @@ func openInput(ctx context.Context, path, expected string) (*os.File, error) {
 
 // RunQualified only accepts injected, already-qualified process/fence adapters.
 // A zero process exit alone never constitutes boot evidence.
-func RunQualified(ctx context.Context, in Inputs, run Runner) (ProcessResult, error) {
+func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessResult, cleanupResult error) {
 	var zero ProcessResult
 	if _, ok := ctx.Deadline(); !ok {
 		return zero, errors.New("overall deadline required")
@@ -174,7 +174,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (ProcessResult, er
 	if err != nil {
 		return zero, err
 	}
-	defer binary.Close()
+	defer func() { cleanupResult = errors.Join(cleanupResult, binary.Close()) }()
 	binaryInfo, err := binary.Stat()
 	if err != nil || binaryInfo.Mode().Perm()&0111 == 0 {
 		return zero, errors.New("pinned binary is not executable")
@@ -183,12 +183,12 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (ProcessResult, er
 	if err != nil {
 		return zero, err
 	}
-	defer firmware.Close()
+	defer func() { cleanupResult = errors.Join(cleanupResult, firmware.Close()) }()
 	raw, err := openInput(ctx, in.RawDisk, in.RawSHA256)
 	if err != nil {
 		return zero, err
 	}
-	defer raw.Close()
+	defer func() { cleanupResult = errors.Join(cleanupResult, raw.Close()) }()
 	info, err := raw.Stat()
 	if err != nil || info.Size() == 0 || info.Size()%512 != 0 {
 		return zero, errors.New("invalid raw disk geometry")
@@ -207,7 +207,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (ProcessResult, er
 	if err != nil {
 		return zero, err
 	}
-	defer os.RemoveAll(workspace)
+	defer func() { cleanupResult = errors.Join(cleanupResult, os.RemoveAll(workspace)) }()
 	copyInput := func(source *os.File, name, expected string, mode os.FileMode) (string, error) {
 		path := filepath.Join(workspace, name)
 		dst, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
