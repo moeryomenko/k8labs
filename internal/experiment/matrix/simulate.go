@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
 	"github.com/moeryomenko/k8labs/internal/experiment/scenarios"
 	"github.com/moeryomenko/k8labs/internal/experiment/worker"
 	"github.com/moeryomenko/k8labs/internal/guest/tuning"
@@ -227,53 +230,149 @@ func (p *simProcess) Stop(context.Context) error {
 // Simulate runs the complete selected matrix through the journaled cell and
 // in-memory adapters. Every result is synthetic and cannot qualify a campaign.
 func Simulate(ctx context.Context, family string) ([]map[string]any, error) {
+	return SimulateSelected(ctx, Selection{Family: family, Reps: 1, Seed: 20261024, Arm: "custom-gov"})
+}
+
+type Selection struct {
+	Family           string
+	Scenarios, Modes []string
+	Arm, Block       string
+	Reps             int
+	Seed             int64
+}
+
+// SimulateSelected preserves the seeded matrix ordering while using only
+// synthetic adapters. A failed cell yields no result set.
+func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New("simulation requires deadline")
 	}
-	var pairs [][2]string
-	switch family {
+	if sel.Reps < 1 || sel.Reps > 10 || sel.Seed > math.MaxInt64-int64(sel.Reps) {
+		return nil, errors.New("invalid simulation repetitions or seed")
+	}
+	var available []string
+	switch sel.Family {
 	case "modes":
-		for _, scenario := range scenarios.ModeScenarioNames() {
-			for _, mode := range scenarios.ModeNames() {
-				pairs = append(pairs, [2]string{scenario, mode})
-			}
+		available = scenarios.ModeScenarioNames()
+		if len(sel.Modes) == 0 {
+			sel.Modes = scenarios.ModeNames()
+		}
+		if err := validateSelection(sel.Modes, scenarios.ModeNames()); err != nil {
+			return nil, err
 		}
 	case "delta":
-		for _, scenario := range scenarios.DeltaScenarioNames() {
-			pairs = append(pairs, [2]string{scenario, "tasks"})
+		available = scenarios.DeltaScenarioNames()
+		if sel.Block == "" {
+			sel.Block = "01"
+		}
+		if len(sel.Block) > 16 || strings.Trim(sel.Block, "0123456789") != "" {
+			return nil, errors.New("invalid block")
+		}
+		if sel.Arm == "" {
+			sel.Arm = "custom-gov"
+		}
+		if err := validateSelection([]string{sel.Arm}, scenarios.DeltaArms()); err != nil {
+			return nil, err
 		}
 	default:
 		return nil, errors.New("unknown family")
 	}
+	if len(sel.Scenarios) == 0 {
+		sel.Scenarios = available
+	}
+	if err := validateSelection(sel.Scenarios, available); err != nil {
+		return nil, err
+	}
+	if sel.Family == "delta" && sel.Arm != "custom-gov" && sel.Arm != "custom-nogov" {
+		for _, name := range sel.Scenarios {
+			if name == "steal" {
+				return nil, errors.New("steal requires governor arm")
+			}
+		}
+	}
 	var result []map[string]any
-	for i, pair := range pairs {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	index := 0
+	for rep := 1; rep <= sel.Reps; rep++ {
+		order := append([]string(nil), sel.Scenarios...)
+		if sel.Family == "modes" {
+			order = append([]string(nil), sel.Modes...)
 		}
-		dir, err := os.MkdirTemp("", "k8labs-matrix-sim-")
-		if err != nil {
-			return nil, err
+		seed := sel.Seed + int64(rep)
+		var u uint64
+		if seed < 0 {
+			u = uint64(-(seed + 1)) + 1
+		} else {
+			u = uint64(seed)
 		}
-		rows, runErr := simulateCell(ctx, family, pair[0], pair[1], dir, i)
-		removeErr := os.RemoveAll(dir)
-		if runErr != nil {
-			return nil, runErr
+		rng := legacyrand.New(u)
+		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+		pairs := [][2]string{}
+		if sel.Family == "modes" {
+			for _, mode := range order {
+				for _, scenario := range sel.Scenarios {
+					pairs = append(pairs, [2]string{scenario, mode})
+				}
+			}
+		} else {
+			for _, scenario := range order {
+				pairs = append(pairs, [2]string{scenario, "tasks"})
+			}
 		}
-		if removeErr != nil {
-			return nil, removeErr
+		for _, pair := range pairs {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			dir, err := os.MkdirTemp("", "k8labs-matrix-sim-")
+			if err != nil {
+				return nil, err
+			}
+			rows, runErr := simulateCell(ctx, sel.Family, pair[0], pair[1], sel.Arm, sel.Block, dir, index, rep)
+			removeErr := os.RemoveAll(dir)
+			if runErr != nil {
+				return nil, runErr
+			}
+			if removeErr != nil {
+				return nil, removeErr
+			}
+			for _, row := range rows {
+				if sel.Family == "modes" {
+					row["mode_order"] = strings.Join(order, ",")
+				} else {
+					row["scenario_order"] = strings.Join(order, ",")
+				}
+			}
+			result = append(result, rows...)
+			index++
 		}
-		result = append(result, rows...)
 	}
 	return result, nil
 }
-func simulateCell(ctx context.Context, family, scenario, mode, dir string, index int) ([]map[string]any, error) {
+func validateSelection(values, available []string) error {
+	valid := map[string]bool{}
+	for _, v := range available {
+		valid[v] = true
+	}
+	seen := map[string]bool{}
+	for _, v := range values {
+		if !valid[v] || seen[v] {
+			return fmt.Errorf("invalid or duplicate selection %q", v)
+		}
+		seen[v] = true
+	}
+	if len(values) == 0 {
+		return errors.New("empty selection")
+	}
+	return nil
+}
+func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir string, index, rep int) ([]map[string]any, error) {
 	owner := ownership.Identity{Installation: "sim", Network: "sim", ClusterUID: "sim", OwnerUID: "sim", Generation: 1}
-	r := Request{Family: family, Scenario: scenario, Mode: mode, RunID: "simulation", Node: "simulation", Kernel: "simulation", WorkDir: dir, CPUs: 2, Rep: 1, ParentWeight: 300, Duration: .001, Binaries: map[string]string{}}
+	r := Request{Family: family, Scenario: scenario, Mode: mode, RunID: "simulation", Node: "simulation", Kernel: "simulation", WorkDir: dir, CPUs: 2, Rep: rep, ParentWeight: 300, Duration: .001, Binaries: map[string]string{}}
 	for _, kind := range []string{"cpu", "wakeup", "periodic", "churn", "pingpong"} {
 		r.Binaries[kind] = filepath.Join(dir, kind)
 	}
 	if family == "delta" {
-		r.Arm = "custom-gov"
+		r.Arm = arm
+		r.Block = block
 		r.ParentWeight = 10000
 		r.Governor = tuning.GovernorConfig{Loaded: true, IntervalMS: 1000, High: 500, Low: 200}
 	}

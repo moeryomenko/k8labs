@@ -70,3 +70,29 @@ func TestSimulationRequiresDeadline(t *testing.T) {
 		t.Fatal("unbounded simulation")
 	}
 }
+
+func TestSelectedSimulationOrdering(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
+	defer cancel()
+	sel := Selection{Family: "modes", Scenarios: []string{"quota"}, Modes: []string{"up", "smp"}, Reps: 2, Seed: 42}
+	rows, err := SimulateSelected(ctx, sel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 8 {
+		t.Fatalf("rows=%d", len(rows))
+	}
+	for _, r := range rows {
+		if r["scenario"] != "quota" || r["mode_order"] == "" {
+			t.Fatal(r)
+		}
+	}
+	sel.Scenarios = []string{"quota", "quota"}
+	if _, err = SimulateSelected(ctx, sel); err == nil {
+		t.Fatal("duplicate scenario accepted")
+	}
+	sel = Selection{Family: "delta", Scenarios: []string{"steal"}, Arm: "stock", Reps: 1}
+	if _, err = SimulateSelected(ctx, sel); err == nil {
+		t.Fatal("invalid steal arm accepted")
+	}
+}

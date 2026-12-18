@@ -17,11 +17,11 @@ import (
 )
 
 type Request struct {
-	Family, Scenario, Mode, Arm, RunID, Node, Kernel, WorkDir, CPUSet string
-	CPUs, Rep, ParentWeight                                           int
-	Duration, Warmup                                                  float64
-	Binaries                                                          map[string]string
-	Governor                                                          tuning.GovernorConfig
+	Family, Scenario, Mode, Arm, Block, RunID, Node, Kernel, WorkDir, CPUSet string
+	CPUs, Rep, ParentWeight                                                  int
+	Duration, Warmup                                                         float64
+	Binaries                                                                 map[string]string
+	Governor                                                                 tuning.GovernorConfig
 }
 
 func jsonConfig(c tuning.GroupConfig) (json.RawMessage, error) { return json.Marshal(c) }
@@ -96,11 +96,37 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 			return nil, fmt.Errorf("missing counters for %s", g.Name)
 		}
 		r := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, "group": g.Name, "kind": g.Kind, "parent": g.Parent, "weight": g.Weight, "threads": g.Threads, "cpu_max": p.Configs[g.Name].CPUMax, "cpu_weight_read": p.Configs[g.Name].Weight, "elapsed_s": report.Elapsed.Seconds()}
+		if p.Request.Family == "delta" {
+			r["block"] = p.Request.Block
+		}
 		if g.Parent == "matrix-root" {
 			r["parent"] = ""
 		}
 		for _, k := range []string{"usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
 			r[k] = c[k]
+		}
+		if p.Request.Family == "delta" {
+			elapsed := report.Elapsed.Seconds()
+			if elapsed <= 0 {
+				return nil, errors.New("invalid measurement elapsed time")
+			}
+			usage := float64(c["usage_usec"])
+			r["share_pct"] = 100 * usage / (elapsed * float64(p.Request.CPUs) * 1e6)
+			r["delivered_cpu_pct"] = 100 * usage / (elapsed * 1e6)
+			periods := c["nr_periods"]
+			if c["nr_throttled"] > periods {
+				return nil, errors.New("invalid throttled periods")
+			}
+			rate := 0.0
+			if periods > 0 {
+				rate = 100 * float64(c["nr_throttled"]) / float64(periods)
+			}
+			r["throttled_period_pct"] = rate
+			throttled := 0.0
+			if usage > 0 {
+				throttled = 100 * float64(c["throttled_usec"]) / usage
+			}
+			r["throttled_usage_pct"] = throttled
 		}
 		for k, v := range merged[g.Name] {
 			if _, exists := r[k]; exists {
@@ -115,12 +141,18 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 			return nil, errors.New("missing system observation")
 		}
 		system := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, "group": "system", "kind": "system", "elapsed_s": report.Elapsed.Seconds()}
+		system["block"] = p.Request.Block
 		for k, v := range report.System {
 			if _, exists := system[k]; exists {
 				return nil, fmt.Errorf("system observation overlaps %s", k)
 			}
 			system[k] = v
 		}
+		if report.Governor == nil {
+			return nil, errors.New("missing governor readback")
+		}
+		system["governor_loaded"] = report.Governor.Loaded
+		system["governor_params"] = map[string]int{"interval_ms": report.Governor.IntervalMS, "high_threshold": report.Governor.High, "low_threshold": report.Governor.Low}
 		rows = append(rows, system)
 	}
 	return rows, nil
