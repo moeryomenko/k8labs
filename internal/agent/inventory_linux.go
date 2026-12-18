@@ -49,31 +49,22 @@ type VerifiedInventory struct {
 // beneath it without symlinks. No host command or write is performed.
 func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Identity, maxAge time.Duration, now time.Time, source DiskInventorySource) (VerifiedInventory, error) {
 	var result VerifiedInventory
-	if !filepath.IsAbs(root) || source == nil || maxAge <= 0 || expected.Installation == "" || expected.Network == "" || expected.ClusterUID == "" || expected.OwnerUID == "" || expected.Generation <= 0 {
-		return result, errors.New("invalid inventory scope")
+	if err := validateInventoryScope(root, expected, maxAge, source); err != nil {
+		return result, err
 	}
 	obs, err := source.Observe(ctx)
 	if err != nil {
 		return result, err
 	}
-	if !obs.Complete || obs.Owner != expected || obs.ObservedAt.IsZero() || obs.ObservedAt.After(now) || now.Sub(obs.ObservedAt) > maxAge {
-		return result, errors.New("incomplete, stale, or mismatched inventory")
+	if err := validateInventoryObservation(obs, expected, maxAge, now); err != nil {
+		return result, err
 	}
 	rfd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return result, err
 	}
 	defer func() { _ = unix.Close(rfd) }()
-	open := func(path string) (*os.File, error) {
-		if !filepath.IsLocal(path) {
-			return nil, errors.New("path escapes inventory root")
-		}
-		fd, e := unix.Openat2(rfd, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
-		if e != nil {
-			return nil, e
-		}
-		return os.NewFile(uintptr(fd), path), nil
-	}
+	open := func(path string) (*os.File, error) { return openInventoryFile(rfd, path) }
 	vmDir, vmDirErr := findVMDirectory(open)
 	if vmDirErr != nil {
 		return result, vmDirErr
@@ -85,68 +76,117 @@ func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Id
 			return VerifiedInventory{}, err
 		}
 		path := filepath.Clean(disk.Path)
-		if disk.UID == "" || uids[disk.UID] || paths[path] || !filepath.IsLocal(path) || !strings.HasPrefix(path, vmDir+string(filepath.Separator)) {
-			return VerifiedInventory{}, errors.New("invalid or duplicate disk identity")
+		if err := validateDiskIdentity(disk.UID, path, vmDir, uids, paths); err != nil {
+			return VerifiedInventory{}, err
 		}
 		uids[disk.UID], paths[path] = true, true
 		item := VerifiedDisk{UID: disk.UID, Path: path}
-		seen := map[string]bool{}
-		for depth := 0; ; depth++ {
-			if depth >= 64 || seen[path] {
-				return VerifiedInventory{}, errors.New("cyclic or excessive backing chain")
-			}
-			seen[path] = true
-			f, e := open(path)
-			if e != nil {
-				return VerifiedInventory{}, fmt.Errorf("unreadable disk %q: %w", path, e)
-			}
-			info, e := f.Stat()
-			if e != nil || !info.Mode().IsRegular() {
-				_ = f.Close()
-				return VerifiedInventory{}, errors.New("disk is not regular")
-			}
-			header := make([]byte, 24)
-			_, e = io.ReadFull(f, header)
-			if e != nil || string(header[:4]) != "QFI\xfb" {
-				_ = f.Close()
-				return VerifiedInventory{}, errors.New("unknown disk format")
-			}
-			version := binary.BigEndian.Uint32(header[4:8])
-			offset := binary.BigEndian.Uint64(header[8:16])
-			size := binary.BigEndian.Uint32(header[16:20])
-			fileOffset, err := validateDiskBackingHeader(f, info, version, offset, size)
-			if err != nil {
-				return VerifiedInventory{}, err
-			}
-			if size == 0 {
-				_ = f.Close()
-				break
-			}
-			name := make([]byte, size)
-			_, e = f.ReadAt(name, fileOffset)
-			_ = f.Close()
-			if e != nil || bytes.ContainsRune(name, 0) || filepath.IsAbs(string(name)) {
-				return VerifiedInventory{}, errors.New("invalid backing path")
-			}
-			path = filepath.Clean(filepath.Join(filepath.Dir(path), string(name)))
-			if !filepath.IsLocal(path) {
-				return VerifiedInventory{}, errors.New("backing path escapes root")
-			}
-			item.Backing = append(item.Backing, path)
+		item.Backing, err = inspectBackingChain(path, open)
+		if err != nil {
+			return VerifiedInventory{}, err
 		}
 		result.Disks = append(result.Disks, item)
 	}
 	return result, nil
 }
 
-func validateDiskBackingHeader(f *os.File, info os.FileInfo, version uint32, offset uint64, size uint32) (int64, error) {
+func openInventoryFile(rootFD int, path string) (*os.File, error) {
+	if !filepath.IsLocal(path) {
+		return nil, errors.New("path escapes inventory root")
+	}
+	fd, err := unix.Openat2(rootFD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), path), nil
+}
+
+func validateDiskIdentity(uid, path, vmDir string, uids, paths map[string]bool) error {
+	if uid == "" || uids[uid] || paths[path] || !filepath.IsLocal(path) || !strings.HasPrefix(path, vmDir+string(filepath.Separator)) {
+		return errors.New("invalid or duplicate disk identity")
+	}
+	return nil
+}
+
+func validateInventoryScope(root string, expected ownership.Identity, maxAge time.Duration, source DiskInventorySource) error {
+	if !filepath.IsAbs(root) || source == nil || maxAge <= 0 || expected.Installation == "" || expected.Network == "" || expected.ClusterUID == "" || expected.OwnerUID == "" || expected.Generation <= 0 {
+		return errors.New("invalid inventory scope")
+	}
+	return nil
+}
+
+func validateInventoryObservation(obs DiskObservation, expected ownership.Identity, maxAge time.Duration, now time.Time) error {
+	if !obs.Complete || obs.Owner != expected || obs.ObservedAt.IsZero() || obs.ObservedAt.After(now) || now.Sub(obs.ObservedAt) > maxAge {
+		return errors.New("incomplete, stale, or mismatched inventory")
+	}
+	return nil
+}
+
+func inspectBackingChain(path string, open func(string) (*os.File, error)) ([]string, error) {
+	var backing []string
+	seen := map[string]bool{}
+	for depth := 0; ; depth++ {
+		if depth >= 64 || seen[path] {
+			return nil, errors.New("cyclic or excessive backing chain")
+		}
+		seen[path] = true
+		name, err := readBackingName(path, open)
+		if err != nil {
+			return nil, err
+		}
+		if name == "" {
+			return backing, nil
+		}
+		path = filepath.Clean(filepath.Join(filepath.Dir(path), name))
+		if !filepath.IsLocal(path) {
+			return nil, errors.New("backing path escapes root")
+		}
+		backing = append(backing, path)
+	}
+}
+
+func readBackingName(path string, open func(string) (*os.File, error)) (string, error) {
+	f, err := open(path)
+	if err != nil {
+		return "", fmt.Errorf("unreadable disk %q: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return "", errors.New("disk is not regular")
+	}
+	fileOffset, size, err := readBackingHeader(f, info)
+	if err != nil {
+		return "", err
+	}
+	if size == 0 {
+		return "", nil
+	}
+	name := make([]byte, size)
+	if _, err := f.ReadAt(name, fileOffset); err != nil || bytes.ContainsRune(name, 0) || filepath.IsAbs(string(name)) {
+		return "", errors.New("invalid backing path")
+	}
+	return string(name), nil
+}
+
+func readBackingHeader(f *os.File, info os.FileInfo) (fileOffset int64, size uint32, resultErr error) {
+	header := make([]byte, 24)
+	if _, err := io.ReadFull(f, header); err != nil || string(header[:4]) != "QFI\xfb" {
+		return 0, 0, errors.New("unknown disk format")
+	}
+	version := binary.BigEndian.Uint32(header[4:8])
+	offset := binary.BigEndian.Uint64(header[8:16])
+	size = binary.BigEndian.Uint32(header[16:20])
+	fileOffset, err := validateDiskBackingHeader(info, version, offset, size)
+	return fileOffset, size, err
+}
+
+func validateDiskBackingHeader(info os.FileInfo, version uint32, offset uint64, size uint32) (int64, error) {
 	fileSize := info.Size()
 	if fileSize < 0 {
-		_ = f.Close()
 		return 0, errors.New("invalid qcow2 backing header")
 	}
 	if offset > math.MaxInt64 || version != 2 && version != 3 || (offset == 0) != (size == 0) || size > 4096 || offset > uint64(fileSize) || uint64(size) > uint64(fileSize)-offset {
-		_ = f.Close()
 		return 0, errors.New("invalid qcow2 backing header")
 	}
 	return int64(offset), nil
