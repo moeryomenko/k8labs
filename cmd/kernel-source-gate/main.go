@@ -12,13 +12,13 @@ import (
 func main() {
 	root := flag.String("source-root", "", "kernel source directory")
 	pin := flag.String("pinned-file", "", "alternate pin file")
-	print := flag.Bool("print-pinned", false, "print built-in pin")
+	printValue := flag.Bool("print-pinned", false, "print built-in pin")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		fmt.Fprintln(os.Stderr, "unexpected arguments")
 		os.Exit(2)
 	}
-	if *print {
+	if *printValue {
 		fmt.Println(kernelsource.Commit, kernelsource.Tag)
 		return
 	}
