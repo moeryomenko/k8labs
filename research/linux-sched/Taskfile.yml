@@ -54,7 +54,7 @@ tasks:
       set -euo pipefail
       echo "=== linux-sched — prerequisites ==="
       fail=0
-      for cmd in kubectl jq python3; do
+      for cmd in kubectl jq go; do
         if command -v "$cmd" >/dev/null 2>&1; then echo "  [OK] $cmd"; else echo "  [MISSING] $cmd"; fail=1; fi
       done
       if [ "$fail" -ne 0 ]; then echo "ERROR: missing required tools" >&2; exit 1; fi
@@ -116,11 +116,13 @@ tasks:
   linux-sched-sample-size:
     desc: Freeze each scenario's confirmatory block count from its pilot variance
     cmd: |
+      set -euo pipefail
       if [ ! -f "{{.LINUX_SCHED_DATA_ROOT}}/pilot/blocks.csv" ]; then
         echo "No pilot blocks.csv under {{.LINUX_SCHED_DATA_ROOT}}/pilot; run the pilots first."
         exit 1
       fi
-      python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/sample_size.py" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-sample-size \
         --pilot-blocks "{{.LINUX_SCHED_DATA_ROOT}}/pilot/blocks.csv" \
         --output "{{.LINUX_SCHED_DATA_ROOT}}/sample-size.json"
       echo "  Frozen counts: {{.LINUX_SCHED_DATA_ROOT}}/sample-size.json"
@@ -128,11 +130,13 @@ tasks:
   linux-sched-analyze:
     desc: Analyze paired blocks into summary.csv/json with the frozen decision rule
     cmd: |
+      set -e
       if [ ! -f "{{.LINUX_SCHED_CONFIRMATORY_DIR}}/blocks.csv" ]; then
         echo "No confirmatory blocks.csv under {{.LINUX_SCHED_CONFIRMATORY_DIR}}; pilot data is deliberately not analysed."
         exit 1
       fi
-      python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/sched_analysis.py" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-analysis \
         --blocks "{{.LINUX_SCHED_CONFIRMATORY_DIR}}/blocks.csv" \
         --output-dir "{{.LINUX_SCHED_ANALYSIS_OUTPUT}}"
       echo "  Summary: {{.LINUX_SCHED_ANALYSIS_OUTPUT}}/summary.csv"
@@ -140,18 +144,20 @@ tasks:
   linux-sched-plots:
     desc: Generate linux-sched plots from analyzed data
     cmd: |
-      python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/sched_plots.py" \
+      set -e
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-plots \
         --data-root "{{.LINUX_SCHED_CONFIRMATORY_DIR}}" \
         --output-dir "{{.LINUX_SCHED_ANALYSIS_OUTPUT}}"
       echo "  Plots: {{.LINUX_SCHED_ANALYSIS_OUTPUT}}/plots"
 
   linux-sched-data-usage:
     desc: Report data-root usage and what a prune would remove
-    cmd: python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/prune_data.py" --data-root "{{.LINUX_SCHED_DATA_ROOT}}"
+    cmd: cd "{{.PROJECT_ROOT}}" && go run ./cmd/linux-sched-prune --data-root "{{.LINUX_SCHED_DATA_ROOT}}"
 
   linux-sched-prune:
     desc: Drop large raw evidence from blocks older than KEEP_BLOCKS (default 5)
-    cmd: python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/prune_data.py" --data-root "{{.LINUX_SCHED_DATA_ROOT}}" --keep-blocks "{{.KEEP_BLOCKS}}" --apply
+    cmd: cd "{{.PROJECT_ROOT}}" && go run ./cmd/linux-sched-prune --data-root "{{.LINUX_SCHED_DATA_ROOT}}" --keep-blocks "{{.KEEP_BLOCKS}}" --apply
 
   linux-sched-report:
     desc: Print the linux-sched analysis report pointer
@@ -170,7 +176,8 @@ tasks:
     desc: Check the node image installs the native observer tooling (no cluster needed)
     cmd: |
       echo "Checking node-native observer tooling provisioning..."
-      python3 "{{.LINUX_SCHED_EXPERIMENTS_DIR}}/observer_check.py"
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-observer-check
 
   linux-sched-observers-apply:
     desc: Validate and apply the capability-scoped observer DaemonSet
@@ -244,7 +251,7 @@ tasks:
 
   linux-sched-otel-validate:
     desc: Validate the OTel manifests and configs offline
-    cmd: python3 "{{.LINUX_SCHED_DIR}}/otel/validate_campaign.py"
+    cmd: cd "{{.PROJECT_ROOT}}" && go run ./cmd/linux-sched-otel-validate
 
   linux-sched-quota-rate:
     desc: Freeze a scenario's offered rate in the quota campaign tree (SCENARIO=<name>)
@@ -272,7 +279,7 @@ tasks:
 
   linux-sched-dry-run:
     desc: Dry-run the factorial analysis on synthetic data (no cluster needed)
-    cmd: python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/dry_run.py"
+    cmd: cd "{{.PROJECT_ROOT}}" && go run ./cmd/linux-sched-dry-run
 
   linux-sched-freeze-quota:
     desc: Freeze per-workload CPU quotas from EEVDF pilot calibration
@@ -281,7 +288,8 @@ tasks:
         echo "No pilot calibration.csv under {{.LINUX_SCHED_QUOTA_DATA_ROOT}}/pilot; run the EEVDF calibration first."
         exit 1
       fi
-      python3 "{{.LINUX_SCHED_EXPERIMENTS_DIR}}/freeze_quota.py" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-freeze-quota \
         --calibrations "{{.LINUX_SCHED_QUOTA_DATA_ROOT}}/pilot/calibration.csv" \
         --output "{{.LINUX_SCHED_QUOTA_DATA_ROOT}}/frozen-quotas.yaml"
       echo "  Frozen quotas: {{.LINUX_SCHED_QUOTA_DATA_ROOT}}/frozen-quotas.yaml"
@@ -289,19 +297,23 @@ tasks:
   linux-sched-factorial-sample-size:
     desc: Freeze confirmatory block counts for the factorial quota campaign
     cmd: |
+      set -e
       if [ ! -f "{{.LINUX_SCHED_QUOTA_DATA_ROOT}}/pilot/blocks.csv" ]; then
         echo "No pilot blocks.csv under {{.LINUX_SCHED_QUOTA_DATA_ROOT}}/pilot; run the pilots first."
         exit 1
       fi
-      python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/factorial_sample_size.py" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-factorial-size \
         --pilot-blocks "{{.LINUX_SCHED_QUOTA_DATA_ROOT}}/pilot/blocks.csv" \
         --output "{{.LINUX_SCHED_QUOTA_DATA_ROOT}}/sample-size.json"
 
   linux-sched-factorial-analyze:
     desc: Analyze factorial quota campaign blocks
     cmd: |
+      set -e
       if [ ! -f "{{.LINUX_SCHED_CONFIRMATORY_DIR}}/blocks.csv" ]; then echo "No confirmatory blocks.csv"; exit 1; fi
-      python3 "{{.LINUX_SCHED_ANALYSIS_DIR}}/factorial_analysis.py" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/linux-sched-factorial-analysis \
         --blocks "{{.LINUX_SCHED_CONFIRMATORY_DIR}}/blocks.csv" \
         --output-dir "{{.LINUX_SCHED_ANALYSIS_OUTPUT}}"
 
@@ -326,11 +338,12 @@ tasks:
       - task: linux-sched-factorial-analyze
 
   linux-sched-test:
-    desc: Run the linux-sched test suite (pytest + bats)
+    desc: Run the linux-sched Go and Bats tests
     cmd: |
       set -e
       echo "Running linux-sched test suite..."
-      uv run pytest "{{.LINUX_SCHED_ANALYSIS_DIR}}/tests/" "{{.LINUX_SCHED_EXPERIMENTS_DIR}}/tests/" "{{.LINUX_SCHED_DIR}}/observers/tests/" "{{.LINUX_SCHED_TEST_DIR}}/" "{{.LINUX_SCHED_OTEL_DIR}}/tests/"
+      cd "{{.PROJECT_ROOT}}"
+      go test ./cmd/linux-sched-... ./internal/experiment/analysis ./internal/experiment/collector ./internal/experiment/evidencefile ./internal/experiment/sizing
       if command -v bats >/dev/null 2>&1; then
         bats "{{.LINUX_SCHED_TEST_DIR}}"/*.bats
       else

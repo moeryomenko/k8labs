@@ -79,7 +79,7 @@ setup() {
 }
 
 @test "node-native observer tooling gate passes" {
-    run python3 "${SERIES_DIR}/experiments/observer_check.py"
+    run bash -c 'cd "$1/../.." && go run ./cmd/linux-sched-observer-check' _ "${SERIES_DIR}"
     [ "$status" -eq 0 ]
     [[ "$output" == *"node-native observer tooling OK"* ]]
 }
@@ -242,13 +242,30 @@ setup() {
     [ "$status" -eq 0 ]
 }
 
-@test "the Taskfiles fail a task when an earlier command fails" {
-    # Regression: a recipe without errexit takes the task's status from the
-    # last command only, so a failed sample-size step reported success and the
-    # run continued to the next phase with no frozen counts.
-    run grep -n 'set: \[errexit, nounset, pipefail\]' "${SERIES_DIR}/../../Taskfile.yml"
-    [ "$status" -eq 0 ]
-    run grep -n '^shell: bash' "${SERIES_DIR}/../../Taskfile.yml"
+@test "sample-size task propagates an earlier failure" {
+    # Exercise the surviving Taskfile and a failing sizing command without a
+    # lab. A successful trailing echo must not hide the sizing failure.
+    local data="${BATS_TEST_TMPDIR}/data" fakebin="${BATS_TEST_TMPDIR}/bin"
+    mkdir -p "${data}/pilot" "${fakebin}"
+    printf 'fixture\n' > "${data}/pilot/blocks.csv"
+    printf '#!/bin/sh\ncase "$1:$2" in run:./cmd/linux-sched-sample-size) printf invoked > "$FAKE_GO_MARKER"; exit 42 ;; *) exit 99 ;; esac\n' > "${fakebin}/go"
+    chmod +x "${fakebin}/go"
+    if command -v task >/dev/null 2>&1; then
+        run env PATH="${fakebin}:${PATH}" FAKE_GO_MARKER="${data}/invoked" LINUX_SCHED_DATA_ROOT="${data}" \
+            task --silent --taskfile "${SERIES_DIR}/Taskfile.yml" linux-sched-sample-size
+    else
+        # With Task unavailable, run the actual extracted recipe through bash.
+        awk '/^  linux-sched-sample-size:/{on=1; next} on && /^  linux-sched-/{exit} on && /^      /{sub(/^      /, ""); print}' \
+            "${SERIES_DIR}/Taskfile.yml" | \
+            sed -e "s|{{.LINUX_SCHED_DATA_ROOT}}|${data}|g" \
+                -e "s|{{.PROJECT_ROOT}}|${SERIES_DIR}/../..|g" > "${BATS_TEST_TMPDIR}/recipe.sh"
+        run env PATH="${fakebin}:${PATH}" FAKE_GO_MARKER="${data}/invoked" bash "${BATS_TEST_TMPDIR}/recipe.sh"
+    fi
+    [ "$status" -ne 0 ]
+    [ -f "${data}/invoked" ]
+    [[ "$output" != *"Frozen counts:"* ]]
+    [ ! -e "${data}/sample-size.json" ]
+    run grep -n '^  linux-sched-sample-size:' "${SERIES_DIR}/Taskfile.yml"
     [ "$status" -eq 0 ]
 }
 
@@ -264,11 +281,11 @@ setup() {
     # Regression: both tools were pointed at the raw root, which holds no
     # blocks.csv after the phases were separated, so the analysis refused to run
     # and the plots failed outright.
-    run grep -n 'sched_analysis.py' "${SERIES_DIR}/Taskfile.yml"
+    run grep -n 'cmd/linux-sched-analysis' "${SERIES_DIR}/Taskfile.yml"
     [ "$status" -eq 0 ]
     run grep -n 'LINUX_SCHED_CONFIRMATORY_DIR}}/blocks.csv' "${SERIES_DIR}/Taskfile.yml"
     [ "$status" -eq 0 ]
-    run grep -n 'sched_plots.py' "${SERIES_DIR}/Taskfile.yml"
+    run grep -n 'cmd/linux-sched-plots' "${SERIES_DIR}/Taskfile.yml"
     [ "$status" -eq 0 ]
     run grep -n -- '--data-root "{{.LINUX_SCHED_CONFIRMATORY_DIR}}"' "${SERIES_DIR}/Taskfile.yml"
     [ "$status" -eq 0 ]
@@ -333,6 +350,6 @@ setup() {
     [ "$status" -eq 0 ]
     run grep -n 'sub_cid_sched_updated' "${SERIES_DIR}/GATES.md"
     [ "$status" -eq 0 ]
-    run python3 "${SERIES_DIR}/experiments/kernel_image_contract.py"
+    run bash -c 'cd "$1/../.." && go run ./cmd/linux-sched-kernel-image-gate' _ "${SERIES_DIR}"
     [ "$status" -eq 0 ]
 }
