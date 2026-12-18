@@ -87,11 +87,14 @@ func run(ctx context.Context, args []string) (retErr error) {
 		return nil
 	}
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-limits-observer:", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

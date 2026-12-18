@@ -50,13 +50,17 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return writeFixtureSnapshot(out, *before, snapshot)
+}
+
+func writeFixtureSnapshot(out io.Writer, before string, snapshot cpuobserver.Snapshot) error {
 	result := struct {
 		Qualification string                     `json:"qualification"`
 		Snapshot      cpuobserver.Snapshot       `json:"snapshot"`
 		Deltas        []cpuobserver.CounterDelta `json:"deltas,omitempty"`
 	}{Qualification: "fixture-only", Snapshot: snapshot}
-	if *before != "" {
-		raw, err := evidencefile.ReadJSON(*before, 4<<20)
+	if before != "" {
+		raw, err := evidencefile.ReadJSON(before, 4<<20)
 		if err != nil {
 			return err
 		}
@@ -64,7 +68,7 @@ func run(args []string, out io.Writer) error {
 			Qualification string                `json:"qualification"`
 			Snapshot      *cpuobserver.Snapshot `json:"snapshot"`
 		}
-		if err = json.Unmarshal(raw, &prior); err != nil {
+		if err := json.Unmarshal(raw, &prior); err != nil {
 			return err
 		}
 		if prior.Qualification != "fixture-only" || prior.Snapshot == nil {

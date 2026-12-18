@@ -30,7 +30,8 @@ func TestFixtureCaptureAndDeltas(t *testing.T) {
 	if err := os.WriteFile(inv, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"--root", root, "--inventory", inv, "--pod-uid", "uid", "--run-id", "run", "--block-id", "1", "--cell-id", "cell", "--node", "node", "--captured-at", "2026-01-01T00:00:00Z"}
+	args := make([]string, 0, 18)
+	args = append(args, "--root", root, "--inventory", inv, "--pod-uid", "uid", "--run-id", "run", "--block-id", "1", "--cell-id", "cell", "--node", "node", "--captured-at", "2026-01-01T00:00:00Z")
 	var out bytes.Buffer
 	if err := run(args, &out); err != nil {
 		t.Fatal(err)

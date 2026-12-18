@@ -40,7 +40,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	var inv cpuobserver.LiveInventory
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if err = d.Decode(&inv); err != nil {
+	if err := d.Decode(&inv); err != nil {
 		return err
 	}
 	rawConfig, err := evidencefile.Read(*kube, 4<<20)
@@ -68,17 +68,20 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = cpuobserver.PublishInventory(ctx, *root, client, inv); err != nil {
+	if err := cpuobserver.PublishInventory(ctx, *root, client, inv); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "published unqualified observer inventory")
 	return err
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-limits-inventory:", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
