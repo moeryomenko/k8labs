@@ -18,9 +18,8 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-var allowed = map[string]bool{"/sys/kernel/tracing": true, "/sys/kernel/btf": true, "/boot": true, "/lib/modules": true, "/usr/src/kernels": true, "/var/tmp/linux-sched": true, "/var/lib/linux-sched/fixtures": true, "/var/lib/linux-sched/bin": true, "/sys/fs/cgroup": true}
-
 func validate(raw []byte, allowNetwork bool) error {
+	allowed := map[string]bool{"/sys/kernel/tracing": true, "/sys/kernel/btf": true, "/boot": true, "/lib/modules": true, "/usr/src/kernels": true, "/var/tmp/linux-sched": true, "/var/lib/linux-sched/fixtures": true, "/var/lib/linux-sched/bin": true, "/sys/fs/cgroup": true}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	namespaces := map[string]bool{}
 	var sets []appsv1.DaemonSet
@@ -43,7 +42,7 @@ func validate(raw []byte, allowNetwork bool) error {
 		switch data["kind"] {
 		case "Namespace":
 			var ns corev1.Namespace
-			if err = json.Unmarshal(encoded, &ns); err != nil {
+			if err := json.Unmarshal(encoded, &ns); err != nil {
 				return err
 			}
 			if ns.Name == "" || namespaces[ns.Name] {
@@ -52,7 +51,7 @@ func validate(raw []byte, allowNetwork bool) error {
 			namespaces[ns.Name] = true
 		case "DaemonSet":
 			var ds appsv1.DaemonSet
-			if err = json.Unmarshal(encoded, &ds); err != nil {
+			if err := json.Unmarshal(encoded, &ds); err != nil {
 				return err
 			}
 			var extra struct {
@@ -66,7 +65,7 @@ func validate(raw []byte, allowNetwork bool) error {
 					} `json:"template"`
 				} `json:"spec"`
 			}
-			if err = json.Unmarshal(encoded, &extra); err != nil {
+			if err := json.Unmarshal(encoded, &extra); err != nil {
 				return err
 			}
 			if extra.Spec.Template.Spec.SecurityContext.Privileged != nil && *extra.Spec.Template.Spec.SecurityContext.Privileged {
@@ -80,13 +79,15 @@ func validate(raw []byte, allowNetwork bool) error {
 	if len(namespaces) == 0 || len(sets) == 0 {
 		return fmt.Errorf("namespace and DaemonSet required")
 	}
-	for _, ds := range sets {
+	for i := range sets {
+		ds := &sets[i]
 		p := ds.Spec.Template.Spec
 		if !namespaces[ds.Namespace] || !p.HostPID || p.HostIPC || (p.HostNetwork && !allowNetwork) || p.AutomountServiceAccountToken == nil || *p.AutomountServiceAccountToken || p.NodeSelector["linux-sched/research"] != "observer" {
 			return fmt.Errorf("%s: invalid namespace or pod isolation", ds.Name)
 		}
 		vols := map[string]string{}
-		for _, v := range p.Volumes {
+		for i := range p.Volumes {
+			v := &p.Volumes[i]
 			if _, exists := vols[v.Name]; exists {
 				return fmt.Errorf("duplicate volume %s", v.Name)
 			}
@@ -103,50 +104,56 @@ func validate(raw []byte, allowNetwork bool) error {
 		if len(p.Containers) == 0 {
 			return fmt.Errorf("no observer containers")
 		}
-		check := func(c corev1.Container, main bool) error {
-			if c.SecurityContext != nil && c.SecurityContext.Privileged != nil && *c.SecurityContext.Privileged {
-				return fmt.Errorf("container is privileged")
-			}
-			caps := map[corev1.Capability]bool{}
-			if c.SecurityContext != nil && c.SecurityContext.Capabilities != nil {
-				for _, cap := range c.SecurityContext.Capabilities.Add {
-					caps[cap] = true
-				}
-			}
-			if main && (!caps["BPF"] || !caps["PERFMON"] || !caps["SYS_ADMIN"]) {
-				return fmt.Errorf("observer missing capabilities")
-			}
-			for _, m := range c.VolumeMounts {
-				if m.MountPath == "/" {
-					return fmt.Errorf("mounts host root")
-				}
-				path, ok := vols[m.Name]
-				if !ok {
-					return fmt.Errorf("unknown volume %s", m.Name)
-				}
-				if path != "" && path != "/var/tmp/linux-sched" && !m.ReadOnly {
-					return fmt.Errorf("host mount %s must be readOnly", path)
-				}
-			}
-			return nil
-		}
-		for _, c := range p.Containers {
-			if err := check(c, true); err != nil {
+		for i := range p.Containers {
+			c := &p.Containers[i]
+			if err := validateObserverContainer(vols, c, true); err != nil {
 				return err
 			}
 		}
-		for _, c := range p.InitContainers {
-			if err := check(c, false); err != nil {
+		for i := range p.InitContainers {
+			c := &p.InitContainers[i]
+			if err := validateObserverContainer(vols, c, false); err != nil {
 				return err
 			}
 		}
-		for _, c := range p.EphemeralContainers {
-			if err := check(corev1.Container{Name: c.Name, SecurityContext: c.SecurityContext, VolumeMounts: c.VolumeMounts}, false); err != nil {
+		for i := range p.EphemeralContainers {
+			c := &p.EphemeralContainers[i]
+			if err := validateObserverContainer(vols, &corev1.Container{Name: c.Name, SecurityContext: c.SecurityContext, VolumeMounts: c.VolumeMounts}, false); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func validateObserverContainer(vols map[string]string, c *corev1.Container, main bool) error {
+
+	if c.SecurityContext != nil && c.SecurityContext.Privileged != nil && *c.SecurityContext.Privileged {
+		return fmt.Errorf("container is privileged")
+	}
+	caps := map[corev1.Capability]bool{}
+	if c.SecurityContext != nil && c.SecurityContext.Capabilities != nil {
+		for _, cap := range c.SecurityContext.Capabilities.Add {
+			caps[cap] = true
+		}
+	}
+	if main && (!caps["BPF"] || !caps["PERFMON"] || !caps["SYS_ADMIN"]) {
+		return fmt.Errorf("observer missing capabilities")
+	}
+	for _, m := range c.VolumeMounts {
+		if m.MountPath == "/" {
+			return fmt.Errorf("mounts host root")
+		}
+		path, ok := vols[m.Name]
+		if !ok {
+			return fmt.Errorf("unknown volume %s", m.Name)
+		}
+		if path != "" && path != "/var/tmp/linux-sched" && !m.ReadOnly {
+			return fmt.Errorf("host mount %s must be readOnly", path)
+		}
+	}
+	return nil
+
 }
 func main() {
 	path := flag.String("manifest", "research/linux-sched/observers/observer-daemonset.yaml", "manifest path")

@@ -24,10 +24,10 @@ func readSessions(path string) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rows []map[string]any
+	rows := make([]map[string]any, 0, 1)
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	if err = d.Decode(&rows); err != nil {
+	if err := d.Decode(&rows); err != nil {
 		return nil, err
 	}
 	var extra any
@@ -89,7 +89,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		port := l.Addr().(*net.TCPAddr).Port
-		if err = l.Close(); err != nil {
+		if err := l.Close(); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(out, port)
@@ -100,10 +100,11 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		var list corev1.PodList
-		if err = json.Unmarshal(b, &list); err != nil {
+		if err := json.Unmarshal(b, &list); err != nil {
 			return err
 		}
-		for _, p := range list.Items {
+		for i := range list.Items {
+			p := &list.Items[i]
 			if p.DeletionTimestamp != nil {
 				continue
 			}
@@ -134,10 +135,10 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		}
 		d := json.NewDecoder(bytes.NewReader(b[loc[0]:]))
 		d.UseNumber()
-		if err = d.Decode(&payload); err != nil {
+		if err := d.Decode(&payload); err != nil {
 			return err
 		}
-		max := int64(0)
+		maxValue := int64(0)
 		for _, s := range payload.Series {
 			if s.Total == "" {
 				continue
@@ -146,11 +147,11 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			if e != nil || n < 0 {
 				return fmt.Errorf("invalid sample total")
 			}
-			if n > max {
-				max = n
+			if n > maxValue {
+				maxValue = n
 			}
 		}
-		_, err = fmt.Fprintln(out, max)
+		_, err = fmt.Fprintln(out, maxValue)
 		return err
 	case "count", "list", "over":
 		f := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -233,7 +234,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		if e != nil || end.Before(start) {
 			return fmt.Errorf("invalid session window")
 		}
-		var rows []map[string]any
+		rows := make([]map[string]any, 0, 1)
 		if _, e := os.Lstat(*path); e == nil {
 			rows, e = readSessions(*path)
 			if e != nil {

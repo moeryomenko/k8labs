@@ -49,51 +49,58 @@ func check(root string) error {
 		return nil
 	}
 	for _, v := range []string{"- BPF", "- PERFMON", "- SYS_PTRACE", "- CHECKPOINT_RESTORE", "- SYS_RESOURCE", "- DAC_READ_SEARCH", "- SYSLOG", "hostPID: true", "mountPath: /sys/kernel/tracing", "kubernetes.io/hostname: __TARGET_NODE__", "grafana/alloy:v1.20.1@sha256:5133c159d34c7acf37a1b6d91682abcb6b28b2a29bae152ff5cf4753296f956c"} {
-		if err = require(active, v); err != nil {
+		if err := require(active, v); err != nil {
 			return err
 		}
 	}
 	if strings.Contains(active, "kind: ConfigMap") {
 		return fmt.Errorf("daemonset must not contain a ConfigMap")
 	}
-	if err = require(data[paths[5]], "kind: ConfigMap"); err != nil {
+	if err := require(data[paths[5]], "kind: ConfigMap"); err != nil {
 		return err
 	}
-	if err = require(data[paths[6]], "PROFILE_SIZE_BYTES"); err != nil {
+	if err := checkOtelConfiguration(paths, data, require); err != nil {
+		return err
+	}
+	for _, v := range []string{"-/healthy", "All Alloy components are healthy.", "pyroscope_ebpf_pprofs_total", "pyroscope_ebpf_profiling_sessions_failing_total", "df -B1", "-retention-period=", "STOP_BYTES", "profilecli"} {
+		if err := require(data[paths[4]], v); err != nil {
+			return err
+		}
+	}
+	for _, v := range []string{"linux-sched-otel-check:", "check.sh"} {
+		if err := require(task, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkOtelConfiguration(paths []string, data map[string]string, require func(text string, needle string) error) error {
+	if err := require(data[paths[6]], "PROFILE_SIZE_BYTES"); err != nil {
 		return err
 	}
 	compose := data[paths[2]]
 	for _, v := range []string{"grafana/pyroscope:2.4.0@sha256:999dba0da6a9300af264ddba12ac3b78e637ea5bb419852866ba7f2dabe74eaa", "-retention-period=336h", "${PROFILE_VOLUME"} {
-		if err = require(compose, v); err != nil {
+		if err := require(compose, v); err != nil {
 			return err
 		}
 	}
 	template := data[paths[1]]
 	for _, label := range []string{"workload", "scheduler", "node", "kernel", "image", "run_id"} {
-		if err = require(template, `target_label  = "`+label+`"`); err != nil {
+		if err := require(template, `target_label  = "`+label+`"`); err != nil {
 			return err
 		}
-		if err = require(data[paths[3]], "--"+strings.ReplaceAll(label, "_", "-")); err != nil {
+		if err := require(data[paths[3]], "--"+strings.ReplaceAll(label, "_", "-")); err != nil {
 			return err
 		}
 	}
 	for _, v := range []string{`replacement   = "linux-sched-profile"`, "__PYROSCOPE_URL__"} {
-		if err = require(template, v); err != nil {
+		if err := require(template, v); err != nil {
 			return err
 		}
 	}
 	if strings.Contains(template, "otelcol.receiver.otlp") {
 		return fmt.Errorf("unsupported OTLP receiver")
-	}
-	for _, v := range []string{"-/healthy", "All Alloy components are healthy.", "pyroscope_ebpf_pprofs_total", "pyroscope_ebpf_profiling_sessions_failing_total", "df -B1", "-retention-period=", "STOP_BYTES", "profilecli"} {
-		if err = require(data[paths[4]], v); err != nil {
-			return err
-		}
-	}
-	for _, v := range []string{"linux-sched-otel-check:", "check.sh"} {
-		if err = require(task, v); err != nil {
-			return err
-		}
 	}
 	return nil
 }

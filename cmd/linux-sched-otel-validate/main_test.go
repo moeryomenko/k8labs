@@ -7,13 +7,11 @@ import (
 	"testing"
 )
 
-var files = []string{"research/linux-sched/otel/k8s/alloy-daemonset.yaml", "research/linux-sched/otel/k8s/alloy-config.alloy.tmpl", "research/linux-sched/otel/host/compose.yaml", "research/linux-sched/otel/profiles.sh", "research/linux-sched/otel/check.sh", "research/linux-sched/otel/k8s/alloy-configmap.yaml", "research/linux-sched/otel/host/provision-volume.sh", "research/linux-sched/Taskfile.yml"}
-
-func fixture(t *testing.T) string {
+func fixture(t *testing.T, files []string) string {
 	t.Helper()
 	root := t.TempDir()
 	for _, p := range files {
-		b, err := os.ReadFile(filepath.Join("../..", p))
+		b, err := os.ReadFile(filepath.Join("..", "..", p))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -28,6 +26,7 @@ func fixture(t *testing.T) string {
 	return root
 }
 func TestRealAndNegativeArtifacts(t *testing.T) {
+	files := []string{"research/linux-sched/otel/k8s/alloy-daemonset.yaml", "research/linux-sched/otel/k8s/alloy-config.alloy.tmpl", "research/linux-sched/otel/host/compose.yaml", "research/linux-sched/otel/profiles.sh", "research/linux-sched/otel/check.sh", "research/linux-sched/otel/k8s/alloy-configmap.yaml", "research/linux-sched/otel/host/provision-volume.sh", "research/linux-sched/Taskfile.yml"}
 	if err := check("../.."); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +40,7 @@ func TestRealAndNegativeArtifacts(t *testing.T) {
 		{files[5], "kind: ConfigMap", "kind: Other"},
 	} {
 		t.Run(tc.path+tc.from, func(t *testing.T) {
-			root := fixture(t)
+			root := fixture(t, files)
 			p := filepath.Join(root, tc.path)
 			b, err := os.ReadFile(p)
 			if err != nil {
