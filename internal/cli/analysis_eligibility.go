@@ -22,7 +22,7 @@ func registerAnalysisEligibility(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		data, err := io.ReadAll(io.LimitReader(f, (16<<20)+1))
 		if err != nil {
 			return err

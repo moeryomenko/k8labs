@@ -32,7 +32,7 @@ func openHealthDir(path string) (*os.File, error) {
 	}
 	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
 		next, e := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		if e != nil {
 			return nil, e
 		}
@@ -47,7 +47,7 @@ func readHealthFile(dir *os.File, name string, private bool) ([]byte, error) {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(fd), name)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func (s systemProbes) AgentRPC(ctx context.Context, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer rootDir.Close()
+	defer func() { _ = rootDir.Close() }()
 	raw, err := readHealthFile(rootDir, "settings.json", false)
 	if err != nil {
 		return "", err
@@ -107,7 +107,7 @@ func (s systemProbes) AgentRPC(ctx context.Context, o Options) (string, error) {
 		return "", err
 	}
 	tlsDir := os.NewFile(uintptr(tlsFD), "tls")
-	defer tlsDir.Close()
+	defer func() { _ = tlsDir.Close() }()
 	data := make([][]byte, 3)
 	for i, name := range []string{"ca.crt", "manager.crt", "manager.key"} {
 		data[i], err = readHealthFile(tlsDir, name, name == "manager.key")

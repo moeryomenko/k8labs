@@ -49,7 +49,7 @@ func TestRPCInputRejectsSymlinksAndExposedKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	if err = os.WriteFile(filepath.Join(root, "manager.key"), []byte("key"), 0644); err != nil {
 		t.Fatal(err)
 	}

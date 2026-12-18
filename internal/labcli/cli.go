@@ -93,7 +93,7 @@ func Register(root *cobra.Command) {
 				return fmt.Errorf("read versions lock: %w", err)
 			}
 			lock, err := io.ReadAll(io.LimitReader(lf, (1<<20)+1))
-			lf.Close()
+			_ = lf.Close()
 			if err != nil {
 				return err
 			}

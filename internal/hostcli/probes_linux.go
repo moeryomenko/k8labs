@@ -108,7 +108,7 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 		return r, fmt.Errorf("agent error: HostAgent settings are missing: %s; run `k8labs agent install` first", filepath.Join(root, "settings.json"))
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		return r, err
 	}

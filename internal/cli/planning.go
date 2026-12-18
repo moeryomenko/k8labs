@@ -19,7 +19,9 @@ import (
 func registerPlanning(experiment *cobra.Command) {
 	experiment.AddCommand(&cobra.Command{Use: "list", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		for _, f := range catalog.Cases() {
-			fmt.Fprintln(c.OutOrStdout(), f)
+			if _, err := fmt.Fprintln(c.OutOrStdout(), f); err != nil {
+				return err
+			}
 		}
 		return nil
 	}})

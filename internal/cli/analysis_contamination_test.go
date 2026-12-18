@@ -65,7 +65,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 				t.Fatal(e)
 			}
 			rows, e := csv.NewReader(f).ReadAll()
-			f.Close()
+			_ = f.Close()
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -99,9 +99,11 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 				t.Fatal(e)
 			}
 			writer := csv.NewWriter(file)
-			writer.WriteAll(rows)
-			file.Close()
-			if e = writer.Error(); e != nil {
+			if e = writer.WriteAll(rows); e != nil {
+				_ = file.Close()
+				t.Fatal(e)
+			}
+			if e = file.Close(); e != nil {
 				t.Fatal(e)
 			}
 			paths := append([]string(nil), originals...)

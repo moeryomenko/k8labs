@@ -52,17 +52,17 @@ func registerAnalysis(experiment *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			defer blocks.Close()
+			defer func() { _ = blocks.Close() }()
 			metrics, err := os.Open(analysisMetrics)
 			if err != nil {
 				return err
 			}
-			defer metrics.Close()
+			defer func() { _ = metrics.Close() }()
 			cgroups, err := os.Open(analysisCgroups)
 			if err != nil {
 				return err
 			}
-			defer cgroups.Close()
+			defer func() { _ = cgroups.Close() }()
 			cells, err := cpuanalysis.JoinPhase(blocks, metrics, cgroups, analysisPhase)
 			if err != nil {
 				return err

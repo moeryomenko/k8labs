@@ -77,7 +77,7 @@ func TestSystemProbesUseReadOnlyInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	calls := []string{}
 	p := systemProbes{SysClassNet: sysroot, RuntimeRoot: runtime, LookPath: func(name string) (string, error) { return "/fake/" + name, nil }, Run: func(_ context.Context, path string, args ...string) (execx.Result, error) {
 		calls = append(calls, filepath.Base(path)+" "+strings.Join(args, " "))
