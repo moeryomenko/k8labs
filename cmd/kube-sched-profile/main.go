@@ -14,12 +14,7 @@ import (
 )
 
 func order(seed int64, control string, profiles []string) []string {
-	var n uint64
-	if seed < 0 {
-		n = uint64(-(seed + 1)) + 1
-	} else {
-		n = uint64(seed)
-	}
+	n := legacyrand.SeedMagnitude(seed)
 	r := legacyrand.New(n)
 	p := append([]string(nil), profiles...)
 	r.Shuffle(len(p), func(i, j int) { p[i], p[j] = p[j], p[i] })
@@ -58,6 +53,7 @@ func main() {
 			break
 		}
 		var b []byte
+		// #nosec G703 -- The caller selects the exact profile to validate.
 		b, err = os.ReadFile(os.Args[2])
 		if err == nil {
 			err = validate(b)

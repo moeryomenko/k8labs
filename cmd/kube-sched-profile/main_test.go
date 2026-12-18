@@ -6,16 +6,16 @@ import (
 )
 
 func TestHistoricalShuffle(t *testing.T) {
-	profiles := []string{"least-allocated", "most-allocated", "topology-spread"}
+	profiles := []string{policyLeastAllocated, policyMostAllocated, topologySpreadLabel}
 	for _, tc := range []struct {
 		seed int64
 		want []string
 	}{
-		{0, []string{"least-allocated", "topology-spread", "most-allocated"}},
-		{1, []string{"least-allocated", "most-allocated", "topology-spread"}},
-		{20261016, []string{"least-allocated", "topology-spread", "most-allocated"}},
+		{0, []string{policyLeastAllocated, topologySpreadLabel, policyMostAllocated}},
+		{1, []string{policyLeastAllocated, policyMostAllocated, topologySpreadLabel}},
+		{20261016, []string{policyLeastAllocated, topologySpreadLabel, policyMostAllocated}},
 	} {
-		if got := order(tc.seed, "least-allocated", profiles); !reflect.DeepEqual(got, tc.want) {
+		if got := order(tc.seed, policyLeastAllocated, profiles); !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("seed %d: %v", tc.seed, got)
 		}
 	}
