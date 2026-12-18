@@ -94,8 +94,8 @@ func CheckReferences(paths []string) error {
 				continue
 			}
 			meta, _ := raw["metadata"].(map[string]any)
-			kind, _ := raw["kind"].(string)
-			name, _ := meta["name"].(string)
+			kind, _ := raw[fieldKind].(string)
+			name, _ := meta[nameKey].(string)
 			ns, _ := meta["namespace"].(string)
 			if kind == "" || name == "" {
 				_ = f.Close()
@@ -118,17 +118,17 @@ func CheckReferences(paths []string) error {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, value := range x {
-				if k == "templateRef" || k == "infrastructureRef" {
+				if k == fieldTemplateRef || k == "infrastructureRef" {
 					r, ok := value.(map[string]any)
 					if !ok {
 						return fmt.Errorf("%s is not a mapping", k)
 					}
-					if inner, ok := r["templateRef"].(map[string]any); ok {
+					if inner, ok := r[fieldTemplateRef].(map[string]any); ok {
 						r = inner
 					}
-					kind, _ := r["kind"].(string)
-					name, _ := r["name"].(string)
-					if k == "infrastructureRef" && sourceKind == "HypervisorControlPlaneTemplate" {
+					kind, _ := r[fieldKind].(string)
+					name, _ := r[nameKey].(string)
+					if k == "infrastructureRef" && sourceKind == kindHypervisorControlPlaneTemplate {
 						version, hasVersion := r["apiVersion"].(string)
 						if !hasVersion {
 							if group, ok := r["apiGroup"].(string); ok {
@@ -174,7 +174,7 @@ func CheckReferences(paths []string) error {
 	for _, o := range objects {
 		meta, _ := o["metadata"].(map[string]any)
 		ns, _ := meta["namespace"].(string)
-		kind, _ := o["kind"].(string)
+		kind, _ := o[fieldKind].(string)
 		if err := walk(o, ns, kind); err != nil {
 			return err
 		}

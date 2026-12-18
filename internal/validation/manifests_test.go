@@ -12,7 +12,7 @@ import (
 )
 
 func TestManifestObjects(t *testing.T) {
-	objs, err := ParseManifests([]string{"../../capi/cluster.yaml"})
+	objs, err := ParseManifests([]string{capiClusterYamlPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,19 +81,19 @@ func TestUnresolvedTemplateReference(t *testing.T) {
 	}
 }
 func TestRepositoryReferences(t *testing.T) {
-	if err := CheckSchemas([]string{"../../capi/cluster.yaml"}); err != nil {
+	if err := CheckSchemas([]string{capiClusterYamlPath}); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckReferences([]string{"../../capi/cluster.yaml"}); err != nil {
+	if err := CheckReferences([]string{capiClusterYamlPath}); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckManifestTopology([]string{"../../capi/cluster.yaml"}); err != nil {
+	if err := CheckManifestTopology([]string{capiClusterYamlPath}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestControlPlaneReferenceRequiresProviderGroup(t *testing.T) {
-	b, err := os.ReadFile("../../capi/cluster.yaml")
+	b, err := os.ReadFile(capiClusterYamlPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,15 +230,15 @@ func TestTopologyMatchesRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = CheckTopology([]string{"../../capi/cluster.yaml"}, "k8labs", c.Clusters["k8labs"], lock); err != nil {
+	if err = CheckTopology([]string{capiClusterYamlPath}, "k8labs", c.Clusters["k8labs"], lock); err != nil {
 		t.Fatal(err)
 	}
-	if err = CheckTemplates([]string{"../../capi/cluster.yaml"}, "k8labs", c.Clusters["k8labs"], c.Global.BaseImage, lock); err != nil {
+	if err = CheckTemplates([]string{capiClusterYamlPath}, "k8labs", c.Clusters["k8labs"], c.Global.BaseImage, lock); err != nil {
 		t.Fatal(err)
 	}
 	bad := c.Clusters["k8labs"]
 	bad.KubernetesVersion = "v0"
-	if err = CheckTopology([]string{"../../capi/cluster.yaml"}, "k8labs", bad, lock); err == nil {
+	if err = CheckTopology([]string{capiClusterYamlPath}, "k8labs", bad, lock); err == nil {
 		t.Fatal("wrong version accepted")
 	}
 }
@@ -257,7 +257,7 @@ func TestTemplateRejectsMachineDrift(t *testing.T) {
 	}
 	cl := c.Clusters["k8labs"]
 	cl.ControlPlane.RAM++
-	if err = CheckTemplates([]string{"../../capi/cluster.yaml"}, "k8labs", cl, c.Global.BaseImage, lock); err == nil {
+	if err = CheckTemplates([]string{capiClusterYamlPath}, "k8labs", cl, c.Global.BaseImage, lock); err == nil {
 		t.Fatal("machine drift accepted")
 	}
 }
@@ -275,7 +275,7 @@ func TestTemplateRejectsDNSDifferentFromGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := os.ReadFile("../../capi/cluster.yaml")
+	manifest, err := os.ReadFile(capiClusterYamlPath)
 	if err != nil {
 		t.Fatal(err)
 	}

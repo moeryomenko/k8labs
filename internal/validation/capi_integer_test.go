@@ -34,17 +34,17 @@ func TestIntegerRejectsOverflowAndNegative(t *testing.T) {
 }
 
 func TestSchemasRejectNegativeAndOverflowReplicasAndCPU(t *testing.T) {
-	original, err := os.ReadFile("../../capi/cluster.yaml")
+	original, err := os.ReadFile(capiClusterYamlPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	overflow := fmt.Sprint(uint64(^uint(0)>>1) + 1)
 	for _, tc := range []struct{ name, old, replacement string }{
-		{"negative replicas", "replicas: 1", "replicas: -1"},
-		{"overflow replicas", "replicas: 1", "replicas: " + overflow},
-		{"negative CPU", "cpu: 2", "cpu: -1"},
-		{"zero CPU", "cpu: 2", "cpu: 0"},
-		{"overflow CPU", "cpu: 2", "cpu: " + overflow},
+		{"negative replicas", singleReplicaManifest, "replicas: -1"},
+		{"overflow replicas", singleReplicaManifest, "replicas: " + overflow},
+		{"negative CPU", twoCPUManifest, "cpu: -1"},
+		{"zero CPU", twoCPUManifest, "cpu: 0"},
+		{"overflow CPU", twoCPUManifest, "cpu: " + overflow},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := string(original)
@@ -68,12 +68,12 @@ func TestConfigRejectsInvalidCPUAndReplicaNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, old, replacement string }{
-		{"negative cpu", "cpu: 2", "cpu: -1"},
-		{"zero cpu", "cpu: 2", "cpu: 0"},
-		{"overflow cpu", "cpu: 2", "cpu: 65536"},
-		{"negative replicas", "replicas: 1", "replicas: -1"},
-		{"zero replicas", "replicas: 1", "replicas: 0"},
-		{"overflow replicas", "replicas: 1", "replicas: 4294967296"},
+		{"negative cpu", twoCPUManifest, "cpu: -1"},
+		{"zero cpu", twoCPUManifest, "cpu: 0"},
+		{"overflow cpu", twoCPUManifest, "cpu: 65536"},
+		{"negative replicas", singleReplicaManifest, "replicas: -1"},
+		{"zero replicas", singleReplicaManifest, "replicas: 0"},
+		{"overflow replicas", singleReplicaManifest, "replicas: 4294967296"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := config.Parse([]byte(strings.Replace(string(original), tc.old, tc.replacement, 1)))

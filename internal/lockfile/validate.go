@@ -26,7 +26,7 @@ func Validate(raw []byte) error {
 	if err = json.Unmarshal(canonical, &m); err != nil || m == nil {
 		return fmt.Errorf("lock must contain a mapping")
 	}
-	required := [][]string{{"fedora", "kernel"}, {"kubernetes", "version"}, {"kubernetes", "cri_o"}, {"kubernetes", "crun"}, {"cilium", "version"}, {"cluster_api", "version"}, {"kind", "version"}, {"kind", "node_image"}, {"packer", "version"}, {"cloud_hypervisor", "version"}}
+	required := [][]string{{"fedora", "kernel"}, {kubernetesLabel, versionKey}, {kubernetesLabel, "cri_o"}, {kubernetesLabel, "crun"}, {"cilium", versionKey}, {"cluster_api", versionKey}, {"kind", versionKey}, {"kind", "node_image"}, {"packer", versionKey}, {"cloud_hypervisor", versionKey}}
 	for _, path := range required {
 		v := any(m)
 		for _, key := range path {
@@ -77,7 +77,7 @@ func Validate(raw []byte) error {
 	if !ok {
 		return fmt.Errorf("invalid cluster_api_hypervisor")
 	}
-	if provider["version"] != "v0.3.17" {
+	if provider[versionKey] != "v0.3.17" {
 		return fmt.Errorf("cluster_api_hypervisor.version must be v0.3.17")
 	}
 	if v, ok := provider["commit"].(string); !ok || !commit.MatchString(v) {
@@ -157,7 +157,7 @@ func Validate(raw []byte) error {
 			if !ok || e != nil || parsed.Scheme != "https" || parsed.Host == "" {
 				return fmt.Errorf("artifact url must use HTTPS")
 			}
-			for _, k := range []string{"component", "version"} {
+			for _, k := range []string{"component", versionKey} {
 				if value, found := item[k]; found {
 					s, ok := value.(string)
 					if !ok || strings.TrimSpace(s) == "" {
@@ -179,7 +179,7 @@ func Validate(raw []byte) error {
 		if !ok {
 			return fmt.Errorf("invalid upgrade stage")
 		}
-		k, kok := stage["kubernetes"].(string)
+		k, kok := stage[kubernetesLabel].(string)
 		c, cok := stage["cri_o"].(string)
 		km, cm := version.FindStringSubmatch(k), version.FindStringSubmatch(c)
 		if !kok || !cok || km == nil || cm == nil {
@@ -203,14 +203,14 @@ func Validate(raw []byte) error {
 			if field == "cri_o_artifact" {
 				expected = c
 			}
-			if a == nil || a["component"] != component || a["version"] != expected {
+			if a == nil || a["component"] != component || a[versionKey] != expected {
 				return fmt.Errorf("invalid upgrade artifact %s", field)
 			}
 		}
 	}
 	last := stages[len(stages)-1].(map[string]any)
-	kube := m["kubernetes"].(map[string]any)
-	if last["kubernetes"] != kube["version"] || last["cri_o"] != kube["cri_o"] {
+	kube := m[kubernetesLabel].(map[string]any)
+	if last[kubernetesLabel] != kube[versionKey] || last["cri_o"] != kube["cri_o"] {
 		return fmt.Errorf("last upgrade stage must match target")
 	}
 	return nil

@@ -44,7 +44,7 @@ func TestOperationalLockValidation(t *testing.T) {
 	if err != nil || gotDigest != "8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af" {
 		t.Fatalf("canonical lock digest %s: %v", gotDigest, err)
 	}
-	cases := map[string]func(map[string]any){"schema": func(m map[string]any) { m["schema_version"] = 1 }, "mutable": func(m map[string]any) { m["cilium"].(map[string]any)["version"] = "latest" }, "unlocked image": func(m map[string]any) { m["kind"].(map[string]any)["node_image"] = "image:tag" }, "bad provider": func(m map[string]any) { m["cluster_api_hypervisor"].(map[string]any)["commit"] = "abc" }, "unsafe artifact": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["cache_path"] = "a/../escape" }, "bad sha": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["sha256"] = "wrong" }, "insecure url": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["url"] = "http://example.test/a" }, "duplicate ID": func(m map[string]any) {
+	cases := map[string]func(map[string]any){"schema": func(m map[string]any) { m["schema_version"] = 1 }, "mutable": func(m map[string]any) { m["cilium"].(map[string]any)[versionKey] = "latest" }, "unlocked image": func(m map[string]any) { m["kind"].(map[string]any)["node_image"] = "image:tag" }, "bad provider": func(m map[string]any) { m["cluster_api_hypervisor"].(map[string]any)["commit"] = "abc" }, "unsafe artifact": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["cache_path"] = "a/../escape" }, "bad sha": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["sha256"] = "wrong" }, "insecure url": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["url"] = "http://example.test/a" }, "duplicate ID": func(m map[string]any) {
 		a := m["artifacts"].([]any)
 		v := map[string]any{}
 		for k, x := range a[0].(map[string]any) {
@@ -66,7 +66,7 @@ func TestOperationalLockValidation(t *testing.T) {
 	}
 	cases["minor overflow"] = func(m map[string]any) {
 		stage := m["kubernetes_upgrade_matrix"].([]any)[0].(map[string]any)
-		stage["kubernetes"] = "v1.999999999999999999999999.0"
+		stage[kubernetesLabel] = "v1.999999999999999999999999.0"
 		stage["cri_o"] = "v1.999999999999999999999999.0"
 	}
 	for name, change := range cases {
