@@ -59,7 +59,9 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 				Facts       any    `json:"facts"`
 			}{name, "skipped", "dry-run", offline, nil})
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), "dry-run: status observation skipped")
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "dry-run: status observation skipped"); err != nil {
+			return err
+		}
 		return nil
 	}
 	if offline {
@@ -168,7 +170,9 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), string(b))
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+			return err
+		}
 		return nil
 	}
 	present := func(v bool, a, b string) string {
@@ -181,16 +185,26 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 	if facts.ReadyKnown {
 		nodeStatus = fmt.Sprintf("%d/%d Ready", facts.Ready, facts.Expected)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "cluster %s: %s\n  context: %s\n  Kind cluster: %s\n  management apiserver: %s\n  CAPI controllers: %s\n  workload cluster: %s\n  workload nodes: %s\n", name, state, contextName, present(facts.Kind, "present", "absent"), present(facts.API, "reachable", "unreachable"), present(facts.CAPI, "ready", "not ready"), present(facts.Workload, "applied", "not applied"), nodeStatus)
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "cluster %s: %s\n  context: %s\n  Kind cluster: %s\n  management apiserver: %s\n  CAPI controllers: %s\n  workload cluster: %s\n  workload nodes: %s\n", name, state, contextName, present(facts.Kind, "present", "absent"), present(facts.API, "reachable", "unreachable"), present(facts.CAPI, "ready", "not ready"), present(facts.Workload, "applied", "not applied"), nodeStatus); err != nil {
+		return err
+	}
 	if current != nil {
-		fmt.Fprintf(cmd.OutOrStdout(), "  snapshots: %d (%s is current)\n", len(snapshots), *current)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  snapshots: %d (%s is current)\n", len(snapshots), *current); err != nil {
+			return err
+		}
 	} else if len(snapshots) == 0 {
-		fmt.Fprintln(cmd.OutOrStdout(), "  snapshots: none")
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "  snapshots: none"); err != nil {
+			return err
+		}
 	} else {
-		fmt.Fprintf(cmd.OutOrStdout(), "  snapshots: %d (no current link)\n", len(snapshots))
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  snapshots: %d (no current link)\n", len(snapshots)); err != nil {
+			return err
+		}
 	}
 	if nodes != nil {
-		fmt.Fprintln(cmd.OutOrStdout(), *nodes)
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), *nodes); err != nil {
+			return err
+		}
 	}
 	return nil
 }

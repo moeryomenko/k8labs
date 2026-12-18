@@ -61,7 +61,7 @@ func explicitREST(path, contextName string) (*rest.Config, error) {
 	}
 	u, err := url.Parse(cluster.Server)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
-		return nil, fmt.Errorf("Kubernetes server must use HTTPS")
+		return nil, fmt.Errorf("server must use HTTPS for Kubernetes")
 	}
 	rc, err := clientcmd.NewNonInteractiveClientConfig(*cfg, contextName, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
 	if err != nil {

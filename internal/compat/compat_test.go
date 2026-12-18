@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -208,15 +209,25 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/version":
-			io.WriteString(w, `{"major":"1","minor":"37","gitVersion":"v1.37.0"}`)
+			if _, err := io.WriteString(w, `{"major":"1","minor":"37","gitVersion":"v1.37.0"}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		case strings.Contains(r.URL.Path, "customresourcedefinitions/"):
-			io.WriteString(w, `{"status":{"conditions":[{"type":"Established","status":"True"}]}}`)
+			if _, err := io.WriteString(w, `{"status":{"conditions":[{"type":"Established","status":"True"}]}}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		case strings.Contains(r.URL.Path, "deployments/controller-manager"):
-			io.WriteString(w, `{"status":{"conditions":[{"type":"Available","status":"True"}]}}`)
+			if _, err := io.WriteString(w, `{"status":{"conditions":[{"type":"Available","status":"True"}]}}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		case strings.Contains(r.URL.Path, "/clusters/"):
-			io.WriteString(w, `{"apiVersion":"cluster.x-k8s.io/v1beta2","kind":"Cluster","metadata":{"name":"k8labs"}}`)
+			if _, err := io.WriteString(w, `{"apiVersion":"cluster.x-k8s.io/v1beta2","kind":"Cluster","metadata":{"name":"k8labs"}}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		case r.URL.Path == "/api/v1/namespaces/kube-system":
-			io.WriteString(w, `{"metadata":{"name":"kube-system","uid":"management"}}`)
+			if _, err := io.WriteString(w, `{"metadata":{"name":"kube-system","uid":"management"}}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		default:
 			w.WriteHeader(404)
 		}
@@ -234,7 +245,9 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"metadata":{"name":"kube-system","uid":"workload"}}`)
+		if _, err := io.WriteString(w, `{"metadata":{"name":"kube-system","uid":"workload"}}`); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer workloadServer.Close()
 	makeConfig := func(name, contextName string, endpoint *httptest.Server) string {
@@ -647,5 +660,29 @@ func TestStatusJSONPreviewReportsSkippedObservation(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Observation != "skipped" || result.Facts != nil {
 			t.Fatalf("args=%v output=%q error=%v", args, out.String(), err)
 		}
+	}
+}
+
+type brokenWriter struct{ err error }
+
+func (w brokenWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestClusterListOutputFailure(t *testing.T) {
+	rootPath, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeErr := errors.New("broken output")
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+			root.SetOut(brokenWriter{writeErr})
+			root.SetErr(io.Discard)
+			Register(root)
+			root.SetArgs([]string{"--config", filepath.Join(rootPath, "k8labs.yaml"), "cluster", "list", "--output", format})
+			if err := root.Execute(); !errors.Is(err, writeErr) {
+				t.Fatalf("got %v, want output error", err)
+			}
+		})
 	}
 }

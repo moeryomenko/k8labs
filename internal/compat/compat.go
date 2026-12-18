@@ -89,18 +89,26 @@ func list(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), string(b))
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+			return err
+		}
 		return nil
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%d cluster(s) configured:\n", len(entries))
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d cluster(s) configured:\n", len(entries)); err != nil {
+		return err
+	}
 	for _, e := range entries {
 		marker := "  "
 		if e.Default {
 			marker = "* "
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "  %s%s (%s/%s) kubernetes %s workers %d\n      manifest: %s\n", marker, e.Name, e.Namespace, e.CAPIName, e.KubernetesVersion, e.Workers, e.Manifest)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s%s (%s/%s) kubernetes %s workers %d\n      manifest: %s\n", marker, e.Name, e.Namespace, e.CAPIName, e.KubernetesVersion, e.Workers, e.Manifest); err != nil {
+			return err
+		}
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), "* marks default_cluster")
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "* marks default_cluster"); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -132,10 +140,10 @@ func timing(cmd *cobra.Command, operation string, started time.Time) {
 		event.Fields.Operation = operation
 		event.Fields.Duration = ms
 		b, _ := json.Marshal(event)
-		fmt.Fprintln(cmd.ErrOrStderr(), string(b))
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
 		return
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO operation finished operation=%s duration_ms=%d\n", stamp, operation, ms)
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO operation finished operation=%s duration_ms=%d\n", stamp, operation, ms)
 }
 
 // Register installs qualified read-only commands. Other legacy operations remain
