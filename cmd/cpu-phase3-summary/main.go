@@ -1,0 +1,125 @@
+// cpu-phase3-summary reads historical bpftrace text without attaching probes.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"io"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var histogram = regexp.MustCompile(`^\[([0-9]+),\s*([0-9]+)\)\s+([0-9]+)\s+\|@*\|(?:\s+([0-9]+))?\s*$`)
+var fields = map[string]string{"Total scheduling events": "total_events", "Total latency": "total_latency_us", "Average latency": "avg_latency_us", "Voluntary switches": "voluntary", "Involuntary switches": "involuntary", "Switches in": "switches_in"}
+
+func parse(kind, text string) (map[string]any, error) {
+	if kind != "histogram" && kind != "switches" {
+		return nil, errors.New("kind must be histogram or switches")
+	}
+	if len(text) > 16<<20 {
+		return nil, errors.New("input too large")
+	}
+	numbers := map[string]uint64{}
+	buckets := map[string]uint64{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if m := histogram.FindStringSubmatch(line); m != nil && kind == "histogram" {
+			lo, e := strconv.ParseUint(m[1], 10, 64)
+			if e != nil {
+				return nil, e
+			}
+			hi, e := strconv.ParseUint(m[2], 10, 64)
+			if e != nil || hi <= lo {
+				return nil, errors.New("invalid bucket range")
+			}
+			countText := m[3]
+			if m[4] != "" {
+				countText = m[4]
+			}
+			count, e := strconv.ParseUint(countText, 10, 64)
+			if e != nil {
+				return nil, e
+			}
+			name := fmt.Sprintf("[%d-%d)", lo, hi)
+			if _, ok := buckets[name]; ok {
+				return nil, errors.New("duplicate bucket")
+			}
+			buckets[name] = count
+			continue
+		}
+		label, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key, ok := fields[strings.TrimSpace(label)]
+		if !ok {
+			for _, prefix := range []string{"Voluntary switches", "Involuntary switches", "Switches in"} {
+				if strings.HasPrefix(strings.TrimSpace(label), prefix+" ") {
+					key, ok = fields[prefix], true
+					break
+				}
+			}
+		}
+		if !ok {
+			continue
+		}
+		if kind == "switches" && (key == "total_events" || key == "total_latency_us" || key == "avg_latency_us") {
+			continue
+		}
+		if kind == "histogram" && (key == "voluntary" || key == "involuntary" || key == "switches_in") {
+			continue
+		}
+		if _, exists := numbers[key]; exists {
+			return nil, errors.New("duplicate summary field")
+		}
+		v := strings.Fields(value)
+		if len(v) < 1 || len(v) > 2 || (len(v) == 2 && v[1] != "us") {
+			return nil, errors.New("invalid summary field")
+		}
+		n, e := strconv.ParseUint(v[0], 10, 64)
+		if e != nil {
+			return nil, e
+		}
+		numbers[key] = n
+	}
+	if len(numbers) == 0 && len(buckets) == 0 {
+		return nil, errors.New("no recognized observations")
+	}
+	return map[string]any{"kind": kind, "qualification": "historical text; source identity and loss unverified", "counters": numbers, "buckets": buckets}, nil
+}
+func run(args []string, out io.Writer) error {
+	f := flag.NewFlagSet("cpu-phase3-summary", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	kind := f.String("kind", "", "")
+	input := f.String("input", "", "")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *input == "" {
+		return errors.New("provide --kind histogram|switches --input FILE")
+	}
+	raw, e := evidencefile.Read(*input, 16<<20)
+	if e != nil {
+		return e
+	}
+	v, e := parse(*kind, string(raw))
+	if e != nil {
+		return e
+	}
+	return json.NewEncoder(out).Encode(v)
+}
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Println("Usage: cpu-phase3-summary --kind histogram|switches --input FILE")
+			return
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
