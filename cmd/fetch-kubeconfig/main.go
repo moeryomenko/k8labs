@@ -37,9 +37,9 @@ func extract(b []byte) ([]byte, error) {
 	if err := decodeOne(b, &doc); err != nil {
 		return nil, fmt.Errorf("manifest is not a YAML mapping: %w", err)
 	}
-	payload, payloadErr := decodeSecretValue(doc)
-	if payloadErr != nil {
-		return nil, payloadErr
+	payload, err := decodeSecretValue(doc)
+	if err != nil {
+		return nil, err
 	}
 	if !utf8.Valid(payload) || strings.TrimSpace(string(payload)) == "" {
 		return nil, errors.New("decoded value is empty or not UTF-8")
