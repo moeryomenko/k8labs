@@ -38,12 +38,12 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
 		return
 	}
-	if r.URL.Path != "/metrics" && r.URL.Path != "/cgroups" && r.URL.Path != "/snapshot" && r.URL.Path != "/readyz" {
+	if r.URL.Path != "/metrics" && r.URL.Path != cgroupsPath && r.URL.Path != valueSnapshot && r.URL.Path != "/readyz" {
 		http.NotFound(w, r)
 		return
 	}
 	uid := ""
-	if r.URL.Path == "/cgroups" || r.URL.Path == "/snapshot" {
+	if r.URL.Path == cgroupsPath || r.URL.Path == valueSnapshot {
 		query := r.URL.Query()
 		uids := query["uid"]
 		if len(query) != 1 || len(uids) != 1 || !uidPattern.MatchString(uids[0]) {
@@ -82,7 +82,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("X-K8labs-Readiness-Scope", "inventory-and-rooted-reads")
 		_, _ = w.Write([]byte("ok\n"))
-	case "/cgroups":
+	case cgroupsPath:
 		groups, err := CgroupsForUID(h.Root, uid, view.Targets)
 		if err != nil {
 			http.Error(w, "cgroup observation unavailable", http.StatusServiceUnavailable)
@@ -93,7 +93,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			UID     string   `json:"uid"`
 			Cgroups []Cgroup `json:"cgroups"`
 		}{uid, groups})
-	case "/snapshot":
+	case valueSnapshot:
 		identity, ok := view.Snapshots[uid]
 		if !ok || identity.PodUID != uid || identity.Node != h.Node {
 			http.Error(w, "snapshot identity unavailable", http.StatusNotFound)

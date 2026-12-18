@@ -15,9 +15,21 @@ type CounterDelta struct {
 // SnapshotDeltas requires the same run, Pod and hierarchy with forward time.
 // This compares recorded identity only; it cannot establish continuous ownership.
 func SnapshotDeltas(before, after Snapshot) ([]CounterDelta, error) {
-	if before.Protocol != "cpu-limits-v1" || after.Protocol != before.Protocol || before.RunID == "" || before.RunID != after.RunID || before.BlockID < 1 || before.BlockID != after.BlockID || before.CellID == "" || before.CellID != after.CellID || before.Node == "" || before.Node != after.Node || before.PodUID == "" || before.PodUID != after.PodUID || !reflect.DeepEqual(before.Scheduler, after.Scheduler) {
+	if snapshotIdentityMismatch(before, after) || before.PodUID == "" || before.PodUID != after.PodUID || !reflect.DeepEqual(before.Scheduler, after.Scheduler) {
 		return nil, errors.New("snapshot identity mismatch")
 	}
+	prior, priorErr := indexPriorSnapshot(before, after)
+	if priorErr != nil {
+		return nil, priorErr
+	}
+	return calculateSnapshotLevelDeltas(after, prior)
+}
+
+func snapshotIdentityMismatch(before, after Snapshot) bool {
+	return before.Protocol != "cpu-limits-v1" || after.Protocol != before.Protocol || before.RunID == "" || before.RunID != after.RunID || before.BlockID < 1 || before.BlockID != after.BlockID || before.CellID == "" || before.CellID != after.CellID || before.Node == "" || before.Node != after.Node
+}
+
+func indexPriorSnapshot(before, after Snapshot) (map[string]*SnapshotLevel, error) {
 	start, err := time.Parse(time.RFC3339Nano, before.CapturedAt)
 	if err != nil {
 		return nil, err
@@ -26,8 +38,9 @@ func SnapshotDeltas(before, after Snapshot) ([]CounterDelta, error) {
 	if err != nil || !end.After(start) {
 		return nil, errors.New("invalid snapshot times")
 	}
-	prior := map[string]SnapshotLevel{}
-	for _, l := range before.Levels {
+	prior := map[string]*SnapshotLevel{}
+	for i := range before.Levels {
+		l := &before.Levels[i]
 		if l.Path == "" || l.Kind == "" {
 			return nil, errors.New("missing cgroup identity")
 		}
@@ -39,8 +52,13 @@ func SnapshotDeltas(before, after Snapshot) ([]CounterDelta, error) {
 	if len(prior) == 0 {
 		return nil, errors.New("empty hierarchy")
 	}
+	return prior, nil
+}
+
+func calculateSnapshotLevelDeltas(after Snapshot, prior map[string]*SnapshotLevel) ([]CounterDelta, error) {
 	result := make([]CounterDelta, 0, len(after.Levels))
-	for _, l := range after.Levels {
+	for i := range after.Levels {
+		l := &after.Levels[i]
 		old, ok := prior[l.Path]
 		if !ok || old.Kind != l.Kind || old.ScopeType != l.ScopeType {
 			return nil, errors.New("cgroup hierarchy changed")

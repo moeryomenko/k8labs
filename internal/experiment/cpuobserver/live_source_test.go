@@ -18,7 +18,7 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 	pod := filepath.Join(q, "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice")
 	scope := filepath.Join(pod, "crio-"+id+".scope")
 	leaf := filepath.Join(scope, "container")
-	files := map[string]string{"cpu.weight": "100\n", "cpu.max": "50000 100000\n", "cpu.stat": "usage_usec 1500000\nnr_periods 12\nnr_throttled 3\nthrottled_usec 250000\n", "cpu.pressure": "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n", "memory.current": "1024\n", "memory.peak": "2048\n", "cgroup.type": "domain\n", "cgroup.controllers": "cpu memory\n"}
+	files := map[string]string{valueCpuWeight: "100\n", valueCpuMax: snapshotCPUMax, valueCpuStat: snapshotCPUStat, valueCpuPressure: "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n", valueMemoryCurrent: snapshotMemoryCurrent, valueMemoryPeak: snapshotMemoryPeak, valueCgroupType: snapshotCgroupType, valueCgroupControllers: snapshotControllers}
 	for _, dir := range []string{q, pod, scope, leaf} {
 		for name, data := range files {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
@@ -31,11 +31,11 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 	if err := os.WriteFile(inv, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	source := LiveSource(clientFor(p), root, inv, "cpu-limits", "worker-a", "run-1")
+	source := LiveSource(clientFor(p), root, inv, cpuLimitsLabel, workerNameA, valueRun1)
 	if v, err := source(context.Background()); err != nil || len(v.Targets) != 4 {
 		t.Fatalf("view=%+v err=%v", v, err)
 	}
-	h := Handler{Root: root, Node: "worker-a", Inventory: source}
+	h := Handler{Root: root, Node: workerNameA, Inventory: source}
 	for _, path := range []string{"/readyz", "/metrics", "/snapshot?uid=" + testUID} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, http.NoBody))
@@ -55,7 +55,7 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Name = "replacement"
-	h.Inventory = LiveSource(clientFor(p), root, inv, "cpu-limits", "worker-a", "run-1")
+	h.Inventory = LiveSource(clientFor(p), root, inv, cpuLimitsLabel, workerNameA, valueRun1)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
 	if w.Code != http.StatusServiceUnavailable {

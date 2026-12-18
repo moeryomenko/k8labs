@@ -16,7 +16,7 @@ func fixture(t *testing.T) (string, []Target) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"cpu.stat": "usage_usec 1500000\nnr_periods 12\nnr_throttled 3\nthrottled_usec 250000\n", "cpu.weight": "200\n", "cpu.max": "50000 100000\n", "memory.current": "1024\n", "memory.stat": "inactive_file 24\n", "cpu.pressure": "some avg10=0.00 total=2500000\n"}
+	files := map[string]string{valueCpuStat: snapshotCPUStat, valueCpuWeight: snapshotCPUWeight, valueCpuMax: snapshotCPUMax, valueMemoryCurrent: snapshotMemoryCurrent, "memory.stat": "inactive_file 24\n", valueCpuPressure: "some avg10=0.00 total=2500000\n"}
 	for name, data := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
@@ -31,7 +31,7 @@ func fixture(t *testing.T) (string, []Target) {
 }
 func TestRenderFixtureAndEscapedLabels(t *testing.T) {
 	root, targets := fixture(t)
-	text, err := Render(root, targets, "worker-a")
+	text, err := Render(root, targets, workerNameA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +44,10 @@ func TestRenderFixtureAndEscapedLabels(t *testing.T) {
 func TestMissingCountersDoNotBecomeZero(t *testing.T) {
 	root, targets := fixture(t)
 	dir := filepath.Join(root, targets[0].Path)
-	if err := os.WriteFile(filepath.Join(dir, "cpu.stat"), []byte("usage_usec 500000\nnr_periods 7\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, valueCpuStat), []byte("usage_usec 500000\nnr_periods 7\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "cpu.max"), []byte("max 100000\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, valueCpuMax), []byte("max 100000\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(dir, "memory.stat")); err != nil {
@@ -72,7 +72,7 @@ func TestRejectUnsafePathsAndMalformedInventory(t *testing.T) {
 	for _, kind := range []string{"symlink", "fifo"} {
 		t.Run(kind, func(t *testing.T) {
 			root, targets := fixture(t)
-			p := filepath.Join(root, targets[0].Path, "cpu.stat")
+			p := filepath.Join(root, targets[0].Path, valueCpuStat)
 			if err := os.Remove(p); err != nil {
 				t.Fatal(err)
 			}

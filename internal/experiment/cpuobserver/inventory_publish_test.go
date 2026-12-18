@@ -13,15 +13,15 @@ import (
 
 func TestInventoryPublishAndObserve(t *testing.T) {
 	root, p, _ := podFixture(t)
-	target := LiveTarget{UID: testUID, Name: "workload", CellID: "cell-1", BlockID: 1}
-	inv := LiveInventory{RunID: "run-1", Namespace: "cpu-limits", Node: "worker-a", Targets: []LiveTarget{target}}
+	target := LiveTarget{UID: testUID, Name: valueWorkload, CellID: firstCellID, BlockID: 1}
+	inv := LiveInventory{RunID: valueRun1, Namespace: cpuLimitsLabel, Node: workerNameA, Targets: []LiveTarget{target}}
 	output := t.TempDir()
 	client := fake.NewSimpleClientset(&p)
 	if err := PublishInventory(context.Background(), output, client, inv); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(output, "expected.json")
-	source := LiveSource(clientFor(p), root, path, "cpu-limits", "worker-a", "run-1")
+	source := LiveSource(clientFor(p), root, path, cpuLimitsLabel, workerNameA, valueRun1)
 	if view, err := source(context.Background()); err != nil || len(view.Targets) != 4 {
 		t.Fatalf("view=%+v err=%v", view, err)
 	}
@@ -62,7 +62,7 @@ func TestInventoryPublishAndObserve(t *testing.T) {
 func TestInventoryPublishRejectsCanceledAndLinkedRoot(t *testing.T) {
 	root, p, _ := podFixture(t)
 	_ = root
-	inv := LiveInventory{RunID: "run-1", Namespace: "cpu-limits", Node: "worker-a", Targets: []LiveTarget{{UID: testUID, Name: p.Name, CellID: "cell-1", BlockID: 1}}}
+	inv := LiveInventory{RunID: valueRun1, Namespace: cpuLimitsLabel, Node: workerNameA, Targets: []LiveTarget{{UID: testUID, Name: p.Name, CellID: firstCellID, BlockID: 1}}}
 	client := fake.NewSimpleClientset(&p)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

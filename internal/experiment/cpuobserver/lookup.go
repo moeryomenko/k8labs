@@ -34,23 +34,19 @@ func CgroupsForUID(root, uid string, targets []Target) (output []Cgroup, retErr 
 	}
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	seen := map[string]bool{}
-	for _, t := range targets {
+	for i := range targets {
+		t := &targets[i]
 		if t.UID != uid {
 			continue
 		}
-		if err = validateTarget(t); err != nil {
+		if err := recordTarget(seen, t); err != nil {
 			return nil, err
 		}
-		key := t.Container + "\x00" + t.Level
-		if seen[key] {
-			return nil, errors.New("duplicate metric identity")
-		}
-		seen[key] = true
 		child, e := unix.Openat2(fd, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 		if e != nil {
 			return nil, e
 		}
-		if e = unix.Close(child); e != nil {
+		if e := unix.Close(child); e != nil {
 			return nil, e
 		}
 		result = append(result, Cgroup{t.Path, t.Level, t.Container, t.Namespace, t.Pod, t.QoS, t.CellID})
@@ -62,4 +58,16 @@ func CgroupsForUID(root, uid string, targets []Target) (output []Cgroup, retErr 
 		return result[i].Level < result[j].Level
 	})
 	return result, nil
+}
+
+func recordTarget(seen map[string]bool, t *Target) error {
+	if err := validateTarget(t); err != nil {
+		return err
+	}
+	key := t.Container + "\x00" + t.Level
+	if seen[key] {
+		return errors.New("duplicate metric identity")
+	}
+	seen[key] = true
+	return nil
 }

@@ -10,7 +10,7 @@ import (
 func snapshotFixture(t *testing.T) (string, SnapshotIdentity, []Target) {
 	t.Helper()
 	root := t.TempDir()
-	base := Target{UID: "pod-uid-1", Namespace: "cpu-limits", Pod: "pod", QoS: "Burstable", CellID: "cell-1"}
+	base := Target{UID: "pod-uid-1", Namespace: cpuLimitsLabel, Pod: "pod", QoS: "Burstable", CellID: firstCellID}
 	q := base
 	q.Level = "qos_slice"
 	q.Path = "kubepods.slice"
@@ -18,12 +18,13 @@ func snapshotFixture(t *testing.T) (string, SnapshotIdentity, []Target) {
 	p.Level = "pod_slice"
 	p.Path = "kubepods.slice/poduid"
 	s := base
-	s.Container = "app"
-	s.Level = "container_scope"
+	s.Container = appLabel
+	s.Level = fieldContainerScope
 	s.Path = "kubepods.slice/poduid/app.scope"
 	targets := []Target{q, p, s}
-	files := map[string]string{"cpu.weight": "200\n", "cpu.max": "50000 100000\n", "cpu.stat": "usage_usec 1500000\nnr_periods 12\nnr_throttled 3\nthrottled_usec 250000\n", "cpu.pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1000\n", "memory.current": "1024\n", "memory.peak": "2048\n", "cgroup.type": "domain\n", "cgroup.controllers": "cpu memory\n"}
-	for _, target := range targets {
+	files := map[string]string{valueCpuWeight: snapshotCPUWeight, valueCpuMax: snapshotCPUMax, valueCpuStat: snapshotCPUStat, valueCpuPressure: "some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1000\n", valueMemoryCurrent: snapshotMemoryCurrent, valueMemoryPeak: snapshotMemoryPeak, valueCgroupType: snapshotCgroupType, valueCgroupControllers: snapshotControllers}
+	for targetIndex := range targets {
+		target := &targets[targetIndex]
 		dir := filepath.Join(root, target.Path)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -34,7 +35,7 @@ func snapshotFixture(t *testing.T) (string, SnapshotIdentity, []Target) {
 			}
 		}
 	}
-	id := SnapshotIdentity{RunID: "run-1", BlockID: 1, CellID: "cell-1", Node: "worker-a", PodUID: base.UID, CapturedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), SchedulerName: "cfs"}
+	id := SnapshotIdentity{RunID: valueRun1, BlockID: 1, CellID: firstCellID, Node: workerNameA, PodUID: base.UID, CapturedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), SchedulerName: cfsLabel}
 	return root, id, targets
 }
 func TestCaptureCompleteHierarchy(t *testing.T) {
@@ -49,7 +50,7 @@ func TestCaptureCompleteHierarchy(t *testing.T) {
 }
 func TestCaptureRejectsIncompleteHierarchy(t *testing.T) {
 	root, id, targets := snapshotFixture(t)
-	if err := os.Remove(filepath.Join(root, targets[2].Path, "memory.peak")); err != nil {
+	if err := os.Remove(filepath.Join(root, targets[2].Path, valueMemoryPeak)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Capture(root, id, targets); err == nil {
@@ -61,7 +62,7 @@ func TestCaptureRejectsIncompleteHierarchy(t *testing.T) {
 		t.Fatal("scope outside pod accepted")
 	}
 	root, id, targets = snapshotFixture(t)
-	targets[2].CellID = "other"
+	targets[2].CellID = otherLabel
 	if _, err := Capture(root, id, targets); err == nil {
 		t.Fatal("wrong cell accepted")
 	}

@@ -19,7 +19,7 @@ func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
 	pod := filepath.Join(qos, "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice")
 	scope := filepath.Join(pod, "crio-"+id+".scope")
 	dirs := []string{qos, pod, scope, filepath.Join(scope, "container")}
-	files := map[string]string{"cpu.weight": "200\n", "cpu.max": "50000 100000\n", "cpu.stat": "usage_usec 1500000\nnr_periods 12\nnr_throttled 3\nthrottled_usec 250000\n", "cpu.pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1000\n", "memory.current": "1024\n", "memory.peak": "2048\n", "cgroup.type": "domain\n", "cgroup.controllers": "cpu memory\n"}
+	files := map[string]string{valueCpuWeight: snapshotCPUWeight, valueCpuMax: snapshotCPUMax, valueCpuStat: snapshotCPUStat, valueCpuPressure: "some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1000\n", valueMemoryCurrent: snapshotMemoryCurrent, valueMemoryPeak: snapshotMemoryPeak, valueCgroupType: snapshotCgroupType, valueCgroupControllers: snapshotControllers}
 	for _, dir := range dirs {
 		for name, data := range files {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
@@ -27,9 +27,9 @@ func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
 			}
 		}
 	}
-	identity := SnapshotIdentity{RunID: want.RunID, BlockID: 1, CellID: want.CellID, Node: "worker-a", PodUID: want.UID}
-	h := Handler{Root: root, Node: "worker-a", Inventory: func(ctx context.Context) (InventoryView, error) {
-		return KubernetesView(ctx, clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want}, map[string]SnapshotIdentity{want.UID: identity})
+	identity := SnapshotIdentity{RunID: want.RunID, BlockID: 1, CellID: want.CellID, Node: workerNameA, PodUID: want.UID}
+	h := Handler{Root: root, Node: workerNameA, Inventory: func(ctx context.Context) (InventoryView, error) {
+		return KubernetesView(ctx, clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}, map[string]SnapshotIdentity{want.UID: identity})
 	}}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, http.NoBody))

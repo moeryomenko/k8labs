@@ -52,8 +52,6 @@ type SnapshotLevel struct {
 	Raw         map[string]string `json:"raw"`
 }
 
-var snapshotFiles = []string{"cpu.weight", "cpu.max", "cpu.stat", "cpu.pressure", "memory.current", "memory.peak", "cgroup.type", "cgroup.controllers"}
-
 // Capture reads every required value for the explicitly supplied UID hierarchy.
 // This does not establish a consistent kernel snapshot, identity continuity,
 // caller ownership or measurement admission; callers must verify those.
@@ -80,18 +78,13 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapsho
 	scopes, leaves := map[string]string{}, map[string]string{}
 	qosCount, podCount, scopeCount := 0, 0, 0
 	var qosPath, podPath, podName, namespace, qos string
-	for _, t := range targets {
+	for i := range targets {
+		t := &targets[i]
 		if t.UID != id.PodUID {
 			continue
 		}
-		if err = validateTarget(t); err != nil {
+		if err := validateSnapshotTarget(id, t); err != nil {
 			return zero, err
-		}
-		if t.CellID != id.CellID {
-			return zero, errors.New("target cell mismatch")
-		}
-		if t.Pod == "" || t.Namespace == "" || t.QoS == "" {
-			return zero, errors.New("missing target Pod metadata")
 		}
 		if podName == "" {
 			podName, namespace, qos = t.Pod, t.Namespace, t.QoS
@@ -120,7 +113,7 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapsho
 			}
 			podCount++
 			podPath = t.Path
-		case "container_scope":
+		case fieldContainerScope:
 			if t.Container == "" {
 				return zero, errors.New("missing container identity")
 			}
@@ -146,6 +139,23 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapsho
 	if qosCount != 1 || podCount != 1 || scopeCount < 1 || path.Dir(podPath) != qosPath {
 		return zero, errors.New("incomplete Pod hierarchy")
 	}
+	return validateSnapshotHierarchy(zero, result, scopes, leaves, podPath)
+}
+
+func validateSnapshotTarget(id SnapshotIdentity, t *Target) error {
+	if err := validateTarget(t); err != nil {
+		return err
+	}
+	if t.CellID != id.CellID {
+		return errors.New("target cell mismatch")
+	}
+	if t.Pod == "" || t.Namespace == "" || t.QoS == "" {
+		return errors.New("missing target Pod metadata")
+	}
+	return nil
+}
+
+func validateSnapshotHierarchy(zero, result Snapshot, scopes, leaves map[string]string, podPath string) (Snapshot, error) {
 	for name, scope := range scopes {
 		if path.Dir(scope) != podPath {
 			return zero, errors.New("container scope outside Pod hierarchy")
@@ -161,7 +171,7 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapsho
 	}
 	return result, nil
 }
-func captureLevel(root int, t Target) (output SnapshotLevel, retErr error) {
+func captureLevel(root int, t *Target) (output SnapshotLevel, retErr error) {
 	var zero SnapshotLevel
 	fd, err := unix.Openat2(root, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 	if err != nil {
@@ -169,6 +179,7 @@ func captureLevel(root int, t Target) (output SnapshotLevel, retErr error) {
 	}
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	raw := map[string]string{}
+	snapshotFiles := []string{valueCpuWeight, valueCpuMax, valueCpuStat, valueCpuPressure, valueMemoryCurrent, valueMemoryPeak, valueCgroupType, valueCgroupControllers}
 	for _, name := range snapshotFiles {
 		value, ok, e := readAt(fd, name)
 		if e != nil {
@@ -179,11 +190,11 @@ func captureLevel(root int, t Target) (output SnapshotLevel, retErr error) {
 		}
 		raw[name] = strings.TrimRight(value, "\n")
 	}
-	weight, ok := number(raw["cpu.weight"])
+	weight, ok := number(raw[valueCpuWeight])
 	if !ok || weight < 1 || weight > 10000 {
 		return zero, errors.New("invalid cpu.weight")
 	}
-	parts := strings.Fields(raw["cpu.max"])
+	parts := strings.Fields(raw[valueCpuMax])
 	if len(parts) != 2 {
 		return zero, errors.New("invalid cpu.max")
 	}
@@ -199,30 +210,30 @@ func captureLevel(root int, t Target) (output SnapshotLevel, retErr error) {
 		}
 		quota = &v
 	}
-	stats, err := cgroupstats.Parse(strings.NewReader(raw["cpu.stat"]))
+	stats, err := cgroupstats.Parse(strings.NewReader(raw[valueCpuStat]))
 	if err != nil {
 		return zero, err
 	}
-	pressure, err := collector.ParsePressure(strings.NewReader(raw["cpu.pressure"]))
+	pressure, err := collector.ParsePressure(strings.NewReader(raw[valueCpuPressure]))
 	if err != nil {
 		return zero, err
 	}
 	if pressure.Full == nil {
 		return zero, errors.New("missing full CPU pressure")
 	}
-	current, ok := number(raw["memory.current"])
+	current, ok := number(raw[valueMemoryCurrent])
 	if !ok {
 		return zero, errors.New("invalid memory.current")
 	}
-	peak, ok := number(raw["memory.peak"])
+	peak, ok := number(raw[valueMemoryPeak])
 	if !ok {
 		return zero, errors.New("invalid memory.peak")
 	}
-	if raw["cgroup.type"] == "" {
+	if raw[valueCgroupType] == "" {
 		return zero, errors.New("missing cgroup.type")
 	}
-	level := SnapshotLevel{Kind: t.Level, Path: t.Path, CPUWeight: weight, CPUQuota: quota, CPUPeriod: period, CPUStat: stats, CPUPressure: map[string]uint64{"some_total_usec": pressure.Some.TotalUsec, "full_total_usec": pressure.Full.TotalUsec}, Memory: map[string]uint64{"current_bytes": current, "peak_bytes": peak}, CgroupType: raw["cgroup.type"], Controllers: raw["cgroup.controllers"], Raw: raw}
-	if t.Level == "container_scope" {
+	level := SnapshotLevel{Kind: t.Level, Path: t.Path, CPUWeight: weight, CPUQuota: quota, CPUPeriod: period, CPUStat: stats, CPUPressure: map[string]uint64{"some_total_usec": pressure.Some.TotalUsec, "full_total_usec": pressure.Full.TotalUsec}, Memory: map[string]uint64{"current_bytes": current, "peak_bytes": peak}, CgroupType: raw[valueCgroupType], Controllers: raw[valueCgroupControllers], Raw: raw}
+	if t.Level == fieldContainerScope {
 		level.ScopeType = "systemd"
 		if strings.HasPrefix(path.Base(t.Path), "crio-") {
 			level.ScopeType = "crio"

@@ -53,7 +53,7 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 	if !info.Mode().IsRegular() {
 		return errors.New("inventory lease is not regular")
 	}
-	if err = unix.Flock(lockFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err := unix.Flock(lockFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return err
 	}
 	old := LiveInventory{}
@@ -72,12 +72,12 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 		if e != nil || closeErr != nil {
 			return errors.Join(e, closeErr)
 		}
-		if e = evidencefile.ValidateJSON(raw, 4<<20); e != nil {
+		if e := evidencefile.ValidateJSON(raw, 4<<20); e != nil {
 			return e
 		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
-		if e = dec.Decode(&old); e != nil {
+		if e := dec.Decode(&old); e != nil {
 			return e
 		}
 		if old.RunID != inv.RunID || old.Node != inv.Node || old.Namespace != inv.Namespace {
@@ -96,13 +96,8 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 		previous[target.UID] = target
 	}
 	for _, p := range inv.Targets {
-		if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.CellID == "" || len(validation.IsValidLabelValue(p.CellID)) != 0 || p.BlockID < 1 || seen[p.UID] || names[p.Name] {
-			return errors.New("invalid or duplicate target")
-		}
-		seen[p.UID] = true
-		names[p.Name] = true
-		if prior, exists := previous[p.UID]; exists && prior != p {
-			return errors.New("existing target identity changed")
+		if err := validatePublishedTarget(seen, names, previous, p); err != nil {
+			return err
 		}
 		pod, e := client.CoreV1().Pods(inv.Namespace).Get(ctx, p.Name, metav1.GetOptions{})
 		if e != nil {
@@ -111,20 +106,11 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 		if pod == nil {
 			return errors.New("observed Pod unavailable")
 		}
-		if string(pod.UID) != p.UID || pod.Namespace != inv.Namespace || pod.Name != p.Name || pod.Spec.NodeName != inv.Node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != inv.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != p.CellID {
+		if publishedPodMismatch(inv, p, pod) {
 			return errors.New("observed Pod does not match inventory")
 		}
-		ready := 0
-		for _, c := range pod.Status.Conditions {
-			if c.Type == corev1.PodReady {
-				ready++
-				if c.Status != corev1.ConditionTrue {
-					return errors.New("pod not ready")
-				}
-			}
-		}
-		if ready != 1 {
-			return errors.New("pod readiness unavailable")
+		if err := validatePublishedPodReadiness(pod); err != nil {
+			return err
 		}
 	}
 	for _, p := range old.Targets {
@@ -138,7 +124,7 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 			}
 		}
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	data, err := json.Marshal(inv)
@@ -168,15 +154,47 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 	if err = tmp.Sync(); err != nil {
 		return errors.Join(err, tmp.Close())
 	}
-	if err = tmp.Close(); err != nil {
+	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err = unix.Renameat(fd, name, fd, "expected.json"); err != nil {
+	if err := unix.Renameat(fd, name, fd, "expected.json"); err != nil {
 		return err
 	}
 	published = true
 	return unix.Fsync(fd)
+}
+
+func validatePublishedTarget(seen, names map[string]bool, previous map[string]LiveTarget, p LiveTarget) error {
+	if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.CellID == "" || len(validation.IsValidLabelValue(p.CellID)) != 0 || p.BlockID < 1 || seen[p.UID] || names[p.Name] {
+		return errors.New("invalid or duplicate target")
+	}
+	seen[p.UID] = true
+	names[p.Name] = true
+	if prior, exists := previous[p.UID]; exists && prior != p {
+		return errors.New("existing target identity changed")
+	}
+	return nil
+}
+
+func publishedPodMismatch(inv LiveInventory, p LiveTarget, pod *corev1.Pod) bool {
+	return string(pod.UID) != p.UID || pod.Namespace != inv.Namespace || pod.Name != p.Name || pod.Spec.NodeName != inv.Node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != inv.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != p.CellID
+}
+
+func validatePublishedPodReadiness(pod *corev1.Pod) error {
+	ready := 0
+	for _, c := range pod.Status.Conditions {
+		if c.Type == corev1.PodReady {
+			ready++
+			if c.Status != corev1.ConditionTrue {
+				return errors.New("pod not ready")
+			}
+		}
+	}
+	if ready != 1 {
+		return errors.New("pod readiness unavailable")
+	}
+	return nil
 }

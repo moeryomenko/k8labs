@@ -21,13 +21,13 @@ func podFixture(t *testing.T) (string, corev1.Pod, ExpectedPod) {
 	t.Helper()
 	root := t.TempDir()
 	id := strings.Repeat("a", 64)
-	p := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "workload", Namespace: "cpu-limits", UID: types.UID(testUID), ResourceVersion: "7", Labels: map[string]string{"cpu-limits.k8labs.io/run-id": "run-1", "cpu-limits.k8labs.io/cell-id": "cell-1"}}, Spec: corev1.PodSpec{NodeName: "worker-a", Containers: []corev1.Container{{Name: "app"}}}, Status: corev1.PodStatus{Phase: corev1.PodRunning, QOSClass: corev1.PodQOSBurstable, ContainerStatuses: []corev1.ContainerStatus{{Name: "app", Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}, ContainerID: "cri-o://" + id}}}}
+	p := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: valueWorkload, Namespace: cpuLimitsLabel, UID: types.UID(testUID), ResourceVersion: "7", Labels: map[string]string{"cpu-limits.k8labs.io/run-id": valueRun1, "cpu-limits.k8labs.io/cell-id": firstCellID}}, Spec: corev1.PodSpec{NodeName: workerNameA, Containers: []corev1.Container{{Name: appLabel}}}, Status: corev1.PodStatus{Phase: corev1.PodRunning, QOSClass: corev1.PodQOSBurstable, ContainerStatuses: []corev1.ContainerStatus{{Name: appLabel, Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}, ContainerID: "cri-o://" + id}}}}
 	p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}
 	scope := filepath.Join(root, "kubepods.slice", "kubepods-burstable.slice", "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice", "crio-"+id+".scope", "container")
 	if err := os.MkdirAll(scope, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return root, p, ExpectedPod{UID: testUID, Name: "workload", RunID: "run-1", CellID: "cell-1"}
+	return root, p, ExpectedPod{UID: testUID, Name: valueWorkload, RunID: valueRun1, CellID: firstCellID}
 }
 func clientFor(pods ...corev1.Pod) *fake.Clientset {
 	client := fake.NewSimpleClientset()
@@ -38,11 +38,12 @@ func clientFor(pods ...corev1.Pod) *fake.Clientset {
 }
 func TestKubernetesTargetsBindUIDAndContainer(t *testing.T) {
 	root, p, want := podFixture(t)
-	got, err := KubernetesTargets(context.Background(), clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want})
+	got, err := KubernetesTargets(context.Background(), clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 4 || got[0].UID != testUID || got[2].Container != "app" || got[2].Level != "container_scope" || got[3].Level != "container_leaf" {
+	const expectedScope = "container_scope"
+	if len(got) != 4 || got[0].UID != testUID || got[2].Container != appLabel || got[2].Level != expectedScope || got[3].Level != "container_leaf" {
 		t.Fatalf("unexpected targets: %+v", got)
 	}
 }
@@ -50,26 +51,19 @@ func TestKubernetesTargetsRejectsDrift(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(*corev1.Pod)
-	}{{"name", func(p *corev1.Pod) { p.Name = "replacement" }}, {"node", func(p *corev1.Pod) { p.Spec.NodeName = "worker-b" }}, {"cell", func(p *corev1.Pod) { p.Labels["cpu-limits.k8labs.io/cell-id"] = "other" }}, {"unready", func(p *corev1.Pod) { p.Status.ContainerStatuses[0].Ready = false }}, {"runtime", func(p *corev1.Pod) { p.Status.ContainerStatuses[0].ContainerID = "containerd://other" }}, {"unknown qos", func(p *corev1.Pod) { p.Status.QOSClass = "" }}, {"missing revision", func(p *corev1.Pod) { p.ResourceVersion = "" }}, {"deleted", func(p *corev1.Pod) { now := metav1.Now(); p.DeletionTimestamp = &now }}}
-	tests = append(tests, struct {
-		name   string
-		mutate func(*corev1.Pod)
-	}{"missing readiness", func(p *corev1.Pod) { p.Status.Conditions = nil }}, struct {
-		name   string
-		mutate func(*corev1.Pod)
-	}{"ambiguous readiness", func(p *corev1.Pod) { p.Status.Conditions = append(p.Status.Conditions, p.Status.Conditions[0]) }})
+	}{{"name", func(p *corev1.Pod) { p.Name = "replacement" }}, {"node", func(p *corev1.Pod) { p.Spec.NodeName = "worker-b" }}, {"cell", func(p *corev1.Pod) { p.Labels["cpu-limits.k8labs.io/cell-id"] = otherLabel }}, {"unready", func(p *corev1.Pod) { p.Status.ContainerStatuses[0].Ready = false }}, {"runtime", func(p *corev1.Pod) { p.Status.ContainerStatuses[0].ContainerID = "containerd://other" }}, {"unknown qos", func(p *corev1.Pod) { p.Status.QOSClass = "" }}, {"missing revision", func(p *corev1.Pod) { p.ResourceVersion = "" }}, {"deleted", func(p *corev1.Pod) { now := metav1.Now(); p.DeletionTimestamp = &now }}, {"missing readiness", func(p *corev1.Pod) { p.Status.Conditions = nil }}, {"ambiguous readiness", func(p *corev1.Pod) { p.Status.Conditions = append(p.Status.Conditions, p.Status.Conditions[0]) }}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root, p, want := podFixture(t)
 			tt.mutate(&p)
-			if _, err := KubernetesTargets(context.Background(), clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want}); err == nil {
+			if _, err := KubernetesTargets(context.Background(), clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}); err == nil {
 				t.Fatal("drift accepted")
 			}
 		})
 	}
 	root, p, want := podFixture(t)
 	p.UID = types.UID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-	if _, err := KubernetesTargets(context.Background(), clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want}); err == nil {
+	if _, err := KubernetesTargets(context.Background(), clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}); err == nil {
 		t.Fatal("replacement UID accepted")
 	}
 }
@@ -77,7 +71,7 @@ func TestKubernetesTargetsRejectsCanceledAndLinkedScope(t *testing.T) {
 	root, p, want := podFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := KubernetesTargets(ctx, clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want}); err == nil {
+	if _, err := KubernetesTargets(ctx, clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}); err == nil {
 		t.Fatal("canceled request accepted")
 	}
 	id := strings.Repeat("a", 64)
@@ -90,7 +84,7 @@ func TestKubernetesTargetsRejectsCanceledAndLinkedScope(t *testing.T) {
 	if err := os.Symlink(renamed, scope); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := KubernetesTargets(context.Background(), clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want}); err == nil {
+	if _, err := KubernetesTargets(context.Background(), clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}); err == nil {
 		t.Fatal("linked scope accepted")
 	}
 }
@@ -105,7 +99,7 @@ func TestKubernetesTargetsRejectsPaginationRevisionChange(t *testing.T) {
 		}
 		return true, &corev1.PodList{ListMeta: metav1.ListMeta{ResourceVersion: "2"}, Items: []corev1.Pod{p}}, nil
 	})
-	if _, err := KubernetesTargets(context.Background(), client, root, "cpu-limits", "worker-a", []ExpectedPod{want}); err == nil {
+	if _, err := KubernetesTargets(context.Background(), client, root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}); err == nil {
 		t.Fatal("changed list revision accepted")
 	}
 }

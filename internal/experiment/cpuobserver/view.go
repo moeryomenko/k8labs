@@ -17,15 +17,10 @@ func KubernetesView(ctx context.Context, client kubernetes.Interface, root, name
 	}
 	copies := make(map[string]SnapshotIdentity, len(identities))
 	for _, p := range expected {
-		id, ok := identities[p.UID]
-		if !ok || id.PodUID != p.UID || id.RunID != p.RunID || id.CellID != p.CellID || id.Node != node || id.BlockID < 1 {
-			return zero, errors.New("snapshot identity does not match expected Pod")
+		id, idErr := validatedSnapshotIdentity(node, identities, p)
+		if idErr != nil {
+			return zero, idErr
 		}
-		parameters := make(map[string]string, len(id.SchedulerParameters))
-		for key, value := range id.SchedulerParameters {
-			parameters[key] = value
-		}
-		id.SchedulerParameters = parameters
 		copies[p.UID] = id
 	}
 	targets, err := KubernetesTargets(ctx, client, root, namespace, node, expected)
@@ -33,4 +28,17 @@ func KubernetesView(ctx context.Context, client kubernetes.Interface, root, name
 		return zero, err
 	}
 	return InventoryView{Targets: targets, Snapshots: copies}, nil
+}
+
+func validatedSnapshotIdentity(node string, identities map[string]SnapshotIdentity, p ExpectedPod) (SnapshotIdentity, error) {
+	id, ok := identities[p.UID]
+	if !ok || id.PodUID != p.UID || id.RunID != p.RunID || id.CellID != p.CellID || id.Node != node || id.BlockID < 1 {
+		return SnapshotIdentity{}, errors.New("snapshot identity does not match expected Pod")
+	}
+	parameters := make(map[string]string, len(id.SchedulerParameters))
+	for key, value := range id.SchedulerParameters {
+		parameters[key] = value
+	}
+	id.SchedulerParameters = parameters
+	return id, nil
 }

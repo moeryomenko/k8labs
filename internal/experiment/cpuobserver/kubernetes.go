@@ -57,11 +57,8 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 	wanted := map[string]ExpectedPod{}
 	runID := ""
 	for _, p := range expected {
-		if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.RunID == "" || p.CellID == "" || len(validation.IsValidLabelValue(p.RunID)) != 0 || len(validation.IsValidLabelValue(p.CellID)) != 0 {
-			return nil, errors.New("invalid expected Pod identity")
-		}
-		if _, ok := wanted[p.UID]; ok {
-			return nil, errors.New("duplicate expected UID")
+		if err := validateExpectedPod(wanted, p); err != nil {
+			return nil, err
 		}
 		if runID == "" {
 			runID = p.RunID
@@ -87,7 +84,7 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 		if e != nil {
 			return nil, e
 		}
-		if e = ctx.Err(); e != nil {
+		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
 		if list == nil || list.ResourceVersion == "" {
@@ -101,7 +98,8 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 		if len(list.Items) > 500 {
 			return nil, errors.New("oversized Pod list page")
 		}
-		for _, pod := range list.Items {
+		for i := range list.Items {
+			pod := &list.Items[i]
 			id := string(pod.UID)
 			want, ok := wanted[id]
 			if !ok {
@@ -111,20 +109,8 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 				return nil, errors.New("duplicate observed UID")
 			}
 			seenUID[id] = true
-			if pod.Namespace != namespace || pod.Name != want.Name || pod.Spec.NodeName != node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != want.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != want.CellID {
-				return nil, errors.New("pod identity or state does not match expected")
-			}
-			readyConditions := 0
-			for _, condition := range pod.Status.Conditions {
-				if condition.Type == corev1.PodReady {
-					readyConditions++
-					if condition.Status != corev1.ConditionTrue {
-						return nil, errors.New("pod is not ready")
-					}
-				}
-			}
-			if readyConditions != 1 {
-				return nil, errors.New("pod readiness is absent or ambiguous")
+			if err := validateTargetPod(namespace, node, pod, want); err != nil {
+				return nil, err
 			}
 			qosPath := "kubepods.slice"
 			prefix := "kubepods"
@@ -158,19 +144,12 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 			podTarget.Level = "pod_slice"
 			podTarget.Path = podPath
 			targets = append(targets, podTarget)
-			if len(pod.Spec.Containers) == 0 || len(pod.Spec.Containers) != len(pod.Status.ContainerStatuses) {
-				return nil, errors.New("container inventory incomplete")
+			statuses, statusesErr := indexContainerStatuses(pod)
+			if statusesErr != nil {
+				return nil, statusesErr
 			}
-			statuses := map[string]corev1.ContainerStatus{}
-			ids := map[string]bool{}
-			for _, s := range pod.Status.ContainerStatuses {
-				if _, ok := statuses[s.Name]; ok || !s.Ready || s.State.Running == nil || !crioID.MatchString(s.ContainerID) || ids[s.ContainerID] {
-					return nil, errors.New("ambiguous or unready container")
-				}
-				statuses[s.Name] = s
-				ids[s.ContainerID] = true
-			}
-			for _, container := range pod.Spec.Containers {
+			for i := range pod.Spec.Containers {
+				container := &pod.Spec.Containers[i]
 				s, ok := statuses[container.Name]
 				if !ok {
 					return nil, errors.New("missing container status")
@@ -186,7 +165,7 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 				}
 				t := base
 				t.Container = container.Name
-				t.Level = "container_scope"
+				t.Level = fieldContainerScope
 				t.Path = scope
 				targets = append(targets, t)
 				leaf := path.Join(scope, "container")
@@ -222,4 +201,57 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 		opts.Continue = list.Continue
 	}
 	return nil, errors.New("pod list page limit exceeded")
+}
+
+func validateExpectedPod(wanted map[string]ExpectedPod, p ExpectedPod) error {
+	if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.RunID == "" || p.CellID == "" || len(validation.IsValidLabelValue(p.RunID)) != 0 || len(validation.IsValidLabelValue(p.CellID)) != 0 {
+		return errors.New("invalid expected Pod identity")
+	}
+	if _, ok := wanted[p.UID]; ok {
+		return errors.New("duplicate expected UID")
+	}
+	return nil
+}
+
+func indexContainerStatuses(pod *corev1.Pod) (map[string]*corev1.ContainerStatus, error) {
+	if len(pod.Spec.Containers) == 0 || len(pod.Spec.Containers) != len(pod.Status.ContainerStatuses) {
+		return nil, errors.New("container inventory incomplete")
+	}
+	statuses := map[string]*corev1.ContainerStatus{}
+	ids := map[string]bool{}
+	for i := range pod.Status.ContainerStatuses {
+		s := &pod.Status.ContainerStatuses[i]
+		if _, ok := statuses[s.Name]; ok || !s.Ready || s.State.Running == nil || !crioID.MatchString(s.ContainerID) || ids[s.ContainerID] {
+			return nil, errors.New("ambiguous or unready container")
+		}
+		statuses[s.Name] = s
+		ids[s.ContainerID] = true
+	}
+	return statuses, nil
+}
+
+func validateTargetPod(namespace, node string, pod *corev1.Pod, want ExpectedPod) error {
+	if pod.Namespace != namespace || pod.Name != want.Name || pod.Spec.NodeName != node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != want.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != want.CellID {
+		return errors.New("pod identity or state does not match expected")
+	}
+	if err := validateTargetPodReadiness(pod); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateTargetPodReadiness(pod *corev1.Pod) error {
+	readyConditions := 0
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodReady {
+			readyConditions++
+			if condition.Status != corev1.ConditionTrue {
+				return errors.New("pod is not ready")
+			}
+		}
+	}
+	if readyConditions != 1 {
+		return errors.New("pod readiness is absent or ambiguous")
+	}
+	return nil
 }

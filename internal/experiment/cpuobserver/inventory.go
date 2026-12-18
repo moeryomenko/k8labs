@@ -44,11 +44,15 @@ var uidPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$`)
 func validText(s string) bool {
 	return len(s) <= 1024 && utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) < 0
 }
-func validateTarget(t Target) error {
+func validateTarget(t *Target) error {
 	if !uidPattern.MatchString(t.UID) || t.Level == "" || !validText(t.Namespace) || !validText(t.Pod) || !validText(t.Container) || !validText(t.QoS) || !validText(t.Level) || !validText(t.CellID) {
 		return errors.New("invalid target identity")
 	}
-	if t.Path == "" || len(t.Path) > 4096 || !utf8.ValidString(t.Path) || strings.HasPrefix(t.Path, "/") || path.Clean(t.Path) != t.Path || t.Path == "." || t.Path == ".." || strings.HasPrefix(t.Path, "../") {
+	return validateCgroupPath(t.Path)
+}
+
+func validateCgroupPath(cgroupPath string) error {
+	if cgroupPath == "" || len(cgroupPath) > 4096 || !utf8.ValidString(cgroupPath) || strings.HasPrefix(cgroupPath, "/") || path.Clean(cgroupPath) != cgroupPath || cgroupPath == "." || cgroupPath == ".." || strings.HasPrefix(cgroupPath, "../") {
 		return errors.New("invalid relative cgroup path")
 	}
 	return nil
@@ -57,31 +61,9 @@ func validateTarget(t Target) error {
 // ParseFixture accepts the historical pods/items inventory and returns explicit
 // targets. Duplicate metric identities fail rather than merge observations.
 func ParseFixture(raw []byte) ([]Target, error) {
-	if len(raw) == 0 || len(raw) > 4<<20 || !utf8.Valid(raw) {
-		return nil, errors.New("invalid inventory size")
-	}
-	if err := evidencefile.ValidateJSON(raw, 4<<20); err != nil {
-		return nil, err
-	}
-	var top map[string]json.RawMessage
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if err := dec.Decode(&top); err != nil {
-		return nil, err
-	}
-	var extra any
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return nil, errors.New("extra or malformed inventory document")
-	}
-	if top == nil {
-		return nil, errors.New("inventory must be an object")
-	}
-	pods, hasPods := top["pods"]
-	items, hasItems := top["items"]
-	if hasPods == hasItems {
-		return nil, errors.New("inventory requires exactly one pods or items array")
-	}
-	if hasItems {
-		pods = items
+	pods, podsErr := readFixturePods(raw)
+	if podsErr != nil {
+		return nil, podsErr
 	}
 	var entries []fixturePod
 	if err := json.Unmarshal(pods, &entries); err != nil || bytes.Equal(bytes.TrimSpace(pods), []byte("null")) {
@@ -89,7 +71,8 @@ func ParseFixture(raw []byte) ([]Target, error) {
 	}
 	var targets []Target
 	seen := map[string]bool{}
-	for _, p := range entries {
+	for i := range entries {
+		p := &entries[i]
 		if !uidPattern.MatchString(p.UID) {
 			return nil, errors.New("invalid pod UID")
 		}
@@ -134,7 +117,7 @@ func ParseFixture(raw []byte) ([]Target, error) {
 			}
 			for _, g := range groups {
 				t := Target{p.UID, p.Namespace, pod, name, qos, g.Level, p.CellID, g.Path}
-				if err := validateTarget(t); err != nil {
+				if err := validateTarget(&t); err != nil {
 					return nil, err
 				}
 				key := fmt.Sprintf("%s\x00%s\x00%s", t.UID, t.Container, t.Level)
@@ -150,4 +133,34 @@ func ParseFixture(raw []byte) ([]Target, error) {
 		}
 	}
 	return targets, nil
+}
+
+func readFixturePods(raw []byte) (json.RawMessage, error) {
+	if len(raw) == 0 || len(raw) > 4<<20 || !utf8.Valid(raw) {
+		return nil, errors.New("invalid inventory size")
+	}
+	if err := evidencefile.ValidateJSON(raw, 4<<20); err != nil {
+		return nil, err
+	}
+	var top map[string]json.RawMessage
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&top); err != nil {
+		return nil, err
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, errors.New("extra or malformed inventory document")
+	}
+	if top == nil {
+		return nil, errors.New("inventory must be an object")
+	}
+	pods, hasPods := top["pods"]
+	items, hasItems := top["items"]
+	if hasPods == hasItems {
+		return nil, errors.New("inventory requires exactly one pods or items array")
+	}
+	if hasItems {
+		pods = items
+	}
+	return pods, nil
 }

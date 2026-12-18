@@ -12,7 +12,7 @@ import (
 func TestHandlerReadOnlyEndpoints(t *testing.T) {
 	root, targets := fixture(t)
 	calls := 0
-	h := Handler{Root: root, Node: "worker-a", Inventory: func(context.Context) (InventoryView, error) { calls++; return InventoryView{Targets: targets}, nil }}
+	h := Handler{Root: root, Node: workerNameA, Inventory: func(context.Context) (InventoryView, error) { calls++; return InventoryView{Targets: targets}, nil }}
 	request := func(method, path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(method, path, http.NoBody))

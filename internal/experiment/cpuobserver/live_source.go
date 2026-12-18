@@ -39,7 +39,7 @@ func LiveSource(client kubernetes.Interface, root, inventoryPath, namespace, nod
 		var input LiveInventory
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
-		if err = decoder.Decode(&input); err != nil {
+		if err := decoder.Decode(&input); err != nil {
 			return zero, err
 		}
 		if input.RunID != runID || input.Namespace != namespace || input.Node != node || len(input.Targets) == 0 || len(input.Targets) > 256 {
