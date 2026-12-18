@@ -105,7 +105,7 @@ func TestPinnedProviderArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	image := "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:" + strings.Repeat("a", 64)
-	changed, hooks, err := PatchProvider(deployment, webhooks, image, "169.254.1.2", "hypervisor-agent")
+	changed, hooks, err := PatchProvider(deployment, webhooks, image, hostAgentIP, hypervisorAgentName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestPinnedProviderArchive(t *testing.T) {
 		t.Fatal("webhook CA injection missing")
 	}
 	bad := strings.Replace(string(deployment), "--agent-ca=", "--missing-ca=", 1)
-	if _, _, err = PatchProvider([]byte(bad), webhooks, image, "169.254.1.2", "hypervisor-agent"); err == nil {
+	if _, _, err = PatchProvider([]byte(bad), webhooks, image, hostAgentIP, hypervisorAgentName); err == nil {
 		t.Fatal("accepted missing TLS flag")
 	}
 }

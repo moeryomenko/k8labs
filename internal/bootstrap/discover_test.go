@@ -22,7 +22,7 @@ func TestDiscoverHostEndpointWithInjectedObservation(t *testing.T) {
 	runner := &hostsFixture{raw: []byte("169.254.1.2 host.containers.internal host.docker.internal\n")}
 	guard := &fakeTarget{}
 	address, err := DiscoverHostEndpoint(ctx, "kind-isolated", runner, guard)
-	if err != nil || address != "169.254.1.2" || runner.node != "isolated-control-plane" || guard.calls != 2 {
+	if err != nil || address != hostAgentIP || runner.node != "isolated-control-plane" || guard.calls != 2 {
 		t.Fatalf("address=%q node=%q checks=%d err=%v", address, runner.node, guard.calls, err)
 	}
 	if _, err := DiscoverHostEndpoint(ctx, "other", runner, guard); err == nil {

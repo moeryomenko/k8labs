@@ -79,7 +79,7 @@ func replaceNamed(values []any, key, value string, addition map[string]any) ([]a
 // PatchProvider validates and transforms the pinned provider's deployment and
 // webhooks in memory. It performs no filesystem or Kubernetes writes.
 func PatchProvider(deployment, webhooks []byte, image, address, serverName string) ([]byte, []byte, error) {
-	if !immutableImage.MatchString(image) || serverName != "hypervisor-agent" {
+	if !immutableImage.MatchString(image) || serverName != hypervisorAgentName {
 		return nil, nil, errors.New("invalid pinned provider or server identity")
 	}
 	if _, err := safeAddress(address); err != nil {
@@ -95,7 +95,7 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 	}
 	count := 0
 	for _, doc := range docs {
-		if doc["kind"] != "Deployment" {
+		if doc[fieldKind] != "Deployment" {
 			continue
 		}
 		count++
@@ -121,7 +121,7 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 			if !ok {
 				return nil, nil, errors.New("invalid container")
 			}
-			if c["name"] == "manager" {
+			if c[nameKey] == "manager" {
 				if manager != nil {
 					return nil, nil, errors.New("duplicate manager")
 				}
@@ -157,8 +157,8 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 			return nil, nil, errors.New("manager is missing agent TLS flags")
 		}
 		manager["args"] = args
-		manager["securityContext"] = map[string]any{"runAsNonRoot": true, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": map[string]any{"drop": []any{"ALL"}}, "seccompProfile": map[string]any{"type": "RuntimeDefault"}}
-		pod["securityContext"] = map[string]any{"seccompProfile": map[string]any{"type": "RuntimeDefault"}}
+		manager["securityContext"] = map[string]any{"runAsNonRoot": true, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": map[string]any{"drop": []any{"ALL"}}, "seccompProfile": map[string]any{typeKey: "RuntimeDefault"}}
+		pod["securityContext"] = map[string]any{"seccompProfile": map[string]any{typeKey: "RuntimeDefault"}}
 		pod["hostAliases"] = []any{map[string]any{"ip": address, "hostnames": []any{serverName}}}
 		volumes, err := list(pod, "volumes")
 		if err != nil {
@@ -170,26 +170,26 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 			if !ok {
 				return nil, nil, errors.New("invalid volume")
 			}
-			name, _ := vol["name"].(string)
+			name, _ := vol[nameKey].(string)
 			switch name {
 			case "agent-client-certs":
 				if volumeSeen[name] {
 					return nil, nil, errors.New("duplicate agent client volume")
 				}
 				volumeSeen[name] = true
-				vol["secret"] = map[string]any{"secretName": "k8labs-manager-agent-client"}
+				vol["secret"] = map[string]any{fieldSecretName: managerAgentClientName}
 			case "agent-ca":
 				if volumeSeen[name] {
 					return nil, nil, errors.New("duplicate agent CA volume")
 				}
 				volumeSeen[name] = true
-				vol["secret"] = map[string]any{"secretName": "k8labs-host-agent-ca", "items": []any{map[string]any{"key": "ca.crt", "path": "ca.crt"}}}
+				vol["secret"] = map[string]any{fieldSecretName: hostAgentCAName, "items": []any{map[string]any{"key": caCrtFile, pathKey: caCrtFile}}}
 			}
 		}
 		if len(volumeSeen) != 2 {
 			return nil, nil, errors.New("agent TLS volumes missing")
 		}
-		volumes, err = replaceNamed(volumes, "name", "manager-ssh-public-key", map[string]any{"name": "manager-ssh-public-key", "secret": map[string]any{"secretName": "k8labs-manager-ssh-public-key"}})
+		volumes, err = replaceNamed(volumes, nameKey, "manager-ssh-public-key", map[string]any{nameKey: "manager-ssh-public-key", "secret": map[string]any{fieldSecretName: managerSSHKeyName}})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -204,7 +204,7 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 			if !ok {
 				return nil, nil, errors.New("invalid manager mount")
 			}
-			name, _ := mount["name"].(string)
+			name, _ := mount[nameKey].(string)
 			expected := ""
 			if name == "agent-client-certs" {
 				expected = "/tls/agent-client"
@@ -222,7 +222,7 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 		if len(mountSeen) != 2 {
 			return nil, nil, errors.New("agent TLS mounts missing")
 		}
-		mounts, err = replaceNamed(mounts, "name", "manager-ssh-public-key", map[string]any{"name": "manager-ssh-public-key", "mountPath": "/etc/k8labs/ssh", "readOnly": true})
+		mounts, err = replaceNamed(mounts, nameKey, "manager-ssh-public-key", map[string]any{nameKey: "manager-ssh-public-key", "mountPath": "/etc/k8labs/ssh", "readOnly": true})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -235,7 +235,7 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 				return nil, nil, errors.New("invalid manager environment")
 			}
 		}
-		env, err = replaceNamed(env, "name", "HYPERVISOR_SSH_PUBLIC_KEY_FILE", map[string]any{"name": "HYPERVISOR_SSH_PUBLIC_KEY_FILE", "value": "/etc/k8labs/ssh/ssh-lab.pub"})
+		env, err = replaceNamed(env, nameKey, "HYPERVISOR_SSH_PUBLIC_KEY_FILE", map[string]any{nameKey: "HYPERVISOR_SSH_PUBLIC_KEY_FILE", valueKey: "/etc/k8labs/ssh/ssh-lab.pub"})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -246,10 +246,10 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 	}
 	matchedHooks := 0
 	for _, doc := range hooks {
-		if doc["kind"] != "MutatingWebhookConfiguration" && doc["kind"] != "ValidatingWebhookConfiguration" {
+		if doc[fieldKind] != "MutatingWebhookConfiguration" && doc[fieldKind] != "ValidatingWebhookConfiguration" {
 			continue
 		}
-		meta, err := mapping(doc, "metadata")
+		meta, err := mapping(doc, metadataLabel)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -273,8 +273,8 @@ func PatchProvider(deployment, webhooks []byte, image, address, serverName strin
 				return nil, nil, err
 			}
 			service, ok := client["service"].(map[string]any)
-			if ok && service["name"] == "webhook-service" {
-				service["namespace"] = "hypervisor-system"
+			if ok && service[nameKey] == "webhook-service" {
+				service[fieldNamespace] = hypervisorNamespace
 				matchedHooks++
 			}
 		}

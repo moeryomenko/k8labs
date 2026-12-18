@@ -13,7 +13,7 @@ func validInputs(t *testing.T) Inputs {
 		ProviderWebhooks:   []byte(webhookFixture),
 		ProviderRelease:    []byte("resources:\n- ../agent\n- ../manager\n"),
 		Corefile:           ".:53 {\n    errors\n    forward . /etc/resolv.conf\n}\n",
-		HostEndpoint:       "169.254.1.2",
+		HostEndpoint:       hostAgentIP,
 		ProviderImage:      "example/provider@sha256:" + strings.Repeat("a", 64),
 		Material:           credentialsFixture(t),
 	}

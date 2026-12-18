@@ -204,7 +204,7 @@ func (b *KubectlBackend) DNS(ctx context.Context, desired string) error {
 	if current.Data.Corefile == desired {
 		return nil
 	}
-	patch, err := json.Marshal([]map[string]any{{"op": "test", "path": "/metadata/uid", "value": current.Metadata.UID}, {"op": "test", "path": "/metadata/resourceVersion", "value": current.Metadata.ResourceVersion}, {"op": "test", "path": "/data/Corefile", "value": current.Data.Corefile}, {"op": "replace", "path": "/data/Corefile", "value": desired}})
+	patch, err := json.Marshal([]map[string]any{{"op": testOperation, pathKey: "/metadata/uid", valueKey: current.Metadata.UID}, {"op": testOperation, pathKey: "/metadata/resourceVersion", valueKey: current.Metadata.ResourceVersion}, {"op": testOperation, pathKey: "/data/Corefile", valueKey: current.Data.Corefile}, {"op": "replace", pathKey: "/data/Corefile", valueKey: desired}})
 	if err != nil {
 		return err
 	}
@@ -280,6 +280,6 @@ func (b *KubectlBackend) WaitManagement(ctx context.Context) error {
 			return fmt.Errorf("wait for %s: %w", crd, err)
 		}
 	}
-	_, err := b.command(ctx, nil, "-n", "hypervisor-system", "rollout", "status", "deployment/controller-manager", "--timeout=5m")
+	_, err := b.command(ctx, nil, "-n", hypervisorNamespace, "rollout", "status", "deployment/controller-manager", "--timeout=5m")
 	return err
 }

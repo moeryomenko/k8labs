@@ -22,7 +22,7 @@ func (r *recordingBackend) record(name string) error {
 	}
 	return nil
 }
-func (r *recordingBackend) Check(context.Context, Prepared) error { return r.record("check") }
+func (r *recordingBackend) Check(context.Context, Prepared) error { return r.record(commandCheck) }
 func (r *recordingBackend) DNS(context.Context, string) error     { return r.record("dns") }
 func (r *recordingBackend) CertManager(context.Context) error     { return r.record("cert-manager") }
 func (r *recordingBackend) WaitCertManager(context.Context) error {
@@ -71,7 +71,7 @@ func TestBootstrapWorkflowWithInjectedBackend(t *testing.T) {
 	if err := Run(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"check", "dns", "check", "cert-manager", "check", "cert-manager readiness", "check", "core", "check", "credentials", "check", "provider", "check", "policy", "check", "management readiness", "check"}
+	want := []string{commandCheck, "dns", commandCheck, "cert-manager", commandCheck, "cert-manager readiness", commandCheck, "core", commandCheck, "credentials", commandCheck, "provider", commandCheck, "policy", commandCheck, "management readiness", commandCheck}
 	if !reflect.DeepEqual(backend.calls, want) {
 		t.Fatalf("calls %v", backend.calls)
 	}
@@ -79,8 +79,8 @@ func TestBootstrapWorkflowWithInjectedBackend(t *testing.T) {
 	if err := Run(ctx, plan, backend); err == nil || !reflect.DeepEqual(backend.calls, want[:12]) {
 		t.Fatalf("continued after failure: %v", backend.calls)
 	}
-	backend = &recordingBackend{fail: "check"}
-	if err := Run(ctx, plan, backend); err == nil || !reflect.DeepEqual(backend.calls, []string{"check"}) {
+	backend = &recordingBackend{fail: commandCheck}
+	if err := Run(ctx, plan, backend); err == nil || !reflect.DeepEqual(backend.calls, []string{commandCheck}) {
 		t.Fatal("precondition failure did not stop effects")
 	}
 	backend = &recordingBackend{}

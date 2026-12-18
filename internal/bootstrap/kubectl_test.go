@@ -52,7 +52,7 @@ func (r *fakeCommand) Run(ctx context.Context, args []string, input []byte) ([]b
 	}
 	if len(args) > 5 && args[4] == "get" {
 		if r.corefile != "" {
-			return json.Marshal(map[string]any{"metadata": map[string]string{"uid": "fake-uid", "resourceVersion": "5"}, "data": map[string]string{"Corefile": r.corefile}})
+			return json.Marshal(map[string]any{metadataLabel: map[string]string{"uid": "fake-uid", "resourceVersion": "5"}, dataLabel: map[string]string{"Corefile": r.corefile}})
 		}
 		return []byte(`{"metadata":{"uid":"fake-uid","resourceVersion":"5"},"data":{"Corefile":".:53 {\n errors\n forward . /etc/resolv.conf\n}\n"}}`), nil
 	}

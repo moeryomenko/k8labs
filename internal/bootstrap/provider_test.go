@@ -42,7 +42,7 @@ webhooks:
 
 func TestPatchProviderWithLockedIdentity(t *testing.T) {
 	image := "example/provider@sha256:" + strings.Repeat("a", 64)
-	deployment, webhooks, err := PatchProvider([]byte(deploymentFixture), []byte(webhookFixture), image, "169.254.1.2", "hypervisor-agent")
+	deployment, webhooks, err := PatchProvider([]byte(deploymentFixture), []byte(webhookFixture), image, hostAgentIP, hypervisorAgentName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,14 +54,14 @@ func TestPatchProviderWithLockedIdentity(t *testing.T) {
 	if !strings.Contains(string(webhooks), "hypervisor-system/hypervisor-webhook-serving") || !strings.Contains(string(webhooks), "namespace: hypervisor-system") {
 		t.Fatal("webhook not updated")
 	}
-	again, _, err := PatchProvider(deployment, webhooks, image, "169.254.1.2", "hypervisor-agent")
+	again, _, err := PatchProvider(deployment, webhooks, image, hostAgentIP, hypervisorAgentName)
 	if err != nil || strings.Count(string(again), "HYPERVISOR_SSH_PUBLIC_KEY_FILE") != 1 {
 		t.Fatalf("non-idempotent patch: %v", err)
 	}
 }
 func TestPatchProviderRejectsMissingIdentityOrTLS(t *testing.T) {
 	valid := "example/provider@sha256:" + strings.Repeat("a", 64)
-	for _, tc := range []struct{ deployment, image, address, name string }{{deploymentFixture, "example/provider:latest", "169.254.1.2", "hypervisor-agent"}, {deploymentFixture, valid, "127.0.0.1", "hypervisor-agent"}, {deploymentFixture, valid, "169.254.1.2", "wrong"}, {strings.Replace(deploymentFixture, "--agent-ca=old", "--unrelated=old", 1), valid, "169.254.1.2", "hypervisor-agent"}, {strings.Replace(deploymentFixture, "agent-ca", "missing-ca", 1), valid, "169.254.1.2", "hypervisor-agent"}} {
+	for _, tc := range []struct{ deployment, image, address, name string }{{deploymentFixture, "example/provider:latest", hostAgentIP, hypervisorAgentName}, {deploymentFixture, valid, "127.0.0.1", hypervisorAgentName}, {deploymentFixture, valid, hostAgentIP, "wrong"}, {strings.Replace(deploymentFixture, "--agent-ca=old", "--unrelated=old", 1), valid, hostAgentIP, hypervisorAgentName}, {strings.Replace(deploymentFixture, "agent-ca", "missing-ca", 1), valid, hostAgentIP, hypervisorAgentName}} {
 		if _, _, err := PatchProvider([]byte(tc.deployment), []byte(webhookFixture), tc.image, tc.address, tc.name); err == nil {
 			t.Fatal("accepted unsafe provider input")
 		}

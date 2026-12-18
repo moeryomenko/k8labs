@@ -66,10 +66,10 @@ func TestMaterializeCompleteReleaseInPrivateScratch(t *testing.T) {
 	}
 	destination := privateDir()
 	image := "example/provider@sha256:" + strings.Repeat("a", 64)
-	if _, err := MaterializeRelease(context.Background(), archive, privateDir(), digest, image, "169.254.1.2", "hypervisor-agent"); err == nil {
+	if _, err := MaterializeRelease(context.Background(), archive, privateDir(), digest, image, hostAgentIP, hypervisorAgentName); err == nil {
 		t.Fatal("accepted unbounded materialization")
 	}
-	tree, err := MaterializeRelease(boundedTestContext(t), archive, destination, digest, image, "169.254.1.2", "hypervisor-agent")
+	tree, err := MaterializeRelease(boundedTestContext(t), archive, destination, digest, image, hostAgentIP, hypervisorAgentName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,19 +87,19 @@ func TestMaterializeCompleteReleaseInPrivateScratch(t *testing.T) {
 	if tree.Kustomization != filepath.Join(tree.Root, "config", "release") {
 		t.Fatal("wrong release path")
 	}
-	if _, err := MaterializeRelease(boundedTestContext(t), archive, privateDir(), strings.Repeat("0", 64), image, "169.254.1.2", "hypervisor-agent"); err == nil {
+	if _, err := MaterializeRelease(boundedTestContext(t), archive, privateDir(), strings.Repeat("0", 64), image, hostAgentIP, hypervisorAgentName); err == nil {
 		t.Fatal("accepted unverified archive")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := MaterializeRelease(ctx, archive, privateDir(), digest, image, "169.254.1.2", "hypervisor-agent"); err == nil {
+	if _, err := MaterializeRelease(ctx, archive, privateDir(), digest, image, hostAgentIP, hypervisorAgentName); err == nil {
 		t.Fatal("accepted cancellation")
 	}
 	link := filepath.Join(t.TempDir(), "alias")
 	if err := os.Symlink(t.TempDir(), link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MaterializeRelease(boundedTestContext(t), archive, link, digest, image, "169.254.1.2", "hypervisor-agent"); err == nil {
+	if _, err := MaterializeRelease(boundedTestContext(t), archive, link, digest, image, hostAgentIP, hypervisorAgentName); err == nil {
 		t.Fatal("accepted linked scratch")
 	}
 }
@@ -114,7 +114,7 @@ func TestMaterializePinnedProviderArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	image := "example/provider@sha256:" + strings.Repeat("a", 64)
-	tree, err := MaterializeRelease(boundedTestContext(t), archive, dir, "160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4", image, "169.254.1.2", "hypervisor-agent")
+	tree, err := MaterializeRelease(boundedTestContext(t), archive, dir, "160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4", image, hostAgentIP, hypervisorAgentName)
 	if err != nil {
 		t.Fatal(err)
 	}

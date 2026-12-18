@@ -7,7 +7,7 @@ import (
 )
 
 func TestNetworkPolicyScopedEndpoints(t *testing.T) {
-	raw, err := ManagerNetworkPolicy("10.89.0.2", "169.254.1.2")
+	raw, err := ManagerNetworkPolicy("10.89.0.2", hostAgentIP)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestNetworkPolicyScopedEndpoints(t *testing.T) {
 			t.Fatalf("missing %s", want)
 		}
 	}
-	if _, err = ManagerNetworkPolicy("127.0.0.1", "169.254.1.2"); err == nil {
+	if _, err = ManagerNetworkPolicy("127.0.0.1", hostAgentIP); err == nil {
 		t.Fatal("accepted loopback")
 	}
 }

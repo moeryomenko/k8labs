@@ -7,7 +7,7 @@ import (
 
 func TestHostEndpointAndCorefile(t *testing.T) {
 	address, err := ParseHostEndpoint("127.0.0.1 localhost\n169.254.1.2 host.containers.internal host.docker.internal\n")
-	if err != nil || address != "169.254.1.2" {
+	if err != nil || address != hostAgentIP {
 		t.Fatalf("address %q %v", address, err)
 	}
 	for _, input := range []string{"127.0.0.1 localhost\n", "127.0.0.1 host.containers.internal\n", "169.254.1.2 host.containers.internal\n192.0.2.1 host.containers.internal\n"} {
