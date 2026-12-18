@@ -99,10 +99,6 @@ tasks:
       go test ./cmd/sched-core-modes-analysis ./internal/experiment/analysis/modes ./internal/experiment/plan/kernel
       go test ./cmd/sched-core-matrix ./cmd/sched-core-execute ./internal/experiment/matrix ./internal/experiment/worker ./internal/experiment/scenarios ./internal/guest/tuning
       bats research/sched-core-modes/tests/offline.bats
-      uv run pytest -q "research/sched-core-modes/tests"
-      python3 -m py_compile \
-        "{{.SCHED_CORE_MODES_EXPERIMENTS}}/scenarios.py" \
-        "{{.SCHED_CORE_MODES_EXPERIMENTS}}/run_matrix.py"
       bash -n "{{.SCHED_CORE_MODES_RUNNER}}"
       if command -v shellcheck >/dev/null 2>&1; then
         shellcheck "{{.SCHED_CORE_MODES_RUNNER}}"

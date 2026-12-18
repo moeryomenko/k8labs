@@ -67,8 +67,8 @@ Prerequisites:
 - The workload cluster is up and `build/kubeconfig` is current.
 - The host can SSH to the control plane; the control plane carries the worker
   key at `/tmp/id_ed25519`.
-- The worker has `gcc`, `python3`, cgroup v2 with `cpu`/`cpuset`, and debugfs.
-- `kubectl` and `python3` on the host.
+- The worker has `gcc`, cgroup v2 with `cpu`/`cpuset`, and debugfs.
+- `kubectl` on the host.
 
 ```sh
 # Discover the worker, check kernel/cgroup/debugfs/tools.
