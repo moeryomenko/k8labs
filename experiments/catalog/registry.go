@@ -103,7 +103,7 @@ func Builtins() *Registry {
 		p := QuotaHTTP()
 		p.ID = "linux-sched/quota-v3/" + v.name
 		p.Metric = v.metric
-		p = enrich(p)
+		enrich(&p)
 		if err := registry.Register(p); err != nil {
 			panic(err)
 		}
@@ -116,7 +116,7 @@ func Builtins() *Registry {
 		p.Factors = p.Factors[:1]
 		p.Factors[0].Values = []string{modeEevdf, "scx_bpfland", "scx_lavd"}
 		p.Metric = v.metric
-		p = enrich(p)
+		enrich(&p)
 		if err := registry.Register(p); err != nil {
 			panic(err)
 		}
@@ -132,16 +132,16 @@ func Builtins() *Registry {
 		{ID: "cpu-limits/design", Revision: 1, Kind: "cpu", Factors: []dsl.Factor{{Name: "condition", Values: []string{"solo", "contention"}}}, Metric: dsl.Metric{Name: "throughput", Unit: operationsPerSecond, Source: "workload"}},
 		{ID: "cpu-limits/phase8", Revision: 1, Kind: "phase8", Factors: []dsl.Factor{{Name: "input", Values: []string{"user-supplied"}}}, Metric: dsl.Metric{Name: "throughput", Unit: operationsPerSecond, Source: "workload"}},
 	}
-	for _, p := range protocols {
-		p = enrich(p)
-		if err := registry.Register(p); err != nil {
+	for i := range protocols {
+		enrich(&protocols[i])
+		if err := registry.Register(protocols[i]); err != nil {
 			panic(err)
 		}
 	}
 	return registry
 }
 
-func enrich(p dsl.Protocol) dsl.Protocol {
+func enrich(p *dsl.Protocol) {
 	p.Prerequisites = []string{"exclusive lease", "verified binding"}
 	p.Replacement = dsl.ReplacementRule{Allowed: false, Unit: "whole-block"}
 	switch p.Kind {
@@ -163,23 +163,46 @@ func enrich(p dsl.Protocol) dsl.Protocol {
 		p.RequiredEvidence = []dsl.EvidenceRequirement{{Name: placementLabel, Observer: podWatchLabel}}
 		p.Outcomes = append([]dsl.Metric(nil), p.Placement.Metrics...)
 	}
-	return p
 }
 func validateMetadata(p dsl.Protocol) error {
 	units := map[string]bool{fieldCount: true, "ms": true, secondsLabel: true, "millicores": true, "frames/s": true, "transactions/s": true, "bogo-ops/s": true, operationsPerSecond: true, "bool": true, "ratio": true, "ns": true, "us": true, "bytes": true, "percent": true, "MiB": true}
+	inputs, err := validateMetricAndInputs(p, units)
+	if err != nil {
+		return err
+	}
+	if err := validateWindows(p, inputs); err != nil {
+		return err
+	}
+	if err := validateObservers(p); err != nil {
+		return err
+	}
+	if err := validateOutcomes(p, units); err != nil {
+		return err
+	}
+	if p.Replacement.Allowed && p.Replacement.Unit != "whole-block" {
+		return fmt.Errorf("invalid replacement unit")
+	}
+	return nil
+}
+
+func validateMetricAndInputs(p dsl.Protocol, units map[string]bool) (map[string]bool, error) {
 	if p.Metric.Direction != "" && p.Metric.Direction != lowerLabel && p.Metric.Direction != higherLabel {
-		return fmt.Errorf("invalid metric direction")
+		return nil, fmt.Errorf("invalid metric direction")
 	}
 	if !units[p.Metric.Unit] {
-		return fmt.Errorf("invalid metric unit %q", p.Metric.Unit)
+		return nil, fmt.Errorf("invalid metric unit %q", p.Metric.Unit)
 	}
 	inputs := map[string]bool{}
 	for _, v := range p.FrozenInputs {
 		if v.Name == "" || inputs[v.Name] || !units[v.Unit] {
-			return fmt.Errorf("invalid frozen input")
+			return nil, fmt.Errorf("invalid frozen input")
 		}
 		inputs[v.Name] = true
 	}
+	return inputs, nil
+}
+
+func validateWindows(p dsl.Protocol, inputs map[string]bool) error {
 	windows := map[string]bool{}
 	for _, w := range p.Windows {
 		if w.Name == "" || windows[w.Name] || w.DurationMS < 0 || (w.DurationMS == 0) == (w.FrozenInput == "") || w.FrozenInput != "" && !inputs[w.FrozenInput] {
@@ -187,6 +210,10 @@ func validateMetadata(p dsl.Protocol) error {
 		}
 		windows[w.Name] = true
 	}
+	return nil
+}
+
+func validateObservers(p dsl.Protocol) error {
 	observers := map[string]bool{}
 	for _, o := range p.Observers {
 		if o.Name == "" || observers[o.Name] {
@@ -201,6 +228,10 @@ func validateMetadata(p dsl.Protocol) error {
 		}
 		evidence[e.Name] = true
 	}
+	return nil
+}
+
+func validateOutcomes(p dsl.Protocol, units map[string]bool) error {
 	outcomes := map[string]bool{}
 	for _, o := range p.Outcomes {
 		if o.Name == "" || o.Source == "" || outcomes[o.Name] || !units[o.Unit] {
@@ -212,9 +243,6 @@ func validateMetadata(p dsl.Protocol) error {
 		if e.Name == "" || !outcomes[e.Outcome] || !units[e.Unit] {
 			return fmt.Errorf("invalid estimator")
 		}
-	}
-	if p.Replacement.Allowed && p.Replacement.Unit != "whole-block" {
-		return fmt.Errorf("invalid replacement unit")
 	}
 	return nil
 }
