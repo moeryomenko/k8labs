@@ -156,7 +156,7 @@ func fixture(args []string) error {
 		SHA  string `json:"sha256"`
 	}
 	var records []record
-	for _, f := range []struct{ name, data string }{{"etcd.db", "example"}, {"kind.yaml", "kind: Cluster"}, {"capi.json", "{}"}, {"journal.json", journal}} {
+	for _, f := range []struct{ name, data string }{{etcdDbFile, "example"}, {kindYAMLFile, "kind: Cluster"}, {"capi.json", "{}"}, {"journal.json", journal}} {
 		b := []byte(f.data)
 		if err := os.WriteFile(filepath.Join(snap, f.name), b, 0600); err != nil {
 			return err
@@ -165,7 +165,7 @@ func fixture(args []string) error {
 		records = append(records, record{f.name, len(b), hex.EncodeToString(sum[:])})
 	}
 	sum := sha256.Sum256([]byte("kind: Cluster"))
-	metadata := map[string]any{"schema_version": 2, "id": id, "cluster": "k8labs", "kind_cluster": "kind", "created_at": 123, "status": "complete", "tool_version": "test", "paths": map[string]string{"etcd": "etcd.db", "kind_config": "kind.yaml", "capi_state": "capi.json", "journal": "journal.json"}, "etcd": map[string]any{"file": "etcd.db", "member": "m", "peer_url": "p", "endpoint": "e", "revision": 1, "keys": 1, "size": 7, "server_version": "v"}, "kind": map[string]any{"name": "kind", "node": "node", "config_file": "kind.yaml", "config_sha256": hex.EncodeToString(sum[:])}, "restore_path": "etcd", "files": records}
+	metadata := map[string]any{"schema_version": 2, "id": id, "cluster": "k8labs", "kind_cluster": kindLabel, "created_at": 123, "status": "complete", "tool_version": "test", "paths": map[string]string{etcdLabel: etcdDbFile, "kind_config": kindYAMLFile, "capi_state": "capi.json", "journal": "journal.json"}, etcdLabel: map[string]any{"file": etcdDbFile, "member": "m", "peer_url": "p", "endpoint": "e", "revision": 1, "keys": 1, "size": 7, "server_version": "v"}, kindLabel: map[string]any{"name": kindLabel, "node": "node", "config_file": kindYAMLFile, "config_sha256": hex.EncodeToString(sum[:])}, "restore_path": etcdLabel, "files": records}
 	b, err := json.Marshal(metadata)
 	if err != nil {
 		return err
