@@ -18,7 +18,9 @@ import (
 	"strings"
 )
 
-var allowed = map[string]bool{"result.json": true, "failure.json": true, "binding.json": true, "least/observations.json": true, "most/observations.json": true, "least/pods-journal.json": true, "most/pods-journal.json": true, "least/ready.json": true, "most/ready.json": true, "least/pods-intent.json": true, "most/pods-intent.json": true}
+func allowedArtifacts() map[string]bool {
+	return map[string]bool{"result.json": true, "failure.json": true, "binding.json": true, "least/observations.json": true, "most/observations.json": true, "least/pods-journal.json": true, "most/pods-journal.json": true, "least/ready.json": true, "most/ready.json": true, "least/pods-intent.json": true, "most/pods-intent.json": true}
+}
 
 func safe(v any) bool {
 	switch x := v.(type) {
@@ -47,7 +49,8 @@ func safe(v any) bool {
 	}
 	return true
 }
-func extract(serial io.Reader, dir string) error {
+func extract(serial io.Reader, dir string) (result error) {
+	allowed := allowedArtifacts()
 	all, err := io.ReadAll(io.LimitReader(serial, (16<<20)+1))
 	if err != nil {
 		return err
@@ -77,47 +80,35 @@ func extract(serial io.Reader, dir string) error {
 		if len(parts) != 4 || !allowed[parts[1]] || files[parts[1]] != nil {
 			return errors.New("invalid artifact name")
 		}
-		data, e := base64.StdEncoding.DecodeString(parts[3])
-		if e != nil || len(data) == 0 || len(data) > 1<<20 {
-			return errors.New("invalid artifact payload")
+		if err := decodeExportedArtifact(files, parts); err != nil {
+			return err
 		}
-		sum := sha256.Sum256(data)
-		if fmt.Sprintf("%x", sum) != parts[2] {
-			return errors.New("artifact checksum mismatch")
-		}
-		var obj any
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.UseNumber()
-		if e = decoder.Decode(&obj); e != nil {
-			return e
-		}
-		var extra any
-		if e = decoder.Decode(&extra); !errors.Is(e, io.EOF) || !safe(obj) {
-			return errors.New("unsafe artifact JSON")
-		}
-		files[parts[1]] = data
 	}
-	if e := s.Err(); e != nil {
-		return e
-	}
-	success := len(files) == 10 && files["result.json"] != nil && files["failure.json"] == nil
-	failure := len(files) == 1 && files["failure.json"] != nil
-	if !deleted || !exported || (!success && !failure) {
-		return errors.New("missing verified artifacts")
+	if err := validateExportSet(s, files, deleted, exported); err != nil {
+		return err
 	}
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := root.Close(); e != nil {
+			result = errors.Join(result, e)
+		}
+	}()
 	var checksums strings.Builder
 	for _, name := range names {
 		data := files[name]
-		dest := filepath.Join(dir, filepath.FromSlash(name))
-		if e := os.MkdirAll(filepath.Dir(dest), 0700); e != nil {
+		dest := filepath.FromSlash(name)
+		if e := root.MkdirAll(filepath.Dir(dest), 0o700); e != nil {
 			return e
 		}
-		f, e := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		f, e := root.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if e != nil {
 			return e
 		}
@@ -135,7 +126,7 @@ func extract(serial io.Reader, dir string) error {
 		sum := sha256.Sum256(data)
 		fmt.Fprintf(&checksums, "%x  %s\n", sum, name)
 	}
-	manifest, e := os.OpenFile(filepath.Join(dir, "SHA256SUMS"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	manifest, e := root.OpenFile("SHA256SUMS", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if e != nil {
 		return e
 	}
@@ -152,11 +143,47 @@ func extract(serial io.Reader, dir string) error {
 	}
 	return nil
 }
+
+func validateExportSet(s *bufio.Scanner, files map[string][]byte, deleted, exported bool) error {
+	if e := s.Err(); e != nil {
+		return e
+	}
+	success := len(files) == 10 && files["result.json"] != nil && files["failure.json"] == nil
+	failure := len(files) == 1 && files["failure.json"] != nil
+	if !deleted || !exported || (!success && !failure) {
+		return errors.New("missing verified artifacts")
+	}
+	return nil
+}
+
+func decodeExportedArtifact(files map[string][]byte, parts []string) error {
+	data, e := base64.StdEncoding.DecodeString(parts[3])
+	if e != nil || len(data) == 0 || len(data) > 1<<20 {
+		return errors.New("invalid artifact payload")
+	}
+	sum := sha256.Sum256(data)
+	if fmt.Sprintf("%x", sum) != parts[2] {
+		return errors.New("artifact checksum mismatch")
+	}
+	var obj any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if e := decoder.Decode(&obj); e != nil {
+		return e
+	}
+	var extra any
+	if e = decoder.Decode(&extra); !errors.Is(e, io.EOF) || !safe(obj) {
+		return errors.New("unsafe artifact JSON")
+	}
+	files[parts[1]] = data
+	return nil
+}
 func main() {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "expected serial log and private output directory")
 		os.Exit(2)
 	}
+	// #nosec G703 -- The caller selects the exact serial log to read.
 	f, e := os.Open(os.Args[1])
 	if e == nil {
 		e = errors.Join(extract(f, os.Args[2]), f.Close())

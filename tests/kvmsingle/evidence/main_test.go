@@ -39,7 +39,7 @@ func TestRequiresCleanupAndRejectsSecrets(t *testing.T) {
 func TestExactSuccessAndNoMixedFailure(t *testing.T) {
 	var stream strings.Builder
 	stream.WriteString("SINGLE-PASS cluster-deleted\n")
-	for name := range allowed {
+	for name := range allowedArtifacts() {
 		if name != "failure.json" {
 			stream.WriteString(artifact(name, `{"ok":true}`))
 		}
@@ -55,5 +55,27 @@ func TestExactSuccessAndNoMixedFailure(t *testing.T) {
 	mixed := strings.Replace(stream.String(), "SINGLE-PASS artifact-export", artifact("failure.json", `{"stage":"error"}`)+"SINGLE-PASS artifact-export", 1)
 	if err := extract(strings.NewReader(mixed), t.TempDir()); err == nil {
 		t.Fatal("accepted mixed outcome")
+	}
+}
+
+func TestExtractRejectsSymlinkEscape(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "least")); err != nil {
+		t.Fatal(err)
+	}
+	var stream strings.Builder
+	stream.WriteString("SINGLE-PASS cluster-deleted\n")
+	for name := range allowedArtifacts() {
+		if name != "failure.json" {
+			stream.WriteString(artifact(name, `{"ok":true}`))
+		}
+	}
+	stream.WriteString("SINGLE-PASS artifact-export\n")
+	if err := extract(strings.NewReader(stream.String()), dir); err == nil {
+		t.Fatal("followed symlink outside output directory")
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("outside directory changed: %v %v", entries, err)
 	}
 }
