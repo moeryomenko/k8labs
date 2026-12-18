@@ -87,19 +87,19 @@ func preview(caseID string, arms, scenarios []string, groups map[string][]Group,
 }
 func Modes(repetitions int, seed int64) (Preview, error) {
 	groups := map[string][]Group{
-		"weighted_threads": {{Name: "w400-t1", Kind: "group", Threads: 1, Weight: 400, Workload: "cpu"}, {Name: "w200-t2", Kind: "group", Threads: 2, Weight: 200, Workload: "cpu"}, {Name: "w100-t4", Kind: "group", Threads: 4, Weight: 100, Workload: "cpu"}},
-		"quota":            {{Name: "limited", Kind: "group", Threads: 2, Weight: 100, CPUMax: "50000 100000", Workload: "cpu"}, {Name: "open", Kind: "group", Threads: 2, Weight: 100, Workload: "cpu"}},
-		"latency":          {{Name: "load", Kind: "group", Threads: 2, Weight: 400, Workload: "cpu"}, {Name: "probe", Kind: "group", Threads: 1, Weight: 100, Workload: "latency"}},
-		"qos_nested":       {{Name: "qos-guaranteed", Kind: "parent", Threads: 1, Weight: 100, Workload: "cpu"}, {Name: "qos-burstable", Kind: "parent", Subtree: true, Threads: 4, Weight: 100, Workload: "none"}, {Name: "qos-burstable-pod-a", Kind: "child", Parent: "qos-burstable", Threads: 2, Weight: 100, Workload: "cpu"}, {Name: "qos-burstable-pod-b", Kind: "child", Parent: "qos-burstable", Threads: 2, Weight: 100, Workload: "cpu"}},
+		"weighted_threads": {{Name: "w400-t1", Kind: groupKind, Threads: 1, Weight: 400, Workload: workloadCPU}, {Name: "w200-t2", Kind: groupKind, Threads: 2, Weight: 200, Workload: workloadCPU}, {Name: "w100-t4", Kind: groupKind, Threads: 4, Weight: 100, Workload: workloadCPU}},
+		modeQuota:          {{Name: "limited", Kind: groupKind, Threads: 2, Weight: 100, CPUMax: "50000 100000", Workload: workloadCPU}, {Name: "open", Kind: groupKind, Threads: 2, Weight: 100, Workload: workloadCPU}},
+		latencyWorkload:    {{Name: "load", Kind: groupKind, Threads: 2, Weight: 400, Workload: workloadCPU}, {Name: "probe", Kind: groupKind, Threads: 1, Weight: 100, Workload: latencyWorkload}},
+		"qos_nested":       {{Name: "qos-guaranteed", Kind: "parent", Threads: 1, Weight: 100, Workload: workloadCPU}, {Name: qosBurstableLabel, Kind: "parent", Subtree: true, Threads: 4, Weight: 100, Workload: "none"}, {Name: "qos-burstable-pod-a", Kind: "child", Parent: qosBurstableLabel, Threads: 2, Weight: 100, Workload: workloadCPU}, {Name: "qos-burstable-pod-b", Kind: "child", Parent: qosBurstableLabel, Threads: 2, Weight: 100, Workload: workloadCPU}},
 	}
-	return preview("sched-core-modes/matrix", []string{"up", "smp", "concur", "max", "tasks"}, []string{"weighted_threads", "quota", "latency", "qos_nested"}, groups, repetitions, seed, false)
+	return preview("sched-core-modes/matrix", []string{"up", "smp", "concur", "max", "tasks"}, []string{"weighted_threads", modeQuota, latencyWorkload, "qos_nested"}, groups, repetitions, seed, false)
 }
 func Delta(repetitions int, seed int64) (Preview, error) {
-	load := Group{Name: "load", Kind: "group", Threads: 2, Weight: 400, Workload: "cpu"}
-	groups := map[string][]Group{"slice": {load, {Name: "burst", Kind: "group", Weight: 100, Workload: "periodic", Threads: 1, BurnUS: 500, PeriodUS: 5000}}, "fairness": {load, {Name: "fair", Kind: "group", Weight: 100, Workload: "periodic", Threads: 4, BurnUS: 200, PeriodUS: 2000}}, "wakeup": {load, {Name: "probe", Kind: "group", Weight: 100, Workload: "wakeup", IntervalUS: 1000}}, "churn": {load, {Name: "churn", Kind: "group", Weight: 100, Workload: "churn", Rate: 200, BurnUS: 20}}, "quota": {{Name: "limited", Kind: "group", Weight: 100, Workload: "cpu+wakeup", Threads: 2, IntervalUS: 1000, CPUMax: "50000 100000"}, {Name: "open", Kind: "group", Weight: 100, Workload: "cpu", Threads: 2}}}
-	return preview("sched-core-delta/kernel", []string{"stock", "custom"}, []string{"slice", "fairness", "wakeup", "churn", "quota"}, groups, repetitions, seed, true)
+	load := Group{Name: "load", Kind: groupKind, Threads: 2, Weight: 400, Workload: workloadCPU}
+	groups := map[string][]Group{"slice": {load, {Name: "burst", Kind: groupKind, Weight: 100, Workload: "periodic", Threads: 1, BurnUS: 500, PeriodUS: 5000}}, "fairness": {load, {Name: "fair", Kind: groupKind, Weight: 100, Workload: "periodic", Threads: 4, BurnUS: 200, PeriodUS: 2000}}, workloadWakeup: {load, {Name: "probe", Kind: groupKind, Weight: 100, Workload: workloadWakeup, IntervalUS: 1000}}, workloadChurn: {load, {Name: workloadChurn, Kind: groupKind, Weight: 100, Workload: workloadChurn, Rate: 200, BurnUS: 20}}, modeQuota: {{Name: "limited", Kind: groupKind, Weight: 100, Workload: "cpu+wakeup", Threads: 2, IntervalUS: 1000, CPUMax: "50000 100000"}, {Name: "open", Kind: groupKind, Weight: 100, Workload: workloadCPU, Threads: 2}}}
+	return preview("sched-core-delta/kernel", []string{"stock", "custom"}, []string{"slice", "fairness", workloadWakeup, workloadChurn, modeQuota}, groups, repetitions, seed, true)
 }
 func Steal(repetitions int, seed int64) (Preview, error) {
-	groups := map[string][]Group{"steal": {{Name: "pair", Kind: "group", Weight: 400, Workload: "pingpong", BurnUS: 20}, {Name: "burn", Kind: "group", Weight: 100, Workload: "cpu", Threads: 2}}}
+	groups := map[string][]Group{"steal": {{Name: "pair", Kind: groupKind, Weight: 400, Workload: "pingpong", BurnUS: 20}, {Name: "burn", Kind: groupKind, Weight: 100, Workload: workloadCPU, Threads: 2}}}
 	return preview("sched-core-delta/steal", []string{"custom-nogov", "custom-gov"}, []string{"steal"}, groups, repetitions, seed, true)
 }

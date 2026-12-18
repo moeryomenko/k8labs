@@ -66,7 +66,7 @@ func TestHistoricalQoSManifest(t *testing.T) {
 	if namespaces != 1 || len(jobs) != 4 {
 		t.Fatalf("namespaces %d jobs %d", namespaces, len(jobs))
 	}
-	for name, cpu := range map[string]string{"qos-guaranteed": "2", "qos-burstable": "4", "qos-besteffort": "2", "qos-quota": "2"} {
+	for name, cpu := range map[string]string{"qos-guaranteed": "2", qosBurstableLabel: "4", "qos-besteffort": "2", "qos-quota": "2"} {
 		j, ok := jobs[name]
 		if !ok {
 			t.Fatalf("missing %s", name)
@@ -89,7 +89,7 @@ func TestHistoricalQoSManifest(t *testing.T) {
 		if name == "qos-guaranteed" {
 			wantReq = "500m"
 		}
-		if name == "qos-burstable" {
+		if name == qosBurstableLabel {
 			wantLimit = "1"
 		}
 		if c.Resources.Requests.Cpu().String() != wantReq || c.Resources.Limits.Cpu().String() != wantLimit {
