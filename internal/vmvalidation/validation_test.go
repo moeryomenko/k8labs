@@ -1,6 +1,7 @@
 package vmvalidation
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -80,7 +81,7 @@ func TestInjectedBootWitness(t *testing.T) {
 		t.Fatalf("result=%+v calls=%d fence=%d err=%v", result, calls, fence.calls, err)
 	}
 	after, err := os.ReadFile(in.RawDisk)
-	if err != nil || string(after) != string(original) {
+	if err != nil || !bytes.Equal(after, original) {
 		t.Fatal("original disk changed")
 	}
 }

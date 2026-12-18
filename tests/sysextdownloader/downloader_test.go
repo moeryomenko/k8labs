@@ -1,6 +1,7 @@
 package sysextdownloader
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -141,7 +142,7 @@ func TestTamperAndStaleCache(t *testing.T) {
 		t.Fatalf("%s %v", out, err)
 	}
 	b, err := os.ReadFile(target)
-	if err != nil || string(b) != string(expected) {
+	if err != nil || !bytes.Equal(b, expected) {
 		t.Fatal("stale file not replaced")
 	}
 	log, err := os.ReadFile(filepath.Join(tmp, "curl.log"))

@@ -3,12 +3,13 @@ package stockkernel
 import (
 	"crypto/sha256"
 	"fmt"
-	"go.yaml.in/yaml/v3"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestOfflineCacheMissAndVerifiedHit(t *testing.T) {

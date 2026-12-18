@@ -8,12 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func archive(t *testing.T, files map[string]string) []byte {
