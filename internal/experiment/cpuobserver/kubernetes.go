@@ -51,21 +51,9 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if client == nil || len(expected) == 0 || len(expected) > 256 || len(validation.IsDNS1123Label(namespace)) != 0 || len(validation.IsDNS1123Subdomain(node)) != 0 {
-		return nil, errors.New("explicit client, namespace, node and expected Pods are required")
-	}
-	wanted := map[string]ExpectedPod{}
-	runID := ""
-	for _, p := range expected {
-		if err := validateExpectedPod(wanted, p); err != nil {
-			return nil, err
-		}
-		if runID == "" {
-			runID = p.RunID
-		} else if runID != p.RunID {
-			return nil, errors.New("mixed expected run IDs")
-		}
-		wanted[p.UID] = p
+	wanted, runID, wantedErr := indexExpectedPods(client, namespace, node, expected)
+	if wantedErr != nil {
+		return nil, wantedErr
 	}
 	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -201,6 +189,25 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 		opts.Continue = list.Continue
 	}
 	return nil, errors.New("pod list page limit exceeded")
+}
+
+func indexExpectedPods(client kubernetes.Interface, namespace, node string, expected []ExpectedPod) (wanted map[string]ExpectedPod, runID string, err error) {
+	if client == nil || len(expected) == 0 || len(expected) > 256 || len(validation.IsDNS1123Label(namespace)) != 0 || len(validation.IsDNS1123Subdomain(node)) != 0 {
+		return nil, "", errors.New("explicit client, namespace, node and expected Pods are required")
+	}
+	wanted = map[string]ExpectedPod{}
+	for _, p := range expected {
+		if err := validateExpectedPod(wanted, p); err != nil {
+			return nil, "", err
+		}
+		if runID == "" {
+			runID = p.RunID
+		} else if runID != p.RunID {
+			return nil, "", errors.New("mixed expected run IDs")
+		}
+		wanted[p.UID] = p
+	}
+	return wanted, runID, nil
 }
 
 func validateExpectedPod(wanted map[string]ExpectedPod, p ExpectedPod) error {

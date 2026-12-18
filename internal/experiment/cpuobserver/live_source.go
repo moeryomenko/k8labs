@@ -29,7 +29,7 @@ type LiveInventory struct {
 func LiveSource(client kubernetes.Interface, root, inventoryPath, namespace, node, runID string) InventorySource {
 	return func(ctx context.Context) (InventoryView, error) {
 		var zero InventoryView
-		if client == nil || root == "" || inventoryPath == "" || namespace == "" || node == "" || runID == "" {
+		if invalidLiveSourceConfig(client, root, inventoryPath, namespace, node, runID) {
 			return zero, errors.New("explicit live source configuration required")
 		}
 		raw, err := evidencefile.ReadJSON(inventoryPath, 4<<20)
@@ -42,7 +42,7 @@ func LiveSource(client kubernetes.Interface, root, inventoryPath, namespace, nod
 		if err := decoder.Decode(&input); err != nil {
 			return zero, err
 		}
-		if input.RunID != runID || input.Namespace != namespace || input.Node != node || len(input.Targets) == 0 || len(input.Targets) > 256 {
+		if invalidLiveInventoryScope(&input, namespace, node, runID) {
 			return zero, errors.New("inventory scope mismatch or empty")
 		}
 		expected := make([]ExpectedPod, 0, len(input.Targets))
@@ -59,4 +59,12 @@ func LiveSource(client kubernetes.Interface, root, inventoryPath, namespace, nod
 		}
 		return KubernetesView(ctx, client, root, namespace, node, expected, identities)
 	}
+}
+
+func invalidLiveSourceConfig(client kubernetes.Interface, root, inventoryPath, namespace, node, runID string) bool {
+	return client == nil || root == "" || inventoryPath == "" || namespace == "" || node == "" || runID == ""
+}
+
+func invalidLiveInventoryScope(input *LiveInventory, namespace, node, runID string) bool {
+	return input.RunID != runID || input.Namespace != namespace || input.Node != node || len(input.Targets) == 0 || len(input.Targets) > 256
 }
