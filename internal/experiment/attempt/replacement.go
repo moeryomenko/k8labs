@@ -288,7 +288,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return result, fmt.Errorf("resource lease busy: %w", err)
 	}
 	defer lease.Release()
-	attemptRaw, err := readRegular(old, "attempt.json")
+	attemptRaw, err := readRegular(old, attemptJsonFile)
 	if err != nil {
 		return result, err
 	}
@@ -299,7 +299,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if original.RunID != name {
 		return result, errors.New("attempt directory and run identity differ")
 	}
-	designRaw, err := readRegular(old, "design.json")
+	designRaw, err := readRegular(old, valueDesignJson)
 	if err != nil {
 		return result, err
 	}
@@ -333,10 +333,10 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err = Validate(original, cells); err != nil {
 		return result, err
 	}
-	if original.AttemptID != "1" || (original.State != "interrupted" && original.State != "invalid") || !original.CleanupVerified {
+	if original.AttemptID != "1" || (original.State != statusInterrupted && original.State != valueInvalid) || !original.CleanupVerified {
 		return result, errors.New("original attempt is not cleanly closed")
 	}
-	bindingRaw, err := readRegular(old, "binding.json")
+	bindingRaw, err := readRegular(old, valueBindingJson)
 	if err != nil {
 		return result, err
 	}
@@ -385,7 +385,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	for _, item := range []struct {
 		name string
 		data []byte
-	}{{"attempt.json", attemptRaw}, {"design.json", designRaw}, {"binding.json", bindingRaw}, {"fixture-journal.json", journalRaw}} {
+	}{{attemptJsonFile, attemptRaw}, {valueDesignJson, designRaw}, {valueBindingJson, bindingRaw}, {"fixture-journal.json", journalRaw}} {
 		again, e := readRegular(old, item.name)
 		if e != nil || !bytes.Equal(again, item.data) {
 			return result, errors.New("original evidence changed during inspection")

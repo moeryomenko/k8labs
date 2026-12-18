@@ -48,7 +48,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	}
 	defer func() { _ = original.Close() }()
 	data := map[string][]byte{}
-	for _, item := range []struct{ name, digest string }{{"attempt.json", reserved.OriginalAttemptDigest}, {"design.json", reserved.DesignDigest}, {"binding.json", reserved.BindingDigest}, {"fixture-journal.json", reserved.OriginalJournalDigest}} {
+	for _, item := range []struct{ name, digest string }{{attemptJsonFile, reserved.OriginalAttemptDigest}, {valueDesignJson, reserved.DesignDigest}, {valueBindingJson, reserved.BindingDigest}, {"fixture-journal.json", reserved.OriginalJournalDigest}} {
 		b, e := readRegular(original, item.name)
 		if e != nil {
 			return "", e
@@ -65,7 +65,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if old.RunID != runID || old.BlockID != blockID || old.AttemptID != reserved.OriginalAttemptID || old.DesignDigest != reserved.DesignDigest || old.BindingDigest != reserved.BindingDigest {
 		return "", errors.New("original identity changed")
 	}
-	if old.AttemptID != "1" || !old.CleanupVerified || (old.State != "interrupted" && old.State != "invalid") {
+	if old.AttemptID != "1" || !old.CleanupVerified || (old.State != statusInterrupted && old.State != valueInvalid) {
 		return "", errors.New("original attempt is not cleanly closed")
 	}
 	var design replacementDesign
@@ -97,7 +97,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	}
 	dest := "attempt-" + reserved.ReplacementAttemptID
 	stage := ".replacement-stage-" + reserved.ReplacementAttemptID
-	next := Attempt{Format: "k8labs.attempt/v1", RunID: dest, BlockID: blockID, AttemptID: reserved.ReplacementAttemptID, DesignDigest: reserved.DesignDigest, BindingDigest: reserved.BindingDigest, State: "reserved", Cells: []Cell{}}
+	next := Attempt{Format: attemptSchemaV1, RunID: dest, BlockID: blockID, AttemptID: reserved.ReplacementAttemptID, DesignDigest: reserved.DesignDigest, BindingDigest: reserved.BindingDigest, State: statusReserved, Cells: []Cell{}}
 	if err = Validate(next, reserved.OrderedCells); err != nil {
 		return "", err
 	}
@@ -116,7 +116,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		return "", err
 	}
 	cellsBytes = append(cellsBytes, '\n')
-	expected := map[string][]byte{"attempt.json": attemptBytes, "design.json": data["design.json"], "binding.json": data["binding.json"], "reservation.json": reservationBytes, "ordered-cells.json": cellsBytes}
+	expected := map[string][]byte{attemptJsonFile: attemptBytes, valueDesignJson: data[valueDesignJson], valueBindingJson: data[valueBindingJson], "reservation.json": reservationBytes, "ordered-cells.json": cellsBytes}
 	verifyDir := func(name string, complete bool) error {
 		st, e := root.Lstat(name)
 		if e != nil {
@@ -188,7 +188,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		return "", err
 	}
 	defer func() { _ = s.Close() }()
-	for _, name := range []string{"attempt.json", "design.json", "binding.json", "reservation.json", "ordered-cells.json"} {
+	for _, name := range []string{attemptJsonFile, valueDesignJson, valueBindingJson, "reservation.json", "ordered-cells.json"} {
 		want := expected[name]
 		existing, e := readRegular(s, name)
 		if e == nil {

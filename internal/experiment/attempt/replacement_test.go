@@ -64,29 +64,29 @@ func replacementFixture(t *testing.T, phase string) (string, testBaseline) {
 	if err := os.Mkdir(filepath.Join(root, ".simulation-locks"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	design, _ := json.Marshal(map[string]any{"format": "k8labs.design/v1", "phase": phase, "replacement": map[string]any{"rule": "whole-block-once", "max_replacements": 1}, "blocks": []any{map[string]any{"id": "b001", "ordered_cells": []any{map[string]any{"id": "p01"}, map[string]any{"id": "p02"}}}}})
+	design, _ := json.Marshal(map[string]any{"format": "k8labs.design/v1", "phase": phase, "replacement": map[string]any{"rule": "whole-block-once", "max_replacements": 1}, "blocks": []any{map[string]any{"id": "b001", "ordered_cells": []any{map[string]any{"id": firstProfileID}, map[string]any{"id": secondProfileID}}}}})
 	frozen := binding.Simulated(hashBytes(design), strings.Repeat("a", 64), []string{"w1", "w2", "w3"})
 	bound, bd, err := binding.Freeze(frozen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := Attempt{Format: "k8labs.attempt/v1", RunID: "attempt-original", BlockID: "b001", AttemptID: "1", DesignDigest: hashBytes(design), BindingDigest: bd, State: "interrupted", CleanupVerified: true, Cells: []Cell{{ID: "p01", AttemptID: "1", State: "interrupted"}}}
+	a := Attempt{Format: attemptSchemaV1, RunID: "attempt-original", BlockID: "b001", AttemptID: "1", DesignDigest: hashBytes(design), BindingDigest: bd, State: statusInterrupted, CleanupVerified: true, Cells: []Cell{{ID: firstProfileID, AttemptID: "1", State: statusInterrupted}}}
 	raw, _ := json.Marshal(a)
-	for name, data := range map[string][]byte{"design.json": design, "binding.json": bound, "attempt.json": raw, "lease.lock": {}} {
+	for name, data := range map[string][]byte{valueDesignJson: design, valueBindingJson: bound, attemptJsonFile: raw, "lease.lock": {}} {
 		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	owner := ownership.Identity{Installation: "simulated", Network: "simulated", ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}
-	rec := ownership.Record{Key: "p01", Action: "simulated-profile", Owner: owner, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"fixture":"frozen"}`)}
+	rec := ownership.Record{Key: firstProfileID, Action: "simulated-profile", Owner: owner, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"fixture":"frozen"}`)}
 	if err = store.Begin(rec); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Advance("p01", ownership.Acknowledged, json.RawMessage(`{}`)); err != nil {
+	if err = store.Advance(firstProfileID, ownership.Acknowledged, json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Advance("p01", ownership.Verified, json.RawMessage(`{}`)); err != nil {
+	if err = store.Advance(firstProfileID, ownership.Verified, json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -121,7 +121,7 @@ func TestReplacementReservationOneShotAndImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.ReplacementAttemptID == "" || r.ReplacementAttemptID == r.OriginalAttemptID || !reflect.DeepEqual(r.OrderedCells, []string{"p01", "p02"}) {
+	if r.ReplacementAttemptID == "" || r.ReplacementAttemptID == r.OriginalAttemptID || !reflect.DeepEqual(r.OrderedCells, []string{firstProfileID, secondProfileID}) {
 		t.Fatalf("invalid reservation %+v", r)
 	}
 	saved, err := ReadReservation(filepath.Dir(dir), r.RunID, r.BlockID)
@@ -146,7 +146,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 	})
 	t.Run("no preregistered rule", func(t *testing.T) {
 		dir, obs := replacementFixture(t, "confirmatory")
-		designPath, attemptPath := filepath.Join(dir, "design.json"), filepath.Join(dir, "attempt.json")
+		designPath, attemptPath := filepath.Join(dir, valueDesignJson), filepath.Join(dir, attemptJsonFile)
 		data, err := os.ReadFile(designPath)
 		if err != nil {
 			t.Fatal(err)
@@ -181,7 +181,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 	})
 	t.Run("ambiguous frozen rule", func(t *testing.T) {
 		dir, obs := replacementFixture(t, "confirmatory")
-		designPath, attemptPath := filepath.Join(dir, "design.json"), filepath.Join(dir, "attempt.json")
+		designPath, attemptPath := filepath.Join(dir, valueDesignJson), filepath.Join(dir, attemptJsonFile)
 		data, err := os.ReadFile(designPath)
 		if err != nil {
 			t.Fatal(err)
@@ -244,7 +244,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 	})
 	t.Run("mixed cells", func(t *testing.T) {
 		dir, obs := replacementFixture(t, "confirmatory")
-		path := filepath.Join(dir, "attempt.json")
+		path := filepath.Join(dir, attemptJsonFile)
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -294,7 +294,7 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		dir, obs := replacementFixture(t, "confirmatory")
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		if _, err := ReserveReplacement(ctx, dir, mutatingBaseline{obs, filepath.Join(dir, "attempt.json")}); err == nil || !strings.Contains(err.Error(), "evidence changed") {
+		if _, err := ReserveReplacement(ctx, dir, mutatingBaseline{obs, filepath.Join(dir, attemptJsonFile)}); err == nil || !strings.Contains(err.Error(), "evidence changed") {
 			t.Fatalf("changed evidence accepted: %v", err)
 		}
 	})

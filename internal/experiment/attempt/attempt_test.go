@@ -7,13 +7,13 @@ import (
 
 func TestS08ReplacementNeverMixesAttempts(t *testing.T) {
 	h := strings.Repeat("a", 64)
-	a := Attempt{Format: "k8labs.attempt/v1", RunID: "r", BlockID: "b", AttemptID: "a", DesignDigest: h, BindingDigest: h, State: "interrupted", CleanupVerified: true, Cells: []Cell{{ID: "p01", AttemptID: "a", State: "interrupted"}}}
-	if e := Validate(a, []string{"p01", "p02"}); e != nil {
+	a := Attempt{Format: attemptSchemaV1, RunID: "r", BlockID: "b", AttemptID: "a", DesignDigest: h, BindingDigest: h, State: statusInterrupted, CleanupVerified: true, Cells: []Cell{{ID: firstProfileID, AttemptID: "a", State: statusInterrupted}}}
+	if e := Validate(a, []string{firstProfileID, secondProfileID}); e != nil {
 		t.Fatal(e)
 	}
 	mixed := a
-	mixed.Cells = []Cell{{ID: "p01", AttemptID: "other", State: "complete"}}
-	if Validate(mixed, []string{"p01", "p02"}) == nil {
+	mixed.Cells = []Cell{{ID: firstProfileID, AttemptID: "other", State: statusComplete}}
+	if Validate(mixed, []string{firstProfileID, secondProfileID}) == nil {
 		t.Fatal("mixed attempts accepted")
 	}
 	if ReplacementAllowed(a, "a", true, true) == nil || ReplacementAllowed(a, "new", false, true) == nil || ReplacementAllowed(a, "new", true, false) == nil {

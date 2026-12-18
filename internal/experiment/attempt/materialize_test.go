@@ -15,7 +15,7 @@ import (
 )
 
 func TestS08ReplacementMaterializationRecoversWithoutMixing(t *testing.T) {
-	for _, boundary := range []string{"stage", "attempt.json", "design.json", "binding.json", "reservation.json", "ordered-cells.json", "renamed"} {
+	for _, boundary := range []string{"stage", attemptJsonFile, valueDesignJson, valueBindingJson, "reservation.json", "ordered-cells.json", "renamed"} {
 		t.Run(boundary, func(t *testing.T) {
 			original, observer := replacementFixture(t, "confirmatory")
 			before := evidenceCopy(t, original)
@@ -46,7 +46,7 @@ func TestS08ReplacementMaterializationRecoversWithoutMixing(t *testing.T) {
 			if !reflect.DeepEqual(before, evidenceCopy(t, original)) {
 				t.Fatal("original evidence changed")
 			}
-			raw, err := os.ReadFile(filepath.Join(next, "attempt.json"))
+			raw, err := os.ReadFile(filepath.Join(next, attemptJsonFile))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +54,7 @@ func TestS08ReplacementMaterializationRecoversWithoutMixing(t *testing.T) {
 			if err = json.Unmarshal(raw, &a); err != nil {
 				t.Fatal(err)
 			}
-			if a.State != "reserved" || a.AttemptID == reservation.OriginalAttemptID || len(a.Cells) != 0 || Validate(a, reservation.OrderedCells) != nil {
+			if a.State != statusReserved || a.AttemptID == reservation.OriginalAttemptID || len(a.Cells) != 0 || Validate(a, reservation.OrderedCells) != nil {
 				t.Fatalf("invalid fresh attempt %+v", a)
 			}
 			order, err := os.ReadFile(filepath.Join(next, "ordered-cells.json"))
@@ -62,13 +62,13 @@ func TestS08ReplacementMaterializationRecoversWithoutMixing(t *testing.T) {
 				t.Fatal(err)
 			}
 			var cells []string
-			if err = json.Unmarshal(order, &cells); err != nil || !reflect.DeepEqual(cells, []string{"p01", "p02"}) {
+			if err = json.Unmarshal(order, &cells); err != nil || !reflect.DeepEqual(cells, []string{firstProfileID, secondProfileID}) {
 				t.Fatalf("order %v %v", cells, err)
 			}
 			mixed := a
-			mixed.State = "complete"
+			mixed.State = statusComplete
 			mixed.CleanupVerified = true
-			mixed.Cells = []Cell{{ID: "p01", AttemptID: a.AttemptID, State: "complete"}, {ID: "p02", AttemptID: reservation.OriginalAttemptID, State: "complete"}}
+			mixed.Cells = []Cell{{ID: firstProfileID, AttemptID: a.AttemptID, State: statusComplete}, {ID: secondProfileID, AttemptID: reservation.OriginalAttemptID, State: statusComplete}}
 			if Validate(mixed, cells) == nil {
 				t.Fatal("mixed original and replacement cells accepted")
 			}
@@ -86,7 +86,7 @@ func dispatchSynthetic(dir string, r Reservation, failAfterFirst bool) error {
 		return err
 	}
 	for i, id := range r.OrderedCells {
-		data, _ := json.Marshal(Cell{ID: id, AttemptID: r.ReplacementAttemptID, State: "complete"})
+		data, _ := json.Marshal(Cell{ID: id, AttemptID: r.ReplacementAttemptID, State: statusComplete})
 		if err := os.WriteFile(filepath.Join(dir, id+".synthetic.json"), data, 0600); err != nil {
 			return err
 		}
@@ -145,7 +145,7 @@ func TestS08SyntheticDispatchPublishesEachReplacementCellOnce(t *testing.T) {
 	if err = dispatchSynthetic(next, r, false); err == nil {
 		t.Fatal("complete block redispatched")
 	}
-	result := Attempt{Format: "k8labs.attempt/v1", RunID: filepath.Base(next), BlockID: r.BlockID, AttemptID: r.ReplacementAttemptID, DesignDigest: r.DesignDigest, BindingDigest: r.BindingDigest, State: "complete", CleanupVerified: true}
+	result := Attempt{Format: attemptSchemaV1, RunID: filepath.Base(next), BlockID: r.BlockID, AttemptID: r.ReplacementAttemptID, DesignDigest: r.DesignDigest, BindingDigest: r.BindingDigest, State: statusComplete, CleanupVerified: true}
 	for _, id := range r.OrderedCells {
 		data, e := os.ReadFile(filepath.Join(next, id+".synthetic.json"))
 		if e != nil {

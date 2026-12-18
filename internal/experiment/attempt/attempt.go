@@ -35,11 +35,11 @@ func digest(s string) bool {
 
 // Validate refuses cells from other attempts or unplanned/missing identities.
 func Validate(a Attempt, planned []string) error {
-	if a.Format != "k8labs.attempt/v1" || a.RunID == "" || a.BlockID == "" || a.AttemptID == "" || !digest(a.DesignDigest) || !digest(a.BindingDigest) {
+	if a.Format != attemptSchemaV1 || a.RunID == "" || a.BlockID == "" || a.AttemptID == "" || !digest(a.DesignDigest) || !digest(a.BindingDigest) {
 		return errors.New("invalid attempt identity")
 	}
 	switch a.State {
-	case "reserved", "started", "interrupted", "invalid", "dirty", "complete":
+	case statusReserved, "started", statusInterrupted, valueInvalid, "dirty", statusComplete:
 	default:
 		return errors.New("invalid attempt state")
 	}
@@ -53,7 +53,7 @@ func Validate(a Attempt, planned []string) error {
 	if len(expected) == 0 {
 		return errors.New("empty planned block")
 	}
-	if a.State == "reserved" && (len(a.Cells) != 0 || a.CleanupVerified) {
+	if a.State == statusReserved && (len(a.Cells) != 0 || a.CleanupVerified) {
 		return errors.New("reserved attempt contains execution evidence")
 	}
 	seen := map[string]bool{}
@@ -71,7 +71,7 @@ func Validate(a Attempt, planned []string) error {
 			return errors.New("complete block contains incomplete cell")
 		}
 	}
-	if a.State == "complete" && (!a.CleanupVerified || len(seen) != len(expected)) {
+	if a.State == statusComplete && (!a.CleanupVerified || len(seen) != len(expected)) {
 		return errors.New("complete block lacks cells or verified cleanup")
 	}
 	return nil
@@ -82,7 +82,7 @@ func ReplacementAllowed(original Attempt, replacementID string, policyAllows, ba
 	if replacementID == "" || replacementID == original.AttemptID || !policyAllows || !baselineVerified || !original.CleanupVerified {
 		return errors.New("replacement not eligible")
 	}
-	if original.State != "interrupted" && original.State != "invalid" {
+	if original.State != statusInterrupted && original.State != valueInvalid {
 		return errors.New("original attempt cannot be replaced")
 	}
 	return nil
