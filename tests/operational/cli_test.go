@@ -116,6 +116,10 @@ func TestOperationalCommandsOffline(t *testing.T) {
 	if err != nil || string(normalized) != "tag: v1\n" {
 		t.Fatalf("normalized %q %v", normalized, err)
 	}
+	info, err := os.Stat(destination)
+	if err != nil || info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("normalized output is not private: %v %v", info, err)
+	}
 	out, err = call("run-bundle", true, "--root", filepath.Join(dir, "runs"), "--run-id", "example")
 	if err != nil {
 		t.Fatalf("bundle: %s %v", out, err)
