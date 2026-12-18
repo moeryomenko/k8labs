@@ -23,17 +23,17 @@ import (
 )
 
 func TestCancellationCleansOnlyAttemptedPod(t *testing.T) {
-	labels := map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"}
+	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
 	objects := []runtime.Object{&corev1.Namespace{Name: "qualification", UID: "ns-uid", Labels: labels}}
-	expected := map[string]types.UID{"control": "cp-uid", "w1": "uid-1", "w2": "uid-2", "w3": "uid-3"}
+	expected := map[string]types.UID{controlLabel: "cp-uid", "w1": "uid-1", "w2": "uid-2", "w3": "uid-3"}
 	boots := map[string]string{}
 	for name, uid := range expected {
-		node := &corev1.Node{Name: name, UID: uid, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{BootID: "boot"}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
-		if name == "control" {
-			node.Labels = map[string]string{"node-role.kubernetes.io/control-plane": ""}
-			node.Spec.Taints = []corev1.Taint{{Key: "node-role.kubernetes.io/control-plane", Effect: corev1.TaintEffectNoSchedule}}
+		node := &corev1.Node{Name: name, UID: uid, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{BootID: bootLabel}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+		if name == controlLabel {
+			node.Labels = map[string]string{controlPlaneLabel: ""}
+			node.Spec.Taints = []corev1.Taint{{Key: controlPlaneLabel, Effect: corev1.TaintEffectNoSchedule}}
 		} else {
-			boots[name] = "boot"
+			boots[name] = bootLabel
 		}
 		objects = append(objects, node)
 	}
@@ -53,7 +53,7 @@ func TestCancellationCleansOnlyAttemptedPod(t *testing.T) {
 		pod := action.(ktesting.CreateAction).GetObject().(*corev1.Pod).DeepCopy()
 		pod.UID = "created-uid"
 		pod.ResourceVersion = "1"
-		if err := client.Tracker().Create(schema.GroupVersionResource{Version: "v1", Resource: "pods"}, pod, "qualification"); err != nil {
+		if err := client.Tracker().Create(schema.GroupVersionResource{Version: "v1", Resource: "pods"}, pod, valueQualification); err != nil {
 			return true, nil, err
 		}
 		cancel()
@@ -75,7 +75,7 @@ func TestCancellationCleansOnlyAttemptedPod(t *testing.T) {
 		return false, nil, nil
 	})
 	dir := t.TempDir()
-	run := podRun{Pods: client.CoreV1().Pods("qualification"), Namespaces: client.CoreV1().Namespaces(), Nodes: client.CoreV1().Nodes(), Namespace: "qualification", NamespaceUID: "ns-uid", RunID: "run", OwnerID: "owner", Scheduler: LeastScheduler, Image: PauseImage, Workers: []string{"w1", "w2", "w3"}, ExpectedNodes: expected, WorkerBootIDs: boots, ControlPlane: "control", CPUMillicores: 400, Directory: dir}
+	run := podRun{Pods: client.CoreV1().Pods(valueQualification), Namespaces: client.CoreV1().Namespaces(), Nodes: client.CoreV1().Nodes(), Namespace: valueQualification, NamespaceUID: namespaceUID, RunID: valueRun, OwnerID: fieldOwner, Scheduler: LeastScheduler, Image: PauseImage, Workers: []string{"w1", "w2", "w3"}, ExpectedNodes: expected, WorkerBootIDs: boots, ControlPlane: controlLabel, CPUMillicores: 400, Directory: dir}
 	_, err = run.runPods(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected cancellation: %v", err)
@@ -83,7 +83,7 @@ func TestCancellationCleansOnlyAttemptedPod(t *testing.T) {
 	if deletes != 1 {
 		t.Fatalf("cleanup deletions %d", deletes)
 	}
-	if _, err = client.CoreV1().Pods("qualification").Get(context.Background(), "placement-01", metav1.GetOptions{}); err == nil {
+	if _, err = client.CoreV1().Pods(valueQualification).Get(context.Background(), "placement-01", metav1.GetOptions{}); err == nil {
 		t.Fatal("pod left behind")
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "pods-journal.json"))
@@ -97,9 +97,9 @@ func TestCancellationCleansOnlyAttemptedPod(t *testing.T) {
 }
 
 func TestCleanupRefusesUnknownOrReplacedUID(t *testing.T) {
-	labels := map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"}
-	client := fake.NewClientset(&corev1.Namespace{Name: "qualification", UID: "ns-uid", Labels: labels}, &corev1.Pod{Name: "p", Namespace: "qualification", UID: "replacement", ResourceVersion: "2", Labels: labels})
-	run := podRun{Pods: client.CoreV1().Pods("qualification"), Namespaces: client.CoreV1().Namespaces(), Namespace: "qualification", NamespaceUID: "ns-uid", RunID: "run", OwnerID: "owner"}
+	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
+	client := fake.NewClientset(&corev1.Namespace{Name: valueQualification, UID: namespaceUID, Labels: labels}, &corev1.Pod{Name: "p", Namespace: valueQualification, UID: "replacement", ResourceVersion: "2", Labels: labels})
+	run := podRun{Pods: client.CoreV1().Pods(valueQualification), Namespaces: client.CoreV1().Namespaces(), Namespace: valueQualification, NamespaceUID: namespaceUID, RunID: valueRun, OwnerID: fieldOwner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	for _, uid := range []types.UID{"", "original"} {
@@ -115,9 +115,9 @@ func TestCleanupRefusesUnknownOrReplacedUID(t *testing.T) {
 }
 
 func TestCleanupDoesNotTreatMissingUnacknowledgedCreateAsClean(t *testing.T) {
-	labels := map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"}
-	client := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "qualification", UID: "ns-uid", Labels: labels}})
-	run := podRun{Pods: client.CoreV1().Pods("qualification"), Namespaces: client.CoreV1().Namespaces(), Namespace: "qualification", NamespaceUID: "ns-uid", RunID: "run", OwnerID: "owner"}
+	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
+	client := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: valueQualification, UID: namespaceUID, Labels: labels}})
+	run := podRun{Pods: client.CoreV1().Pods(valueQualification), Namespaces: client.CoreV1().Namespaces(), Namespace: valueQualification, NamespaceUID: namespaceUID, RunID: valueRun, OwnerID: fieldOwner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := run.cleanupPods(ctx, &podJournal{Names: []string{"p"}, Created: map[string]types.UID{}}); err == nil {
@@ -131,17 +131,17 @@ func TestCleanupDoesNotTreatMissingUnacknowledgedCreateAsClean(t *testing.T) {
 }
 
 func TestUnacknowledgedCreateLeavesCleanupJournalUnverified(t *testing.T) {
-	labels := map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"}
+	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
 	objects := []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "qualification", UID: "ns-uid", Labels: labels}}}
-	identities := map[string]types.UID{"control": "cp", "w1": "1", "w2": "2", "w3": "3"}
+	identities := map[string]types.UID{controlLabel: "cp", "w1": "1", "w2": "2", "w3": "3"}
 	boots := map[string]string{}
 	for name, uid := range identities {
-		node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name, UID: uid}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{BootID: "boot"}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
-		if name == "control" {
-			node.Labels = map[string]string{"node-role.kubernetes.io/control-plane": ""}
-			node.Spec.Taints = []corev1.Taint{{Key: "node-role.kubernetes.io/control-plane", Effect: corev1.TaintEffectNoSchedule}}
+		node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name, UID: uid}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{BootID: bootLabel}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+		if name == controlLabel {
+			node.Labels = map[string]string{controlPlaneLabel: ""}
+			node.Spec.Taints = []corev1.Taint{{Key: controlPlaneLabel, Effect: corev1.TaintEffectNoSchedule}}
 		} else {
-			boots[name] = "boot"
+			boots[name] = bootLabel
 		}
 		objects = append(objects, node)
 	}
@@ -151,7 +151,7 @@ func TestUnacknowledgedCreateLeavesCleanupJournalUnverified(t *testing.T) {
 	})
 	client.PrependReactor("create", "pods", func(ktesting.Action) (bool, runtime.Object, error) { return true, nil, context.DeadlineExceeded })
 	dir := t.TempDir()
-	run := podRun{Pods: client.CoreV1().Pods("qualification"), Namespaces: client.CoreV1().Namespaces(), Nodes: client.CoreV1().Nodes(), Namespace: "qualification", NamespaceUID: "ns-uid", RunID: "run", OwnerID: "owner", Scheduler: LeastScheduler, Image: PauseImage, Workers: []string{"w1", "w2", "w3"}, ExpectedNodes: identities, WorkerBootIDs: boots, ControlPlane: "control", CPUMillicores: 400, Directory: dir}
+	run := podRun{Pods: client.CoreV1().Pods(valueQualification), Namespaces: client.CoreV1().Namespaces(), Nodes: client.CoreV1().Nodes(), Namespace: valueQualification, NamespaceUID: namespaceUID, RunID: valueRun, OwnerID: fieldOwner, Scheduler: LeastScheduler, Image: PauseImage, Workers: []string{"w1", "w2", "w3"}, ExpectedNodes: identities, WorkerBootIDs: boots, ControlPlane: controlLabel, CPUMillicores: 400, Directory: dir}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if _, err := run.runPods(ctx); err == nil {
@@ -179,8 +179,8 @@ func TestReadyRequiresExpectedImageAndCondition(t *testing.T) {
 }
 
 func TestCleanupPendingFirstAndRetryConflictWithSameUID(t *testing.T) {
-	labels := map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"}
-	client := fake.NewClientset(&corev1.Namespace{Name: "qualification", UID: "ns-uid", Labels: labels}, &corev1.Pod{Name: "bound", Namespace: "qualification", UID: "uid-bound", ResourceVersion: "1", Labels: labels, Spec: corev1.PodSpec{NodeName: "worker"}}, &corev1.Pod{Name: "pending", Namespace: "qualification", UID: "uid-pending", ResourceVersion: "2", Labels: labels})
+	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
+	client := fake.NewClientset(&corev1.Namespace{Name: valueQualification, UID: namespaceUID, Labels: labels}, &corev1.Pod{Name: statusBound, Namespace: valueQualification, UID: "uid-bound", ResourceVersion: "1", Labels: labels, Spec: corev1.PodSpec{NodeName: "worker"}}, &corev1.Pod{Name: valuePending, Namespace: valueQualification, UID: "uid-pending", ResourceVersion: "2", Labels: labels})
 	var names []string
 	client.PrependReactor("delete", "pods", func(action ktesting.Action) (bool, runtime.Object, error) {
 		name := action.(ktesting.DeleteAction).GetName()
@@ -190,13 +190,13 @@ func TestCleanupPendingFirstAndRetryConflictWithSameUID(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	run := podRun{Pods: client.CoreV1().Pods("qualification"), Namespaces: client.CoreV1().Namespaces(), Namespace: "qualification", NamespaceUID: "ns-uid", RunID: "run", OwnerID: "owner"}
+	run := podRun{Pods: client.CoreV1().Pods(valueQualification), Namespaces: client.CoreV1().Namespaces(), Namespace: valueQualification, NamespaceUID: namespaceUID, RunID: valueRun, OwnerID: fieldOwner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := run.cleanupPods(ctx, &podJournal{Names: []string{"bound", "pending"}, Created: map[string]types.UID{"bound": "uid-bound", "pending": "uid-pending"}}); err != nil {
+	if err := run.cleanupPods(ctx, &podJournal{Names: []string{statusBound, valuePending}, Created: map[string]types.UID{statusBound: "uid-bound", valuePending: "uid-pending"}}); err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 3 || names[0] != "pending" || names[1] != "pending" || names[2] != "bound" {
+	if len(names) != 3 || names[0] != valuePending || names[1] != valuePending || names[2] != statusBound {
 		t.Fatalf("delete order %v", names)
 	}
 }

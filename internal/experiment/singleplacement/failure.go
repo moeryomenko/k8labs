@@ -17,7 +17,7 @@ func WriteFailure(dir, stage string) error {
 
 func writeFailure(dir, stage string, requireEmpty bool) error {
 	switch stage {
-	case "settings", "session", "deadline", "artifacts", "lease", "nodes", "namespace", "default-scheduler", "capacity", "binding", "scheduler-start", "least", "most", "restore":
+	case "settings", "session", "deadline", "artifacts", "lease", nodesLabel, fieldNamespace, "default-scheduler", capacityLabel, "binding", "scheduler-start", leastLabel, valueMost, "restore":
 	default:
 		return errors.New("unknown qualification failure stage")
 	}

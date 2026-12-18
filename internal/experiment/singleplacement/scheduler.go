@@ -99,8 +99,8 @@ func (w *cappedWriter) Write(b []byte) (int, error) {
 
 func schedulerConfiguration(kubeconfig string) map[string]any {
 	return map[string]any{"apiVersion": "kubescheduler.config.k8s.io/v1", "kind": "KubeSchedulerConfiguration", "clientConnection": map[string]any{"kubeconfig": kubeconfig}, "leaderElection": map[string]any{"leaderElect": false}, "profiles": []any{
-		map[string]any{"schedulerName": LeastScheduler, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{"name": "NodeResourcesFit", "weight": 1}}}}},
-		map[string]any{"schedulerName": MostScheduler, "pluginConfig": []any{map[string]any{"name": "NodeResourcesFit", "args": map[string]any{"scoringStrategy": map[string]any{"type": "MostAllocated", "resources": []any{map[string]any{"name": "cpu", "weight": 1}, map[string]any{"name": "memory", "weight": 1}}}}}}, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{"name": "NodeResourcesFit", "weight": 1}}}}},
+		map[string]any{"schedulerName": LeastScheduler, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{nameKey: policyNodeResourcesFit, valueWeight: 1}}}}},
+		map[string]any{"schedulerName": MostScheduler, "pluginConfig": []any{map[string]any{nameKey: policyNodeResourcesFit, "args": map[string]any{"scoringStrategy": map[string]any{"type": "MostAllocated", "resources": []any{map[string]any{nameKey: "cpu", valueWeight: 1}, map[string]any{nameKey: "memory", valueWeight: 1}}}}}}, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{nameKey: policyNodeResourcesFit, valueWeight: 1}}}}},
 	}}
 }
 
@@ -255,11 +255,11 @@ func (s *scheduler) Verify(ctx context.Context) error {
 	}
 	got := map[string]string{}
 	for _, p := range body.Component.Profiles {
-		if len(p.Plugins.Score.Enabled) != 1 || p.Plugins.Score.Enabled[0].Name != "NodeResourcesFit" || p.Plugins.Score.Enabled[0].Weight != 1 {
+		if len(p.Plugins.Score.Enabled) != 1 || p.Plugins.Score.Enabled[0].Name != policyNodeResourcesFit || p.Plugins.Score.Enabled[0].Weight != 1 {
 			return errors.New("scheduler score plugin weight differs")
 		}
 		for _, cfg := range p.PluginConfig {
-			if cfg.Name == "NodeResourcesFit" {
+			if cfg.Name == policyNodeResourcesFit {
 				if _, exists := got[p.Name]; exists {
 					return errors.New("duplicate scheduler config")
 				}

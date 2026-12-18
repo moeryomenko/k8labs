@@ -165,7 +165,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		return summary, err
 	}
 	s.release = release
-	stage = "nodes"
+	stage = nodesLabel
 	expected := map[string]types.UID{s.cfg.ControlPlane.Name: s.cfg.ControlPlane.UID}
 	boot := make(map[string]string)
 	names := make([]string, 0, 3)
@@ -186,11 +186,11 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	}
 	sort.Strings(names)
 	base := podRun{Pods: s.cfg.Client.CoreV1().Pods(s.cfg.Namespace), Namespaces: s.cfg.Client.CoreV1().Namespaces(), Nodes: s.cfg.Client.CoreV1().Nodes(), Namespace: s.cfg.Namespace, NamespaceUID: s.cfg.NamespaceUID, RunID: s.cfg.RunID, OwnerID: s.cfg.OwnerID, Workers: names, ExpectedNodes: expected, WorkerBootIDs: boot, ControlPlane: s.cfg.ControlPlane.Name, Image: s.cfg.Image}
-	stage = "namespace"
+	stage = fieldNamespace
 	if err = base.verifyNamespace(ctx); err != nil {
 		return summary, err
 	}
-	stage = "nodes"
+	stage = nodesLabel
 	if err = base.verifyNodes(ctx); err != nil {
 		return summary, err
 	}
@@ -199,7 +199,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	if err != nil {
 		return summary, err
 	}
-	stage = "capacity"
+	stage = capacityLabel
 	slots, err := preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
 	if err != nil {
 		return summary, err
@@ -209,7 +209,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		return summary, err
 	}
 	stage = "binding"
-	binding := map[string]any{"format": "k8labs.single-placement-binding/v1", "protocol": "k8labs.disposable-kind-dynamic-cpu/v1", "cluster_uid": s.cfg.Workload.Identity.SystemNamespaceUID, "namespace": s.cfg.Namespace, "namespace_uid": s.cfg.NamespaceUID, "run_id": s.cfg.RunID, "owner_id": s.cfg.OwnerID, "control_plane": s.cfg.ControlPlane, "workers": s.cfg.Workers, "worker_boot_ids": boot, "capacity": slots, "cpu_millicores": cpu, "memory_bytes": MemoryBytes, "pause_image": s.cfg.Image, "scheduler_sha256": SchedulerDigest, "default_scheduler": initial}
+	binding := map[string]any{"format": "k8labs.single-placement-binding/v1", "protocol": "k8labs.disposable-kind-dynamic-cpu/v1", "cluster_uid": s.cfg.Workload.Identity.SystemNamespaceUID, fieldNamespace: s.cfg.Namespace, "namespace_uid": s.cfg.NamespaceUID, "run_id": s.cfg.RunID, "owner_id": s.cfg.OwnerID, "control_plane": s.cfg.ControlPlane, "workers": s.cfg.Workers, "worker_boot_ids": boot, capacityLabel: slots, "cpu_millicores": cpu, "memory_bytes": MemoryBytes, "pause_image": s.cfg.Image, "scheduler_sha256": SchedulerDigest, "default_scheduler": initial}
 	bindingBytes, err := json.Marshal(binding)
 	if err != nil {
 		return summary, err
@@ -233,7 +233,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	if err = s.scheduler.Start(ctx); err != nil {
 		return summary, err
 	}
-	for _, pair := range []struct{ name, scheduler string }{{"least", LeastScheduler}, {"most", MostScheduler}} {
+	for _, pair := range []struct{ name, scheduler string }{{leastLabel, LeastScheduler}, {valueMost, MostScheduler}} {
 		stage = pair.name
 		if err = s.scheduler.Verify(ctx); err != nil {
 			return summary, err
@@ -288,7 +288,7 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	if err = os.Remove(dirtyMarker); err != nil {
 		return summary, fmt.Errorf("clear verified active marker: %w", err)
 	}
-	summary = Summary{Format: "k8labs.single-placement-qualification/v1", Protocol: "k8labs.disposable-kind-dynamic-cpu/v1", BindingSHA256: bindingHash, ClusterUID: s.cfg.Workload.Identity.SystemNamespaceUID, NamespaceUID: s.cfg.NamespaceUID, CPUMillicores: cpu, MemoryBytes: MemoryBytes, Profiles: []string{"least", "most"}, Bound: 12, Rejected: 3, Ready: 12, CleanupVerified: true, DefaultSchedulerUnchanged: true, ExternalSchedulerStopped: true}
+	summary = Summary{Format: "k8labs.single-placement-qualification/v1", Protocol: "k8labs.disposable-kind-dynamic-cpu/v1", BindingSHA256: bindingHash, ClusterUID: s.cfg.Workload.Identity.SystemNamespaceUID, NamespaceUID: s.cfg.NamespaceUID, CPUMillicores: cpu, MemoryBytes: MemoryBytes, Profiles: []string{leastLabel, valueMost}, Bound: 12, Rejected: 3, Ready: 12, CleanupVerified: true, DefaultSchedulerUnchanged: true, ExternalSchedulerStopped: true}
 	raw, err := json.Marshal(summary)
 	if err != nil {
 		return summary, err

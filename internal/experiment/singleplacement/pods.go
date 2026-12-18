@@ -85,11 +85,11 @@ func (r podRun) verifyNodes(ctx context.Context) error {
 		if !ok || uid == "" || uid != node.UID {
 			return fmt.Errorf("node identity changed: %s", node.Name)
 		}
-		_, control := node.Labels["node-role.kubernetes.io/control-plane"]
+		_, control := node.Labels[controlPlaneLabel]
 		if control != (node.Name == r.ControlPlane) {
 			return fmt.Errorf("node role changed: %s", node.Name)
 		}
-		if control && (len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != "node-role.kubernetes.io/control-plane" || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
+		if control && (len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != controlPlaneLabel || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
 			return errors.New("control-plane taint differs")
 		}
 		if !control {
