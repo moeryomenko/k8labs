@@ -230,31 +230,38 @@ func Write(dir string, files map[string][]byte) error {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		path := filepath.Join(dir, name)
-		if i, e := os.Lstat(path); e == nil && !i.Mode().IsRegular() {
-			return fmt.Errorf("unsafe generated path %s", name)
-		} else if e != nil && !os.IsNotExist(e) {
-			return e
+		if err := writeGeneratedFile(dir, name, files[name]); err != nil {
+			return err
 		}
-		f, e := os.CreateTemp(dir, ".addons-")
-		if e != nil {
-			return e
-		}
-		tmp := f.Name()
-		_, e = f.Write(files[name])
-		if e == nil {
-			e = f.Sync()
-		}
-		ce := f.Close()
-		if e == nil {
-			e = ce
-		}
-		if e == nil {
-			e = os.Rename(tmp, path)
-		}
-		if e != nil {
-			return errors.Join(e, os.Remove(tmp))
-		}
+	}
+	return nil
+}
+
+func writeGeneratedFile(dir, name string, data []byte) error {
+	path := filepath.Join(dir, name)
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("unsafe generated path %s", name)
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".addons-")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(tmp))
 	}
 	return nil
 }
