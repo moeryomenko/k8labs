@@ -37,10 +37,22 @@ request capacity.
 task kube-sched-setup                                    # prerequisites
 task kube-sched-validate                                 # validate profiles (no cluster)
 task kube-sched-plan                                     # seeded block schedule (no cluster)
-task kube-sched-experiment MATRIX=most-allocated         # run placement blocks
+task kube-sched-experiment MATRIX=most-allocated         # blocked pending ownership and cleanup
 task kube-sched-analyze                                  # decision-rule summary
-task kube-sched-test                                     # pytest + bats
+task kube-sched-test                                     # Go tests + bats
 ```
+
+For offline analysis of an existing capture, run from the repository root:
+`go run ./cmd/kube-sched-analysis --pods /absolute/path/pods.csv --output-dir /absolute/path/analysis`.
+The reducer analyzes supplied data; it does not qualify its provenance or a live run.
+UID-bound observation fixtures can be checked with
+`go run ./cmd/kube-sched-burst --replay /absolute/path/evidence.json`. The JSON
+contains `mode` (`capacity` or `topology`), `created` name-to-UID mappings,
+`events` using the placement observation schema (durations in nanoseconds),
+and either `workers` plus `fit` or pre-existing worker `zones` plus `max_skew`.
+The result is labeled simulated and does not dispatch Pods or modify labels.
+For a reproducible synthetic example, use
+`go run ./cmd/kube-sched-burst --replay cmd/kube-sched-burst/testdata/capacity.json`.
 
 ## Outcomes
 
@@ -66,8 +78,7 @@ ${K8LABS_RESEARCH_DATA_ROOT:-<repo>/build}/research/kube-sched/
 
 ## Gate
 
-`kube-sched-experiment` switches the control-plane kube-scheduler profile by
-writing `KUBE_SCHED_SCHEDULER_CONFIG` (default `/etc/kubernetes/kube-scheduler.yaml`)
-on the control-plane node and restarting `kube-scheduler`. Verify that path on
-the lab image before running; a wrong path fails loudly rather than producing a
-silent no-op.
+The historical live runner could switch control-plane profiles and delete
+probe Pods. Live dispatch is currently blocked until scoped ownership, profile
+restoration and cleanup are qualified. The offline reducer and profile planner
+remain available.

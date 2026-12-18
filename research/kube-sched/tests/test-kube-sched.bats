@@ -45,15 +45,29 @@ setup() {
     [ "$output" = "$first" ]
 }
 
-@test "run path splits the seeded order explicitly" {
-    # Regression: the same IFS/space-split hazard as linux-sched. The run path
-    # must split the order with read -a rather than a bare command substitution.
-    run grep -F 'read -r -a order <<< "$(seeded_order' \
-        "${SERIES_DIR}/experiments/run-placement.sh"
+@test "empty profile directory is rejected" {
+    mkdir "${BATS_TEST_TMPDIR}/empty"
+    run "${RUNNER}" --validate --profiles-dir "${BATS_TEST_TMPDIR}/empty"
+    [ "$status" -ne 0 ]
+    run "${RUNNER}" plan --profiles-dir "${BATS_TEST_TMPDIR}/empty"
+    [ "$status" -ne 0 ]
+}
+
+@test "relative profiles work outside the repository" {
+    cd "${BATS_TEST_TMPDIR}"
+    ln -s "${PROFILES}" profiles
+    run "${RUNNER}" --validate --profiles-dir profiles
     [ "$status" -eq 0 ]
 }
 
 @test "unknown profile directory is rejected" {
     run "${RUNNER}" plan --profiles-dir "${BATS_TEST_TMPDIR}/nope"
     [ "$status" -ne 0 ]
+}
+
+@test "live placement is blocked before any cluster operation" {
+    run "${RUNNER}" run --matrix most-allocated --profiles-dir "${PROFILES}" --data-root "${BATS_TEST_TMPDIR}/data"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"live placement dispatch is unavailable"* ]]
+    [ ! -e "${BATS_TEST_TMPDIR}/data" ]
 }
