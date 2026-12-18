@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 // RecoverCurrent restores the recorded current link under the same lease and a
 // fresh fence. The journal must be dedicated to this operation. The inventory
 // callback must verify every nonempty target under the fenced generation.
-func RecoverCurrent(ctx context.Context, p CurrentRequest) error {
+func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("recovery requires deadline")
 	}
@@ -38,7 +39,7 @@ func RecoverCurrent(ctx context.Context, p CurrentRequest) error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	for _, name := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots")} {
 		st, e := root.Lstat(name)
 		if e != nil {
@@ -186,16 +187,13 @@ func (a *currentRecovery) Restore(ctx context.Context, r ownership.Record, _ str
 		if err = a.root.Symlink(before, tmp); err != nil {
 			return err
 		}
-		defer a.root.Remove(tmp)
 		if err = a.root.Rename(tmp, name); err != nil {
-			return err
+			return errors.Join(err, a.root.Remove(tmp))
 		}
 	}
 	d, err := a.root.Open(a.request.Cluster)
 	if err != nil {
 		return err
 	}
-	err = d.Sync()
-	d.Close()
-	return err
+	return errors.Join(d.Sync(), d.Close())
 }

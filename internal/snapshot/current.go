@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ type CurrentRequest struct {
 
 // SwitchCurrent journals and verifies an atomic current-link update. It must
 // only be called with an authoritative isolated-store adapter.
-func SwitchCurrent(ctx context.Context, p CurrentRequest) error {
+func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("current switch requires deadline")
 	}
@@ -56,7 +57,7 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	for _, n := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots"), filepath.Join(p.Cluster, "snapshots", p.ID)} {
 		st, e := root.Lstat(n)
 		if e != nil {
@@ -172,16 +173,14 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) error {
 		if e = root.Symlink(target, tmp); e != nil {
 			return nil, e
 		}
-		defer root.Remove(tmp)
 		if e = root.Rename(tmp, filepath.Join(p.Cluster, "current")); e != nil {
-			return nil, e
+			return nil, errors.Join(e, root.Remove(tmp))
 		}
 		d, e := root.Open(p.Cluster)
 		if e != nil {
 			return nil, e
 		}
-		e = d.Sync()
-		d.Close()
+		e = errors.Join(d.Sync(), d.Close())
 		if e != nil {
 			return nil, e
 		}
