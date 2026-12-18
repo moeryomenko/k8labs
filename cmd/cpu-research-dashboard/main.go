@@ -61,7 +61,7 @@ func ratio(a, z map[string]uint64) (string, error) {
 		return "", errors.New("one-sided cgroup snapshots")
 	}
 	if len(a) == 0 {
-		return "unavailable", nil
+		return statusUnavailable, nil
 	}
 	for _, key := range []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"} {
 		x, xok := a[key]
@@ -75,7 +75,7 @@ func ratio(a, z map[string]uint64) (string, error) {
 		if z["nr_throttled"] != a["nr_throttled"] {
 			return "", errors.New("invalid period counts")
 		}
-		return "unavailable", nil
+		return statusUnavailable, nil
 	}
 	delta, err := cgroupstats.Delta(a, z)
 	if err != nil {
@@ -108,7 +108,7 @@ func readDir(dir, phase string) ([]row, error) {
 		if e != nil {
 			return nil, e
 		}
-		v := row{Phase: phase, Rate: "unavailable", Throttle: "unavailable"}
+		v := row{Phase: phase, Rate: statusUnavailable, Throttle: statusUnavailable}
 		var rate *float64
 		if phase == "Phase 2" {
 			var r phase2

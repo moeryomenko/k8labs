@@ -21,7 +21,7 @@ func TestDashboardPairedDataAndMissing(t *testing.T) {
 	if err := run([]string{"--phase2-dir", p2, "--phase4-dir", p4}, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"run&lt;1&gt;", "98.76", "25.0%", "Phase 4", "unavailable", "width:100.00%"} {
+	for _, want := range []string{"run&lt;1&gt;", "98.76", "25.0%", "Phase 4", statusUnavailable, "width:100.00%"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q in %s", want, out.String())
 		}

@@ -20,7 +20,7 @@ func TestCommandWritesSelectedTraceAndSummary(t *testing.T) {
 	}
 	outdir := filepath.Join(dir, "result")
 	var log bytes.Buffer
-	args := []string{"--trace-csv", input, "--target-pid", "123", "--output-dir", outdir}
+	args := []string{"--trace-csv", input, "--target-pid", "123", outputDirFlag, outdir}
 	if err := run(args, &log); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestCommandRejectsMalformedWithoutOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "result")
-	if err := run([]string{"--trace-csv", input, "--target-pid", "123", "--output-dir", out}, io.Discard); err == nil {
+	if err := run([]string{"--trace-csv", input, "--target-pid", "123", outputDirFlag, out}, io.Discard); err == nil {
 		t.Fatal("bad input accepted")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {

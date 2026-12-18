@@ -38,7 +38,7 @@ func TestPilotBindsRunBlockCellAndUID(t *testing.T) {
 	root, bindings, _, cell := pilotFixture(t)
 	dest := filepath.Join(t.TempDir(), "out")
 	var log bytes.Buffer
-	if err := run([]string{"pilot", "--pilot-root", root, "--targets-json", bindings, "--output-dir", dest}, &log); err != nil {
+	if err := run([]string{"pilot", "--pilot-root", root, "--targets-json", bindings, outputDirFlag, dest}, &log); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dest, "pilot-trace.json"))
@@ -52,7 +52,7 @@ func TestPilotBindsRunBlockCellAndUID(t *testing.T) {
 	if len(got.Rows) != 1 || got.Rows[0].RunID != "run-1" || got.Rows[0].CellID != cell || got.Rows[0].Latency == nil || *got.Rows[0].Latency != 60 || !strings.Contains(got.Qualification, "Unqualified") {
 		t.Fatalf("%+v", got)
 	}
-	if err = run([]string{"pilot", "--pilot-root", root, "--targets-json", bindings, "--output-dir", dest}, &log); err == nil {
+	if err = run([]string{"pilot", "--pilot-root", root, "--targets-json", bindings, outputDirFlag, dest}, &log); err == nil {
 		t.Fatal("overwrote output")
 	}
 }
@@ -82,19 +82,19 @@ func TestPilotRejectsCrossRunAndDuplicateBindings(t *testing.T) {
 	}
 }
 func TestPilotRejectsUncleanStatusAndSymlinkTrace(t *testing.T) {
-	for _, kind := range []string{"failed-teardown", "uid-mismatch", "linked-trace"} {
+	for _, kind := range []string{statusFailedTeardown, "uid-mismatch", "linked-trace"} {
 		t.Run(kind, func(t *testing.T) {
 			root, bindings, base, _ := pilotFixture(t)
 			statusPath := filepath.Join(base, "status.json")
 			tracePath := filepath.Join(base, "trace", "raw", "sched-trace.csv")
 			switch kind {
-			case "failed-teardown", "uid-mismatch":
+			case statusFailedTeardown, "uid-mismatch":
 				raw, err := os.ReadFile(statusPath)
 				if err != nil {
 					t.Fatal(err)
 				}
 				s := string(raw)
-				if kind == "failed-teardown" {
+				if kind == statusFailedTeardown {
 					s = strings.Replace(s, `"teardown":"complete"`, `"teardown":"failed"`, 1)
 				} else {
 					s = strings.Replace(s, `"pod_uid":"pod-uid"`, `"pod_uid":"other"`, 1)
