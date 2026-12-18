@@ -13,14 +13,14 @@ func TestPinnedStockAndSysextResolution(t *testing.T) {
 	lock := filepath.Join(root, "versions.lock.yaml")
 	manifest := filepath.Join(root, "extensions", "manifest.yaml")
 	var out bytes.Buffer
-	if err := run([]string{"stock", lock, "7.3.0-65.fc46"}, &out); err != nil || strings.Count(out.String(), "\n") != 4 {
+	if err := run([]string{stockLabel, lock, fixtureKernelRelease}, &out); err != nil || strings.Count(out.String(), "\n") != 4 {
 		t.Fatalf("stock %q %v", out.String(), err)
 	}
 	out.Reset()
 	if err := run([]string{"sysext", manifest, lock}, &out); err != nil || len(strings.Split(strings.TrimSpace(out.String()), "|")) != 22 {
 		t.Fatalf("extensions %q %v", out.String(), err)
 	}
-	if err := run([]string{"stock", lock, "wrong"}, &out); err == nil {
+	if err := run([]string{stockLabel, lock, "wrong"}, &out); err == nil {
 		t.Fatal("wrong version accepted")
 	}
 	b, err := os.ReadFile(lock)
@@ -31,7 +31,7 @@ func TestPinnedStockAndSysextResolution(t *testing.T) {
 	if err = os.WriteFile(p, []byte(strings.Replace(string(b), "schema_version: 2", "schema_version: 99", 1)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = run([]string{"stock", p, "7.3.0-65.fc46"}, &out); err == nil {
+	if err = run([]string{stockLabel, p, fixtureKernelRelease}, &out); err == nil {
 		t.Fatal("invalid lock accepted")
 	}
 }
@@ -58,7 +58,7 @@ func TestStockRejectsUnsafeEntriesBeforePrinting(t *testing.T) {
 				t.Fatal(err)
 			}
 			var out bytes.Buffer
-			if err := run([]string{"stock", p, "7.3.0-65.fc46"}, &out); err == nil || out.Len() != 0 {
+			if err := run([]string{stockLabel, p, fixtureKernelRelease}, &out); err == nil || out.Len() != 0 {
 				t.Fatalf("err=%v out=%q", err, out.String())
 			}
 		})

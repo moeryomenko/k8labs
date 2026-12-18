@@ -70,7 +70,7 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("operation required")
 	}
 	switch args[0] {
-	case "stock":
+	case stockLabel:
 		if len(args) != 3 {
 			return fmt.Errorf("stock LOCK VERSION")
 		}
