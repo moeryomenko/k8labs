@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 )
 
-var schedulers = []string{"scx_mavd", "scx_mlfq", "scx_nitosis"}
+func requiredSchedulers() []string { return []string{"scx_mavd", "scx_mlfq", "scx_nitosis"} }
 
 type result struct {
 	StagingScript bool            `json:"staging_script"`
@@ -18,10 +18,10 @@ type result struct {
 
 func regular(path string) bool { s, err := os.Stat(path); return err == nil && s.Mode().IsRegular() }
 func check(root, scx string) (result, bool) {
-	r := result{StagingScript: regular(filepath.Join(root, "research/linux-sched/experiments/stage-scx.sh")), Binaries: map[string]bool{}}
+	r := result{StagingScript: regular(filepath.Join(root, "research", "linux-sched", "experiments", "stage-scx.sh")), Binaries: map[string]bool{}}
 	ok := r.StagingScript
-	for _, name := range schedulers {
-		r.Binaries[name] = regular(filepath.Join(scx, "target/release", name))
+	for _, name := range requiredSchedulers() {
+		r.Binaries[name] = regular(filepath.Join(scx, "target", "release", name))
 		ok = ok && r.Binaries[name]
 	}
 	return r, ok
