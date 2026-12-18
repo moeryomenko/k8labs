@@ -1,0 +1,408 @@
+// cpu-phase7-workloads plans or replays recorded phase 7.1-7.3 observations.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"io"
+	"math"
+	"os"
+)
+
+const image = "docker.io/library/nginx@sha256:09369da6b10306312cd908661320086bf87fbae1b6b0c49a1f50ba531fef2eab"
+
+type arm struct {
+	Name          string `json:"name"`
+	Request       string `json:"cpu_request,omitempty"`
+	Limit         string `json:"cpu_limit,omitempty"`
+	MemoryRequest string `json:"memory_request,omitempty"`
+	MemoryLimit   string `json:"memory_limit,omitempty"`
+	Burners       int    `json:"burners,omitempty"`
+	BurnerRequest string `json:"burner_cpu_request,omitempty"`
+	BurnerLimit   string `json:"burner_cpu_limit,omitempty"`
+}
+
+func plan(topic string) (map[string]any, error) {
+	var arms []arm
+	rate, duration := 0, 0
+	switch topic {
+	case "7.1":
+		rate, duration = 12000, 60
+		arms = []arm{{Name: "no-limit", Request: "50m"}, {Name: "light", Request: "50m", Limit: "120m"}, {Name: "moderate", Request: "50m", Limit: "100m"}, {Name: "heavy", Request: "50m", Limit: "70m"}}
+	case "7.2":
+		rate, duration = 4000, 60
+		arms = []arm{{Name: "besteffort"}, {Name: "burstable", Request: "500m", MemoryRequest: "128Mi", MemoryLimit: "512Mi"}, {Name: "guaranteed", Request: "1000m", Limit: "1000m", MemoryRequest: "512Mi", MemoryLimit: "512Mi"}}
+	case "7.3":
+		rate, duration = 3000, 45
+		arms = []arm{{Name: "unlimited", Request: "250m", Limit: "500m", MemoryRequest: "128Mi", MemoryLimit: "256Mi", Burners: 4, BurnerRequest: "100m"}, {Name: "limited", Request: "250m", Limit: "500m", MemoryRequest: "128Mi", MemoryLimit: "256Mi", Burners: 4, BurnerRequest: "100m", BurnerLimit: "200m"}}
+	default:
+		return nil, errors.New("topic must be 7.1, 7.2 or 7.3")
+	}
+	return map[string]any{"topic": topic, "scope": "historical offline plan", "live_dispatch_available": false, "image": image, "historical_rate_rps": rate, "historical_duration_sec": duration, "arms": arms}, nil
+}
+
+type latency struct {
+	P50  *float64 `json:"p50"`
+	P90  *float64 `json:"p90"`
+	P99  *float64 `json:"p99"`
+	P999 *float64 `json:"p99.9"`
+	Max  *float64 `json:"max"`
+	Mean *float64 `json:"mean"`
+}
+type load struct {
+	Achieved     *float64       `json:"achieved_rps"`
+	RPS          *float64       `json:"requests_per_sec"`
+	Latency      latency        `json:"latency_ms"`
+	P50          *float64       `json:"latency_p50_ms"`
+	P99          *float64       `json:"latency_p99_ms"`
+	Dispatched   *int           `json:"dispatched"`
+	Completed    *int           `json:"completed"`
+	Errors       *int           `json:"errors"`
+	StatusCounts map[string]int `json:"status_counts"`
+}
+type record struct {
+	Config         string            `json:"config"`
+	Class          string            `json:"class"`
+	Scenario       string            `json:"scenario"`
+	Status         string            `json:"status"`
+	Error          string            `json:"error"`
+	LoadError      string            `json:"load_error"`
+	ReportedQoS    string            `json:"reported_qos"`
+	DerivedQoS     string            `json:"derived_qos"`
+	Delta          json.RawMessage   `json:"cgroup_delta"`
+	Load           *load             `json:"load"`
+	Contention     *load             `json:"under_contention"`
+	Warmup         *load             `json:"warmup_reading_not_baseline"`
+	Weight         *int              `json:"cpu_weight"`
+	CPUMax         *cpuMax           `json:"cpu_max"`
+	BurnerMax      *cpuMax           `json:"burner_cpu_max"`
+	BurnerCPU      json.RawMessage   `json:"burner_cpu_seconds"`
+	VictimCPU      *float64          `json:"victim_cpu_seconds"`
+	BurnerTotal    *float64          `json:"burner_total_cpu_seconds"`
+	BurnerThrottle *float64          `json:"burner_throttle_pct_mean"`
+	Burners        *int              `json:"burners"`
+	Rate           *float64          `json:"rate_rps"`
+	Duration       *float64          `json:"duration_sec"`
+	LoadRate       *float64          `json:"load_rate_rps"`
+	LoadDuration   *float64          `json:"load_duration_sec"`
+	RequestedCPU   *string           `json:"requested_cpu"`
+	LimitCPU       *string           `json:"limit_cpu"`
+	VictimRequests map[string]string `json:"victim_requests"`
+	VictimLimits   map[string]string `json:"victim_limits"`
+	BurnerLimits   map[string]string `json:"burner_limits"`
+	Requests       map[string]string `json:"requests"`
+	Limits         map[string]string `json:"limits"`
+}
+type cpuMax struct {
+	Quota  *uint64 `json:"quota"`
+	Period uint64  `json:"period"`
+}
+type document struct {
+	Topic      string   `json:"topic"`
+	Results    []record `json:"results"`
+	Control    []record `json:"control_plane"`
+	Contention struct {
+		Status  string   `json:"status"`
+		Records []record `json:"records"`
+	} `json:"contention"`
+	Scenarios []record `json:"scenarios"`
+}
+
+func validFloat(v *float64) bool {
+	return v == nil || (!math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0)
+}
+func matched(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a > 0 && *a == *b
+}
+func validLoad(l *load) bool {
+	if l == nil {
+		return true
+	}
+	for _, v := range []*float64{l.Achieved, l.RPS, l.P50, l.P99, l.Latency.P50, l.Latency.P90, l.Latency.P99, l.Latency.P999, l.Latency.Max, l.Latency.Mean} {
+		if !validFloat(v) {
+			return false
+		}
+	}
+	for _, v := range []*int{l.Dispatched, l.Completed, l.Errors} {
+		if v != nil && *v < 0 {
+			return false
+		}
+	}
+	for _, v := range l.StatusCounts {
+		if v < 0 {
+			return false
+		}
+	}
+	return true
+}
+func percent(base, next *float64) *float64 {
+	if base == nil || next == nil || *base <= 0 || !validFloat(base) || !validFloat(next) {
+		return nil
+	}
+	v := (*next - *base) / *base * 100
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil
+	}
+	return &v
+}
+func replay(raw []byte) (map[string]any, error) {
+	if err := evidencefile.ValidateJSON(raw, 8<<20); err != nil {
+		return nil, err
+	}
+	var d document
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil, err
+	}
+	if _, err := plan(d.Topic); err != nil {
+		return nil, err
+	}
+	var records []record
+	switch d.Topic {
+	case "7.1":
+		records = d.Results
+	case "7.2":
+		records = append(append([]record(nil), d.Control...), d.Contention.Records...)
+	case "7.3":
+		records = d.Scenarios
+	}
+	if len(records) == 0 || len(records) > 64 {
+		return nil, errors.New("missing or excessive observations")
+	}
+	seen := map[string]bool{}
+	observed := []map[string]any{}
+	arms := map[string]*load{}
+	conditions := map[string]record{}
+	for i, r := range records {
+		name := r.Config
+		if d.Topic == "7.2" {
+			name = r.Class
+		}
+		if d.Topic == "7.3" {
+			name = r.Scenario
+		}
+		if name == "" {
+			return nil, errors.New("missing observation name")
+		}
+		allowed := map[string][]string{"7.1": {"no-limit", "light", "moderate", "heavy"}, "7.2": {"besteffort", "burstable", "guaranteed"}, "7.3": {"unlimited", "limited"}}
+		known := false
+		for _, candidate := range allowed[d.Topic] {
+			if name == candidate {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return nil, errors.New("unknown observation name")
+		}
+		key := name
+		if d.Topic == "7.2" {
+			if i < len(d.Control) {
+				key = "control/" + name
+			} else {
+				key = "contention/" + name
+			}
+		}
+		if seen[key] {
+			return nil, errors.New("duplicate observation")
+		}
+		seen[key] = true
+		if r.Status == "" && (d.Topic != "7.2" || i < len(d.Control)) {
+			return nil, errors.New("missing observation status")
+		}
+		row := map[string]any{"name": name, "status": r.Status}
+		if len(r.Error) > 4096 || len(r.LoadError) > 4096 {
+			return nil, errors.New("failure reason too long")
+		}
+		if r.Error != "" {
+			row["error"] = r.Error
+		}
+		if r.LoadError != "" {
+			row["load_error"] = r.LoadError
+		}
+		if d.Topic == "7.2" && i >= len(d.Control) {
+			row["status"] = d.Contention.Status
+			row["section"] = "contention"
+		} else if d.Topic == "7.2" {
+			row["section"] = "control"
+			row["reported_qos"] = r.ReportedQoS
+			row["derived_qos"] = r.DerivedQoS
+		}
+		if r.Weight != nil {
+			if *r.Weight < 1 || *r.Weight > 10000 {
+				return nil, errors.New("invalid CPU weight")
+			}
+			row["cpu_weight"] = *r.Weight
+		}
+		for name, value := range map[string]*cpuMax{"cpu_max": r.CPUMax, "burner_cpu_max": r.BurnerMax} {
+			if value != nil {
+				if value.Period < 1000 || value.Period > 1000000 || (value.Quota != nil && *value.Quota < 1000) {
+					return nil, errors.New("invalid CPU quota")
+				}
+				row[name] = value
+			}
+		}
+		for name, value := range map[string]*float64{"victim_cpu_seconds": r.VictimCPU} {
+			if !validFloat(value) {
+				return nil, errors.New("invalid CPU usage")
+			}
+			if value != nil {
+				row[name] = *value
+			}
+		}
+		if len(r.BurnerCPU) > 0 && string(r.BurnerCPU) != "null" {
+			if d.Topic == "7.3" {
+				var values []*float64
+				if err := json.Unmarshal(r.BurnerCPU, &values); err != nil || len(values) > 128 {
+					return nil, errors.New("invalid burner CPU observations")
+				}
+				for _, v := range values {
+					if !validFloat(v) {
+						return nil, errors.New("invalid burner CPU observation")
+					}
+				}
+				row["burner_cpu_seconds"] = values
+			} else {
+				var value float64
+				if err := json.Unmarshal(r.BurnerCPU, &value); err != nil || !validFloat(&value) {
+					return nil, errors.New("invalid burner CPU observation")
+				}
+				row["burner_cpu_seconds"] = value
+			}
+		}
+		if r.Requests != nil {
+			row["requests"] = r.Requests
+		}
+		if r.Limits != nil {
+			row["limits"] = r.Limits
+		}
+		if r.VictimRequests != nil {
+			row["victim_requests"] = r.VictimRequests
+		}
+		if r.VictimLimits != nil {
+			row["victim_limits"] = r.VictimLimits
+		}
+		if r.BurnerLimits != nil {
+			row["burner_limits"] = r.BurnerLimits
+		}
+		if r.RequestedCPU != nil {
+			row["requested_cpu"] = *r.RequestedCPU
+		}
+		if r.LimitCPU != nil {
+			row["limit_cpu"] = *r.LimitCPU
+		}
+		if r.Burners != nil {
+			if *r.Burners < 0 || *r.Burners > 128 {
+				return nil, errors.New("invalid burner count")
+			}
+			row["burners"] = *r.Burners
+		}
+		for name, value := range map[string]*float64{"burner_total_cpu_seconds": r.BurnerTotal, "burner_throttle_pct_mean": r.BurnerThrottle, "rate_rps": r.Rate, "duration_sec": r.Duration, "load_rate_rps": r.LoadRate, "load_duration_sec": r.LoadDuration} {
+			if !validFloat(value) {
+				return nil, errors.New("invalid observation")
+			}
+			if value != nil {
+				row[name] = *value
+			}
+		}
+		if !validLoad(r.Warmup) {
+			return nil, errors.New("invalid warmup observation")
+		}
+		if r.Warmup != nil {
+			row["warmup_reading_not_baseline"] = r.Warmup
+		}
+		if r.BurnerThrottle != nil && *r.BurnerThrottle > 100 {
+			return nil, errors.New("invalid throttle percentage")
+		}
+		if len(r.Delta) > 0 {
+			var delta map[string]*int64
+			if err := json.Unmarshal(r.Delta, &delta); err != nil || delta == nil {
+				return nil, errors.New("invalid cgroup delta")
+			}
+			for _, n := range []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
+				v, ok := delta[n]
+				if !ok || v == nil || *v < 0 {
+					return nil, errors.New("missing or negative cgroup delta")
+				}
+			}
+			if *delta["nr_throttled"] > *delta["nr_periods"] {
+				return nil, errors.New("throttled periods exceed total")
+			}
+			row["cgroup_delta"] = delta
+			if *delta["nr_periods"] > 0 {
+				row["throttle_pct"] = float64(*delta["nr_throttled"]) * 100 / float64(*delta["nr_periods"])
+			} else {
+				row["throttle_pct"] = nil
+			}
+		}
+		l := r.Load
+		if r.Contention != nil {
+			l = r.Contention
+		}
+		if l != nil {
+			if !validLoad(l) {
+				return nil, errors.New("invalid load observation")
+			}
+			row["load"] = l
+			if d.Topic == "7.3" && r.Status == "ok" {
+				arms[name] = l
+				conditions[name] = r
+			}
+		}
+		observed = append(observed, row)
+	}
+	result := map[string]any{"topic": d.Topic, "scope": "historical input; provenance and continuity unverified", "campaign_verdict": false, "observations": observed}
+	if d.Topic == "7.3" {
+		a, b := arms["unlimited"], arms["limited"]
+		if a != nil && b != nil && matched(conditions["unlimited"].Rate, conditions["limited"].Rate) && matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
+			result["limited_vs_unlimited"] = map[string]any{"p50_change_pct": percent(a.Latency.P50, b.Latency.P50), "p99_change_pct": percent(a.Latency.P99, b.Latency.P99), "p999_change_pct": percent(a.Latency.P999, b.Latency.P999), "throughput_change_pct": percent(a.Achieved, b.Achieved)}
+		}
+	}
+	return result, nil
+}
+func run(args []string, out io.Writer) error {
+	f := flag.NewFlagSet("cpu-phase7-workloads", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	topic := f.String("topic", "", "")
+	makePlan := f.Bool("plan", false, "")
+	input := f.String("input", "", "")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || (*makePlan == (*input != "")) {
+		return errors.New("use --plan --topic 7.1|7.2|7.3 or --input FILE; live dispatch is unqualified")
+	}
+	var v map[string]any
+	var err error
+	if *makePlan {
+		v, err = plan(*topic)
+	} else {
+		if *topic != "" {
+			return errors.New("topic is taken from input")
+		}
+		var raw []byte
+		raw, err = evidencefile.ReadJSON(*input, 8<<20)
+		if err == nil {
+			v, err = replay(raw)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(v)
+}
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Println("Usage: cpu-phase7-workloads --plan --topic 7.1|7.2|7.3 OR --input historical.json")
+			return
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
