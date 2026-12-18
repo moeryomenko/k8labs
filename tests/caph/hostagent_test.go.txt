@@ -1,0 +1,261 @@
+// Copied unchanged into the verified CAPH source tree by run.sh.
+package agentgrpc_test
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	agentv1 "github.com/moeryomenko/cluster-api-hypervisor/api/agent/v1"
+	"github.com/moeryomenko/cluster-api-hypervisor/internal/agentgrpc"
+	"github.com/moeryomenko/cluster-api-hypervisor/internal/hostagent"
+	k8labsagent "github.com/moeryomenko/cluster-api-hypervisor/internal/k8labsagent"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+)
+
+type authority struct {
+	cert *x509.Certificate
+	key  ed25519.PrivateKey
+	pem  []byte
+}
+
+func newCA(t *testing.T, serial int64) authority {
+	t.Helper()
+	pub, key, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		t.Fatal(e)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "temporary integration CA"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	raw, e := x509.CreateCertificate(rand.Reader, c, c, pub, key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	parsed, e := x509.ParseCertificate(raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return authority{parsed, key, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw})}
+}
+func leaf(t *testing.T, ca authority, serial int64, usage x509.ExtKeyUsage, uri string) ([]byte, []byte) {
+	t.Helper()
+	pub, key, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		t.Fatal(e)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(serial), NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), DNSNames: []string{"hypervisor-agent"}, ExtKeyUsage: []x509.ExtKeyUsage{usage}}
+	if uri != "" {
+		u, e := url.Parse(uri)
+		if e != nil {
+			t.Fatal(e)
+		}
+		c.URIs = []*url.URL{u}
+	}
+	raw, e := x509.CreateCertificate(rand.Reader, c, ca.cert, pub, ca.key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	pk, e := x509.MarshalPKCS8PrivateKey(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk})
+}
+func TestK8labsCAPHInterop(t *testing.T) {
+	ca := newCA(t, 1)
+	serverPEM, serverKey := leaf(t, ca, 2, x509.ExtKeyUsageServerAuth, "")
+	clientPEM, clientKey := leaf(t, ca, 3, x509.ExtKeyUsageClientAuth, agentgrpc.ManagerSPIFFEURI)
+	cert, e := tls.X509KeyPair(serverPEM, serverKey)
+	if e != nil {
+		t.Fatal(e)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca.pem) {
+		t.Fatal("bad CA")
+	}
+	listener, e := net.Listen("tcp", "127.0.0.1:9444")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer listener.Close()
+	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(agentgrpc.ServerTLSConfig(cert, roots))), grpc.UnaryInterceptor(agentgrpc.ManagerAuthInterceptor))
+	agentv1.RegisterHostAgentServer(server, &agentgrpc.Server{Capabilities: hostagent.Capabilities{NodeID: "k8labs-host", CloudHypervisor: "/usr/bin/cloud-hypervisor", K8netdProtocolMajor: 1, CanUseKVM: true, CanUseUserDBus: true}})
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	defer func() { server.Stop(); <-done }()
+	address := listener.Addr().String()
+	dial := func(config *tls.Config) (*grpc.ClientConn, agentv1.HostAgentClient) {
+		t.Helper()
+		conn, e := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(config)))
+		if e != nil {
+			t.Fatal(e)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return conn, agentv1.NewHostAgentClient(conn)
+	}
+	cfg, e := k8labsagent.ClientTLS(ca.pem, clientPEM, clientKey, "hypervisor-agent")
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, client := dial(cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	response, e := client.Health(ctx, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if response.GetNodeId() != "k8labs-host" || response.GetCloudHypervisor() != "/usr/bin/cloud-hypervisor" || response.GetK8NetdProtocolMajor() != 1 || !response.GetCanUseKvm() || !response.GetCanUseUserDbus() {
+		t.Fatalf("unexpected capabilities: %v", response)
+	}
+	_, e = client.Health(ctx, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor + 1})
+	if status.Code(e) != codes.FailedPrecondition {
+		t.Fatalf("wrong major: %v", e)
+	}
+	production, err := k8labsagent.Health(ctx, address, cfg)
+	if err != nil || production.GetNodeId() != "k8labs-host" {
+		t.Fatalf("production health: %v", err)
+	}
+	_, errForManager := client.GetVM(ctx, &agentv1.GetVMRequest{})
+	if status.Code(errForManager) != codes.FailedPrecondition {
+		t.Fatalf("manager identity not admitted to read-only RPC: %v", errForManager)
+	}
+	t.Run("untrusted server CA", func(t *testing.T) {
+		other := newCA(t, 9)
+		bad, err := k8labsagent.ClientTLS(other.pem, clientPEM, clientKey, "hypervisor-agent")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, c := dial(bad)
+		deadline, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, err := c.Health(deadline, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor}); err == nil {
+			t.Fatal("untrusted server accepted")
+		}
+	})
+	t.Run("wrong server name", func(t *testing.T) {
+		bad := cfg.Clone()
+		bad.ServerName = "wrong.test"
+		_, c := dial(bad)
+		deadline, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, e := c.Health(deadline, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor}); e == nil {
+			t.Fatal("wrong server name accepted")
+		}
+	})
+	t.Run("untrusted client", func(t *testing.T) {
+		other := newCA(t, 10)
+		untrusted, untrustedKey := leaf(t, other, 11, x509.ExtKeyUsageClientAuth, agentgrpc.ManagerSPIFFEURI)
+		bad, e := k8labsagent.ClientTLS(ca.pem, untrusted, untrustedKey, "hypervisor-agent")
+		if e != nil {
+			t.Fatal(e)
+		}
+		_, c := dial(bad)
+		deadline, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, e := c.Health(deadline, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor}); e == nil {
+			t.Fatal("untrusted client accepted")
+		}
+	})
+	t.Run("missing client", func(t *testing.T) {
+		bad := cfg.Clone()
+		bad.Certificates = nil
+		_, c := dial(bad)
+		deadline, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, e := c.Health(deadline, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor}); e == nil {
+			t.Fatal("missing client accepted")
+		}
+	})
+	t.Run("manager identity required for non-health", func(t *testing.T) {
+		other, otherKey := leaf(t, ca, 12, x509.ExtKeyUsageClientAuth, "spiffe://k8labs/provider/other")
+		bad, e := k8labsagent.ClientTLS(ca.pem, other, otherKey, "hypervisor-agent")
+		if e != nil {
+			t.Fatal(e)
+		}
+		_, c := dial(bad)
+		deadline, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, e := c.Health(deadline, &agentv1.HealthRequest{ProtocolMajor: hostagent.ProtocolMajor}); e != nil {
+			t.Fatalf("health should accept trusted client: %v", e)
+		}
+		_, e = c.GetVM(deadline, &agentv1.GetVMRequest{})
+		if status.Code(e) != codes.PermissionDenied {
+			t.Fatalf("missing manager URI: %v", e)
+		}
+	})
+	t.Run("k8labs CLI health RPC", func(t *testing.T) {
+		binary := os.Getenv("CAPH_K8LABS_BINARY")
+		configPath := os.Getenv("CAPH_CONFIG_FIXTURE")
+		if binary == "" || configPath == "" {
+			t.Fatal("missing CLI or configuration fixture")
+		}
+		dir := t.TempDir()
+		root := filepath.Join(dir, "agent")
+		tlsDir := filepath.Join(root, "tls")
+		if err := os.MkdirAll(tlsDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for name, data := range map[string][]byte{"ca.crt": ca.pem, "manager.crt": clientPEM, "manager.key": clientKey} {
+			if err := os.WriteFile(filepath.Join(tlsDir, name), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		settings := []byte(`{"agent_address":"127.0.0.1","server_name":"hypervisor-agent","manager_identity":"spiffe://k8labs/provider/manager"}`)
+		if err := os.WriteFile(filepath.Join(root, "settings.json"), settings, 0600); err != nil {
+			t.Fatal(err)
+		}
+		source, err := os.ReadFile(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		input := string(source)
+		config := strings.Replace(input, "agent_config_dir: ~/.config/k8labs/host-agent", "agent_config_dir: "+root, 1)
+		if input == config {
+			t.Fatal("fixture agent root not found")
+		}
+		localConfig := filepath.Join(dir, "k8labs.yaml")
+		if err = os.WriteFile(localConfig, []byte(config), 0600); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		command := exec.CommandContext(ctx, binary, "--config", localConfig, "agent", "health", "--rpc")
+		output, err := command.CombinedOutput()
+		if err != nil || !strings.Contains(string(output), "HostAgent RPC: healthy (k8labs-host") {
+			t.Fatalf("CLI health: %v: %s", err, output)
+		}
+	})
+	t.Run("upstream agent-health", func(t *testing.T) {
+		binary := os.Getenv("CAPH_AGENT_HEALTH")
+		if binary == "" {
+			t.Fatal("missing built agent-health")
+		}
+		dir := t.TempDir()
+		for name, data := range map[string][]byte{"tls.crt": clientPEM, "tls.key": clientKey, "ca.crt": ca.pem} {
+			if e := os.WriteFile(filepath.Join(dir, name), data, 0600); e != nil {
+				t.Fatal(e)
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, binary, "--address", address, "--server-name", "hypervisor-agent", "--client-cert-dir", dir, "--ca", filepath.Join(dir, "ca.crt"))
+		if out, e := cmd.CombinedOutput(); e != nil {
+			t.Fatalf("agent-health: %v: %s", e, out)
+		}
+	})
+}
