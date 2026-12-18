@@ -71,6 +71,10 @@ func digestBlob(r *os.Root, dir, digest string, capture bool) ([]byte, error) {
 	if _, err := hex.DecodeString(hexDigest); err != nil {
 		return nil, err
 	}
+	return readVerifiedBlob(r, dir, capture, hexDigest)
+}
+
+func readVerifiedBlob(r *os.Root, dir string, capture bool, hexDigest string) ([]byte, error) {
 	blobPath := path.Join(dir, "blobs/sha256", hexDigest)
 	if err := requireRegular(r, blobPath); err != nil {
 		return nil, err
@@ -128,6 +132,10 @@ func verifyImage(r *os.Root, im Image) error {
 	if !ok || index.Manifests[0].Digest != want {
 		return fmt.Errorf("OCI manifest differs from lock")
 	}
+	return verifyImageManifest(r, im, want)
+}
+
+func verifyImageManifest(r *os.Root, im Image, want string) error {
 	blob, err := digestBlob(r, im.CachePath, want, true)
 	if err != nil {
 		return err
@@ -140,7 +148,7 @@ func verifyImage(r *os.Root, im Image) error {
 			Digest string `json:"digest"`
 		} `json:"layers"`
 	}
-	if err = json.Unmarshal(blob, &manifest); err != nil {
+	if err := json.Unmarshal(blob, &manifest); err != nil {
 		return err
 	}
 	cfg, err := digestBlob(r, im.CachePath, manifest.Config.Digest, true)
@@ -156,7 +164,7 @@ func verifyImage(r *os.Root, im Image) error {
 		OS           string `json:"os"`
 		Architecture string `json:"architecture"`
 	}
-	if err = json.Unmarshal(cfg, &platform); err != nil {
+	if err := json.Unmarshal(cfg, &platform); err != nil {
 		return err
 	}
 	if platform.OS+"/"+platform.Architecture != im.Platform {
@@ -178,6 +186,23 @@ func (i Inventory) Verify(root string) []string {
 		return problems
 	}
 	defer func() { _ = r.Close() }()
+	problems = verifyInventoryMetadata(i, problems, r)
+	expectedI := make([]imageEntry, 0, len(i.Images))
+	for _, im := range i.Images {
+		ref, digest, _ := strings.Cut(im.Reference, "@")
+		slash := strings.LastIndex(ref, "/")
+		if tag := strings.LastIndex(ref, ":"); tag > slash {
+			ref = ref[:tag]
+		}
+		expectedI = append(expectedI, imageEntry{im.ID, im.CachePath, ref + "@" + digest, digest, im.Platform})
+		if err = verifyImage(r, im); err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", im.ID, err))
+		}
+	}
+	return verifyImageIndex(i, problems, r, expectedI)
+}
+
+func verifyInventoryMetadata(i Inventory, problems []string, r *os.Root) []string {
 	lockBytes, err := readFile(r, "lock.json")
 	lockSum := sha256.Sum256(lockBytes)
 	if err != nil || hex.EncodeToString(lockSum[:]) != i.Digest {
@@ -200,18 +225,11 @@ func (i Inventory) Verify(root string) []string {
 	if err != nil || !bytes.Equal(actualChecks, checks.Bytes()) {
 		problems = append(problems, "checksums.txt does not match lock")
 	}
-	expectedI := make([]imageEntry, 0, len(i.Images))
-	for _, im := range i.Images {
-		ref, digest, _ := strings.Cut(im.Reference, "@")
-		slash := strings.LastIndex(ref, "/")
-		if tag := strings.LastIndex(ref, ":"); tag > slash {
-			ref = ref[:tag]
-		}
-		expectedI = append(expectedI, imageEntry{im.ID, im.CachePath, ref + "@" + digest, digest, im.Platform})
-		if err = verifyImage(r, im); err != nil {
-			problems = append(problems, fmt.Sprintf("%s: %v", im.ID, err))
-		}
-	}
+	return problems
+}
+
+func verifyImageIndex(i Inventory, problems []string, r *os.Root, expectedI []imageEntry) []string {
+	var err error
 	var images any
 	expectedIB, _ := json.Marshal(expectedI)
 	var expectedIV any

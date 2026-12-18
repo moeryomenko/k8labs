@@ -69,12 +69,9 @@ func ReadInventory(data []byte) (Inventory, error) {
 		seen[a.CachePath] = true
 	}
 	for _, im := range v.Images {
-		if im.ID == "" || !safePath(im.CachePath) || seen[im.CachePath] || !strings.Contains(im.Reference, "@sha256:") || strings.Count(im.Platform, "/") != 1 || strings.HasPrefix(im.Platform, "/") || strings.HasSuffix(im.Platform, "/") {
-			return Inventory{}, fmt.Errorf("invalid image %q", im.ID)
-		}
-		_, dig, _ := strings.Cut(im.Reference, "@sha256:")
-		if len(dig) != 64 || strings.ToLower(dig) != dig {
-			return Inventory{}, fmt.Errorf("invalid image digest %q", im.ID)
+		dig, digErr := validateInventoryImage(seen, im)
+		if digErr != nil {
+			return Inventory{}, digErr
 		}
 		if _, err = hex.DecodeString(dig); err != nil {
 			return Inventory{}, fmt.Errorf("invalid image digest %q", im.ID)
@@ -82,6 +79,17 @@ func ReadInventory(data []byte) (Inventory, error) {
 		seen[im.CachePath] = true
 	}
 	return Inventory{digest, v.Artifacts, v.Images}, nil
+}
+
+func validateInventoryImage(seen map[string]bool, im Image) (string, error) {
+	if im.ID == "" || !safePath(im.CachePath) || seen[im.CachePath] || !strings.Contains(im.Reference, "@sha256:") || strings.Count(im.Platform, "/") != 1 || strings.HasPrefix(im.Platform, "/") || strings.HasSuffix(im.Platform, "/") {
+		return "", fmt.Errorf("invalid image %q", im.ID)
+	}
+	_, dig, _ := strings.Cut(im.Reference, "@sha256:")
+	if len(dig) != 64 || strings.ToLower(dig) != dig {
+		return "", fmt.Errorf("invalid image digest %q", im.ID)
+	}
+	return dig, nil
 }
 func safePath(p string) bool {
 	return p != "" && !filepath.IsAbs(p) && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")

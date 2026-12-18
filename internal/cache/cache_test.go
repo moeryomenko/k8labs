@@ -77,7 +77,7 @@ func TestVerifyOCIGeneration(t *testing.T) {
 	write("artifacts.json", []byte(`[]`))
 	write("checksums.txt", nil)
 	write("oci-images.json", []byte(fmt.Sprintf(`[{"id":"image","cache_path":"oci/image","reference":"example/image@sha256:%x","manifest_digest":"sha256:%x","platform":"linux/amd64"}]`, manifestHash, manifestHash)))
-	write("complete.json", []byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":"%s","artifact_count":0,"oci_image_count":1}`, inv.Digest)))
+	write("complete.json", []byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":%q,"artifact_count":0,"oci_image_count":1}`, inv.Digest)))
 	write("oci/image/oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`))
 	write("oci/image/index.json", []byte(fmt.Sprintf(`{"manifests":[{"digest":"sha256:%x"}]}`, manifestHash)))
 	write(fmt.Sprintf("oci/image/blobs/sha256/%x", manifestHash), manifest)
@@ -241,12 +241,12 @@ func TestPruneDryRunNeverCreatesLock(t *testing.T) {
 }
 func TestIsolatedWritesRejectSymlinkRoot(t *testing.T) {
 	dir := t.TempDir()
-	real := filepath.Join(dir, "real")
-	if err := os.Mkdir(real, 0700); err != nil {
+	realValue := filepath.Join(dir, "real")
+	if err := os.Mkdir(realValue, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "alias")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(realValue, link); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Prune(link, strings.Repeat("a", 64), false); err == nil {
@@ -255,7 +255,7 @@ func TestIsolatedWritesRejectSymlinkRoot(t *testing.T) {
 	if _, err := PopulateFromDir(link, dir, []byte("schema_version: 2\n")); err == nil {
 		t.Fatal("symlink root accepted for population")
 	}
-	entries, err := os.ReadDir(real)
+	entries, err := os.ReadDir(realValue)
 	if err != nil || len(entries) != 0 {
 		t.Fatal("symlink target changed", entries, err)
 	}

@@ -39,12 +39,16 @@ func lockStore(ctx context.Context, root string, create bool) (*os.File, error) 
 		_ = f.Close()
 		return nil, fmt.Errorf("invalid cache lease file")
 	}
+	return waitForStoreLock(ctx, fd, f)
+}
+
+func waitForStoreLock(ctx context.Context, fd int, f *os.File) (*os.File, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			_ = f.Close()
 			return nil, err
 		}
-		err = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
+		err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
 			return f, nil
 		}

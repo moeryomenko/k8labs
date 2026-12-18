@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func offlineFixture(t *testing.T) (string, string, []byte) {
+func offlineFixture(t *testing.T) (cachePath, mirrorPath string, lockData []byte) {
 	t.Helper()
 	parent := t.TempDir()
 	root := filepath.Join(parent, "cache")
