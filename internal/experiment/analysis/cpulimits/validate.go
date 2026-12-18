@@ -7,6 +7,10 @@ import (
 )
 
 func validateCells(cells []Cell, phase string) error {
+	return validateEvidenceCells(cells, phase, true)
+}
+
+func validateEvidenceCells(cells []Cell, phase string, synthetic bool) error {
 	if len(cells) == 0 {
 		return errors.New("missing cells")
 	}
@@ -18,7 +22,7 @@ func validateCells(cells []Cell, phase string) error {
 	seen := map[string]bool{}
 	for _, c := range cells {
 		d, ok := known[c.CellID]
-		if !c.Synthetic || c.Phase != phase || !ok || c.Workload != d.Workload || c.Policy != d.Policy || c.Condition != d.Condition || c.RunID == "" || c.BlockID == "" {
+		if c.Synthetic != synthetic || c.Phase != phase || !ok || c.Workload != d.Workload || c.Policy != d.Policy || c.Condition != d.Condition || c.RunID == "" || c.BlockID == "" {
 			return errors.New("unknown cell or wrong phase")
 		}
 		if run == "" {

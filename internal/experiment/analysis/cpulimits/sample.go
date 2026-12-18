@@ -4,6 +4,8 @@ import (
 	"errors"
 	"math"
 	"sort"
+
+	design "github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
 type SizingScenario struct {
@@ -36,16 +38,46 @@ type SizingResult struct {
 
 func normalQuantile(p float64) float64 { return math.Sqrt2 * math.Erfinv(2*p-1) }
 func SampleSizes(cells []Cell) (SizingResult, error) {
-	if err := validateCells(cells, "pilot"); err != nil {
+	return sampleSizes(cells, true)
+}
+
+// UnqualifiedSizing is descriptive only and cannot authorize a frozen design.
+type UnqualifiedSizing struct {
+	Status     string       `json:"status"`
+	Admissible bool         `json:"admissible"`
+	Estimate   SizingResult `json:"estimate"`
+}
+
+// SizeUnqualifiedPilot computes historical estimates without claiming provenance.
+func SizeUnqualifiedPilot(cells []Cell) (UnqualifiedSizing, error) {
+	result, err := sampleSizes(cells, false)
+	if err != nil {
+		return UnqualifiedSizing{}, err
+	}
+	blocks := make(map[string]int)
+	for _, cell := range cells {
+		blocks[cell.BlockID]++
+	}
+	complete := len(blocks) >= 3
+	for _, count := range blocks {
+		complete = complete && count == len(design.Cells())
+	}
+	if result.Status == "PASS" && len(result.Scenarios) == 16 && complete {
+		result.Status = "COMPLETE"
+	} else {
+		result.Status = "INCOMPLETE"
+	}
+	return UnqualifiedSizing{Status: "UNQUALIFIED", Admissible: false, Estimate: result}, nil
+}
+
+func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
+	if err := validateEvidenceCells(cells, "pilot", synthetic); err != nil {
 		return SizingResult{}, err
 	}
 	families := []family{{"limit_effect", "fit", "burstable-low", "solo", 0.05, 4}, {"request_weight", "request-high", "request-low", "contention", 0.05, 4}, {"guaranteed_vs_burstable", "burstable-low", "guaranteed-low", "contention", 0.05, 4}, {"throttle_gap", "fit", "burstable-low", "solo", 0.1, 8}}
 	result := SizingResult{Protocol: "cpu-limits-v1", Phase: "pilot", Status: "PASS", Power: .9, SDUpperConfidence: .95, Cap: 6}
 	namesSet := map[string]bool{}
 	for _, c := range cells {
-		if !c.Synthetic || c.Phase != "pilot" {
-			return result, errors.New("only synthetic pilot supported")
-		}
 		namesSet[c.Workload] = true
 	}
 	names := []string{}
@@ -59,17 +91,28 @@ func SampleSizes(cells []Cell) (SizingResult, error) {
 			ctrl := map[string]float64{}
 			treat := map[string]float64{}
 			lower := false
+			selectedMetric := ""
 			for _, c := range cells {
 				if c.Workload != name || c.Condition != f.condition {
 					continue
 				}
+				if c.Policy != f.control && c.Policy != f.treatment {
+					continue
+				}
 				v := c.Throughput
+				metric := "throughput"
 				if f.name == "throttle_gap" {
+					metric = "throttled_period_ratio"
 					v = c.ThrottledRatio
 				} else if (name == "io-bound" || name == "hybrid") && c.Latency != nil {
+					metric = "latency_p99_ms"
 					v = c.Latency
 					lower = true
 				}
+				if selectedMetric != "" && selectedMetric != metric {
+					return SizingResult{}, errors.New("mixed outcome metrics in paired sizing")
+				}
+				selectedMetric = metric
 				if v == nil || *v <= 0 {
 					continue
 				}

@@ -33,15 +33,25 @@ type family struct {
 
 // Analyze computes synthetic complete-pair summaries with planned-family Holm correction.
 func Analyze(cells []Cell) ([]Contrast, error) {
-	if err := validateCells(cells, "confirmatory"); err != nil {
+	return analyze(cells, "confirmatory", true)
+}
+
+// AnalyzeUnqualifiedPilot calculates descriptive intervals without decisions.
+// It does not authenticate evidence or authorize any subsequent execution.
+func AnalyzeUnqualifiedPilot(cells []Cell) ([]Contrast, error) {
+	return analyze(cells, "pilot", false)
+}
+
+func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
+	if err := validateEvidenceCells(cells, phase, synthetic); err != nil {
 		return nil, err
 	}
 	families := []family{{"limit_effect", "fit", "burstable-low", "solo", 0.05, 4}, {"request_weight", "request-high", "request-low", "contention", 0.05, 4}, {"guaranteed_vs_burstable", "burstable-low", "guaranteed-low", "contention", 0.05, 4}, {"throttle_gap", "fit", "burstable-low", "solo", 0.1, 8}}
 	workloads := map[string]bool{}
 	seen := map[string]bool{}
 	for _, c := range cells {
-		if !c.Synthetic || c.Phase != "confirmatory" || c.BlockID == "" || c.CellID == "" {
-			return nil, errors.New("invalid synthetic cell")
+		if c.Synthetic != synthetic || c.Phase != phase || c.BlockID == "" || c.CellID == "" {
+			return nil, errors.New("invalid cell")
 		}
 		id := c.RunID + "/" + c.BlockID + "/" + c.CellID
 		if seen[id] {
@@ -63,19 +73,28 @@ func Analyze(cells []Cell) ([]Contrast, error) {
 			ctrl := map[string]*float64{}
 			treat := map[string]*float64{}
 			lower := false
+			selectedMetric := ""
 			for _, cell := range cells {
 				if cell.Workload != workload || cell.Condition != f.condition {
 					continue
 				}
+				if cell.Policy != f.control && cell.Policy != f.treatment {
+					continue
+				}
 				value := cell.Throughput
+				metric := "throughput"
 				if f.name == "throttle_gap" {
-					c.Metric = "throttled_period_ratio"
+					metric = "throttled_period_ratio"
 					value = cell.ThrottledRatio
 				} else if (workload == "io-bound" || workload == "hybrid") && cell.Latency != nil {
-					c.Metric = "latency_p99_ms"
+					metric = "latency_p99_ms"
 					value = cell.Latency
 					lower = true
 				}
+				if selectedMetric != "" && selectedMetric != metric {
+					return nil, errors.New("mixed outcome metrics in paired contrast")
+				}
+				selectedMetric, c.Metric = metric, metric
 				if cell.Policy == f.control {
 					ctrl[cell.BlockID] = value
 				}
@@ -133,8 +152,12 @@ func Analyze(cells []Cell) ([]Contrast, error) {
 				} else if se > 0 {
 					p = 2 * (1 - studentCDF(math.Abs(mean/se), len(logs)-1))
 				}
-				c.PValue = &p
-				c.Decision = "inconclusive"
+				if synthetic {
+					c.PValue = &p
+					c.Decision = "inconclusive"
+				} else {
+					c.Decision = "pilot descriptive"
+				}
 			}
 			out = append(out, c)
 		}

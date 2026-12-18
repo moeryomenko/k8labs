@@ -34,7 +34,7 @@ type Cell struct {
 }
 type key struct{ run, block, cell string }
 
-func read(r io.Reader, required []string) ([]map[string]string, error) {
+func read(r io.Reader, required []string, synthetic bool) ([]map[string]string, error) {
 	reader := csv.NewReader(r)
 	header, e := reader.Read()
 	if e != nil {
@@ -65,8 +65,12 @@ func read(r io.Reader, required []string) ([]map[string]string, error) {
 		for i, h := range header {
 			row[h] = v[i]
 		}
-		if row["protocol"] != "cpu-limits-v1" || row["synthetic"] != "true" {
-			return nil, errors.New("only synthetic cpu-limits-v1 evidence is supported")
+		if row["protocol"] != "cpu-limits-v1" {
+			return nil, errors.New("unsupported evidence protocol")
+		}
+		value, present := row["synthetic"]
+		if (synthetic && (!present || value != "true")) || (!synthetic && present && value != "false") {
+			return nil, errors.New("invalid or mixed synthetic evidence")
 		}
 		result = append(result, row)
 	}
@@ -87,18 +91,28 @@ func Join(blocks, metrics, cgroups io.Reader) ([]Cell, error) {
 }
 
 func JoinPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error) {
+	return joinPhase(blocks, metrics, cgroups, phase, true)
+}
+
+// JoinUnqualifiedPilot reads historical pilot evidence for descriptive analysis.
+// It does not authenticate provenance or authorize confirmatory execution.
+func JoinUnqualifiedPilot(blocks, metrics, cgroups io.Reader) ([]Cell, error) {
+	return joinPhase(blocks, metrics, cgroups, "pilot", false)
+}
+
+func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool) ([]Cell, error) {
 	if phase != "pilot" && phase != "confirmatory" {
 		return nil, errors.New("unsupported phase")
 	}
-	b, e := read(blocks, []string{"protocol", "synthetic", "run_id", "block_id", "cell_id", "phase", "status", "workload", "policy", "condition"})
+	b, e := read(blocks, []string{"protocol", "run_id", "block_id", "cell_id", "phase", "status", "workload", "policy", "condition"}, synthetic)
 	if e != nil {
 		return nil, e
 	}
-	m, e := read(metrics, []string{"protocol", "synthetic", "run_id", "block_id", "cell_id", "metric", "timestamp", "value"})
+	m, e := read(metrics, []string{"protocol", "run_id", "block_id", "cell_id", "metric", "timestamp", "value"}, synthetic)
 	if e != nil {
 		return nil, e
 	}
-	c, e := read(cgroups, []string{"protocol", "synthetic", "run_id", "block_id", "cell_id", "level", "window", "key", "value"})
+	c, e := read(cgroups, []string{"protocol", "run_id", "block_id", "cell_id", "level", "window", "key", "value"}, synthetic)
 	if e != nil {
 		return nil, e
 	}
@@ -115,7 +129,7 @@ func JoinPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error)
 		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r["phase"] != phase || r["status"] != "complete" {
 			return nil, errors.New("invalid, duplicate or incomplete cell")
 		}
-		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r["workload"], Policy: r["policy"], Condition: r["condition"], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: true}
+		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r["workload"], Policy: r["policy"], Condition: r["condition"], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: synthetic}
 	}
 	times := map[key]map[string]string{}
 	for _, r := range m {
@@ -213,5 +227,10 @@ func JoinPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error)
 		}
 		return out[i].CellID < out[j].CellID
 	})
+	if !synthetic {
+		if err := validateEvidenceCells(out, phase, false); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
