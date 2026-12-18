@@ -92,7 +92,7 @@ func ValidateCapacityRejectionsWithControlPlane(pods []Pod) error {
 		}
 		found := false
 		for _, condition := range pod.Status.Conditions {
-			if condition.Type != "PodScheduled" || condition.Status != "False" || condition.Reason != "Unschedulable" {
+			if condition.Type != valuePodScheduled || condition.Status != conditionFalse || condition.Reason != valueUnschedulable {
 				continue
 			}
 			if found {
@@ -211,7 +211,7 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 				continue
 			}
 			for _, condition := range pod.Status.Conditions {
-				if condition.Type == "PodScheduled" && condition.Status == "False" && condition.Reason == "Unschedulable" && condition.Message != "" {
+				if condition.Type == valuePodScheduled && condition.Status == conditionFalse && condition.Reason == valueUnschedulable && condition.Message != "" {
 					hasRejectionMessage = true
 				}
 			}
@@ -243,22 +243,22 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 			state := ""
 			var scheduled time.Time
 			for _, c := range p.Status.Conditions {
-				if c.Type == "PodScheduled" {
+				if c.Type == valuePodScheduled {
 					if state != "" {
 						return r, errors.New("duplicate scheduled condition")
 					}
 					if c.Status == "True" {
 						state = "bound"
 						scheduled = c.Transition
-					} else if c.Status == "False" && c.Reason == "Unschedulable" {
-						state = "rejected"
+					} else if c.Status == conditionFalse && c.Reason == valueUnschedulable {
+						state = statusRejected
 					}
 				}
 			}
 			if state == "bound" && !eligible[p.Spec.Node] {
 				return r, errors.New("bound to ineligible worker")
 			}
-			if state == "rejected" && p.Spec.Node != "" {
+			if state == statusRejected && p.Spec.Node != "" {
 				return r, errors.New("inconsistent pod state")
 			}
 			if state == "" {
@@ -276,7 +276,7 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 		if !ok {
 			continue
 		}
-		if states[uid] == "rejected" {
+		if states[uid] == statusRejected {
 			if !capacityExhausted {
 				return r, errors.New("capacity not established")
 			}
@@ -285,7 +285,7 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 		}
 		var t time.Time
 		for _, c := range p.Status.Conditions {
-			if c.Type == "PodScheduled" && c.Status == "True" {
+			if c.Type == valuePodScheduled && c.Status == "True" {
 				t = c.Transition
 			}
 		}

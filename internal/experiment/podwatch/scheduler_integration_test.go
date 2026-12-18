@@ -73,10 +73,10 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 	}
 	dir := t.TempDir()
 	raw := clientcmdapi.NewConfig()
-	raw.Clusters["isolated"] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
-	raw.AuthInfos["isolated"] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
-	raw.Contexts["isolated"] = &clientcmdapi.Context{Cluster: "isolated", AuthInfo: "isolated"}
-	raw.CurrentContext = "isolated"
+	raw.Clusters[modeIsolated] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
+	raw.AuthInfos[modeIsolated] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
+	raw.Contexts[modeIsolated] = &clientcmdapi.Context{Cluster: modeIsolated, AuthInfo: modeIsolated}
+	raw.CurrentContext = modeIsolated
 	kubeconfig, err := clientcmd.Write(*raw)
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +204,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 					t.Fatal(e)
 				}
 				bound, rejected := 0, 0
-				workers := map[string]int{"worker-1": 0, "worker-2": 0, "worker-3": 0}
+				workers := map[string]int{firstWorkerName: 0, valueWorker2: 0, valueWorker3: 0}
 				for _, p := range states {
 					if p.Spec.NodeName != "" {
 						if _, ok := workers[p.Spec.NodeName]; !ok {
@@ -226,7 +226,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 						}
 					}
 				}
-				if bound == 12 && rejected == 3 && len(states) == 15 && workers["worker-1"] == 4 && workers["worker-2"] == 4 && workers["worker-3"] == 4 {
+				if bound == 12 && rejected == 3 && len(states) == 15 && workers[firstWorkerName] == 4 && workers[valueWorker2] == 4 && workers[valueWorker3] == 4 {
 					if stable.IsZero() {
 						stable = time.Now()
 					}
@@ -268,7 +268,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 			if e = placement.ValidateCapacityRejections(observations[len(observations)-1].Pods, 3); e != nil {
 				t.Fatal(e)
 			}
-			result, e := placement.Watch(created, []string{"worker-1", "worker-2", "worker-3"}, observations, true)
+			result, e := placement.Watch(created, []string{firstWorkerName, valueWorker2, valueWorker3}, observations, true)
 			if e != nil || result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
 				t.Fatalf("production reducer: %+v %v", result, e)
 			}
@@ -323,7 +323,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 				}
 				mixedWindow := append([]placement.Observation(nil), observations...)
 				mixedWindow[len(mixedWindow)-1].Pods = changed
-				if _, e = placement.Watch(created, []string{"worker-1", "worker-2", "worker-3"}, mixedWindow, true); e == nil {
+				if _, e = placement.Watch(created, []string{firstWorkerName, valueWorker2, valueWorker3}, mixedWindow, true); e == nil {
 					t.Fatal("production watch accepted mixed causes")
 				}
 				if e = os.WriteFile(filepath.Join(output, profile+"-mixed-rejection.json"), append(data, 10), 0600); e != nil {

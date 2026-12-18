@@ -33,7 +33,7 @@ func (f *fakeReader) Watch(_ context.Context, _ metav1.ListOptions) (watch.Inter
 func TestP08WatchExpiryRelistsAndInvalidatesContinuity(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "same UID", true: "replacement UID"}[changed], func(t *testing.T) {
-			p := corev1.Pod{Name: "probe", UID: "original"}
+			p := corev1.Pod{Name: valueProbe, UID: originalLabel}
 			old := &corev1.PodList{ResourceVersion: "1", Items: []corev1.Pod{p}}
 			next := old.DeepCopy()
 			next.ResourceVersion = "2"
@@ -43,7 +43,7 @@ func TestP08WatchExpiryRelistsAndInvalidatesContinuity(t *testing.T) {
 			reader := &fakeReader{lists: []*corev1.PodList{old, next}, stream: watch.NewRaceFreeFake(), ready: make(chan struct{})}
 			result := make(chan error, 1)
 			go func() {
-				result <- Observe(context.Background(), reader, map[string]types.UID{"probe": "original"}, func(Event) error { return nil })
+				result <- Observe(context.Background(), reader, map[string]types.UID{valueProbe: originalLabel}, func(Event) error { return nil })
 			}()
 			<-reader.ready
 			reader.stream.Error(&metav1.Status{Code: 410, Reason: metav1.StatusReasonExpired})

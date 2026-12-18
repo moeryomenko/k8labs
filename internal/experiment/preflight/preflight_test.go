@@ -19,7 +19,7 @@ func TestP07PreflightReadOnlyTwoWorkers(t *testing.T) {
 	if e := corev1.AddToScheme(scheme); e != nil {
 		t.Fatal(e)
 	}
-	ns := &corev1.Namespace{Name: "kube-system", UID: "cluster"}
+	ns := &corev1.Namespace{Name: "kube-system", UID: commandCluster}
 	objects := []client.Object{ns}
 	refs := []WorkerRef{}
 	for _, name := range []string{"w1", "w2", "w3"} {
@@ -28,7 +28,7 @@ func TestP07PreflightReadOnlyTwoWorkers(t *testing.T) {
 		objects = append(objects, &corev1.Node{Name: name, UID: uid, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{KernelVersion: "test-kernel"}, Capacity: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi")}, Allocatable: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi")}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}})
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-	workload := kube.Workload{Reader: reader, Identity: kube.Identity{SystemNamespaceUID: "cluster"}}
+	workload := kube.Workload{Reader: reader, Identity: kube.Identity{SystemNamespaceUID: commandCluster}}
 	if e := Preflight(context.Background(), workload, refs[:2]); e == nil {
 		t.Fatal("two workers accepted")
 	}
@@ -54,7 +54,7 @@ func TestFreeSlotsAccountsForActivePods(t *testing.T) {
 	}
 	objects = append(objects, &corev1.Pod{Name: "active", Namespace: "default", Spec: corev1.PodSpec{NodeName: "w1", Containers: []corev1.Container{{Name: "main", Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"), corev1.ResourceMemory: resource.MustParse("256Mi")}}}}}, Status: corev1.PodStatus{Phase: corev1.PodRunning}})
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-	workload := kube.Workload{Reader: reader, Identity: kube.Identity{SystemNamespaceUID: "cluster"}}
+	workload := kube.Workload{Reader: reader, Identity: kube.Identity{SystemNamespaceUID: commandCluster}}
 	slots, e := FreeSlots(context.Background(), workload, refs)
 	if e != nil {
 		t.Fatal(e)
