@@ -417,47 +417,31 @@ see the note in `THROTTLING_ANALYSIS.md`.
 
 ---
 
-## Tools and Scripts
+## Go tools
 
-### Experiment Runners
+Run these preview commands from the repository root. They do not launch
+workloads or collect evidence.
 
-```bash
-# Phase 2: QoS experiments
-phase2/run-experiments.py
-
-# Phase 4: Throttling experiments
-phase4/run-throttling-experiments.py
-
-# Phase 5: Interactive menu
-phase5/run-phase5.sh
-
-# Phase 5: Specific experiments
-phase5/bpf-correlation/collect-during-throttle.py
-phase5/experiments/latency-sensitive/run-latency-test.py
+```sh
+go run ./cmd/cpu-phase45-plan --workload phase4
+go run ./cmd/cpu-phase45-plan --workload phase5-nginx
+go run ./cmd/cpu-phase7-incidents --plan
 ```
 
-### Analysis Scripts
+The reports below require caller-supplied evidence directories. A clean
+checkout need not contain the historical data.
 
-```bash
-# Phase 2: Generate GUIDE.md
-go run ./cmd/cpu-phase2-report guide > research/cpu-limits/GUIDE.md
-
-# Phase 2: Generate dashboard
-go run ./cmd/cpu-phase2-report dashboard > research/cpu-limits/dashboard.html
-
-# Phase 4: Analyze throttling
-go run ./cmd/cpu-phase4-report > research/cpu-limits/phase4/THROTTLING_ANALYSIS.md
+```sh
+: "${PHASE2_EVIDENCE_DIR:?set a directory of Phase 2 records}"
+: "${PHASE4_EVIDENCE_DIR:?set a directory of Phase 4 records}"
+go run ./cmd/cpu-phase2-report guide --evidence-dir "${PHASE2_EVIDENCE_DIR}"
+go run ./cmd/cpu-phase2-report dashboard --evidence-dir "${PHASE2_EVIDENCE_DIR}"
+go run ./cmd/cpu-phase4-report --evidence-dir "${PHASE4_EVIDENCE_DIR}"
 ```
 
-### Monitoring Deployment
-
-```bash
-# Deploy Prometheus + Grafana
-phase4/monitoring/deploy-prometheus.sh
-
-# Deploy BPF tracing
-phase3/deploy-bpf.sh
-```
+See [Phase 4–6 Go tools](phase4/GO-TOOLS.md) for trace and latency analysis
+with explicit input paths. Live workload and tracing operations require a
+qualified ownership and cleanup adapter. An offline preview is not a live run.
 
 ---
 
