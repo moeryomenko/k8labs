@@ -88,6 +88,10 @@ func DeploymentReady(ctx context.Context, reader client.Reader, cluster Identity
 		}
 		return false, err
 	}
+	return deploymentReadiness(&d)
+}
+
+func deploymentReadiness(d *appsv1.Deployment) (bool, error) {
 	if d.UID == "" || d.Generation < 1 {
 		return false, errors.New("unknown deployment identity")
 	}
