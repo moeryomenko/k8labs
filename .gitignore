@@ -55,3 +55,17 @@ packer/vars.scratch.pkrvars.hcl
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Go suite adapter source (do not ignore the spec directory).
+!/internal/experiment/spec/
+!/internal/experiment/spec/*.go
+
+# Local Go executables
+/bin/k8labs
+/bin/k8labs-guest
+/bin/k8labs-experiments.test
+/k8labs
+
+# Go coverage reports
+/coverage.out
+/coverage.html
