@@ -3,6 +3,7 @@ package cpuobserver
 import (
 	"context"
 	"errors"
+
 	"k8s.io/client-go/kubernetes"
 )
 

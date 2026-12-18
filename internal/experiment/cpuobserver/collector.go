@@ -3,12 +3,13 @@ package cpuobserver
 import (
 	"errors"
 	"fmt"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 type metricFamily struct{ name, help, kind string }

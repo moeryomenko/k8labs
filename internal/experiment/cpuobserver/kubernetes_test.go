@@ -2,16 +2,17 @@ package cpuobserver
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 	clienttesting "k8s.io/client-go/testing"
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
 )
 
 const testUID = "12345678-1234-1234-1234-123456789abc"

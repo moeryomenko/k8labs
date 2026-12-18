@@ -2,8 +2,9 @@ package cpuobserver
 
 import (
 	"errors"
-	"golang.org/x/sys/unix"
 	"sort"
+
+	"golang.org/x/sys/unix"
 )
 
 // Cgroup is a relative cgroup path and its associated fixture metadata.

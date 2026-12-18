@@ -15,7 +15,7 @@ func TestHandlerReadOnlyEndpoints(t *testing.T) {
 	h := Handler{Root: root, Node: "worker-a", Inventory: func(context.Context) (InventoryView, error) { calls++; return InventoryView{Targets: targets}, nil }}
 	request := func(method, path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		h.ServeHTTP(w, httptest.NewRequest(method, path, http.NoBody))
 		return w
 	}
 	if w := request("GET", "/healthz"); w.Code != 200 || calls != 0 {
@@ -40,7 +40,7 @@ func TestHandlerReadOnlyEndpoints(t *testing.T) {
 func TestHandlerFailsClosedOnInventoryError(t *testing.T) {
 	h := Handler{Inventory: func(context.Context) (InventoryView, error) { return InventoryView{}, errors.New("private details") }}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", http.NoBody))
 	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "private details") {
 		t.Fatal("inventory error leaked or accepted")
 	}
@@ -52,7 +52,7 @@ func TestSnapshotEndpointUsesSourceIdentity(t *testing.T) {
 	}}
 	request := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, http.NoBody))
 		return w
 	}
 	if w := request("/snapshot?uid=" + id.PodUID); w.Code != 200 || !strings.Contains(w.Body.String(), `"run_id":"run-1"`) {

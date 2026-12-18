@@ -2,12 +2,14 @@ package cpuobserver
 
 import (
 	"context"
-	"k8s.io/apimachinery/pkg/types"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/types"
 )
 
 func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
@@ -30,13 +32,13 @@ func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
 		return KubernetesView(ctx, clientFor(p), root, "cpu-limits", "worker-a", []ExpectedPod{want}, map[string]SnapshotIdentity{want.UID: identity})
 	}}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, nil))
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, http.NoBody))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"pod_uid":"`+want.UID+`"`) || !strings.Contains(w.Body.String(), `"usage_usec":1500000`) {
 		t.Fatalf("snapshot: %d %s", w.Code, w.Body.String())
 	}
 	p.UID = types.UID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, nil))
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, http.NoBody))
 	if w.Code != 503 || strings.Contains(w.Body.String(), "usage_usec") {
 		t.Fatal("replacement served stale evidence")
 	}

@@ -1,11 +1,12 @@
 package cpuobserver
 
 import (
-	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func fixture(t *testing.T) (string, []Target) {

@@ -3,12 +3,13 @@ package cpuobserver
 import (
 	"errors"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
-	"github.com/moeryomenko/k8labs/internal/experiment/collector"
-	"golang.org/x/sys/unix"
 	"path"
 	"strings"
 	"time"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
+	"github.com/moeryomenko/k8labs/internal/experiment/collector"
+	"golang.org/x/sys/unix"
 )
 
 // SnapshotIdentity binds a captured hierarchy to caller-observed run metadata.
