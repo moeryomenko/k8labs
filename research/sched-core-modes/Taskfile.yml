@@ -13,7 +13,6 @@ vars:
   SCHED_CORE_MODES_EXPERIMENTS: '{{.SCHED_CORE_MODES_DIR}}/experiments'
   SCHED_CORE_MODES_TESTS: '{{.SCHED_CORE_MODES_DIR}}/tests'
   SCHED_CORE_MODES_RUNNER: '{{.SCHED_CORE_MODES_EXPERIMENTS}}/run-matrix.sh'
-  SCHED_CORE_MODES_ANALYZER: '{{.SCHED_CORE_MODES_EXPERIMENTS}}/analyze.py'
   SCHED_CORE_MODES_DATA_ROOT:
     sh: |
       if [ -n "${SCHED_CORE_MODES_DATA_ROOT:-}" ]; then
@@ -71,7 +70,8 @@ tasks:
         echo "ERROR: no matrix.jsonl under {{.SCHED_CORE_MODES_RUN_DIR}}; run the pilot or full matrix first" >&2
         exit 1
       fi
-      python3 "{{.SCHED_CORE_MODES_ANALYZER}}" \
+      cd "{{.PROJECT_ROOT}}"
+      go run ./cmd/sched-core-modes-analysis \
         --matrix "{{.SCHED_CORE_MODES_RUN_DIR}}/matrix.jsonl" \
         --meta "{{.SCHED_CORE_MODES_RUN_DIR}}/meta.json" \
         --output-dir "{{.SCHED_CORE_MODES_ANALYSIS_DIR}}"
@@ -96,11 +96,11 @@ tasks:
     desc: Run offline tests and linters for the series
     cmd: |
       cd "{{.PROJECT_ROOT}}"
+      go test ./cmd/sched-core-modes-analysis ./internal/experiment/analysis/modes ./internal/experiment/plan/kernel
       uv run pytest -q "research/sched-core-modes/tests"
       python3 -m py_compile \
         "{{.SCHED_CORE_MODES_EXPERIMENTS}}/scenarios.py" \
-        "{{.SCHED_CORE_MODES_EXPERIMENTS}}/run_matrix.py" \
-        "{{.SCHED_CORE_MODES_EXPERIMENTS}}/analyze.py"
+        "{{.SCHED_CORE_MODES_EXPERIMENTS}}/run_matrix.py"
       bash -n "{{.SCHED_CORE_MODES_RUNNER}}"
       if command -v shellcheck >/dev/null 2>&1; then
         shellcheck "{{.SCHED_CORE_MODES_RUNNER}}"
