@@ -70,7 +70,7 @@ func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := unix.Renameat2(fd, "tls", fd, filepath.Base(result.Previous), unix.RENAME_EXCHANGE); err != nil {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		t.Fatal(err)
 	}
 	if err := unix.Close(fd); err != nil {

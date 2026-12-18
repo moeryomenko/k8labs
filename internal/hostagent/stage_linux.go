@@ -42,7 +42,7 @@ func copyApproved(ctx context.Context, source, dest, want string) error {
 		return err
 	}
 	f := os.NewFile(uintptr(fd), source)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	before, err := f.Stat()
 	if err != nil {
 		return err
@@ -97,7 +97,7 @@ func validateQCOW(path string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var header [72]byte
 	if _, err = io.ReadFull(f, header[:]); err != nil {
 		return errors.New("truncated qcow2 header")
@@ -157,7 +157,7 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	if err != nil {
 		return zero, err
 	}
-	defer os.RemoveAll(stage)
+	defer func() { _ = os.RemoveAll(stage) }()
 	for _, name := range []string{"images", "firmware", "vms"} {
 		if err = os.Mkdir(filepath.Join(stage, name), 0700); err != nil {
 			return zero, err

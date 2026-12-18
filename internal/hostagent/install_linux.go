@@ -119,7 +119,7 @@ func (b *FilesystemBackend) Publish(ctx context.Context, plan InstallPlan) error
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	if _, err := checkPublished(fd, "tls", b.inputs.TLS); err != nil {
 		return err
 	}
@@ -166,12 +166,12 @@ func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, 
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
 		return err
@@ -195,7 +195,7 @@ func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, 
 	if err := writeCredential(root, temp, raw); err != nil {
 		return err
 	}
-	defer root.Remove(temp)
+	defer func() { _ = root.Remove(temp) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

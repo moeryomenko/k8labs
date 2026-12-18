@@ -45,12 +45,12 @@ func publishPrivateDirectory(ctx context.Context, parent, target, prefix string,
 	if err != nil {
 		return "", err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		return "", err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	var opened unix.Stat_t
 	if err := unix.Fstat(fd, &opened); err != nil {
 		return "", err
@@ -74,7 +74,7 @@ func publishPrivateDirectory(ctx context.Context, parent, target, prefix string,
 	if err := root.Mkdir(temp, 0o700); err != nil {
 		return "", err
 	}
-	defer root.RemoveAll(temp)
+	defer func() { _ = root.RemoveAll(temp) }()
 	for _, item := range files {
 		if err := ctx.Err(); err != nil {
 			return "", err

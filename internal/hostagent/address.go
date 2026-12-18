@@ -49,5 +49,5 @@ func Address(raw []byte, override string) (string, error) {
 		}
 		return address.String(), nil
 	}
-	return "", errors.New("Kind network has no IPv4 subnet")
+	return "", errors.New("no IPv4 subnet in the Kind network")
 }

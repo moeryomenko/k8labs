@@ -20,7 +20,7 @@ func TestK8netdInspection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	run := func(_ context.Context, r execx.Request) (execx.Result, error) {
 		if r.Args[len(r.Args)-1] != K8netdService {
 			t.Fatalf("wrong unit %v", r.Args)
@@ -31,7 +31,9 @@ func TestK8netdInspection(t *testing.T) {
 	if err != nil || !state.SocketReady {
 		t.Fatalf("state=%v err=%v", state, err)
 	}
-	listener.Close()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.WriteFile(path, []byte("not a socket"), 0600); err != nil {
 		t.Fatal(err)
 	}

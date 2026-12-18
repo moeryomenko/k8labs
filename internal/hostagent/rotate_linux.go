@@ -68,12 +68,12 @@ func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress s
 	if err != nil {
 		return Rotation{}, err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		return Rotation{}, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	var opened unix.Stat_t
 	if err := unix.Fstat(fd, &opened); err != nil {
 		return Rotation{}, err
@@ -194,7 +194,7 @@ func rejectPendingRotation(parentFD int) error {
 		return err
 	}
 	dir := os.NewFile(uintptr(duplicate), "credentials")
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return err
@@ -240,13 +240,13 @@ func InspectServerRotation(ctx context.Context, parent, journalName string, old,
 	if err != nil {
 		return Rotation{}, "", err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	journalFD, err := unix.Openat(fd, journalName, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return Rotation{}, "", err
 	}
 	file := os.NewFile(uintptr(journalFD), journalName)
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil {
 		return Rotation{}, "", err
@@ -318,12 +318,12 @@ func FinalizeServerRotation(ctx context.Context, parent, journalName string, old
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	var fdStat unix.Stat_t
 	if err := unix.Fstat(fd, &fdStat); err != nil {
 		return err
@@ -399,7 +399,7 @@ func checkPrivateDirectory(parentFD int, name string, expected []credentialFile)
 		return empty, err
 	}
 	dir := os.NewFile(uintptr(fd), "tls")
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
 		return empty, err
@@ -419,12 +419,12 @@ func checkPrivateDirectory(parentFD int, name string, expected []credentialFile)
 		file := os.NewFile(uintptr(fileFD), item.name)
 		info, err := file.Stat()
 		if err != nil {
-			file.Close()
+			_ = file.Close()
 			return empty, err
 		}
 		fileStat, ok := info.Sys().(*syscall.Stat_t)
 		if !ok || !info.Mode().IsRegular() || fileStat.Nlink != 1 || int64(fileStat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 65536 {
-			file.Close()
+			_ = file.Close()
 			return empty, errors.New("unsafe published credential file")
 		}
 		raw, readErr := io.ReadAll(io.LimitReader(file, 65537))
