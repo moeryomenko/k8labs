@@ -25,6 +25,7 @@ func check(args []string) error {
 	if len(args) < 4 {
 		return errors.New("check requires fixture, case, work, status")
 	}
+	// #nosec G703 -- The fixture path is selected directly by the caller.
 	content, err := os.ReadFile(args[0])
 	if err != nil {
 		return err
@@ -42,11 +43,16 @@ func check(args []string) error {
 		return err
 	}
 	var expected golden
-	if err = json.Unmarshal([]byte(lines[index-1]), &expected); err != nil {
+	if err := json.Unmarshal([]byte(lines[index-1]), &expected); err != nil {
 		return err
 	}
+	work, err := os.OpenRoot(args[2])
+	if err != nil {
+		return err
+	}
+	defer func() { _ = work.Close() }()
 	read := func(name string) (string, error) {
-		b, e := os.ReadFile(filepath.Join(args[2], name))
+		b, e := work.ReadFile(name)
 		return strings.ReplaceAll(string(b), args[2], "<WORK>"), e
 	}
 	out, err := read("go.norm.out")
@@ -71,12 +77,13 @@ func image(args []string) error {
 	if len(args) != 3 {
 		return errors.New("image requires kind, file and cwd")
 	}
+	// #nosec G703 -- The caller selects the exact image listing to inspect.
 	b, err := os.ReadFile(args[1])
 	if err != nil {
 		return err
 	}
 	var got any
-	if err = json.Unmarshal(b, &got); err != nil {
+	if err := json.Unmarshal(b, &got); err != nil {
 		return err
 	}
 	var want any
@@ -105,6 +112,10 @@ func negative(args []string) error {
 	if err != nil {
 		return err
 	}
+	return writeNegativeFixtures(args[0], config, manifest)
+}
+
+func writeNegativeFixtures(directory string, config, manifest []byte) error {
 	c, m := string(config), string(manifest)
 	replace := func(source, old, new string) (string, error) {
 		if !strings.Contains(source, old) {
@@ -112,15 +123,20 @@ func negative(args []string) error {
 		}
 		return strings.Replace(source, old, new, 1), nil
 	}
+	dest, err := os.OpenRoot(directory)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dest.Close() }()
 	write := func(name, data string) error {
-		return os.WriteFile(filepath.Join(args[0], name+".yaml"), []byte(data), 0600)
+		return dest.WriteFile(name+".yaml", []byte(data), 0o600)
 	}
 	for _, tc := range []struct{ name, source, old, new string }{{"schema", c, "schema_version: 1", "schema_version: 99"}, {"default", c, "default_cluster: k8labs", "default_cluster: missing"}, {"bridge", c, "bridge_name: k8sbr0", `bridge_name: ""`}, {"label", m, "cluster.x-k8s.io/cluster-name: k8labs", "cluster.x-k8s.io/cluster-name: wrong"}, {"class", m, "class: default-worker\n          replicas:", "class: no-such\n          replicas:"}, {"negative-replicas", m, "replicas: 1", "replicas: -1"}, {"zero-machine", m, "cpu: 2", "cpu: 0"}, {"wrong-version", m, "version: v1.37.0", "version: v1.36.0"}, {"empty-selector", m, "cluster.x-k8s.io/cluster-name: k8labs", `cluster.x-k8s.io/cluster-name: ""`}, {"wrong-image", m, "/host-state/images/k8labs-base.qcow2", "/host-state/images/wrong.qcow2"}} {
 		v, e := replace(tc.source, tc.old, tc.new)
 		if e != nil {
 			return e
 		}
-		if e = write(tc.name, v); e != nil {
+		if e := write(tc.name, v); e != nil {
 			return e
 		}
 	}
@@ -133,7 +149,7 @@ func negative(args []string) error {
 		return err
 	}
 	for name, value := range map[string]string{"unknown": c + "\nunknown_option: true\n", "yaml": "clusters: [\n", "empty": "", "multiple": multiple} {
-		if err = write(name, value); err != nil {
+		if err := write(name, value); err != nil {
 			return err
 		}
 	}
@@ -144,9 +160,14 @@ func fixture(args []string) error {
 		return errors.New("fixture requires home")
 	}
 	id := "2026-10-15T12-00-00Z"
-	root := filepath.Join(args[0], ".local/state/k8labs/snapshots/k8labs")
+	baseRoot, err := os.OpenRoot(args[0])
+	if err != nil {
+		return err
+	}
+	defer func() { _ = baseRoot.Close() }()
+	root := filepath.Join(".local", "state", "k8labs", "snapshots", "k8labs")
 	snap := filepath.Join(root, "snapshots", id)
-	if err := os.MkdirAll(snap, 0700); err != nil {
+	if err := baseRoot.MkdirAll(snap, 0o700); err != nil {
 		return err
 	}
 	journal := `{"schema_version": 1, "snapshot": "2026-10-15T12-00-00Z", "cluster": "k8labs", "pid": 1, "started_at": 123, "updated_at": 124, "phase": "complete", "last_completed": "completed", "current": "completed", "steps": {"completed": 124}, "error": null}`
@@ -158,7 +179,7 @@ func fixture(args []string) error {
 	var records []record
 	for _, f := range []struct{ name, data string }{{etcdDbFile, "example"}, {kindYAMLFile, "kind: Cluster"}, {"capi.json", "{}"}, {"journal.json", journal}} {
 		b := []byte(f.data)
-		if err := os.WriteFile(filepath.Join(snap, f.name), b, 0600); err != nil {
+		if err := baseRoot.WriteFile(filepath.Join(snap, f.name), b, 0o600); err != nil {
 			return err
 		}
 		sum := sha256.Sum256(b)
@@ -170,10 +191,10 @@ func fixture(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(snap, "metadata.json"), b, 0600); err != nil {
+	if err := baseRoot.WriteFile(filepath.Join(snap, "metadata.json"), b, 0o600); err != nil {
 		return err
 	}
-	return os.Symlink(filepath.Join("snapshots", id), filepath.Join(root, "current"))
+	return baseRoot.Symlink(filepath.Join("snapshots", id), filepath.Join(root, "current"))
 }
 func main() {
 	if len(os.Args) < 2 {
