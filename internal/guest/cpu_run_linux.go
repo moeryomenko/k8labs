@@ -1,0 +1,206 @@
+//go:build linux
+
+package guest
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// RunCPUBlock runs the frozen cpu_burn binary in the calling supervisor. The
+// caller owns the durable one-shot marker and an independently surviving
+// watchdog. The directory must be exclusively owned by this attempt.
+func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest) error {
+	if !filepath.IsAbs(dir) {
+		return errors.New("absolute attempt directory required")
+	}
+	lease, err := acquireWorkers(dir)
+	if err != nil {
+		return err
+	}
+	defer lease.Close()
+	return runCPUBlockHeld(ctx, binary, approvedDigest, dir, m, lease)
+}
+
+func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest, lease *os.File) error {
+	if approvedDigest == "" || approvedDigest != m.BinarySHA256 {
+		return errors.New("workload digest not approved")
+	}
+	if err := m.Validate(time.Now()); err != nil {
+		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("missing supervisor deadline")
+	}
+	if !filepath.IsAbs(binary) || !filepath.IsAbs(dir) {
+		return errors.New("absolute paths required")
+	}
+	ctx, cancel := context.WithDeadline(ctx, m.Expires)
+	defer cancel()
+	f, err := os.Open(binary)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("invalid workload binary")
+	}
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != m.BinarySHA256 {
+		return errors.New("workload digest mismatch")
+	}
+	barrier := filepath.Join(dir, "start")
+	if _, err = os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("start barrier exists or is inaccessible")
+	}
+	for i := range m.Workers {
+		if _, err = os.Lstat(filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("output exists or is inaccessible")
+		}
+	}
+	type child struct {
+		cmd   *exec.Cmd
+		pidfd int
+	}
+	children := make([]child, 0, len(m.Workers))
+	signalAll := func() {
+		for _, c := range children {
+			unix.PidfdSendSignal(c.pidfd, unix.SIGKILL, nil, 0)
+		}
+	}
+	closeAll := func() {
+		for _, c := range children {
+			unix.Close(c.pidfd)
+		}
+	}
+	defer closeAll()
+	var startErr error
+	for i, w := range m.Workers {
+		if e := ctx.Err(); e != nil {
+			startErr = e
+			break
+		}
+		args := []string{"--threads", strconv.Itoa(w.Threads), "--duration", strconv.FormatFloat(float64(w.DurationMillis)/1000, byte(102), 3, 64), "--wait-file", barrier, "--output", filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))}
+		cmd := exec.Command("/proc/self/fd/3", args...)
+		cmd.ExtraFiles = []*os.File{f, lease}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+		if e := cmd.Start(); e != nil {
+			startErr = e
+			break
+		}
+		fd, e := unix.PidfdOpen(cmd.Process.Pid, 0)
+		if e != nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+			startErr = e
+			break
+		}
+		children = append(children, child{cmd, fd})
+	}
+	if startErr == nil {
+		// Legacy matrix gives all processes 500 ms to reach the shared barrier.
+		timer := time.NewTimer(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			startErr = ctx.Err()
+		case <-timer.C:
+		}
+	}
+	if startErr == nil {
+		if e := ctx.Err(); e != nil {
+			startErr = e
+		} else {
+			marker, e := os.OpenFile(barrier, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if e != nil {
+				startErr = e
+			} else {
+				startErr = marker.Sync()
+				if e = marker.Close(); startErr == nil {
+					startErr = e
+				}
+			}
+		}
+	}
+	if startErr != nil {
+		signalAll()
+		for _, c := range children {
+			c.cmd.Wait()
+		}
+		return startErr
+	}
+	done := make(chan error, len(children))
+	for _, c := range children {
+		go func(c child) { done <- c.cmd.Wait() }(c)
+	}
+	var result error
+	for range children {
+		select {
+		case e := <-done:
+			if e != nil && result == nil {
+				result = e
+				signalAll()
+			}
+		case <-ctx.Done():
+			if result == nil {
+				result = ctx.Err()
+			}
+			signalAll()
+			<-done
+		}
+	}
+	if e := ctx.Err(); e != nil && result == nil {
+		result = e
+	}
+	if err := os.Remove(barrier); err != nil && result == nil {
+		result = err
+	}
+	return result
+}
+
+// The shared inode is never unlinked or explicitly unlocked; child processes
+// inherit the open-file description, so a crash cannot release it early.
+func acquireWorkers(dir string) (*os.File, error) {
+	fd, err := unix.Open(filepath.Join(dir, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), "worker lease")
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// WorkersGone returns true only after a separate open can acquire the stable
+// lease. It does not remove the inode. The attempt directory must be trusted.
+func WorkersGone(dir string) (bool, error) {
+	f, err := acquireWorkers(dir)
+	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, f.Close()
+}
