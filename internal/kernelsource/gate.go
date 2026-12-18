@@ -71,29 +71,37 @@ func Load(path string) (Pin, error) {
 			return Default(), nil
 		}
 	}
+	return readPinFile(path)
+}
+
+func readPinFile(path string) (Pin, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return Pin{}, err
 	}
 	var fields map[string]any
-	if err = yaml.Unmarshal(raw, &fields); err != nil {
+	if err := yaml.Unmarshal(raw, &fields); err != nil {
 		return Pin{}, err
 	}
 	if len(fields) == 0 {
 		return Pin{}, errors.New("empty pinned source data")
 	}
 	var p Pin
-	if err = yaml.Unmarshal(raw, &p); err != nil {
+	if err := yaml.Unmarshal(raw, &p); err != nil {
 		return Pin{}, err
 	}
 	return p, nil
 }
 
-func interfaceParts(item Interface) (string, string, *regexp.Regexp, error) {
+func interfaceParts(item Interface) (identifier, filename string, compiled *regexp.Regexp, resultErr error) {
 	id := item.ID
 	if id == "" {
 		id = item.Name
 	}
+	return parseInterfaceFile(item, id)
+}
+
+func parseInterfaceFile(item Interface, id string) (identifier, filename string, compiled *regexp.Regexp, resultErr error) {
 	name := item.File
 	if name == "" {
 		name = item.Path
@@ -152,6 +160,10 @@ func Check(ctx context.Context, root string, p Pin) []string {
 			issues = append(issues, err.Error())
 		}
 	}
+	return checkSourceTree(ctx, root, p, issues)
+}
+
+func checkSourceTree(ctx context.Context, root string, p Pin, issues []string) []string {
 	if root == "" {
 		return issues
 	}
@@ -194,7 +206,12 @@ func gitHead(ctx context.Context, root string) (string, error) {
 	if bounded.Err() != nil {
 		return "", bounded.Err()
 	}
-	data, err := os.ReadFile(filepath.Join(root, ".git", "HEAD"))
+	gitDir, err := os.OpenRoot(filepath.Join(root, ".git"))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = gitDir.Close() }()
+	data, err := gitDir.ReadFile("HEAD")
 	if err != nil {
 		return "", err
 	}
@@ -204,11 +221,11 @@ func gitHead(ctx context.Context, root string) (string, error) {
 		if !strings.HasPrefix(ref, "refs/") || strings.Contains(ref, "..") || filepath.Clean(ref) != ref {
 			return "", errors.New("invalid Git ref")
 		}
-		data, err = os.ReadFile(filepath.Join(root, ".git", ref))
+		data, err = gitDir.ReadFile(ref)
 		if err == nil {
 			head = strings.TrimSpace(string(data))
 		} else {
-			packed, e := os.ReadFile(filepath.Join(root, ".git", "packed-refs"))
+			packed, e := gitDir.ReadFile("packed-refs")
 			if e != nil {
 				return "", e
 			}
