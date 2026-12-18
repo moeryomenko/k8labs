@@ -40,7 +40,7 @@ func containers(t *testing.T, data string) []map[string]any {
 func TestRealWorkloads(t *testing.T) {
 	for _, name := range []string{"nginx.yaml", "mixed-http-ffmpeg.yaml", "ffmpeg.yaml", "postgres.yaml", "stress-ng.yaml"} {
 		t.Run(name, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join("../../research/linux-sched/workloads", name))
+			data, err := os.ReadFile(filepath.Join("..", "..", "research", "linux-sched", "workloads", name))
 			if err != nil {
 				t.Fatal(err)
 			}

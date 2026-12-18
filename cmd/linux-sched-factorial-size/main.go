@@ -214,7 +214,8 @@ func build(data []byte) (map[string]any, error) {
 			return nil
 		}
 		for _, arm := range arms {
-			if throttle {
+			switch {
+			case throttle:
 				policy := modeLimited
 				if !policies[policy] {
 					policy = ""
@@ -225,13 +226,13 @@ func build(data []byte) (map[string]any, error) {
 				if err := add(arm, policy, "throttling", false); err != nil {
 					return nil, err
 				}
-			} else if policies["limited"] && policies["unlimited"] && control["limited"] != nil && control["unlimited"] != nil {
+			case policies[modeLimited] && policies[unlimitedLabel] && control[modeLimited] != nil && control[unlimitedLabel] != nil:
 				if g[arm][modeLimited] != nil && g[arm][unlimitedLabel] != nil {
 					if err := add(arm, modeLimited, "performance_interaction", true); err != nil {
 						return nil, err
 					}
 				}
-			} else {
+			default:
 				p := []string{}
 				for policy := range g[arm] {
 					p = append(p, policy)
@@ -285,10 +286,10 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	data = append(data, '\n')
-	if err = os.MkdirAll(filepath.Dir(*output), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(*output), 0o755); err != nil {
 		return err
 	}
-	if err = evidencefile.Publish(*output, data, *in); err != nil {
+	if err := evidencefile.Publish(*output, data, *in); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %s\n", *output)

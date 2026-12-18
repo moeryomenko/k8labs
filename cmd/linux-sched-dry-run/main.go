@@ -10,8 +10,6 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 )
 
-var workloads = []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
-
 func analyze(injected bool) (analysis.FactorialResult, error) {
 	raw := syntheticgen.LinuxRows(injected, false)
 	rows := make([]analysis.FactorialRow, 0, len(raw))
@@ -21,6 +19,7 @@ func analyze(injected bool) (analysis.FactorialResult, error) {
 	return analysis.AnalyzeFactorial(rows)
 }
 func check() error {
+	workloads := []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
 	null, err := analyze(false)
 	if err != nil {
 		return err
@@ -28,7 +27,8 @@ func check() error {
 	if len(null.Verdicts) == 0 {
 		return fmt.Errorf("null data produced no verdicts")
 	}
-	for _, v := range null.Verdicts {
+	for i := range null.Verdicts {
+		v := &null.Verdicts[i]
 		if v.Decision == regressionLabel || v.Decision == "improvement" {
 			return fmt.Errorf("null data produced an effect")
 		}
@@ -43,7 +43,8 @@ func check() error {
 		return err
 	}
 	seen := map[string]bool{}
-	for _, v := range injected.Verdicts {
+	for i := range injected.Verdicts {
+		v := &injected.Verdicts[i]
 		if v.Decision != regressionLabel && v.Decision != "improvement" {
 			continue
 		}

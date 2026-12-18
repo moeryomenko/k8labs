@@ -107,7 +107,8 @@ func run(args []string, out io.Writer) error {
 	var csvout bytes.Buffer
 	w := csv.NewWriter(&csvout)
 	_ = w.Write([]string{"scope", workloadLabel, fieldMetric, schedulerLabel, "blocks", "geometric_mean_ratio", "ci_low", "ci_high", "bootstrap_low", "bootstrap_high", "decision", "effect", "descriptive", "contrast", "policy", "family"})
-	for _, v := range result.Verdicts {
+	for i := range result.Verdicts {
+		v := &result.Verdicts[i]
 		var policy any
 		if v.Policy != "" {
 			policy = v.Policy
@@ -132,7 +133,7 @@ func run(args []string, out io.Writer) error {
 		_ = w.Write([]string{"historical-unverified", v.Workload, v.Metric, v.Scheduler, strconv.Itoa(v.Blocks), fmt.Sprintf("%.6f", v.Ratio), lo, hi, bl, bh, v.Decision, fmt.Sprintf("%.2f", v.Effect), desc, v.Contrast, v.Policy, v.Family})
 	}
 	w.Flush()
-	if err = w.Error(); err != nil {
+	if err := w.Error(); err != nil {
 		return err
 	}
 	summary := map[string]any{"schema_version": 2, "scope": "historical-unverified", "control_scheduler": "eevdf", "performance_effect": .05, "throttle_effect": .1, "practical_effect": .05, "descriptive_workloads": []string{}, "min_blocks_for_verdict": 3, "primary_contrasts": 55, "families": map[string]int{"scheduler_unlimited": 25, "quota_interaction": 10, "throttling": 20}, "quota_capable_schedulers": []string{"scx_lavd", "scx_mavd"}, "policies": []string{"unlimited", "limited"}, "multiplicity": "holm step-down within each pre-registered family", "bootstrap_resamples": 10000, "bootstrap_seed": 20261015, "power": .9, "alpha": .05, "verdicts": values, "skipped": result.Skipped}
@@ -141,7 +142,7 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	raw = append(raw, '\n')
-	if err = os.MkdirAll(*output, 0755); err != nil {
+	if err := os.MkdirAll(*output, 0o755); err != nil {
 		return err
 	}
 	if *sample != "" {
@@ -159,10 +160,10 @@ func run(args []string, out io.Writer) error {
 			}
 		}
 	}
-	if err = evidencefile.Publish(filepath.Join(*output, "summary.csv"), csvout.Bytes(), *blocks); err != nil {
+	if err := evidencefile.Publish(filepath.Join(*output, "summary.csv"), csvout.Bytes(), *blocks); err != nil {
 		return err
 	}
-	if err = evidencefile.Publish(filepath.Join(*output, "summary.json"), raw, *blocks); err != nil {
+	if err := evidencefile.Publish(filepath.Join(*output, "summary.json"), raw, *blocks); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "wrote %d historical-unverified verdicts to %s\n", len(values), *output)

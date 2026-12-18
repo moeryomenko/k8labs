@@ -24,7 +24,7 @@ func TestHistoricalGolden(t *testing.T) {
 	if x.Ratio != 1.203198 || *x.Low != 1.117084 || *x.High != 1.295952 || *x.BootLow != 1.168317 || *x.BootHigh != 1.242424 || x.Decision != "inconclusive" {
 		t.Fatalf("%+v", x)
 	}
-	v, _, err = analyze(g, map[[2]string]int{{"http", "throughput_rps"}: 12})
+	v, _, err = analyze(g, map[[2]string]int{{httpWorkload, throughputRPSField}: 12})
 	if err != nil || v[0].Decision != "incomplete" || v[0].Low != nil {
 		t.Fatal(v, err)
 	}
@@ -34,7 +34,7 @@ func TestDirectionsAndSafety(t *testing.T) {
 		metric, workload string
 		value            int
 		want             string
-	}{{"throughput_rps", "http", 120, "improvement"}, {"latency_p99_ms", "http", 75, "improvement"}, {"throughput_rps", "http", 80, "regression"}, {"latency_p99_ms", "mixed-http-ffmpeg", 40, "descriptive"}} {
+	}{{throughputRPSField, httpWorkload, 120, improvementLabel}, {fieldLatencyP99Ms, httpWorkload, 75, improvementLabel}, {throughputRPSField, httpWorkload, 80, "regression"}, {fieldLatencyP99Ms, "mixed-http-ffmpeg", 40, "descriptive"}} {
 		var b strings.Builder
 		b.WriteString("block_id,scheduler,workload,metric,value\n")
 		for i := 1; i <= 3; i++ {
@@ -74,7 +74,7 @@ func TestCLI(t *testing.T) {
 func TestFrozenCounts(t *testing.T) {
 	good := `{"schema_version":1,"scenarios":[{"scenario":"http","metric":"m","confirmatory_blocks":12},{"scenario":"mixed","metric":"m","descriptive":true,"confirmatory_blocks":null}]}`
 	r, err := requiredCounts([]byte(good))
-	if err != nil || r[[2]string{"http", "m"}] != 12 {
+	if err != nil || r[[2]string{httpWorkload, "m"}] != 12 {
 		t.Fatal(r, err)
 	}
 	for _, bad := range []string{`{}`, `{"schema_version":1,"scenarios":[{"scenario":"http","metric":"m","confirmatory_blocks":null}]}`, `{"schema_version":1,"scenarios":[{"scenario":"http","metric":"m","confirmatory_blocks":-1}]}`} {
@@ -140,7 +140,7 @@ func TestHistoricalLatencyGolden(t *testing.T) {
 	if v[0].Ratio != 1.016951 || *v[0].Low != .986992 || *v[0].High != 1.04782 || *v[0].BootLow != .995041 || *v[0].BootHigh != 1.037869 || v[0].Decision != "equivalent" {
 		t.Fatal(v[0])
 	}
-	if v[1].Ratio != 1.37244 || *v[1].Low != 1.316291 || *v[1].High != 1.430985 || *v[1].BootLow != 1.333098 || *v[1].BootHigh != 1.412443 || v[1].Decision != "improvement" {
+	if v[1].Ratio != 1.37244 || *v[1].Low != 1.316291 || *v[1].High != 1.430985 || *v[1].BootLow != 1.333098 || *v[1].BootHigh != 1.412443 || v[1].Decision != improvementLabel {
 		t.Fatal(v[1])
 	}
 }
