@@ -20,9 +20,9 @@ func TestHostPlanWaitsForNetworkAndNoopOnRepeat(t *testing.T) {
 	var writes []string
 	makeUnit := func(kind UnitKind) UnitAction {
 		return UnitAction{Kind: kind, Key: string(kind), Expected: owner, Journal: ownership.Store{Path: filepath.Join(dir, string(kind)+".json")}, Systemctl: "/usr/bin/systemctl", Owner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Read: func(context.Context) (ServiceState, error) {
-			state := "inactive"
+			state := inactiveState
 			if active[kind] {
-				state = "active"
+				state = statusActive
 			}
 			return ServiceState{LoadState: "loaded", ActiveState: state}, nil
 		}, Ready: func(context.Context) (bool, error) {

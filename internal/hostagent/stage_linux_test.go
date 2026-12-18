@@ -49,7 +49,7 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 	fence := &fakeFence{}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	images := []Image{{Name: "k8labs-base.qcow2", Source: image, SHA256: digest}, {Name: "k8labs-custom-kernel.qcow2", Source: custom, SHA256: customDigest}}
+	images := []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: digest}, {Name: "k8labs-custom-kernel.qcow2", Source: custom, SHA256: customDigest}}
 	paths, err := Stage(ctx, root, Input{Images: images, FirmwareSource: fw, FirmwareSHA256: fwHash}, fence)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"k8labs-base.qcow2", "k8labs-custom-kernel.qcow2"} {
+	for _, name := range []string{k8labsBaseQcow2File, "k8labs-custom-kernel.qcow2"} {
 		if !strings.Contains(string(manifest), "/host-state/images/"+name) {
 			t.Fatalf("missing staged image %s", name)
 		}
@@ -75,7 +75,7 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 	if err = agent.VerifyStaged(ctx, paths.State); err == nil {
 		t.Fatal("tampered image accepted")
 	}
-	if _, err = Stage(ctx, root, Input{Images: []Image{{Name: "k8labs-base.qcow2", Source: image, SHA256: digest}}, FirmwareSource: fw, FirmwareSHA256: fwHash}, fence); err == nil {
+	if _, err = Stage(ctx, root, Input{Images: []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: digest}}, FirmwareSource: fw, FirmwareSHA256: fwHash}, fence); err == nil {
 		t.Fatal("overwrote state")
 	}
 }

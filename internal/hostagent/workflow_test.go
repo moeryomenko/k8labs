@@ -33,7 +33,7 @@ func (r *recordingInstall) record(name string) error {
 	}
 	return nil
 }
-func (r *recordingInstall) Check(context.Context, InstallPlan) error { return r.record("check") }
+func (r *recordingInstall) Check(context.Context, InstallPlan) error { return r.record(commandCheck) }
 func (r *recordingInstall) Credentials(context.Context, InstallPlan) error {
 	return r.record("credentials")
 }
@@ -64,7 +64,7 @@ func TestInstallWorkflowWithInjectedBackend(t *testing.T) {
 	if err := Install(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"check", "credentials", "check", "stage", "check", "publish", "check"}
+	want := []string{commandCheck, "credentials", commandCheck, "stage", commandCheck, "publish", commandCheck}
 	if !reflect.DeepEqual(backend.calls, want) {
 		t.Fatalf("calls %v", backend.calls)
 	}
@@ -72,7 +72,7 @@ func TestInstallWorkflowWithInjectedBackend(t *testing.T) {
 	if err := Start(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
-	startWant := []string{"check", "reload", "check", "restart", "check", "observe", "check"}
+	startWant := []string{commandCheck, "reload", commandCheck, "restart", commandCheck, "observe", commandCheck}
 	if !reflect.DeepEqual(backend.calls, startWant) {
 		t.Fatalf("start calls %v", backend.calls)
 	}
@@ -91,8 +91,8 @@ func TestInstallWorkflowWithInjectedBackend(t *testing.T) {
 	if err := Install(context.Background(), plan, backend); err == nil || len(backend.calls) != 0 {
 		t.Fatal("unbounded install accepted")
 	}
-	backend = &recordingInstall{fail: "check"}
-	if err := Install(ctx, plan, backend); err == nil || !reflect.DeepEqual(backend.calls, []string{"check"}) {
+	backend = &recordingInstall{fail: commandCheck}
+	if err := Install(ctx, plan, backend); err == nil || !reflect.DeepEqual(backend.calls, []string{commandCheck}) {
 		t.Fatal("precondition failure did not stop effects")
 	}
 	cancelled, stop := context.WithCancel(ctx)

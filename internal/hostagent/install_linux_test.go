@@ -24,7 +24,7 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	creds, err := NewCertificates("192.0.2.2", time.Now())
+	creds, err := NewCertificates(exampleHostIP, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend, err := NewFilesystemBackend(FilesystemInputs{Quadlet: quadlet, Lock: lock, TLS: creds, SSHPrivate: private, SSHPublic: public, Artifacts: Input{Images: []Image{{Name: "k8labs-base.qcow2", Source: image, SHA256: imageHash}}, FirmwareSource: firmware, FirmwareSHA256: firmwareHash}, Clock: time.Now}, &unitGuard{})
+	backend, err := NewFilesystemBackend(FilesystemInputs{Quadlet: quadlet, Lock: lock, TLS: creds, SSHPrivate: private, SSHPublic: public, Artifacts: Input{Images: []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: imageHash}}, FirmwareSource: firmware, FirmwareSHA256: firmwareHash}, Clock: time.Now}, &unitGuard{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partial, err := NewFilesystemBackend(FilesystemInputs{Quadlet: quadlet, Lock: lock, TLS: creds, SSHPrivate: private, SSHPublic: public, Artifacts: Input{Images: []Image{{Name: "k8labs-base.qcow2", Source: image, SHA256: imageHash}}, FirmwareSource: firmware, FirmwareSHA256: strings.Repeat("0", 64)}, Clock: time.Now}, &unitGuard{})
+	partial, err := NewFilesystemBackend(FilesystemInputs{Quadlet: quadlet, Lock: lock, TLS: creds, SSHPrivate: private, SSHPublic: public, Artifacts: Input{Images: []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: imageHash}}, FirmwareSource: firmware, FirmwareSHA256: strings.Repeat("0", 64)}, Clock: time.Now}, &unitGuard{})
 	if err != nil {
 		t.Fatal(err)
 	}

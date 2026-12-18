@@ -68,7 +68,7 @@ func (u UnitAction) inspect(ctx context.Context) (ownership.Identity, ServiceSta
 		return zero, state, errors.New("unit not loaded")
 	}
 	switch state.ActiveState {
-	case "active", "inactive", "failed", "activating":
+	case statusActive, inactiveState, statusFailed, "activating":
 	default:
 		return zero, state, errors.New("unknown unit state")
 	}
@@ -115,13 +115,13 @@ func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-	if state.ActiveState == "failed" {
+	if state.ActiveState == statusFailed {
 		return reconcile.Result{}, errors.New("unit is failed; explicit recovery required")
 	}
 	if state.ActiveState == "activating" {
 		return reconcile.Result{RequeueAfter: time.Second}, nil
 	}
-	if state.ActiveState == "active" {
+	if state.ActiveState == statusActive {
 		ready, e := u.Ready(ctx)
 		if e != nil {
 			return reconcile.Result{}, e
@@ -136,7 +136,7 @@ func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 		if e != nil {
 			return id, false, nil, e
 		}
-		if state.ActiveState != "active" {
+		if state.ActiveState != statusActive {
 			return id, false, json.RawMessage(`{"state":"inactive"}`), nil
 		}
 		ready, e := u.Ready(ctx)
@@ -146,7 +146,7 @@ func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 		if e != nil {
 			return nil, e
 		}
-		if state.ActiveState != "inactive" {
+		if state.ActiveState != inactiveState {
 			return nil, errors.New("unit precondition changed")
 		}
 		if e = u.command(ctx, true); e != nil {
@@ -186,10 +186,10 @@ func (r unitRecovery) Inspect(ctx context.Context, rec ownership.Record) (owners
 	if err != nil {
 		return id, false, nil, err
 	}
-	if state.ActiveState != "active" && state.ActiveState != "inactive" {
+	if state.ActiveState != statusActive && state.ActiveState != inactiveState {
 		return id, false, nil, errors.New("unit transition uncertain")
 	}
-	active := state.ActiveState == "active"
+	active := state.ActiveState == statusActive
 	return id, !active, json.RawMessage(fmt.Sprintf(`{"state":%q}`, state.ActiveState)), nil
 }
 func (r unitRecovery) Restore(ctx context.Context, rec ownership.Record, _ string) error {
@@ -197,7 +197,7 @@ func (r unitRecovery) Restore(ctx context.Context, rec ownership.Record, _ strin
 	if err != nil {
 		return err
 	}
-	if state.ActiveState != "active" {
+	if state.ActiveState != statusActive {
 		return errors.New("unit changed during restore")
 	}
 	return r.u.command(ctx, false)

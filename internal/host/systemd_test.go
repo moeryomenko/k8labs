@@ -17,7 +17,7 @@ func TestInspectAgentReadOnly(t *testing.T) {
 		return execx.Result{Stdout: []byte("LoadState=loaded\nActiveState=active\nSubState=running\n")}, nil
 	}
 	state, err := InspectAgent(context.Background(), runner, "/usr/bin/systemctl", nil)
-	if err != nil || state.ActiveState != "active" {
+	if err != nil || state.ActiveState != statusActive {
 		t.Fatalf("state=%v err=%v", state, err)
 	}
 	bad := func(context.Context, execx.Request) (execx.Result, error) {

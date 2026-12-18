@@ -26,7 +26,7 @@ func (f *failAtFence) Check(context.Context) error {
 
 func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 	now := time.Now()
-	old, err := NewCertificates("192.0.2.2", now)
+	old, err := NewCertificates(exampleHostIP, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,10 +40,10 @@ func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := PublishCredentials(ctx, parent, old, "192.0.2.2", now, &fakeFence{}); err != nil {
+	if _, err := PublishCredentials(ctx, parent, old, exampleHostIP, now, &fakeFence{}); err != nil {
 		t.Fatal(err)
 	}
-	result, err := PublishServerRotation(ctx, parent, "192.0.2.2", "192.0.2.3", old, updated, now, &fakeFence{})
+	result, err := PublishServerRotation(ctx, parent, exampleHostIP, "192.0.2.3", old, updated, now, &fakeFence{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,10 +56,10 @@ func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 		t.Fatal("previous certificate not retained")
 	}
 	inspected, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{})
-	if err != nil || phase != "exchanged" || inspected != result {
+	if err != nil || phase != statusExchanged || inspected != result {
 		t.Fatalf("inspect: %+v %q %v", inspected, phase, err)
 	}
-	if _, err := PublishServerRotation(ctx, parent, "192.0.2.2", "192.0.2.3", old, updated, now, &fakeFence{}); err == nil {
+	if _, err := PublishServerRotation(ctx, parent, exampleHostIP, "192.0.2.3", old, updated, now, &fakeFence{}); err == nil {
 		t.Fatal("stale current identity accepted")
 	}
 	if _, _, err := InspectServerRotation(ctx, parent, "../escape", old, updated, &fakeFence{}); err == nil {
@@ -76,7 +76,7 @@ func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 	if err := unix.Close(fd); err != nil {
 		t.Fatal(err)
 	}
-	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != "staged" {
+	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != statusStaged {
 		t.Fatalf("inspect staged: %s %v", phase, err)
 	}
 	if err := FinalizeServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil {
@@ -92,7 +92,7 @@ func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 
 func TestRotationReportsExchangeWhenFenceIsLost(t *testing.T) {
 	now := time.Now()
-	old, err := NewCertificates("192.0.2.2", now)
+	old, err := NewCertificates(exampleHostIP, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,17 +106,17 @@ func TestRotationReportsExchangeWhenFenceIsLost(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := PublishCredentials(ctx, parent, old, "192.0.2.2", now, &fakeFence{}); err != nil {
+	if _, err := PublishCredentials(ctx, parent, old, exampleHostIP, now, &fakeFence{}); err != nil {
 		t.Fatal(err)
 	}
-	result, err := PublishServerRotation(ctx, parent, "192.0.2.2", "192.0.2.3", old, updated, now, &failAtFence{failAt: 9})
+	result, err := PublishServerRotation(ctx, parent, exampleHostIP, "192.0.2.3", old, updated, now, &failAtFence{failAt: 9})
 	if err == nil || result.Current == "" || result.Previous == "" || result.Journal == "" {
 		t.Fatalf("exchange uncertainty lost: %+v %v", result, err)
 	}
 	if _, err := os.Stat(filepath.Join(result.Previous, "server.key")); err != nil {
 		t.Fatal("previous credentials not retained", err)
 	}
-	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != "exchanged" {
+	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != statusExchanged {
 		t.Fatalf("inspect after lost fence: %s %v", phase, err)
 	}
 	if err := FinalizeServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &failAtFence{failAt: 3}); err == nil {

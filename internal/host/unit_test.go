@@ -19,9 +19,9 @@ func TestGuardedUnitLifecycleAndSharedDependency(t *testing.T) {
 	writes, waits := 0, 0
 	journal := ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}
 	unit := UnitAction{Kind: K8netd, Key: "unit-op", Expected: owner, Journal: journal, Systemctl: "/usr/bin/systemctl", Owner: func(context.Context) (ownership.Identity, error) { return actual, nil }, Read: func(context.Context) (ServiceState, error) {
-		state := "inactive"
+		state := inactiveState
 		if active {
-			state = "active"
+			state = statusActive
 		}
 		return ServiceState{LoadState: "loaded", ActiveState: state}, nil
 	}, Ready: func(context.Context) (bool, error) { return ready, nil }, Guard: func(_ context.Context, start bool) error {

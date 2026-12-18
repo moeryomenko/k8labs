@@ -38,7 +38,7 @@ func (b *SystemdBackend) run(ctx context.Context, plan InstallPlan, args ...stri
 	if err := b.Check(ctx, plan); err != nil {
 		return err
 	}
-	return b.runner.Run(ctx, append([]string{"--user"}, args...))
+	return b.runner.Run(ctx, append([]string{userFlag}, args...))
 }
 func (b *SystemdBackend) Reload(ctx context.Context, plan InstallPlan) error {
 	return b.run(ctx, plan, "daemon-reload")

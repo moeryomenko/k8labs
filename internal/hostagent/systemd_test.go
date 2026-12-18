@@ -33,7 +33,7 @@ func (g *unitGuard) Check(ctx context.Context, plan InstallPlan) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if plan.Address != "192.0.2.2" || plan.Unit == "" {
+	if plan.Address != exampleHostIP || plan.Unit == "" {
 		return errors.New("wrong unit")
 	}
 	g.calls++
@@ -51,11 +51,11 @@ func TestSystemdBackendWithInjectedRunner(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	plan := InstallPlan{Address: "192.0.2.2", Unit: "fixture"}
+	plan := InstallPlan{Address: exampleHostIP, Unit: "fixture"}
 	if err := Start(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
-	want := [][]string{{"--user", "daemon-reload"}, {"--user", "reload-or-restart", "k8labs-hypervisor-agent.service"}, {"--user", "is-active", "--quiet", "k8labs-hypervisor-agent.service"}}
+	want := [][]string{{userFlag, "daemon-reload"}, {userFlag, "reload-or-restart", "k8labs-hypervisor-agent.service"}, {userFlag, "is-active", "--quiet", "k8labs-hypervisor-agent.service"}}
 	if !reflect.DeepEqual(runner.commands, want) {
 		t.Fatalf("commands %v", runner.commands)
 	}

@@ -37,10 +37,10 @@ func (p Plan) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.Obser
 				pending = true
 			}
 		}
-		if state.ActiveState == "failed" {
+		if state.ActiveState == statusFailed {
 			return reconcile.Observation{}, errors.New("failed unit requires recovery")
 		}
-		if state.ActiveState != "active" || pending {
+		if state.ActiveState != statusActive || pending {
 			return reconcile.Observation{Selected: string(u.Kind)}, nil
 		}
 		if u.Ready == nil {

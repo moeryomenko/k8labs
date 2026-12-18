@@ -13,11 +13,11 @@ import (
 
 func TestNewCertificatesMatchAgentIdentities(t *testing.T) {
 	now := time.Now()
-	bundle, err := NewCertificates("192.0.2.2", now)
+	bundle, err := NewCertificates(exampleHostIP, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyCertificates(bundle, "192.0.2.2", now); err != nil {
+	if err := VerifyCertificates(bundle, exampleHostIP, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := VerifyCertificates(bundle, "192.0.2.3", now); err == nil {
@@ -33,15 +33,15 @@ func TestNewCertificatesMatchAgentIdentities(t *testing.T) {
 	if err := VerifyCertificates(rotated, "192.0.2.3", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyCertificates(rotated, "192.0.2.2", now); err == nil {
+	if err := VerifyCertificates(rotated, exampleHostIP, now); err == nil {
 		t.Fatal("rotated server retained old address")
 	}
 	incomplete := bundle
 	incomplete.ManagerKey = nil
-	if err := VerifyCertificates(incomplete, "192.0.2.2", now); err == nil {
+	if err := VerifyCertificates(incomplete, exampleHostIP, now); err == nil {
 		t.Fatal("accepted incomplete key pair")
 	}
-	if err := VerifyCertificates(bundle, "192.0.2.2", now.AddDate(2, 0, 0)); err == nil {
+	if err := VerifyCertificates(bundle, exampleHostIP, now.AddDate(2, 0, 0)); err == nil {
 		t.Fatal("accepted expired credentials")
 	}
 	if _, err := tls.X509KeyPair(bundle.CACert, bundle.CAKey); err != nil {
@@ -65,7 +65,7 @@ func TestNewCertificatesMatchAgentIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"192.0.2.2", agent.HostAgentServerName} {
+	for _, name := range []string{exampleHostIP, agent.HostAgentServerName} {
 		if _, err := server.Verify(x509.VerifyOptions{Roots: roots, DNSName: name, CurrentTime: now}); err != nil {
 			t.Fatalf("server identity %s: %v", name, err)
 		}
@@ -92,7 +92,7 @@ func TestNewCertificatesRejectsInvalidInputs(t *testing.T) {
 			t.Fatalf("accepted %s", addr)
 		}
 	}
-	if _, err := NewCertificates("192.0.2.2", time.Time{}); err == nil {
+	if _, err := NewCertificates(exampleHostIP, time.Time{}); err == nil {
 		t.Fatal("accepted zero clock")
 	}
 }

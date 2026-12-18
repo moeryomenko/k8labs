@@ -283,10 +283,10 @@ func InspectServerRotation(ctx context.Context, parent, journalName string, old,
 	_, activeNew := checkPublished(fd, "tls", updated)
 	_, stagedOld := checkPublished(fd, previous, old)
 	if activeOld == nil && stagedNew == nil {
-		return result, "staged", nil
+		return result, statusStaged, nil
 	}
 	if activeNew == nil && stagedOld == nil {
-		return result, "exchanged", nil
+		return result, statusExchanged, nil
 	}
 	var previousStat unix.Stat_t
 	if err := unix.Fstatat(fd, previous, &previousStat, unix.AT_SYMLINK_NOFOLLOW); errors.Is(err, unix.ENOENT) {
@@ -337,15 +337,15 @@ func FinalizeServerRotation(ctx context.Context, parent, journalName string, old
 		return errors.New("credential parent changed while opening")
 	}
 	active := old
-	if phase == "exchanged" || phase == "cleanup-pending-new" {
+	if phase == statusExchanged || phase == "cleanup-pending-new" {
 		active = updated
 	}
 	if _, err := checkPublished(fd, "tls", active); err != nil {
 		return err
 	}
-	if phase == "staged" || phase == "exchanged" {
+	if phase == statusStaged || phase == statusExchanged {
 		inactive := old
-		if phase == "staged" {
+		if phase == statusStaged {
 			inactive = updated
 		}
 		if _, err := checkPublished(fd, filepath.Base(result.Previous), inactive); err != nil {
