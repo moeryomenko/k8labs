@@ -75,6 +75,14 @@ func TestPilotSizingUnqualified(t *testing.T) {
 	if report.Status != "UNQUALIFIED" || report.Admissible || len(report.Contrasts) != 16 || report.Contrasts[0].Decision != "pilot descriptive" {
 		t.Fatalf("unexpected descriptive analysis: %+v", report)
 	}
+	summary := filepath.Join(dir, "summary.json")
+	if err := os.WriteFile(summary, out.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := pilotReport([]string{"--summary-json", summary}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
+		t.Fatalf("pilot report: %v %s", err, out.String())
+	}
 	if err := os.Remove(filepath.Join(dir, "metrics.csv")); err != nil {
 		t.Fatal(err)
 	}
