@@ -62,7 +62,7 @@ func load(dir string) (report, error) {
 			return zero, e
 		}
 		var r evidence
-		if e = json.Unmarshal(raw, &r); e != nil {
+		if e := json.Unmarshal(raw, &r); e != nil {
 			return zero, e
 		}
 		if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || seen[r.ID] {

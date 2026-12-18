@@ -19,7 +19,7 @@ func counters(path string) (map[string]uint64, error) {
 		return nil, err
 	}
 	var data map[string]uint64
-	if err = json.Unmarshal(raw, &data); err != nil {
+	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
 	if data == nil {
@@ -40,21 +40,25 @@ func run(args []string, out io.Writer) error {
 	if f.NArg() != 0 || *input == "" {
 		return errors.New("kind and input required")
 	}
-	raw, err := evidencefile.Read(*input, 64<<20)
+	return analyzeEvidence(out, *kind, *input, *before, *after)
+}
+
+func analyzeEvidence(out io.Writer, kind, input, before, after string) error {
+	raw, err := evidencefile.Read(input, 64<<20)
 	if err != nil {
 		return err
 	}
 	var report any
-	switch *kind {
+	switch kind {
 	case "trace":
-		if *before == "" || *after == "" {
+		if before == "" || after == "" {
 			return errors.New("paired cgroup inputs required")
 		}
-		a, e := counters(*before)
+		a, e := counters(before)
 		if e != nil {
 			return e
 		}
-		b, e := counters(*after)
+		b, e := counters(after)
 		if e != nil {
 			return e
 		}

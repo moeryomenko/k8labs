@@ -92,16 +92,8 @@ func report(dir string, out io.Writer) error {
 		}
 		if len(r.Before) > 0 {
 			d := map[string]uint64{}
-			for _, key := range []string{"nr_periods", "nr_throttled", "throttled_usec", "usage_usec"} {
-				a, aok := r.Before[key]
-				z, zok := r.After[key]
-				if !aok || !zok || z < a {
-					return fmt.Errorf("%s: missing or reset %s", r.ID, key)
-				}
-				d[key] = z - a
-			}
-			if d["nr_throttled"] > d["nr_periods"] {
-				return errors.New("throttled periods exceed total")
+			if err := collectCounterDeltas(r, d); err != nil {
+				return err
 			}
 			periods = fmt.Sprintf("%d/%d", d["nr_throttled"], d["nr_periods"])
 			throttled = fmt.Sprintf("%.3f", float64(d["throttled_usec"])/1e6)
@@ -115,6 +107,21 @@ func report(dir string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return e
+}
+
+func collectCounterDeltas(r evidence, d map[string]uint64) error {
+	for _, key := range []string{"nr_periods", "nr_throttled", "throttled_usec", "usage_usec"} {
+		a, aok := r.Before[key]
+		z, zok := r.After[key]
+		if !aok || !zok || z < a {
+			return fmt.Errorf("%s: missing or reset %s", r.ID, key)
+		}
+		d[key] = z - a
+	}
+	if d["nr_throttled"] > d["nr_periods"] {
+		return errors.New("throttled periods exceed total")
+	}
+	return nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase4-report", flag.ContinueOnError)

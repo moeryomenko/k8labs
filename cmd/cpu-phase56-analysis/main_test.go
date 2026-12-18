@@ -15,10 +15,10 @@ func TestOfflineAnalysis(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"--kind", "wrk", "--input", input}, &out); err != nil || !strings.Contains(out.String(), `"latency_p99_ms": 2`) {
+	if err := run([]string{kindFlag, "wrk", inputFlag, input}, &out); err != nil || !strings.Contains(out.String(), `"latency_p99_ms": 2`) {
 		t.Fatal(out.String(), err)
 	}
-	if err := run([]string{"--kind", "trace", "--input", input}, &out); err == nil {
+	if err := run([]string{kindFlag, "trace", inputFlag, input}, &out); err == nil {
 		t.Fatal("accepted unpaired trace")
 	}
 }
@@ -34,7 +34,7 @@ func TestTraceRequiresCompletePairedCounters(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	args := []string{"--kind", "trace", "--input", trace, "--before", before, "--after", after}
+	args := []string{kindFlag, "trace", inputFlag, trace, "--before", before, "--after", after}
 	if err := run(args, &out); err != nil || !strings.Contains(out.String(), `"throttled_share": 0.5`) {
 		t.Fatalf("%s %v", out.String(), err)
 	}
