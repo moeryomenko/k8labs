@@ -1,0 +1,296 @@
+[
+  {
+    "area": "placement",
+    "check": "Exactly 12 latency records. No submission-index requirement.",
+    "expect": "valid",
+    "given": "12 bound and 3 distinct stable PodScheduled=False/Unschedulable UIDs, N_fit=12, only capacity reasons",
+    "id": "P01"
+  },
+  {
+    "area": "placement",
+    "check": "No inference from absence. Reject block.",
+    "expect": "invalid",
+    "given": "One expected UID never appears by deadline",
+    "id": "P02"
+  },
+  {
+    "area": "placement",
+    "check": "Replacement is not evidence for the original Pod.",
+    "expect": "invalid",
+    "given": "Same Pod name, different UID after watch relist",
+    "id": "P03"
+  },
+  {
+    "area": "placement",
+    "check": "Duration 2000 ms. Preserve source, raw times and clock resolution.",
+    "expect": "valid",
+    "given": "Timestamps differ by exactly 2 seconds",
+    "id": "P04"
+  },
+  {
+    "area": "placement",
+    "check": "No artificial floor, no log ratio over zero. Report precision.",
+    "expect": "censored",
+    "given": "Equal second-granularity timestamps",
+    "id": "P05"
+  },
+  {
+    "area": "placement",
+    "check": "Include the empty domain and keep raw evidence.",
+    "expect": "contract-failed",
+    "given": "Counts 2,2,0 over three eligible domains with maxSkew=1, equal starting counts",
+    "id": "P06"
+  },
+  {
+    "area": "placement",
+    "check": "No change to the control-plane config or any label.",
+    "expect": "blocked",
+    "given": "Two eligible workers for the three-worker profile",
+    "id": "P07"
+  },
+  {
+    "area": "placement",
+    "check": "Relist by UID. Require continuous evidence for timing-sensitive outcomes or mark them invalid.",
+    "expect": "conditional",
+    "given": "API watch restarts after resourceVersion expiry",
+    "id": "P08"
+  },
+  {
+    "area": "placement",
+    "check": "Do not start a burst. Restore the original profile.",
+    "expect": "invalid",
+    "given": "A different profile is active after a successful restart",
+    "id": "P09"
+  },
+  {
+    "area": "placement",
+    "check": "Do not count unexpected exclusion as capacity exhaustion.",
+    "expect": "invalid",
+    "given": "15 observed with three unbound due to admission constraints or other unexpected reasons",
+    "id": "P10"
+  },
+  {
+    "area": "suite",
+    "check": "No published complete block.",
+    "expect": "failed",
+    "given": "Exit 0 but no matching executed It or all required specs skipped",
+    "id": "G01"
+  },
+  {
+    "area": "suite",
+    "check": "Persist recovery record and block further mutation.",
+    "expect": "dirty",
+    "given": "Passing measurement with failed cleanup",
+    "id": "G02"
+  },
+  {
+    "area": "suite",
+    "check": "Publish regression unchanged. Do not retry.",
+    "expect": "valid",
+    "given": "Suite result valid, complete observations, statistical regression",
+    "id": "G03"
+  },
+  {
+    "area": "suite",
+    "check": "Fence and reconcile by boot ID and run ID before releasing isolation.",
+    "expect": "interrupted",
+    "given": "Spec timeout while a guest still owns cgroups",
+    "id": "G04"
+  },
+  {
+    "area": "suite",
+    "check": "Reject non-unique or unplanned attempts.",
+    "expect": "failed",
+    "given": "Two attempts or unexpected executed leaf IDs",
+    "id": "G05"
+  },
+  {
+    "area": "suite",
+    "check": "Require a fresh path and matching plan hash, attempt ID and block ID.",
+    "expect": "failed",
+    "given": "A report from an earlier attempt is present",
+    "id": "G06"
+  },
+  {
+    "area": "scheduler",
+    "check": "12 distinct cell directories and observer statuses. Confirmatory N is separately frozen.",
+    "expect": "valid",
+    "given": "Six arms by two policies in a complete quota block",
+    "id": "S01"
+  },
+  {
+    "area": "scheduler",
+    "check": "No fallback to an unlimited confirmatory treatment.",
+    "expect": "blocked",
+    "given": "Runtime cannot honor requested bandwidth on a required quota-capable arm",
+    "id": "S02"
+  },
+  {
+    "area": "scheduler",
+    "check": "Keep diagnostics. No eligible confirmatory block.",
+    "expect": "invalid",
+    "given": "Status incomplete due to event loss in required trace",
+    "id": "S03"
+  },
+  {
+    "area": "scheduler",
+    "check": "Baseline reads back as tasks. Remove only owned cgroups.",
+    "expect": "interrupted",
+    "given": "Enter cgroup-mode experiment with tasks selected, receive SIGINT after mode switch",
+    "id": "S04"
+  },
+  {
+    "area": "scheduler",
+    "check": "No next block on this host until verified recovery.",
+    "expect": "dirty",
+    "given": "Steal campaign ends with host affinity or governor parameters changed",
+    "id": "S05"
+  },
+  {
+    "area": "scheduler",
+    "check": "Reject before a live step. Require valid frozen values actually used by the renderer.",
+    "expect": "blocked",
+    "given": "CPU-limit policy status FAIL or empty sample-size record",
+    "id": "S06"
+  },
+  {
+    "area": "scheduler",
+    "check": "No promotion or silent filtering.",
+    "expect": "rejected",
+    "given": "Pilot or synthetic record inserted into confirmatory analysis",
+    "id": "S07"
+  },
+  {
+    "area": "scheduler",
+    "check": "Preserve original attempt. No mixing arms across attempts. Honor preregistered replacement rule.",
+    "expect": "conditional",
+    "given": "Interrupted arm followed by explicit replacement block",
+    "id": "S08"
+  },
+  {
+    "area": "lifecycle",
+    "check": "No delete, restart or reapply.",
+    "expect": "no-op",
+    "given": "Healthy owned lab with no current snapshot receives plain up",
+    "id": "L01"
+  },
+  {
+    "area": "lifecycle",
+    "check": "No repair, unlink, write or mutation of staging.",
+    "expect": "read-only",
+    "given": "Status concurrent with a staging snapshot",
+    "id": "L02"
+  },
+  {
+    "area": "lifecycle",
+    "check": "No mutation based on name prefix. Require exact identity.",
+    "expect": "blocked",
+    "given": "Target k8labs, foreign live reservation named k8labs-2",
+    "id": "L03"
+  },
+  {
+    "area": "lifecycle",
+    "check": "No publication, deletion, or current-link switch.",
+    "expect": "blocked",
+    "given": "Expected disk missing from declared root-disk scope",
+    "id": "L04"
+  },
+  {
+    "area": "lifecycle",
+    "check": "Both operations share the host and cluster lock protocol.",
+    "expect": "busy",
+    "given": "Second client requests down during a measured run",
+    "id": "L05"
+  },
+  {
+    "area": "lifecycle",
+    "check": "No fresh creation fallback.",
+    "expect": "blocked",
+    "given": "Explicit named snapshot unavailable or corrupt",
+    "id": "L06"
+  },
+  {
+    "area": "lifecycle",
+    "check": "Lookup actual state. Reuse original operation key until outcome is known.",
+    "expect": "reconcile",
+    "given": "Crash after RPC send and before journal acknowledgment",
+    "id": "L07"
+  },
+  {
+    "area": "lifecycle",
+    "check": "Keep the lock inode stable. Never unlock and unlink the common path.",
+    "expect": "exclusive",
+    "given": "Two waiters race a releasing process",
+    "id": "L08"
+  },
+  {
+    "area": "lifecycle",
+    "check": "No claim of full recovery.",
+    "expect": "failed",
+    "given": "Restored management API is ready, workload sentinel is absent",
+    "id": "L09"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Unprotected Sequence continues. Guarded reconciliation makes no downstream write and honors the delay.",
+    "expect": "waiting",
+    "given": "A prerequisite returns a positive RequeueAfter without an error",
+    "id": "R01"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Validation rejects the graph or selection before any effect. An empty result alone is insufficient.",
+    "expect": "blocked",
+    "given": "The plan chooses an unknown action or the graph declares duplicate IDs",
+    "id": "R02"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "No busy loop. Return an explicit stalled status when the goal remains false and no progress or wait was recorded.",
+    "expect": "blocked",
+    "given": "An operation ends with an empty result but no verified progress",
+    "id": "R03"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Use a fresh read and UID or generation preconditions. No apply, patch or delete.",
+    "expect": "blocked",
+    "given": "A stale observation would permit apply but the live API shows another owner",
+    "id": "R04"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "The host-only graph can start from verified local inputs. A ready management API is required before CAPI writes.",
+    "expect": "eligible",
+    "given": "Kind is absent and no kubeconfig exists",
+    "id": "R05"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Reconcile the baseline and preserve the attempt as invalid. Dispatch no second measurement under that attempt.",
+    "expect": "interrupted",
+    "given": "An experiment crashes after recording start and before collecting final evidence",
+    "id": "R06"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Execute the stop graph only after checking authorization and snapshot scope. Do not depend on Finalize.",
+    "expect": "explicit-down",
+    "given": "An object has no deletion timestamp and the goal is down",
+    "id": "R07"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Only the workload configuration records the fixture write. No mutation reaches the management client.",
+    "expect": "isolated",
+    "given": "A workload fixture is created and a management client is also available",
+    "id": "R08"
+  },
+  {
+    "area": "reconciler.io",
+    "check": "Wake immediately, stop issuing new effects, reconcile outstanding intents with a fresh cleanup budget and preserve dirty status on failure.",
+    "expect": "interrupted",
+    "given": "Cancellation arrives during a requeue wait",
+    "id": "R09"
+  }
+]

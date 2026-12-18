@@ -1,0 +1,70 @@
+{
+  "analysis": {
+    "allow_verdict": false,
+    "unit": "paired-burst-block"
+  },
+  "binding": "required",
+  "blocks": [
+    {
+      "id": "b001",
+      "ordered_cells": [
+        {
+          "id": "p01",
+          "profile": "least-allocated"
+        },
+        {
+          "id": "p02",
+          "profile": "most-allocated"
+        }
+      ]
+    }
+  ],
+  "case": "kube-sched/capacity",
+  "claims": [
+    "lab",
+    "workload-cluster",
+    "control-plane-scheduler"
+  ],
+  "format": "k8labs.design/v1",
+  "lock_sha256": "8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af",
+  "metrics": [
+    {
+      "direction": "lower",
+      "name": "creation_to_scheduled_ms",
+      "population": "bound-only",
+      "precision": "record-actual",
+      "source": "pod-condition",
+      "unit": "ms"
+    },
+    {
+      "name": "placement_contract_met",
+      "source": "burst-reducer",
+      "unit": "bool"
+    }
+  ],
+  "ordering": "fixed-control-first/v1",
+  "phase": "smoke",
+  "requirements": {
+    "access": [
+      "scheduler-profile",
+      "pod-watch"
+    ],
+    "control_plane": 1,
+    "eligible_workers": 3,
+    "require_homogeneous_kernel": true,
+    "scheduler": "eevdf",
+    "worker_memory_mib": 4096,
+    "worker_vcpus": 2
+  },
+  "revision": 2,
+  "seed": 20261015,
+  "source_commit": "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed",
+  "workload": {
+    "excess": 3,
+    "kind": "capacity",
+    "request_mcpu": 500,
+    "request_memory_mib": 256,
+    "stability_ms": 10000,
+    "timeout_ms": 120000
+  }
+}
