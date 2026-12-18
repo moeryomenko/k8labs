@@ -65,8 +65,8 @@ func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach A
 			return nil, errors.New("invalid binary digest")
 		}
 		switch spec.Kind {
-		case "cpu", "wakeup", "periodic", "pingpong":
-		case "churn":
+		case fieldCpu, workloadWakeup, modePeriodic, workloadPingpong:
+		case workloadChurn:
 			if _, ok := attach.(DescendantFencer); !ok {
 				return nil, errors.New("churn requires descendant fencing")
 			}
@@ -93,9 +93,9 @@ func (b *LocalBackend) ownedPath(path string) bool {
 
 func (b *LocalBackend) Allows(kind string) bool {
 	switch kind {
-	case "cpu", "wakeup", "periodic", "pingpong":
+	case fieldCpu, workloadWakeup, modePeriodic, workloadPingpong:
 		return true
-	case "churn":
+	case workloadChurn:
 		_, ok := b.attach.(DescendantFencer)
 		return ok
 	}
@@ -133,12 +133,12 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 			if !b.ownedPath(value) {
 				return nil, errors.New("output outside attempt")
 			}
-		case "--wait-file":
+		case waitFileFlag:
 			barrier = value
 			if !b.ownedPath(value) {
 				return nil, errors.New("barrier outside attempt")
 			}
-		case "--threads", "--duration", "--interval-us", "--period-us", "--burn-us", "--rate", "--work-us", "--pin", "--pin-cpu":
+		case valueThreads, durationFlag, "--interval-us", "--period-us", burnUsFlag, "--rate", "--work-us", "--pin", "--pin-cpu":
 			if value == "" || strings.ContainsAny(value, "\x00\r\n") {
 				return nil, errors.New("invalid argument value")
 			}
@@ -146,7 +146,7 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 			return nil, errors.New("unknown workload argument")
 		}
 	}
-	if output == "" || !seen["--wait-file"] {
+	if output == "" || !seen[waitFileFlag] {
 		return nil, errors.New("missing workload output or barrier")
 	}
 	if output == barrier {
@@ -217,7 +217,7 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 		_ = unix.Close(pidfd)
 		return nil, err
 	}
-	p := &localProcess{cmd: cmd, pidfd: pidfd, output: output, done: make(chan struct{}), backend: b, group: group, descendants: kind == "churn"}
+	p := &localProcess{cmd: cmd, pidfd: pidfd, output: output, done: make(chan struct{}), backend: b, group: group, descendants: kind == workloadChurn}
 	b.active++
 	go p.reap()
 	return p, nil

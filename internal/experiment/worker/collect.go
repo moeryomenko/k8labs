@@ -66,7 +66,7 @@ func Collect(row map[string]any, kind string, raw []byte) (map[string]any, error
 		return nil
 	}
 	switch kind {
-	case "cpu":
+	case fieldCpu:
 		iterations, e := integer("iterations")
 		if e != nil {
 			return nil, e
@@ -82,11 +82,11 @@ func Collect(row map[string]any, kind string, raw []byte) (map[string]any, error
 		out["iterations"] = iterations
 		out["iterations_per_s"] = float64(iterations) / elapsed
 		out["cpu_threads"] = threads
-	case "wakeup", "periodic", "pingpong":
+	case workloadWakeup, modePeriodic, workloadPingpong:
 		if e := copyNumbers("samples", "round_trips", "p50_us", "p99_us", "p999_us", "max_us"); e != nil {
 			return nil, e
 		}
-		if kind == "periodic" {
+		if kind == modePeriodic {
 			for _, k := range []string{"iterations", "overruns", "missed_periods"} {
 				n, e := integer(k)
 				if e != nil {
@@ -124,7 +124,7 @@ func Collect(row map[string]any, kind string, raw []byte) (map[string]any, error
 			}
 			out["thread_iters"] = iters
 		}
-		if kind == "pingpong" {
+		if kind == workloadPingpong {
 			for _, k := range []string{"pinned", "failed", "burn_us"} {
 				n, e := integer(k)
 				if e != nil {
@@ -138,7 +138,7 @@ func Collect(row map[string]any, kind string, raw []byte) (map[string]any, error
 			}
 			out["round_trips_per_s"] = n
 		}
-	case "churn":
+	case workloadChurn:
 		if e := copyNumbers("rate", "work_us", "created", "completed", "tasks_per_s", "p50_us", "p99_us", "p999_us", "max_us", "completion_p50_us", "completion_p99_us", "completion_p999_us", "completion_max_us"); e != nil {
 			return nil, e
 		}

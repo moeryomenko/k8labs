@@ -99,7 +99,7 @@ func (a CgroupAttacher) check(ctx context.Context, group string) error {
 		return errors.New("cgroup boot changed")
 	}
 	var state string
-	if json.Unmarshal(v.Value, &state) != nil || state != "present" {
+	if json.Unmarshal(v.Value, &state) != nil || state != statusPresent {
 		return errors.New("owned cgroup is not present")
 	}
 	return nil

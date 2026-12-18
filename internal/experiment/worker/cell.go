@@ -194,7 +194,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 			return errors.New("group boot identity changed")
 		}
 		var state string
-		if json.Unmarshal(o.Value, &state) != nil || state != "absent" {
+		if json.Unmarshal(o.Value, &state) != nil || state != statusAbsent {
 			return errors.New("owned group must be absent before cell")
 		}
 	}

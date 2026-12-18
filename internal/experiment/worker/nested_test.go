@@ -34,7 +34,7 @@ func (f *treeFixture) Create(_ context.Context, n string) error {
 			return errors.New("parent unavailable")
 		}
 	}
-	f.groups[n] = tuning.GroupConfig{Weight: 100, CPUMax: "max 100000"}
+	f.groups[n] = tuning.GroupConfig{Weight: 100, CPUMax: unlimitedCPUQuota}
 	f.events = append(f.events, "create/"+n)
 	return nil
 }
@@ -124,18 +124,18 @@ func TestScopedGovernorTransition(t *testing.T) {
 
 func TestNestedGroupsGovernorAndCanceledRecovery(t *testing.T) {
 	c, base := fixture(t)
-	tree := &treeFixture{parents: map[string]string{"child": "owned"}, groups: map[string]tuning.GroupConfig{}}
+	tree := &treeFixture{parents: map[string]string{childLabel: statusOwned}, groups: map[string]tuning.GroupConfig{}}
 	gov := &fakeGovernor{state: tuning.GovernorConfig{Loaded: true, IntervalMS: 2000, High: 500, Low: 100}}
-	identity := func(context.Context) (ownership.Identity, string, error) { return c.Session.Owner, "boot", nil }
-	c.Session.Env = GroupEnvironment{Base: GovernorEnvironment{Base: base, Driver: gov, Identity: identity}, FS: tree, ConfigFS: tree, Allowed: map[string]bool{"owned": true, "child": true}, Identity: identity}
-	c.Groups = []string{"owned", "child"}
-	c.Configs = map[string]tuning.GroupConfig{"owned": {Weight: 400, CPUMax: "max 100000", Subtree: true}, "child": {Weight: 100, CPUMax: "50000 100000"}}
+	identity := func(context.Context) (ownership.Identity, string, error) { return c.Session.Owner, bootLabel, nil }
+	c.Session.Env = GroupEnvironment{Base: GovernorEnvironment{Base: base, Driver: gov, Identity: identity}, FS: tree, ConfigFS: tree, Allowed: map[string]bool{statusOwned: true, childLabel: true}, Identity: identity}
+	c.Groups = []string{statusOwned, childLabel}
+	c.Configs = map[string]tuning.GroupConfig{statusOwned: {Weight: 400, CPUMax: unlimitedCPUQuota, Subtree: true}, childLabel: {Weight: 100, CPUMax: "50000 100000"}}
 	original := gov.state
 	c.Governor = &tuning.GovernorConfig{Loaded: true, IntervalMS: 1000, High: 600, Low: 200}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	err := c.Run(ctx, func(context.Context, string) error {
-		if !tree.groups["owned"].Subtree || tree.groups["child"].CPUMax != "50000 100000" || gov.state != *c.Governor {
+		if !tree.groups[statusOwned].Subtree || tree.groups[childLabel].CPUMax != "50000 100000" || gov.state != *c.Governor {
 			t.Fatal("fixture not prepared")
 		}
 		cancel()
@@ -155,9 +155,9 @@ func TestNestedGroupsGovernorAndCanceledRecovery(t *testing.T) {
 func TestPartialControllerWriteLeavesDirtyBarrier(t *testing.T) {
 	c, base := fixture(t)
 	tree := &treeFixture{groups: map[string]tuning.GroupConfig{}, partial: true}
-	identity := func(context.Context) (ownership.Identity, string, error) { return c.Session.Owner, "boot", nil }
-	c.Session.Env = GroupEnvironment{Base: base, FS: tree, ConfigFS: tree, Allowed: map[string]bool{"owned": true}, Identity: identity}
-	c.Configs = map[string]tuning.GroupConfig{"owned": {Weight: 400, CPUMax: "max 100000"}}
+	identity := func(context.Context) (ownership.Identity, string, error) { return c.Session.Owner, bootLabel, nil }
+	c.Session.Env = GroupEnvironment{Base: base, FS: tree, ConfigFS: tree, Allowed: map[string]bool{statusOwned: true}, Identity: identity}
+	c.Configs = map[string]tuning.GroupConfig{statusOwned: {Weight: 400, CPUMax: unlimitedCPUQuota}}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	calls := 0

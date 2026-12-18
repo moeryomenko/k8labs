@@ -25,7 +25,7 @@ func (f *fakeSystemSource) Snapshot(context.Context) (SystemSnapshot, error) {
 	}
 	n := uint64(f.reads)
 	v := collector.CPUTimes{Total: n * 100, Idle: n * 20, Steal: n * 10}
-	preferred := "0-1"
+	preferred := firstCPUSet
 	if f.reads > 1 {
 		preferred = "0"
 	}
@@ -43,7 +43,7 @@ func TestSystemSamplerWindowAndTransitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out["steal_pct_total"] != 10.0 || out["preferred_changes"] != 1 || out["preferred_first"] != "0-1" || out["preferred_last"] != "0" {
+	if out["steal_pct_total"] != 10.0 || out["preferred_changes"] != 1 || out["preferred_first"] != firstCPUSet || out["preferred_last"] != "0" {
 		t.Fatal(out)
 	}
 }

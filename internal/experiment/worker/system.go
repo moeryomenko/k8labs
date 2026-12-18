@@ -204,7 +204,7 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 	}
 	perCPU := make([]map[string]any, 0, len(delta.PerCPU))
 	for _, v := range delta.PerCPU {
-		perCPU = append(perCPU, map[string]any{"cpu": v.CPU, "steal_pct": v.StealPct})
+		perCPU = append(perCPU, map[string]any{fieldCpu: v.CPU, "steal_pct": v.StealPct})
 	}
 	out := map[string]any{"samples": len(samples), "sample_elapsed_s": elapsed, "steal_pct_total": delta.StealPctTotal, "steal_pct_busy": delta.StealPctBusy, "steal_pct_max_cpu": delta.StealPctMaxCPU, "ctxt": delta.ContextSwitches, "ctxt_per_s": float64(delta.ContextSwitches) / elapsed, "per_cpu_steal": perCPU, "psi_some_avg10_max": maxPressure, "preferred_first": first.value.Preferred, "preferred_last": last.value.Preferred, "preferred_changes": changes, "preferred_transitions": transitions}
 	if first.value.PreferredSupported {

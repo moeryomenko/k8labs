@@ -178,7 +178,7 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 		var schedulerBefore *SchedulerCounters
 		var schedulerProcess SchedulerCounterProcess
 		for i, workload := range b.Workloads {
-			if workload.Kind != "pingpong" || counters == nil {
+			if workload.Kind != workloadPingpong || counters == nil {
 				continue
 			}
 			if schedulerProcess != nil {

@@ -7,23 +7,23 @@ import (
 )
 
 func TestWorkloadCommands(t *testing.T) {
-	base := Workload{Binary: "/tmp/cpu", Output: "/tmp/out", LoadBarrier: "/tmp/load", ProbeBarrier: "/tmp/probe", Threads: 2, Duration: 8, Warmup: 2, CPUs: 2}
-	base.Kind = "cpu"
+	base := Workload{Binary: tmpCpuPath, Output: valueTmpOut, LoadBarrier: valueTmpLoad, ProbeBarrier: "/tmp/probe", Threads: 2, Duration: 8, Warmup: 2, CPUs: 2}
+	base.Kind = fieldCpu
 	got, err := base.Command()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/tmp/cpu", "--threads", "2", "--duration", "10.5", "--wait-file", "/tmp/load", "--output", "/tmp/out"}
+	want := []string{tmpCpuPath, valueThreads, "2", durationFlag, "10.5", waitFileFlag, valueTmpLoad, "--output", valueTmpOut}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v", got)
 	}
-	base.Kind = "periodic"
+	base.Kind = modePeriodic
 	base.PeriodUS = 2000
 	base.BurnUS = 200
 	if _, err = base.Command(); err != nil {
 		t.Fatal(err)
 	}
-	base.Kind = "pingpong"
+	base.Kind = workloadPingpong
 	got, err = base.Command()
 	if err != nil || !containsPair(got, "--pin", "1") {
 		t.Fatalf("%v %v", got, err)
@@ -44,24 +44,24 @@ func containsPair(args []string, k, v string) bool {
 
 func TestCollectWorkloadObservations(t *testing.T) {
 	row := map[string]any{"elapsed_s": 2.0}
-	got, err := Collect(row, "cpu", []byte(`{"iterations":100,"threads":2}`))
+	got, err := Collect(row, fieldCpu, []byte(`{"iterations":100,"threads":2}`))
 	if err != nil || got["iterations_per_s"] != 50.0 || got["cpu_threads"] != int64(2) {
 		t.Fatalf("%v %v", got, err)
 	}
-	got, err = Collect(row, "periodic", []byte(`{"samples":9,"missed_periods":1,"thread_cv":0.25,"thread_iters":[1,2],"p99_us":100}`))
+	got, err = Collect(row, modePeriodic, []byte(`{"samples":9,"missed_periods":1,"thread_cv":0.25,"thread_iters":[1,2],"p99_us":100}`))
 	if err != nil || got["missed_period_rate_pct"] != 10.0 {
 		t.Fatalf("%v %v", got, err)
 	}
-	got, err = Collect(row, "pingpong", []byte(`{"round_trips_per_s":6250,"pinned":1,"failed":0}`))
+	got, err = Collect(row, workloadPingpong, []byte(`{"round_trips_per_s":6250,"pinned":1,"failed":0}`))
 	if err != nil || got["round_trips_per_s"] != 6250.0 {
 		t.Fatalf("%v %v", got, err)
 	}
-	got, err = Collect(row, "churn", []byte(`{"tasks_per_s":200,"completion_p99_us":10}`))
+	got, err = Collect(row, workloadChurn, []byte(`{"tasks_per_s":200,"completion_p99_us":10}`))
 	if err != nil || got["tasks_per_s"] != 200.0 {
 		t.Fatalf("%v %v", got, err)
 	}
 	for _, bad := range []string{`{"iterations":-1}`, `{"iterations":1.5}`, `{"iterations":1} garbage`, `null`} {
-		if _, err = Collect(row, "cpu", []byte(bad)); err == nil {
+		if _, err = Collect(row, fieldCpu, []byte(bad)); err == nil {
 			t.Fatalf("accepted %s", bad)
 		}
 	}

@@ -56,18 +56,18 @@ func TestReviewedChurnStopsThreadsAndVerifiesDescendants(t *testing.T) {
 		t.Fatal(err)
 	}
 	attacher := &fakeDescendantAttacher{}
-	backend, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: "churn", SHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}}, attacher)
+	backend, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: workloadChurn, SHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}}, attacher)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	w := Workload{Kind: "churn", Binary: binary, Output: filepath.Join(root, "out"), LoadBarrier: filepath.Join(root, "load"), ProbeBarrier: filepath.Join(root, "probe"), Rate: 100, WorkUS: 300000, Duration: 2, CPUs: 1}
+	w := Workload{Kind: workloadChurn, Binary: binary, Output: filepath.Join(root, "out"), LoadBarrier: filepath.Join(root, "load"), ProbeBarrier: filepath.Join(root, "probe"), Rate: 100, WorkUS: 300000, Duration: 2, CPUs: 1}
 	args, err := w.Command()
 	if err != nil {
 		t.Fatal(err)
 	}
-	proc, err := backend.Start(ctx, "owned", "churn", args)
+	proc, err := backend.Start(ctx, statusOwned, workloadChurn, args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func (f *cancelAttacher) Attach(ctx context.Context, group string, pid int) erro
 }
 
 func (f *fakeAttacher) Attach(_ context.Context, group string, pid int) error {
-	if group != "owned" || pid <= 0 {
+	if group != statusOwned || pid <= 0 {
 		return fmt.Errorf("invalid attachment")
 	}
 	f.count++
@@ -140,7 +140,7 @@ func TestLocalRejectsUnapprovedAndSymlinkInputs(t *testing.T) {
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("not an executable")))
 	attacher := &fakeAttacher{}
-	b, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: "cpu", SHA256: digest}, link: {Kind: "cpu", SHA256: digest}}, attacher)
+	b, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: fieldCpu, SHA256: digest}, link: {Kind: fieldCpu, SHA256: digest}}, attacher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,42 +151,42 @@ func TestLocalRejectsUnapprovedAndSymlinkInputs(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	args := []string{link, "--duration", "1", "--wait-file", filepath.Join(root, "load"), "--output", filepath.Join(root, "out")}
-	if _, err = b.Start(ctx, "owned", "cpu", args); err == nil || attacher.count != 0 {
+	args := []string{link, durationFlag, "1", waitFileFlag, filepath.Join(root, "load"), "--output", filepath.Join(root, "out")}
+	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {
 		t.Fatal("symlink accepted")
 	}
 	args[0] = "/unapproved"
-	if _, err = b.Start(ctx, "owned", "cpu", args); err == nil || attacher.count != 0 {
+	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {
 		t.Fatal("unapproved binary accepted")
 	}
 	args[0] = binary
-	if _, err = b.Start(ctx, "owned", "wakeup", args); err == nil || attacher.count != 0 {
+	if _, err = b.Start(ctx, statusOwned, workloadWakeup, args); err == nil || attacher.count != 0 {
 		t.Fatal("wrong approved workload kind accepted")
 	}
 	barrier := filepath.Join(root, "load")
 	if err = os.WriteFile(barrier, []byte("stale"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = b.Start(ctx, "owned", "cpu", args); err == nil || attacher.count != 0 {
+	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {
 		t.Fatal("stale barrier accepted")
 	}
 	if err = os.Remove(barrier); err != nil {
 		t.Fatal(err)
 	}
 	args[len(args)-1] = barrier
-	if _, err = b.Start(ctx, "owned", "cpu", args); err == nil || attacher.count != 0 {
+	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {
 		t.Fatal("identical output and barrier accepted")
 	}
 	args[len(args)-1] = filepath.Join(root, ".workers.lock")
-	if _, err = b.Start(ctx, "owned", "cpu", args); err == nil || attacher.count != 0 {
+	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {
 		t.Fatal("reserved output accepted")
 	}
 	args[len(args)-1] = filepath.Join(root, "out")
 	args[4] = filepath.Join(root, ".workers.lock")
-	if _, err = b.Start(ctx, "owned", "cpu", args); err == nil || attacher.count != 0 {
+	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {
 		t.Fatal("reserved barrier accepted")
 	}
-	if b.Allows("churn") {
+	if b.Allows(workloadChurn) {
 		t.Fatal("descendant-spawning workload allowed")
 	}
 }
@@ -209,11 +209,11 @@ func TestLocalReviewedCPUProcesses(t *testing.T) {
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
 	attacher := &fakeAttacher{}
-	backend, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: "cpu", SHA256: digest}}, attacher)
+	backend, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: fieldCpu, SHA256: digest}}, attacher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := Workload{Kind: "cpu", Binary: binary, Output: filepath.Join(root, "one.json"), LoadBarrier: filepath.Join(root, "load"), ProbeBarrier: filepath.Join(root, "probe"), Threads: 1, Duration: .1, CPUs: 2}
+	w := Workload{Kind: fieldCpu, Binary: binary, Output: filepath.Join(root, "one.json"), LoadBarrier: filepath.Join(root, "load"), ProbeBarrier: filepath.Join(root, "probe"), Threads: 1, Duration: .1, CPUs: 2}
 	second := w
 	second.Output = filepath.Join(root, "two.json")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -254,11 +254,11 @@ func TestLocalCancellationStopsProcessAndReleasesFence(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	attacher := &cancelAttacher{cancel: cancel}
-	backend, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: "cpu", SHA256: digest}}, attacher)
+	backend, err := NewLocalBackend(root, map[string]ApprovedWorkload{binary: {Kind: fieldCpu, SHA256: digest}}, attacher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := Workload{Kind: "cpu", Binary: binary, Output: filepath.Join(root, "out.json"), LoadBarrier: filepath.Join(root, "load"), ProbeBarrier: filepath.Join(root, "probe"), Threads: 1, Duration: 2, CPUs: 2}
+	w := Workload{Kind: fieldCpu, Binary: binary, Output: filepath.Join(root, "out.json"), LoadBarrier: filepath.Join(root, "load"), ProbeBarrier: filepath.Join(root, "probe"), Threads: 1, Duration: 2, CPUs: 2}
 	_, err = (Batch{Cell: cell, Backend: backend, Workloads: []Workload{w}}).RunMeasured(ctx, &fakeCounters{})
 	if !errors.Is(err, context.Canceled) || !env.fenced || attacher.count != 1 {
 		t.Fatalf("error=%v fenced=%v attach=%d", err, env.fenced, attacher.count)

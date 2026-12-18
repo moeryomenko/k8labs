@@ -86,9 +86,9 @@ func (g GroupEnvironment) Inspect(ctx context.Context, r tuning.Resource) (tunin
 		}
 		return tuning.Observed{Owner: owner, BootID: boot, Value: value}, nil
 	}
-	state := "absent"
+	state := statusAbsent
 	if present {
-		state = "present"
+		state = statusPresent
 	}
 	value, _ := json.Marshal(state)
 	return tuning.Observed{Owner: owner, BootID: boot, Value: value}, nil
@@ -129,9 +129,9 @@ func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, nex
 		return errors.New("group precondition changed")
 	}
 	switch {
-	case before == "absent" && after == "present":
+	case before == statusAbsent && after == statusPresent:
 		err = g.FS.Create(ctx, r.Name)
-	case before == "present" && after == "absent":
+	case before == statusPresent && after == statusAbsent:
 		err = g.FS.Remove(ctx, r.Name)
 	default:
 		return errors.New("unsupported group transition")
@@ -347,7 +347,7 @@ func configAt(dir int) (tuning.GroupConfig, error) {
 		return c, err
 	}
 	for _, x := range strings.Fields(subtree) {
-		if x == "cpu" {
+		if x == fieldCpu {
 			c.Subtree = true
 		}
 	}

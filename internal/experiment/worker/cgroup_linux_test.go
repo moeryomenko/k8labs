@@ -25,13 +25,13 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 	}
 	c.Session.BootID = id.BootID
 	// This test environment reports the current boot without touching cgroupfs.
-	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "owned"}] = json.RawMessage(`"present"`)
-	delete(env.values, tuning.Resource{Kind: tuning.Cgroup, Name: "other"})
+	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: statusOwned}] = json.RawMessage(`"present"`)
+	delete(env.values, tuning.Resource{Kind: tuning.Cgroup, Name: otherLabel})
 	wrapped := &bootEnvironment{fakeEnvironment: env, boot: id.BootID}
 	c.Session.Env = wrapped
 	root := t.TempDir()
-	group := filepath.Join(root, "owned")
-	other := filepath.Join(root, "other")
+	group := filepath.Join(root, statusOwned)
+	other := filepath.Join(root, otherLabel)
 	for _, p := range []string{group, other} {
 		if err = os.Mkdir(p, 0700); err != nil {
 			t.Fatal(err)
@@ -44,12 +44,12 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 		}
 	}
 	a := CgroupAttacher{Root: root, Session: c.Session, VerifyScope: func(_ context.Context, gotRoot, gotGroup string) error {
-		if gotRoot != root || gotGroup != "owned" {
+		if gotRoot != root || gotGroup != statusOwned {
 			return errors.New("outside owned scope")
 		}
 		return nil
 	}}
-	if err = a.Attach(context.Background(), "owned", os.Getpid()); err != nil {
+	if err = a.Attach(context.Background(), statusOwned, os.Getpid()); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(group, "cgroup.procs"))
@@ -60,17 +60,17 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 	if err != nil || len(raw) != 0 {
 		t.Fatal("unrelated group changed")
 	}
-	if err = a.Attach(context.Background(), "other", os.Getpid()); err == nil {
+	if err = a.Attach(context.Background(), otherLabel, os.Getpid()); err == nil {
 		t.Fatal("unowned state accepted")
 	}
-	before, err := a.ReadCounters(context.Background(), "owned")
+	before, err := a.ReadCounters(context.Background(), statusOwned)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(group, "cpu.stat"), []byte("usage_usec 16\nuser_usec 11\nsystem_usec 5\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	after, err := a.ReadCounters(context.Background(), "owned")
+	after, err := a.ReadCounters(context.Background(), statusOwned)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +85,9 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 
 func TestNestedDescendantFenceWithTemporaryFiles(t *testing.T) {
 	c, env := fixture(t)
-	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "child"}] = json.RawMessage(`"present"`)
+	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: childLabel}] = json.RawMessage(`"present"`)
 	root := t.TempDir()
-	dir := filepath.Join(root, "owned", "child")
+	dir := filepath.Join(root, statusOwned, childLabel)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -103,19 +103,19 @@ func TestNestedDescendantFenceWithTemporaryFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(other, "cgroup.kill"), []byte("0"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	a := CgroupAttacher{Root: root, Session: c.Session, Parents: map[string]string{"child": "owned"}, VerifyScope: func(_ context.Context, r, n string) error {
-		if r != root || (n != "owned" && n != "child") {
+	a := CgroupAttacher{Root: root, Session: c.Session, Parents: map[string]string{childLabel: statusOwned}, VerifyScope: func(_ context.Context, r, n string) error {
+		if r != root || (n != statusOwned && n != childLabel) {
 			return errors.New("outside scope")
 		}
 		return nil
 	}}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	empty, err := a.GroupEmpty(ctx, "child")
+	empty, err := a.GroupEmpty(ctx, childLabel)
 	if err != nil || !empty {
 		t.Fatal(empty, err)
 	}
-	if err = a.FenceGroup(ctx, "child"); err != nil {
+	if err = a.FenceGroup(ctx, childLabel); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "cgroup.kill"))
@@ -126,7 +126,7 @@ func TestNestedDescendantFenceWithTemporaryFiles(t *testing.T) {
 	if err != nil || string(b) != "0" {
 		t.Fatal("unrelated group changed")
 	}
-	if err = a.FenceGroup(context.Background(), "child"); err == nil {
+	if err = a.FenceGroup(context.Background(), childLabel); err == nil {
 		t.Fatal("unbounded fence accepted")
 	}
 }

@@ -43,7 +43,7 @@ func (p *fakeProcess) Stop(context.Context) error {
 	return nil
 }
 func workload() Workload {
-	return Workload{Kind: "cpu", Binary: "/tmp/cpu", Output: "/tmp/out", LoadBarrier: "/tmp/load", ProbeBarrier: "/tmp/probe", Threads: 1, Duration: 2, CPUs: 2}
+	return Workload{Kind: fieldCpu, Binary: tmpCpuPath, Output: valueTmpOut, LoadBarrier: valueTmpLoad, ProbeBarrier: "/tmp/probe", Threads: 1, Duration: 2, CPUs: 2}
 }
 func TestBatchLifecycle(t *testing.T) {
 	cell, env := fixture(t)
@@ -51,12 +51,12 @@ func TestBatchLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	second := workload()
-	second.Output = "/tmp/out2"
+	second.Output = tmpOut2Path
 	rows, err := (Batch{Cell: cell, Backend: backend, Workloads: []Workload{workload(), second}}).Run(ctx)
 	if err != nil || len(rows) != 2 || rows[0]["iterations_per_s"] != 50.0 || !env.fenced {
 		t.Fatalf("rows=%v err=%v", rows, err)
 	}
-	want := []string{"start-owned", "start-owned", "release-/tmp/load", "release-/tmp/probe", "wait-owned", "wait-owned", "stop-owned", "stop-owned"}
+	want := []string{startOwnedLabel, startOwnedLabel, "release-/tmp/load", "release-/tmp/probe", "wait-owned", "wait-owned", valueStopOwned, valueStopOwned}
 	if !reflect.DeepEqual(backend.events, want) {
 		t.Fatalf("events %v", backend.events)
 	}
@@ -67,9 +67,9 @@ func TestBatchStartFailureStopsAndRestores(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	second := workload()
-	second.Output = "/tmp/out2"
+	second.Output = tmpOut2Path
 	_, err := (Batch{Cell: cell, Backend: backend, Workloads: []Workload{workload(), second}}).Run(ctx)
-	if err == nil || !env.fenced || !reflect.DeepEqual(backend.events, []string{"start-owned", "start-owned", "stop-owned"}) {
+	if err == nil || !env.fenced || !reflect.DeepEqual(backend.events, []string{startOwnedLabel, startOwnedLabel, valueStopOwned}) {
 		t.Fatalf("events %v err %v", backend.events, err)
 	}
 }
@@ -80,7 +80,7 @@ type fakeCounters struct {
 }
 
 func (f *fakeCounters) ReadCounters(_ context.Context, group string) (tuning.CPUStat, error) {
-	if group != "owned" {
+	if group != statusOwned {
 		return nil, errors.New("wrong group")
 	}
 	f.calls++
@@ -118,11 +118,11 @@ func TestMeasuredBatchReadsCountersAndRejectsReset(t *testing.T) {
 
 func TestBatchOwnsAndRestoresMultipleFlatGroups(t *testing.T) {
 	cell, env := fixture(t)
-	cell.Groups = []string{"owned", "second"}
-	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "second"}] = json.RawMessage(`"absent"`)
+	cell.Groups = []string{statusOwned, secondLabel}
+	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: secondLabel}] = json.RawMessage(`"absent"`)
 	first, second := workload(), workload()
-	second.Output = "/tmp/out2"
-	second.Group = "second"
+	second.Output = tmpOut2Path
+	second.Group = secondLabel
 	backend := &fakeBackend{}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -130,10 +130,10 @@ func TestBatchOwnsAndRestoresMultipleFlatGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 || rows[0]["group"] != "owned" || rows[1]["group"] != "second" || string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "second"}]) != `"absent"` {
+	if len(rows) != 2 || rows[0]["group"] != statusOwned || rows[1]["group"] != secondLabel || string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: secondLabel}]) != `"absent"` {
 		t.Fatalf("rows=%v state=%v", rows, env.values)
 	}
-	if !reflect.DeepEqual(backend.events[:2], []string{"start-owned", "start-second"}) {
+	if !reflect.DeepEqual(backend.events[:2], []string{startOwnedLabel, "start-second"}) {
 		t.Fatalf("events %v", backend.events)
 	}
 }
@@ -147,13 +147,13 @@ func (m *multiCounters) ReadCounters(_ context.Context, group string) (tuning.CP
 }
 func TestMeasuredMultiGroupCounters(t *testing.T) {
 	cell, env := fixture(t)
-	cell.Groups = []string{"owned", "second"}
-	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "second"}] = json.RawMessage(`"absent"`)
+	cell.Groups = []string{statusOwned, secondLabel}
+	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: secondLabel}] = json.RawMessage(`"absent"`)
 	first, second := workload(), workload()
 	first.Duration = .01
 	second.Duration = .01
-	second.Output = "/tmp/out2"
-	second.Group = "second"
+	second.Output = tmpOut2Path
+	second.Group = secondLabel
 	counters := &multiCounters{calls: map[string]int{}}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -161,7 +161,7 @@ func TestMeasuredMultiGroupCounters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.GroupCounters["owned"]["usage_usec"] != 10 || report.GroupCounters["second"]["usage_usec"] != 10 || counters.calls["owned"] != 2 || counters.calls["second"] != 2 {
+	if report.GroupCounters[statusOwned]["usage_usec"] != 10 || report.GroupCounters[secondLabel]["usage_usec"] != 10 || counters.calls[statusOwned] != 2 || counters.calls[secondLabel] != 2 {
 		t.Fatalf("report=%v calls=%v", report, counters.calls)
 	}
 }

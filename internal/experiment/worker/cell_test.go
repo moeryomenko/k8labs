@@ -26,7 +26,7 @@ func (f *fakeEnvironment) Inspect(_ context.Context, r tuning.Resource) (tuning.
 	if !ok {
 		return tuning.Observed{}, errors.New("unknown resource")
 	}
-	return tuning.Observed{Owner: f.owner, BootID: "boot", Value: v}, nil
+	return tuning.Observed{Owner: f.owner, BootID: bootLabel, Value: v}, nil
 }
 func (f *fakeEnvironment) Write(_ context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
 	if string(f.values[r]) != string(old) {
@@ -45,9 +45,9 @@ func fixture(t *testing.T) (Cell, *fakeEnvironment) {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: "node", Generation: 1}
-	env := &fakeEnvironment{owner: owner, values: map[tuning.Resource]json.RawMessage{{Kind: tuning.Mode}: json.RawMessage(`"tasks"`), {Kind: tuning.Cgroup, Name: "owned"}: json.RawMessage(`"absent"`), {Kind: tuning.Cgroup, Name: "other"}: json.RawMessage(`"present"`)}}
-	return Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(dir, "journal")}, Env: env, Owner: owner, BootID: "boot"}, LeaseDir: dir, MarkerDir: dir, Node: "node", RunID: "run", ID: "cell", Mode: "smp", Group: "owned", CleanupTimeout: time.Second}, env
+	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: nodeLabel, Generation: 1}
+	env := &fakeEnvironment{owner: owner, values: map[tuning.Resource]json.RawMessage{{Kind: tuning.Mode}: json.RawMessage(`"tasks"`), {Kind: tuning.Cgroup, Name: statusOwned}: json.RawMessage(`"absent"`), {Kind: tuning.Cgroup, Name: otherLabel}: json.RawMessage(`"present"`)}}
+	return Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(dir, "journal")}, Env: env, Owner: owner, BootID: bootLabel}, LeaseDir: dir, MarkerDir: dir, Node: nodeLabel, RunID: "run", ID: "cell", Mode: "smp", Group: statusOwned, CleanupTimeout: time.Second}, env
 }
 func TestCanceledDispatchRestoresAndCannotReplay(t *testing.T) {
 	c, env := fixture(t)
@@ -65,7 +65,7 @@ func TestCanceledDispatchRestoresAndCannotReplay(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error %v", err)
 	}
-	if !env.fenced || string(env.values[tuning.Resource{Kind: tuning.Mode}]) != `"tasks"` || string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "owned"}]) != `"absent"` || string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "other"}]) != `"present"` {
+	if !env.fenced || string(env.values[tuning.Resource{Kind: tuning.Mode}]) != `"tasks"` || string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: statusOwned}]) != `"absent"` || string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: otherLabel}]) != `"present"` {
 		t.Fatal("fixture not restored")
 	}
 	ctx2, stop := context.WithTimeout(context.Background(), time.Second)
@@ -103,7 +103,7 @@ func TestExistingMarkerAndBadPathsBeforeEffects(t *testing.T) {
 	if err := c.Run(ctx, func(context.Context, string) error { return nil }); err == nil || env.fenced {
 		t.Fatal("existing marker caused effects")
 	}
-	c.ID = "other"
+	c.ID = otherLabel
 	c.LeaseDir = filepath.Join(c.LeaseDir, "..", filepath.Base(c.LeaseDir))
 	c.LeaseDir += "/.."
 	if err := c.Run(ctx, func(context.Context, string) error { return nil }); err == nil || env.fenced {
@@ -112,7 +112,7 @@ func TestExistingMarkerAndBadPathsBeforeEffects(t *testing.T) {
 }
 
 func TestMissingEnvironmentAndBootBeforeEffects(t *testing.T) {
-	for _, which := range []string{"nil-env", "typed-nil-env", "boot"} {
+	for _, which := range []string{"nil-env", "typed-nil-env", bootLabel} {
 		t.Run(which, func(t *testing.T) {
 			c, env := fixture(t)
 			switch which {
@@ -121,7 +121,7 @@ func TestMissingEnvironmentAndBootBeforeEffects(t *testing.T) {
 			case "typed-nil-env":
 				var f *fakeEnvironment
 				c.Session.Env = f
-			case "boot":
+			case bootLabel:
 				c.Session.BootID = ""
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -151,7 +151,7 @@ func TestInvalidModeBeforeEffects(t *testing.T) {
 
 func TestExistingGroupIsNotAdopted(t *testing.T) {
 	c, env := fixture(t)
-	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: "owned"}] = json.RawMessage(`"present"`)
+	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: statusOwned}] = json.RawMessage(`"present"`)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := c.Run(ctx, func(context.Context, string) error { return nil }); err == nil || env.fenced || string(env.values[tuning.Resource{Kind: tuning.Mode}]) != `"tasks"` {

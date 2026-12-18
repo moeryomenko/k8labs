@@ -19,8 +19,8 @@ func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: "node", Generation: 1}
-	boot := "boot"
+	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: nodeLabel, Generation: 1}
+	boot := bootLabel
 	s := LinuxSystemSource{Root: root, StatPath: "stat", PressurePath: "pressure", PreferredPath: "preferred", ExpectedOwner: owner, ExpectedBoot: boot, Identity: func(context.Context) (ownership.Identity, string, error) { return owner, boot, nil }, Verify: func(_ context.Context, r string) error {
 		if r != root {
 			return errors.New("wrong root")
@@ -28,7 +28,7 @@ func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 		return nil
 	}}
 	got, err := s.Snapshot(context.Background())
-	if err != nil || got.Preferred != "0-1" || got.Pressure != 1 || got.Stat.ContextSwitches != 10 {
+	if err != nil || got.Preferred != firstCPUSet || got.Pressure != 1 || got.Stat.ContextSwitches != 10 {
 		t.Fatal(got, err)
 	}
 	if err = os.Remove(filepath.Join(root, "preferred")); err != nil {
@@ -40,7 +40,7 @@ func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 	if _, err = s.Snapshot(context.Background()); err == nil {
 		t.Fatal("symlink accepted")
 	}
-	boot = "other"
+	boot = otherLabel
 	if _, err = s.Snapshot(context.Background()); err == nil {
 		t.Fatal("boot drift accepted")
 	}
