@@ -46,47 +46,8 @@ die() {
 
 # Resolve each source through the immutable artifact lock and reject manifest
 # drift before any cache check or download.
-ARTIFACT_VALUES="$(python3 - "${MANIFEST_FILE}" "${LOCK_FILE}" "${REPO_ROOT}" <<'PY'
-import sys
-from pathlib import Path
+ARTIFACT_VALUES="$(go -C "${REPO_ROOT}" run ./cmd/artifact-values sysext "${MANIFEST_FILE}" "${LOCK_FILE}")" || die "unable to resolve locked extension artifacts from ${MANIFEST_FILE} and ${LOCK_FILE}"
 
-import yaml
-
-sys.path.insert(0, str(Path(sys.argv[3]) / "scripts"))
-from lock import load_lock
-
-manifest = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
-lock = load_lock(Path(sys.argv[2]))
-entries = {item["name"]: item for item in manifest["sysexts"]}
-artifacts = {
-    item["id"]: item
-    for item in lock["artifacts"] + lock["guest_upgrade_artifacts"]
-}
-required = ("kubelet", "cri-o", "crun", "cni", "etcd", "kubernetes-cp", "perfetto")
-values = [manifest["settings"]["kernel_version"]]
-for name in required:
-    entry = entries.get(name)
-    if not isinstance(entry, dict):
-        raise SystemExit(f"extension manifest is missing sysext {name}")
-    sources = entry.get("sources")
-    if not isinstance(sources, list) or len(sources) != 1 or not isinstance(sources[0], dict):
-        raise SystemExit(f"{name} must have exactly one locked source")
-    source = sources[0]
-    artifact_id = source.get("artifact_id")
-    artifact = artifacts.get(artifact_id)
-    if artifact is None:
-        raise SystemExit(f"{name} source references an unknown lock artifact: {artifact_id!r}")
-    version = entry.get("version")
-    if artifact.get("version") != version:
-        raise SystemExit(f"{name} manifest version does not match artifact {artifact_id}")
-    if source.get("url") != artifact.get("url"):
-        raise SystemExit(f"{name} manifest URL does not match artifact {artifact_id}")
-    values.extend((version, artifact["sha256"], artifact["url"]))
-if any(not isinstance(value, str) or not value for value in values):
-    raise SystemExit("extension manifest or artifact lock contains an empty value")
-print("|".join(values))
-PY
-)" || die "unable to resolve locked extension artifacts from ${MANIFEST_FILE} and ${LOCK_FILE}"
 previous_ifs=$IFS
 IFS='|'
 read -r KERNEL_VERSION \
@@ -207,6 +168,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# Preview must not create per-sysext lock directories.
+if [ "$dry_run" -eq 1 ]; then sequential=1; fi
 requested="$*"  # empty = all
 
 # ---------------------------------------------------------------------------
@@ -225,6 +188,7 @@ download_file() {
         return 0
     fi
 
+    [ "${OFFLINE:-0}" != 1 ] || die "offline cache miss for ${desc}"
     mkdir -p "$(dirname "$dest")"
     temporary="$(mktemp "$(dirname "$dest")/.$(basename "$dest").XXXXXX")" || die "unable to create temporary file for ${desc}"
 
@@ -273,6 +237,7 @@ download_archive() {
         return 0
     fi
 
+    [ "${OFFLINE:-0}" != 1 ] || die "offline cache miss for ${desc}"
     mkdir -p "$(dirname "$tmpfile")"
     temporary="$(mktemp "$(dirname "$tmpfile")/.$(basename "$tmpfile").XXXXXX")" || die "unable to create temporary archive for ${desc}"
 
