@@ -18,7 +18,8 @@ func FactorialSVG(r analysis.FactorialResult) ([]byte, error) {
 		return nil, errors.New("invalid plot size")
 	}
 	maxAbs := 0.05
-	for _, v := range r.Verdicts {
+	for verdictIndex := range r.Verdicts {
+		v := &r.Verdicts[verdictIndex]
 		if v.Ratio <= 0 || v.CILow <= 0 || v.CIHigh <= 0 || math.IsNaN(v.Ratio) || math.IsNaN(v.CILow) || math.IsNaN(v.CIHigh) || math.IsInf(v.Ratio, 0) || math.IsInf(v.CILow, 0) || math.IsInf(v.CIHigh, 0) || v.CILow > v.Ratio || v.Ratio > v.CIHigh {
 			return nil, errors.New("invalid ratio interval")
 		}
@@ -48,7 +49,8 @@ func FactorialSVG(r analysis.FactorialResult) ([]byte, error) {
 		fmt.Fprintf(&b, `<text x="%d" y="71" text-anchor="middle" font-family="sans-serif" font-size="10">%s</text>`, t.x, html.EscapeString(tick(t.value)))
 	}
 	fmt.Fprintf(&b, `<text x="1020" y="71" text-anchor="end" font-family="sans-serif" font-size="10">ratio</text><line x1="700" y1="78" x2="700" y2="%d" stroke="#888"/>`, height-20)
-	for i, v := range r.Verdicts {
+	for i := range r.Verdicts {
+		v := &r.Verdicts[i]
 		y := 95 + i*24
 		policy := v.Policy
 		if policy == "" {

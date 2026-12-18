@@ -88,6 +88,10 @@ func Preview(root string) ([]Candidate, error) {
 	if err != nil {
 		return nil, err
 	}
+	return collectPreviewCandidates(root, entries)
+}
+
+func collectPreviewCandidates(root string, entries []os.DirEntry) ([]Candidate, error) {
 	var candidates []Candidate
 	for _, entry := range entries {
 		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "attempt-") {
