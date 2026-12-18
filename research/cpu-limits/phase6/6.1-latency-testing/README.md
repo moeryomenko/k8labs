@@ -1,5 +1,11 @@
 # Phase 6.1: Latency Testing Under CPU Throttling
 
+> Current Go commands and limitations: [Phase 4–6 Go tools](../../phase4/GO-TOOLS.md). Commands run from the repository root; the material below describes historical experiments, not authorization for live execution.
+
+Both `run-nginx-latency-test.sh` and its `-containerized` variant now print an
+offline Phase 6 plan; neither invokes Kubernetes. The separate Phase 7 Go load
+generator is limited to loopback targets and does not qualify a pod campaign.
+
 **Status:** not run as designed (wrk2 panics on this cluster). The same question
 was answered by Phase 7.1 and Phase 7.4 with measured data; that evidence is
 reproduced below and replaces the projections that previously stood here.
@@ -15,7 +21,7 @@ reproduced below and replaces the projections that previously stood here.
 Evidence: `evidence/phase7/real-apps/nginx-throttling-20261026T191420Z.json`
 
 nginx serving a 14 KiB page on a 4-vCPU node (`7.3.0-k8labs`), offered a fixed
-rate by a Python client (`phase7/lib/loadgen.py`, `--no-keepalive`), because
+rate by a Python client (`the Phase 7 load generator`, `--no-keepalive`), because
 wrk2 panics on this cluster.
 
 | CPU limit | Throughput | p50 | p99 | Throttled periods |
