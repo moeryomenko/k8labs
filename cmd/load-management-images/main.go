@@ -36,7 +36,7 @@ func normalizeImageID(raw string) (string, error) {
 	return "sha256:" + value, nil
 }
 
-func normalized(reference string) (string, string, error) {
+func normalized(reference string) (repositoryName, digest string, resultErr error) {
 	repository, hash, ok := strings.Cut(reference, "@sha256:")
 	if !ok || len(hash) != 64 {
 		return "", "", errors.New("invalid image reference")
@@ -55,24 +55,8 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 		return fmt.Errorf("verified image cache required: %s", strings.Join(problems, "; "))
 	}
 	requested := map[string]bool{}
-	for _, id := range ids {
-		requested[id] = true
-	}
-	if len(ids) == 0 {
-		for _, image := range inv.Images {
-			requested[image.ID] = true
-		}
-	}
-	for id := range requested {
-		found := false
-		for _, image := range inv.Images {
-			if image.ID == id {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("unknown locked OCI image: %s", id)
-		}
+	if err := selectRequestedImages(inv, ids, requested); err != nil {
+		return err
 	}
 	if execute == nil {
 		return errors.New("missing image command runner")
@@ -89,7 +73,7 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 		if _, err = execute(ctx, "skopeo", "copy", "oci:"+layout+":"+image.ID, "containers-storage:"+reference); err != nil {
 			return err
 		}
-		out, err := execute(ctx, "podman", "image", "inspect", "--format", "{{json .RepoDigests}}", reference)
+		out, err := execute(ctx, "podman", commandImage, "inspect", "--format", "{{json .RepoDigests}}", reference)
 		if err != nil {
 			return err
 		}
@@ -114,7 +98,7 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 			}
 			staging += "-" + hex.EncodeToString(nonce[:])
 			// Never replace an unrelated existing staging tag.
-			_, existsErr := execute(ctx, "podman", "image", "exists", staging)
+			_, existsErr := execute(ctx, "podman", commandImage, "exists", staging)
 			if existsErr == nil {
 				return fmt.Errorf("staging tag already exists: %s", staging)
 			}
@@ -122,7 +106,7 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 			if !errors.As(existsErr, &code) || code.ExitCode() != 1 {
 				return fmt.Errorf("cannot check staging tag: %w", existsErr)
 			}
-			idBytes, e := execute(ctx, "podman", "image", "inspect", "--format", "{{.Id}}", reference)
+			idBytes, e := execute(ctx, "podman", commandImage, "inspect", "--format", "{{.Id}}", reference)
 			if e != nil {
 				return e
 			}
@@ -135,7 +119,7 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 			}
 			_, loadErr := execute(ctx, "kind", "load", "docker-image", "--name", kind, staging)
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			observed, inspectErr := execute(cleanup, "podman", "image", "inspect", "--format", "{{.Id}}", staging)
+			observed, inspectErr := execute(cleanup, "podman", commandImage, "inspect", "--format", "{{.Id}}", staging)
 			var untagErr error
 			if inspectErr != nil {
 				untagErr = fmt.Errorf("cannot verify temporary staging tag: %w", inspectErr)
@@ -148,6 +132,29 @@ func importImages(ctx context.Context, inv cache.Inventory, root string, ids []s
 			if loadErr != nil || untagErr != nil {
 				return errors.Join(loadErr, untagErr)
 			}
+		}
+	}
+	return nil
+}
+
+func selectRequestedImages(inv cache.Inventory, ids []string, requested map[string]bool) error {
+	for _, id := range ids {
+		requested[id] = true
+	}
+	if len(ids) == 0 {
+		for _, image := range inv.Images {
+			requested[image.ID] = true
+		}
+	}
+	for id := range requested {
+		found := false
+		for _, image := range inv.Images {
+			if image.ID == id {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("unknown locked OCI image: %s", id)
 		}
 	}
 	return nil
@@ -192,15 +199,26 @@ func main() {
 		os.Exit(1)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
-	err = importImages(ctx, inv, *root, ids, *kind, func(ctx context.Context, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-		out, e := cmd.Output()
-		if e != nil {
-			return nil, fmt.Errorf("%s: %w (%s)", args[0], e, diagnostic(e))
-		}
-		return out, nil
-	})
+	err = func() error {
+		defer cancel()
+		return importImages(ctx, inv, *root, ids, *kind, func(ctx context.Context, args ...string) ([]byte, error) {
+			if len(args) == 0 {
+				return nil, errors.New("missing image command")
+			}
+			switch args[0] {
+			case "skopeo", "podman", "kind":
+			default:
+				return nil, errors.New("unexpected image command")
+			}
+			// #nosec G204 -- The executable is allowlisted; arguments are passed directly without a shell.
+			cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+			out, e := cmd.Output()
+			if e != nil {
+				return nil, fmt.Errorf("%s: %w (%s)", args[0], e, diagnostic(e))
+			}
+			return out, nil
+		})
+	}()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

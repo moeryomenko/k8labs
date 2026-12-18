@@ -14,7 +14,7 @@ import (
 	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
-func imageFixture(t *testing.T) (cache.Inventory, string, string) {
+func imageFixture(t *testing.T) (inventory cache.Inventory, fixtureRoot, manifestDigest string) {
 	t.Helper()
 	cfg := []byte(`{"os":"linux","architecture":"amd64"}`)
 	ch := sha256.Sum256(cfg)
@@ -47,7 +47,7 @@ func imageFixture(t *testing.T) (cache.Inventory, string, string) {
 	write("artifacts.json", []byte(`[]`))
 	write("checksums.txt", nil)
 	write("oci-images.json", []byte(fmt.Sprintf(`[{"id":"image","cache_path":"oci/image","reference":"example/image@sha256:%x","manifest_digest":"sha256:%x","platform":"linux/amd64"}]`, mh, mh)))
-	write("complete.json", []byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":"%s","artifact_count":0,"oci_image_count":1}`, inv.Digest)))
+	write("complete.json", []byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":%q,"artifact_count":0,"oci_image_count":1}`, inv.Digest)))
 	write("oci/image/oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`))
 	write("oci/image/index.json", []byte(fmt.Sprintf(`{"manifests":[{"digest":"sha256:%x"}]}`, mh)))
 	write(fmt.Sprintf("oci/image/blobs/sha256/%x", mh), manifest)
@@ -56,19 +56,19 @@ func imageFixture(t *testing.T) (cache.Inventory, string, string) {
 	return inv, root, fmt.Sprintf("sha256:%x", mh)
 }
 
-type absentImage struct{}
+type absentImageError struct{}
 
-func (absentImage) Error() string { return "image absent" }
-func (absentImage) ExitCode() int { return 1 }
+func (absentImageError) Error() string { return "image absent" }
+func (absentImageError) ExitCode() int { return 1 }
 
 func TestImportUsesVerifiedLayoutAndCleansTag(t *testing.T) {
 	inv, root, digest := imageFixture(t)
 	var calls []string
 	run := func(_ context.Context, args ...string) ([]byte, error) {
 		calls = append(calls, strings.Join(args, " "))
-		if args[0] == "podman" && args[1] == "image" {
+		if args[0] == "podman" && args[1] == commandImage {
 			if args[2] == "exists" {
-				return nil, absentImage{}
+				return nil, absentImageError{}
 			}
 			if args[4] == "{{.Id}}" {
 				return []byte("sha256:" + strings.Repeat("a", 64)), nil
@@ -80,7 +80,7 @@ func TestImportUsesVerifiedLayoutAndCleansTag(t *testing.T) {
 		}
 		return nil, nil
 	}
-	err := importImages(context.Background(), inv, root, []string{"image"}, "test", run)
+	err := importImages(context.Background(), inv, root, []string{commandImage}, "test", run)
 	if err == nil || len(calls) != 8 || !strings.HasPrefix(calls[7], "podman untag ") {
 		t.Fatalf("err=%v calls=%v", err, calls)
 	}
@@ -98,7 +98,7 @@ func TestUnknownImageAndCorruptCacheStopBeforeRunner(t *testing.T) {
 	if err := importImages(context.Background(), inv, root, []string{"missing"}, "", run); err == nil {
 		t.Fatal("accepted unknown image")
 	}
-	if err := os.WriteFile(filepath.Join(inv.Directory(root), "oci/image/oci-layout"), []byte("bad"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(inv.Directory(root), "oci", commandImage, "oci-layout"), []byte("bad"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := importImages(context.Background(), inv, root, nil, "", run); err == nil {
@@ -110,18 +110,18 @@ func TestUnknownImageAndCorruptCacheStopBeforeRunner(t *testing.T) {
 }
 
 func TestExistingAndReplacedStagingTagsArePreserved(t *testing.T) {
-	for _, kind := range []string{"existing", "replaced"} {
+	for _, kind := range []string{existingLabel, "replaced"} {
 		t.Run(kind, func(t *testing.T) {
 			inv, root, digest := imageFixture(t)
 			var calls []string
 			run := func(_ context.Context, args ...string) ([]byte, error) {
 				calls = append(calls, strings.Join(args, " "))
-				if args[0] == "podman" && args[1] == "image" {
+				if args[0] == "podman" && args[1] == commandImage {
 					if args[2] == "exists" {
-						if kind == "existing" {
+						if kind == existingLabel {
 							return nil, nil
 						}
-						return nil, absentImage{}
+						return nil, absentImageError{}
 					}
 					if args[4] == "{{.Id}}" {
 						id := "a"
@@ -138,7 +138,7 @@ func TestExistingAndReplacedStagingTagsArePreserved(t *testing.T) {
 				t.Fatal("accepted unsafe staging tag")
 			}
 			for _, call := range calls {
-				if strings.HasPrefix(call, "podman untag ") || kind == "existing" && strings.HasPrefix(call, "podman tag ") {
+				if strings.HasPrefix(call, "podman untag ") || kind == existingLabel && strings.HasPrefix(call, "podman tag ") {
 					t.Fatalf("unexpected tag mutation: %v", calls)
 				}
 			}
