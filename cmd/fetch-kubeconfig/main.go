@@ -37,40 +37,11 @@ func extract(b []byte) ([]byte, error) {
 	if err := decodeOne(b, &doc); err != nil {
 		return nil, fmt.Errorf("manifest is not a YAML mapping: %w", err)
 	}
-	if doc == nil {
-		return nil, errors.New("manifest is not a YAML mapping")
+	payload, payloadErr := decodeSecretValue(doc)
+	if payloadErr != nil {
+		return nil, payloadErr
 	}
-	data, _ := doc["data"].(map[string]any)
-	plain, _ := doc["stringData"].(map[string]any)
-	a, hasA := data["value"]
-	v, hasB := plain["value"]
-	if hasA && hasB {
-		return nil, errors.New("value present in both data and stringData")
-	}
-	var payload []byte
-	if hasA {
-		text, ok := a.(string)
-		if !ok {
-			return nil, errors.New("data.value is not a string")
-		}
-		if strings.ContainsAny(text, " \t\r\n") {
-			return nil, errors.New("data.value is not valid base64")
-		}
-		var err error
-		payload, err = base64.StdEncoding.Strict().DecodeString(text)
-		if err != nil {
-			return nil, fmt.Errorf("data.value is not valid base64: %w", err)
-		}
-	} else if hasB {
-		text, ok := v.(string)
-		if !ok {
-			return nil, errors.New("stringData.value is not a string")
-		}
-		payload = []byte(text)
-	} else {
-		return nil, errors.New("secret carries no value key")
-	}
-	if !utf8.Valid(payload) || len(strings.TrimSpace(string(payload))) == 0 {
+	if !utf8.Valid(payload) || strings.TrimSpace(string(payload)) == "" {
 		return nil, errors.New("decoded value is empty or not UTF-8")
 	}
 	var cfg map[string]any
@@ -85,10 +56,49 @@ func extract(b []byte) ([]byte, error) {
 	}
 	return []byte(strings.ReplaceAll(string(payload), "https://host.containers.internal:", "https://127.0.0.1:")), nil
 }
+
+func decodeSecretValue(doc map[string]any) ([]byte, error) {
+	if doc == nil {
+		return nil, errors.New("manifest is not a YAML mapping")
+	}
+	data, _ := doc["data"].(map[string]any)
+	plain, _ := doc["stringData"].(map[string]any)
+	a, hasA := data["value"]
+	v, hasB := plain["value"]
+	if hasA && hasB {
+		return nil, errors.New("value present in both data and stringData")
+	}
+	var payload []byte
+	switch {
+	case hasA:
+		text, ok := a.(string)
+		if !ok {
+			return nil, errors.New("data.value is not a string")
+		}
+		if strings.ContainsAny(text, " \t\r\n") {
+			return nil, errors.New("data.value is not valid base64")
+		}
+		var err error
+		payload, err = base64.StdEncoding.Strict().DecodeString(text)
+		if err != nil {
+			return nil, fmt.Errorf("data.value is not valid base64: %w", err)
+		}
+	case hasB:
+		text, ok := v.(string)
+		if !ok {
+			return nil, errors.New("stringData.value is not a string")
+		}
+		payload = []byte(text)
+	default:
+		return nil, errors.New("secret carries no value key")
+	}
+	return payload, nil
+}
 func run(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: fetch-kubeconfig <secret-manifest.yaml>")
 	}
+	// #nosec G703 -- The caller supplies the exact secret file path to read.
 	b, err := os.ReadFile(args[0])
 	if err != nil {
 		return err
