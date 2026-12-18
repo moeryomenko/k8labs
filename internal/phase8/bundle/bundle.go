@@ -390,7 +390,7 @@ func validateRow(value any, index int) error {
 	}
 	if v, ok := r["dependency_bound"]; ok {
 		s, ok := v.(string)
-		if !ok || (s != "no" && s != "postgres" && s != "redis" && s != "load_generator" && s != "unknown") {
+		if !ok || unsupportedDependency(s) {
 			return fmt.Errorf("%s dependency bound invalid", field)
 		}
 	}
@@ -404,6 +404,10 @@ func validateRow(value any, index int) error {
 		}
 	}
 	return validateResponseConditions(field, r, c)
+}
+
+func unsupportedDependency(s string) bool {
+	return (s != "no" && s != "postgres" && s != "redis" && s != "load_generator" && s != "unknown")
 }
 
 func validateResponseConditions(field string, r, c map[string]any) error {

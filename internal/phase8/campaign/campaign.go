@@ -77,11 +77,7 @@ func scalarKey(v any) (string, error) {
 		}
 		return "number:0", nil
 	case json.Number:
-		f, err := strconv.ParseFloat(string(x), 64)
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return "", errors.New("invalid numeric level")
-		}
-		return numericKey(string(x))
+		return parseNumericKey(x)
 	case int:
 		return "number:" + strconv.Itoa(x), nil
 	case float64:
@@ -92,6 +88,14 @@ func scalarKey(v any) (string, error) {
 	default:
 		return "", errors.New("factor levels must be scalar JSON values")
 	}
+}
+
+func parseNumericKey(x json.Number) (string, error) {
+	f, err := strconv.ParseFloat(string(x), 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return "", errors.New("invalid numeric level")
+	}
+	return numericKey(string(x))
 }
 func numericKey(s string) (string, error) {
 	r, ok := new(big.Rat).SetString(s)

@@ -29,10 +29,14 @@ func validateSLO(slo SLO, threshold float64) error {
 	if !finite(threshold) || threshold < 0 || threshold > 1 {
 		return errors.New("invalid_error_share must be within 0..=1")
 	}
-	if !finite(slo.MaxP99LatencyMS) || slo.MaxP99LatencyMS <= 0 || !finite(slo.MinThroughputRPS) || slo.MinThroughputRPS < 0 || !finite(slo.MaxErrorRatio) || slo.MaxErrorRatio < 0 || slo.MaxErrorRatio > 1 || !finite(slo.MinAvailabilityRatio) || slo.MinAvailabilityRatio < 0 || slo.MinAvailabilityRatio > 1 {
+	if invalidSLOThresholds(slo) {
 		return errors.New("invalid SLO")
 	}
 	return nil
+}
+
+func invalidSLOThresholds(slo SLO) bool {
+	return !finite(slo.MaxP99LatencyMS) || slo.MaxP99LatencyMS <= 0 || !finite(slo.MinThroughputRPS) || slo.MinThroughputRPS < 0 || !finite(slo.MaxErrorRatio) || slo.MaxErrorRatio < 0 || slo.MaxErrorRatio > 1 || !finite(slo.MinAvailabilityRatio) || slo.MinAvailabilityRatio < 0 || slo.MinAvailabilityRatio > 1
 }
 func Verdict(o Observation, slo SLO, required []string, threshold float64) (phase8.Outcome, string, error) {
 	if err := validateSLO(slo, threshold); err != nil {

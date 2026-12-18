@@ -202,6 +202,10 @@ func FitResponseTable(rows []Row, direction string, minSamples int, confidence f
 	if err != nil {
 		return Fit{}, err
 	}
+	return fitGroupedResponse(confidence, grouped, fit)
+}
+
+func fitGroupedResponse(confidence float64, grouped map[float64][]float64, fit Fit) (Fit, error) {
 	for i, x := range fit.Xs {
 		samples := grouped[x]
 		var mean float64
