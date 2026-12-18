@@ -87,7 +87,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 	}
 	profiles := make([]any, 0, 2)
 	for _, profile := range []string{"least-allocated", "most-allocated"} {
-		data, e := os.ReadFile(filepath.Join("../../../research/kube-sched/profiles", profile+".yaml"))
+		data, e := os.ReadFile(filepath.Join("..", "..", "..", "research", "kube-sched", "profiles", profile+".yaml"))
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -232,7 +232,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 					}
 					now := time.Now()
 					if lastSnapshot.IsZero() || now.Sub(lastSnapshot) >= 500*time.Millisecond {
-						var snapshot []placement.Pod
+						snapshot := make([]placement.Pod, 0, len(names))
 						for _, name := range names {
 							data, e := json.Marshal(states[name])
 							if e != nil {

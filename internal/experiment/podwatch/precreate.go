@@ -32,15 +32,9 @@ type Session struct {
 // Start opens a namespaced watch from a fresh list version before any create.
 // A pre-existing planned name is an error. This performs no mutations.
 func Start(ctx context.Context, reader Reader, namespace string, names []string) (*Session, error) {
-	if reader == nil || namespace == "" || len(names) == 0 {
-		return nil, errors.New("missing watch inputs")
-	}
-	planned := map[string]bool{}
-	for _, name := range names {
-		if name == "" || planned[name] {
-			return nil, errors.New("invalid planned names")
-		}
-		planned[name] = true
+	planned, plannedErr := validatePlannedPodNames(reader, namespace, names)
+	if plannedErr != nil {
+		return nil, plannedErr
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	list, err := reader.List(ctx, metav1.ListOptions{})
@@ -48,19 +42,8 @@ func Start(ctx context.Context, reader Reader, namespace string, names []string)
 		cancel()
 		return nil, err
 	}
-	if list == nil || list.ResourceVersion == "" {
-		cancel()
-		return nil, errors.New("missing list resource version")
-	}
-	for _, p := range list.Items {
-		if p.Namespace != namespace {
-			cancel()
-			return nil, errors.New("watch namespace mismatch")
-		}
-		if planned[p.Name] {
-			cancel()
-			return nil, errors.New("planned pod already exists")
-		}
+	if err := validateInitialPodList(namespace, planned, cancel, list); err != nil {
+		return nil, err
 	}
 	stream, err := reader.Watch(ctx, metav1.ListOptions{ResourceVersion: list.ResourceVersion, AllowWatchBookmarks: true})
 	if err != nil {
@@ -101,6 +84,39 @@ func Start(ctx context.Context, reader Reader, namespace string, names []string)
 		}
 	}()
 	return s, nil
+}
+
+func validateInitialPodList(namespace string, planned map[string]bool, cancel context.CancelFunc, list *corev1.PodList) error {
+	if list == nil || list.ResourceVersion == "" {
+		cancel()
+		return errors.New("missing list resource version")
+	}
+	for podIndex := range list.Items {
+		p := &list.Items[podIndex]
+		if p.Namespace != namespace {
+			cancel()
+			return errors.New("watch namespace mismatch")
+		}
+		if planned[p.Name] {
+			cancel()
+			return errors.New("planned pod already exists")
+		}
+	}
+	return nil
+}
+
+func validatePlannedPodNames(reader Reader, namespace string, names []string) (map[string]bool, error) {
+	if reader == nil || namespace == "" || len(names) == 0 {
+		return nil, errors.New("missing watch inputs")
+	}
+	planned := map[string]bool{}
+	for _, name := range names {
+		if name == "" || planned[name] {
+			return nil, errors.New("invalid planned names")
+		}
+		planned[name] = true
+	}
+	return planned, nil
 }
 
 // Bind fixes the exact UIDs returned by create. It can be called only once.
@@ -190,7 +206,8 @@ func (s *Session) relist(ctx context.Context) error {
 		return errors.New("missing relist resource version")
 	}
 	seen := map[string]bool{}
-	for _, p := range list.Items {
+	for i := range list.Items {
+		p := &list.Items[i]
 		if p.Namespace != s.namespace {
 			return errors.New("relist namespace mismatch")
 		}

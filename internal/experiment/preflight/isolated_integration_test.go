@@ -81,7 +81,7 @@ func TestP07IsolatedPreflightHasNoWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var workers []WorkerRef
+	workers := make([]WorkerRef, 0, 2)
 	for _, name := range []string{"worker-one", "worker-two"} {
 		n, e := setup.CoreV1().Nodes().Create(ctx, &corev1.Node{Name: name, Labels: map[string]string{"qualification": "before"}}, metav1.CreateOptions{})
 		if e != nil {

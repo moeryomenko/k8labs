@@ -44,12 +44,13 @@ func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, 
 	if err != nil {
 		return err
 	}
-	if err = checkList(list, expected); err != nil {
+	if err := checkList(list, expected); err != nil {
 		return err
 	}
-	for _, p := range list.Items {
+	for i := range list.Items {
+		p := &list.Items[i]
 		if _, ok := expected[p.Name]; ok {
-			if err = consume(Event{Pod: p, ResourceVersion: list.ResourceVersion}); err != nil {
+			if err := consume(Event{Pod: *p, ResourceVersion: list.ResourceVersion}); err != nil {
 				return err
 			}
 		}
@@ -101,7 +102,8 @@ func checkList(list *corev1.PodList, expected map[string]types.UID) error {
 		return errors.New("missing list resource version")
 	}
 	seen := map[string]bool{}
-	for _, p := range list.Items {
+	for i := range list.Items {
+		p := &list.Items[i]
 		uid, ok := expected[p.Name]
 		if !ok {
 			continue
@@ -121,7 +123,7 @@ func relist(ctx context.Context, r Reader, expected map[string]types.UID) error 
 	if err != nil {
 		return fmt.Errorf("relist after expiry: %w", err)
 	}
-	if err = checkList(list, expected); err != nil {
+	if err := checkList(list, expected); err != nil {
 		return err
 	}
 	return ErrContinuity

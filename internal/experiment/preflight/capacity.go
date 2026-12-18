@@ -40,7 +40,8 @@ func FreeSlots(ctx context.Context, w kube.Workload, workers []WorkerRef) ([]Slo
 	for _, ref := range workers {
 		eligible[ref.Name] = true
 	}
-	for _, p := range pods.Items {
+	for i := range pods.Items {
+		p := &pods.Items[i]
 		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
 			continue
 		}
@@ -102,17 +103,13 @@ func addRequest(total, amount int64) (int64, error) {
 	return total + amount, nil
 }
 
-func podRequests(p corev1.Pod) (int64, int64, error) {
-	for _, condition := range p.Status.Conditions {
-		if (condition.Type == corev1.PodResizePending || condition.Type == corev1.PodResizeInProgress) && condition.Status == corev1.ConditionTrue {
-			return 0, 0, errors.New("pod resize is unresolved")
-		}
-	}
-	if p.Spec.Resources != nil {
-		return 0, 0, errors.New("pod-level resource requests require explicit qualification")
+func podRequests(p *corev1.Pod) (resultCPU, resultMemory int64, resultErr error) {
+	if err := validatePodResourceState(p); err != nil {
+		return 0, 0, err
 	}
 	regularCPU, regularMem := int64(0), int64(0)
-	for _, c := range p.Spec.Containers {
+	for i := range p.Spec.Containers {
+		c := &p.Spec.Containers[i]
 		var err error
 		regularCPU, err = addRequest(regularCPU, c.Resources.Requests.Cpu().MilliValue())
 		if err != nil {
@@ -124,7 +121,8 @@ func podRequests(p corev1.Pod) (int64, int64, error) {
 		}
 	}
 	sideCPU, sideMem, peakCPU, peakMem := int64(0), int64(0), int64(0), int64(0)
-	for _, c := range p.Spec.InitContainers {
+	for i := range p.Spec.InitContainers {
+		c := &p.Spec.InitContainers[i]
 		if c.RestartPolicy != nil && *c.RestartPolicy != corev1.ContainerRestartPolicyAlways {
 			return 0, 0, errors.New("unsupported init restart policy")
 		}
@@ -180,4 +178,16 @@ func podRequests(p corev1.Pod) (int64, int64, error) {
 		return 0, 0, err
 	}
 	return cpu, mem, nil
+}
+
+func validatePodResourceState(p *corev1.Pod) error {
+	for _, condition := range p.Status.Conditions {
+		if (condition.Type == corev1.PodResizePending || condition.Type == corev1.PodResizeInProgress) && condition.Status == corev1.ConditionTrue {
+			return errors.New("pod resize is unresolved")
+		}
+	}
+	if p.Spec.Resources != nil {
+		return errors.New("pod-level resource requests require explicit qualification")
+	}
+	return nil
 }
