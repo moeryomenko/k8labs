@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 )
 
 func extract(archive, dest string) (result error) {
+	// #nosec G703 -- ARCHIVE is the exact source file chosen by the caller.
 	f, err := os.Open(archive)
 	if err != nil {
 		return err
@@ -65,8 +65,13 @@ func extract(archive, dest string) (result error) {
 	if len(found) != len(names) {
 		return errors.New("required archive members missing")
 	}
+	root, err := os.OpenRoot(dest)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, root.Close()) }()
 	for _, name := range []string{"client.go", "process.go"} {
-		if err = os.WriteFile(filepath.Join(dest, name), found[name], 0600); err != nil {
+		if err := root.WriteFile(name, found[name], 0o600); err != nil {
 			return err
 		}
 	}
