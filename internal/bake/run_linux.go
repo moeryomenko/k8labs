@@ -42,7 +42,7 @@ type receipt struct {
 	OutputSHA256 string `json:"output_sha256"`
 }
 
-func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (Outcome, error) {
+func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcome Outcome, result error) {
 	var zero Outcome
 	if _, ok := ctx.Deadline(); !ok {
 		return zero, errors.New("bake requires an overall deadline")
@@ -56,7 +56,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (Outcom
 		return zero, err
 	}
 	lock := os.NewFile(uintptr(fd), lockPath)
-	defer lock.Close()
+	defer func() { result = errors.Join(result, lock.Close()) }()
 	lockInfo, err := lock.Stat()
 	if err != nil {
 		return zero, err
@@ -154,14 +154,13 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (Outcom
 	}
 	dst, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		input.Close()
-		return zero, err
+		return zero, errors.Join(err, input.Close())
 	}
 	_, err = copyContext(ctx, dst, input)
 	if err == nil {
 		err = unchanged(input, inputInfo, filepath.Join(build, "fedora-cloud-base.raw"))
 	}
-	input.Close()
+	err = errors.Join(err, input.Close())
 	if err == nil {
 		err = dst.Sync()
 	}

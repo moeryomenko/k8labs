@@ -132,19 +132,17 @@ func Stage(ctx context.Context, p Plan, tempRoot string) (Workspace, error) {
 		info := srcInfo
 		dstPath := filepath.Join(dir, filepath.FromSlash(item.Path))
 		if err = os.MkdirAll(filepath.Dir(dstPath), 0700); err != nil {
-			src.Close()
-			return zero, err
+			return zero, errors.Join(err, src.Close())
 		}
 		dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600|info.Mode().Perm()&0100)
 		if err != nil {
-			src.Close()
-			return zero, err
+			return zero, errors.Join(err, src.Close())
 		}
 		_, err = copyContext(ctx, dst, src)
 		if err == nil {
 			err = unchanged(src, srcInfo, filepath.Join(p.source, filepath.FromSlash(item.Path)))
 		}
-		src.Close()
+		err = errors.Join(err, src.Close())
 		if err == nil {
 			err = dst.Sync()
 		}
