@@ -18,7 +18,7 @@ func TestRenderFrozenCellsAndNoise(t *testing.T) {
 	}
 	for _, cell := range cpulimits.Cells() {
 		t.Run(cell.ID, func(t *testing.T) {
-			raw, err := RenderCell(source, cell.ID, "worker-a", "run-1", "1000m", "250m")
+			raw, err := RenderCell(source, cell.ID, "worker-a", "run-1", oneCPU, quarterCPU)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -56,10 +56,10 @@ func TestRenderFrozenCellsAndNoise(t *testing.T) {
 	}
 }
 func TestRenderCellRejectsUnknown(t *testing.T) {
-	if _, err := RenderCell(nil, "unknown", "worker-a", "run", "1", "1"); err == nil {
+	if _, err := RenderCell(nil, "unknown", "worker-a", valueRun, "1", "1"); err == nil {
 		t.Fatal("unknown cell accepted")
 	}
-	if _, err := NoisePod("unknown", "worker-a", "run"); err == nil {
+	if _, err := NoisePod("unknown", "worker-a", valueRun); err == nil {
 		t.Fatal("unknown cell accepted")
 	}
 }

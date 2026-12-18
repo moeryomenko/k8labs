@@ -26,7 +26,7 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 		return nil, fmt.Errorf("invalid template size")
 	}
 	switch workload {
-	case "cpu-bound", "io-bound", "memory-bound", "hybrid":
+	case workloadCpuBound, "io-bound", "memory-bound", modeHybrid:
 	default:
 		return nil, fmt.Errorf("unknown workload %q", workload)
 	}
@@ -44,23 +44,23 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 	if quantities[1].Cmp(quantities[0]) > 0 {
 		return nil, errors.New("low CPU exceeds fit CPU")
 	}
-	minimumRequest := resource.MustParse("100m")
-	if policy == "burstable-low" && quantities[1].Cmp(minimumRequest) < 0 {
+	minimumRequest := resource.MustParse(tenthCPU)
+	if policy == workloadBurstableLow && quantities[1].Cmp(minimumRequest) < 0 {
 		return nil, errors.New("burstable request exceeds CPU limit")
 	}
 	resources := "resources: {}"
 	switch policy {
 	case "best-effort":
-	case "fit":
+	case fitLabel:
 		resources = cpuResources(fitCPU, fitCPU)
 	case "request-low":
-		resources = cpuResources("", "100m")
+		resources = cpuResources("", tenthCPU)
 	case "request-high":
 		resources = cpuResources("", fitCPU)
 	case "guaranteed-low":
 		resources = cpuResources(lowCPU, lowCPU)
-	case "burstable-low":
-		resources = cpuResources(lowCPU, "100m")
+	case workloadBurstableLow:
+		resources = cpuResources(lowCPU, tenthCPU)
 	default:
 		return nil, fmt.Errorf("unknown policy %q", policy)
 	}
@@ -81,13 +81,13 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 	if template == "" {
 		return nil, fmt.Errorf("missing workload template")
 	}
-	allowed := map[string]bool{"__NAME__": true, "__NODE__": true, "__RUN_ID__": true, "__WORKLOAD__": true, "__RESOURCES__": true}
+	allowed := map[string]bool{namePlaceholder: true, valueNODE: true, valueRUNID: true, valueWORKLOAD: true, "__RESOURCES__": true}
 	for _, p := range placeholder.FindAllString(template, -1) {
 		if !allowed[p] {
 			return nil, fmt.Errorf("unknown placeholder %s", p)
 		}
 	}
-	for _, p := range []string{"__NAME__", "__NODE__", "__RUN_ID__", "__WORKLOAD__"} {
+	for _, p := range []string{namePlaceholder, valueNODE, valueRUNID, valueWORKLOAD} {
 		if strings.Count(template, p) != 1 {
 			return nil, fmt.Errorf("invalid placeholder count for %s", p)
 		}
@@ -106,7 +106,7 @@ func Render(source []byte, workload, policy, node, runID, fitCPU, lowCPU string)
 	if len(validation.IsDNS1123Subdomain(name)) != 0 {
 		return nil, fmt.Errorf("invalid generated name")
 	}
-	for _, pair := range [][2]string{{"__NAME__", name}, {"__NODE__", node}, {"__RUN_ID__", runID}, {"__WORKLOAD__", workload}} {
+	for _, pair := range [][2]string{{namePlaceholder, name}, {valueNODE, node}, {valueRUNID, runID}, {valueWORKLOAD, workload}} {
 		template = strings.Replace(template, pair[0], pair[1], 1)
 	}
 	if placeholder.MatchString(template) {

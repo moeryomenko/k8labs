@@ -26,7 +26,7 @@ func fixtureExposition() string {
 
 func TestObserverExpositionRoundTrip(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "pod", "scope")
+	dir := filepath.Join(root, valuePod, "scope")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -36,12 +36,12 @@ func TestObserverExpositionRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	target := cpuobserver.Target{UID: "uid", Namespace: "ns", Pod: "pod", Container: "app", QoS: "Burstable", Level: "container_scope", CellID: "cell", Path: "pod/scope"}
-	text, err := cpuobserver.Render(root, []cpuobserver.Target{target}, "node")
+	target := cpuobserver.Target{UID: uidKey, Namespace: "ns", Pod: valuePod, Container: appLabel, QoS: burstableLabel, Level: fieldContainerScope, CellID: fieldCell, Path: "pod/scope"}
+	text, err := cpuobserver.Render(root, []cpuobserver.Target{target}, nodeLabel)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := MetricIdentity{CellID: "cell", PodUID: "uid", Node: "node", Namespace: "ns", Pod: "pod", Container: "app", Level: "container_scope", QoS: "Burstable"}
+	id := MetricIdentity{CellID: fieldCell, PodUID: uidKey, Node: nodeLabel, Namespace: "ns", Pod: valuePod, Container: appLabel, Level: fieldContainerScope, QoS: burstableLabel}
 	rows, err := ParseExposition([]byte(text), id, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestObserverExpositionRoundTrip(t *testing.T) {
 	}
 }
 func TestParseExpositionBindsExactIdentity(t *testing.T) {
-	id := MetricIdentity{CellID: "cell", PodUID: "uid", Node: "node", Namespace: "ns", Pod: "pod", Container: "app", Level: "container_scope", QoS: "Burstable"}
+	id := MetricIdentity{CellID: fieldCell, PodUID: uidKey, Node: nodeLabel, Namespace: "ns", Pod: valuePod, Container: appLabel, Level: fieldContainerScope, QoS: burstableLabel}
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	text := fixtureExposition()
 	rows, err := ParseExposition([]byte(text), id, now)
@@ -72,7 +72,7 @@ func TestParseExpositionBindsExactIdentity(t *testing.T) {
 	}
 }
 func TestParseExpositionRejectsMissingAmbiguousAndNonfinite(t *testing.T) {
-	id := MetricIdentity{CellID: "cell", PodUID: "uid", Node: "node", Namespace: "ns", Pod: "pod", Container: "app", Level: "container_scope", QoS: "Burstable"}
+	id := MetricIdentity{CellID: fieldCell, PodUID: uidKey, Node: nodeLabel, Namespace: "ns", Pod: valuePod, Container: appLabel, Level: fieldContainerScope, QoS: burstableLabel}
 	now := time.Now()
 	text := fixtureExposition()
 	labels := `{cell_id="cell",pod_uid="uid",node="node",namespace="ns",pod="pod",container="app",level="container_scope",qos="Burstable"}`

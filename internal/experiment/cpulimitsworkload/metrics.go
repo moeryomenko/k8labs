@@ -36,7 +36,7 @@ func ParseLoad(source, text string) (map[string]Measurement, error) {
 	}
 	out := map[string]Measurement{}
 	switch source {
-	case "wrk2":
+	case workloadWrk2:
 		rate := requestRate.FindStringSubmatch(text)
 		if rate == nil {
 			return nil, fmt.Errorf("missing requests/sec")
@@ -97,7 +97,7 @@ func ParseLoad(source, text string) (map[string]Measurement, error) {
 		if minPercentile > .5 || maxPercentile < .99 {
 			return nil, fmt.Errorf("incomplete latency histogram")
 		}
-	case "stress-ng":
+	case workloadStressNg:
 		m := bogoInline.FindStringSubmatch(text)
 		if m == nil {
 			m = bogoTable.FindStringSubmatch(text)

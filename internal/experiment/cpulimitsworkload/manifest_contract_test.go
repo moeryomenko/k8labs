@@ -21,7 +21,7 @@ func TestManifestTemplateContracts(t *testing.T) {
 	seen := map[string]bool{}
 	digest := regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 	for _, part := range parts {
-		for _, marker := range []string{"__NAME__", "__NODE__", "__RUN_ID__", "__WORKLOAD__", "__RESOURCES__"} {
+		for _, marker := range []string{namePlaceholder, valueNODE, valueRUNID, valueWORKLOAD, "__RESOURCES__"} {
 			n := strings.Count(part, marker)
 			if n < 1 || marker != "__RESOURCES__" && n != 1 {
 				t.Fatalf("%s occurs %d times", marker, n)
@@ -44,7 +44,7 @@ func TestManifestTemplateContracts(t *testing.T) {
 			t.Fatal(err)
 		}
 		label := doc.Metadata.Labels["app.kubernetes.io/name"]
-		if doc.Metadata.Name != "__NAME__" || label == "" || seen[label] {
+		if doc.Metadata.Name != namePlaceholder || label == "" || seen[label] {
 			t.Fatalf("invalid template %q", label)
 		}
 		seen[label] = true

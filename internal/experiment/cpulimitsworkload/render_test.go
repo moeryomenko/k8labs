@@ -13,10 +13,10 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"cpu-bound", "io-bound", "memory-bound", "hybrid"} {
-		for _, p := range []string{"fit", "best-effort", "request-low", "request-high", "guaranteed-low", "burstable-low"} {
+	for _, w := range []string{workloadCpuBound, "io-bound", "memory-bound", modeHybrid} {
+		for _, p := range []string{fitLabel, "best-effort", "request-low", "request-high", "guaranteed-low", workloadBurstableLow} {
 			t.Run(w+"/"+p, func(t *testing.T) {
-				out, err := Render(source, w, p, "worker-a", "run-17", "1000m", "250m")
+				out, err := Render(source, w, p, "worker-a", "run-17", oneCPU, quarterCPU)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -37,16 +37,16 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 				for _, c := range pod.Spec.Containers {
 					wantLimit, wantRequest := "", ""
 					switch p {
-					case "fit":
-						wantLimit, wantRequest = "1000m", "1000m"
+					case fitLabel:
+						wantLimit, wantRequest = oneCPU, oneCPU
 					case "request-low":
-						wantRequest = "100m"
+						wantRequest = tenthCPU
 					case "request-high":
-						wantRequest = "1000m"
+						wantRequest = oneCPU
 					case "guaranteed-low":
-						wantLimit, wantRequest = "250m", "250m"
-					case "burstable-low":
-						wantLimit, wantRequest = "250m", "100m"
+						wantLimit, wantRequest = quarterCPU, quarterCPU
+					case workloadBurstableLow:
+						wantLimit, wantRequest = quarterCPU, tenthCPU
 					}
 					if c.Resources["limits"]["cpu"] != wantLimit || c.Resources["requests"]["cpu"] != wantRequest {
 						t.Fatalf("unexpected resources: %v", c.Resources)
@@ -66,15 +66,15 @@ func TestRejectInvalidInputs(t *testing.T) {
 		source                                []byte
 		workload, policy, node, run, fit, low string
 	}{
-		{"unknown workload", source, "bad", "fit", "node", "run", "1", "1"},
-		{"unknown policy", source, "hybrid", "bad", "node", "run", "1", "1"},
-		{"node injection", source, "hybrid", "fit", "node\n  malicious: true", "run", "1", "1"},
-		{"label injection", source, "hybrid", "fit", "node", "run\n  x: y", "1", "1"},
-		{"invalid quantity", source, "hybrid", "fit", "node", "run", "-1", "1"},
-		{"low exceeds fit", source, "hybrid", "fit", "node", "run", "100m", "250m"},
-		{"request exceeds limit", source, "hybrid", "burstable-low", "node", "run", "1000m", "50m"},
-		{"unknown placeholder", []byte(strings.Replace(string(source), "__NODE__", "__EVIL__", 1)), "cpu-bound", "fit", "node", "run", "1", "1"},
-		{"repeated placeholder", []byte(strings.Replace(string(source), "__NODE__", "__NODE__ # __NODE__", 1)), "cpu-bound", "fit", "node", "run", "1", "1"},
+		{"unknown workload", source, invalidInput, fitLabel, nodeLabel, valueRun, "1", "1"},
+		{"unknown policy", source, modeHybrid, invalidInput, nodeLabel, valueRun, "1", "1"},
+		{"node injection", source, modeHybrid, fitLabel, "node\n  malicious: true", valueRun, "1", "1"},
+		{"label injection", source, modeHybrid, fitLabel, nodeLabel, "run\n  x: y", "1", "1"},
+		{"invalid quantity", source, modeHybrid, fitLabel, nodeLabel, valueRun, "-1", "1"},
+		{"low exceeds fit", source, modeHybrid, fitLabel, nodeLabel, valueRun, tenthCPU, quarterCPU},
+		{"request exceeds limit", source, modeHybrid, workloadBurstableLow, nodeLabel, valueRun, oneCPU, "50m"},
+		{"unknown placeholder", []byte(strings.Replace(string(source), valueNODE, "__EVIL__", 1)), workloadCpuBound, fitLabel, nodeLabel, valueRun, "1", "1"},
+		{"repeated placeholder", []byte(strings.Replace(string(source), valueNODE, "__NODE__ # __NODE__", 1)), workloadCpuBound, fitLabel, nodeLabel, valueRun, "1", "1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

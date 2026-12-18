@@ -38,7 +38,7 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 	if len(raw) == 0 || len(raw) > 8<<20 || at.IsZero() {
 		return nil, errors.New("invalid exposition or timestamp")
 	}
-	expected := map[string]string{"cell_id": id.CellID, "pod_uid": id.PodUID, "node": id.Node, "namespace": id.Namespace, "pod": id.Pod, "container": id.Container, "level": id.Level, "qos": id.QoS}
+	expected := map[string]string{"cell_id": id.CellID, "pod_uid": id.PodUID, nodeLabel: id.Node, "namespace": id.Namespace, valuePod: id.Pod, "container": id.Container, "level": id.Level, "qos": id.QoS}
 	for _, v := range expected {
 		if v == "" {
 			return nil, errors.New("incomplete metric identity")
