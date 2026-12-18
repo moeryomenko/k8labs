@@ -85,7 +85,7 @@ func TestDisposableControlPlanes(t *testing.T) {
 			t.Fatal(err)
 		}
 		path := filepath.Join(t.TempDir(), name)
-		if err = os.WriteFile(path, data, 0600); err != nil {
+		if err = os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return path, Identity{SystemNamespaceUID: ns.UID}

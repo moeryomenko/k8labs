@@ -21,14 +21,14 @@ func TestManifestObjects(t *testing.T) {
 	}
 	p := filepath.Join(t.TempDir(), "dup.yaml")
 	b := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n")
-	if err = os.WriteFile(p, b, 0600); err != nil {
+	if err = os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = ParseManifests([]string{p}); err == nil {
 		t.Fatal("duplicate accepted")
 	}
 	b = []byte("apiVersion: example/v1\nkind: Widget\nmetadata: {name: x}\n---\napiVersion: example/v2\nkind: Widget\nmetadata: {name: x}\n")
-	if err = os.WriteFile(p, b, 0600); err != nil {
+	if err = os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = ParseManifests([]string{p}); err == nil {
@@ -61,7 +61,7 @@ spec:
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := filepath.Join(t.TempDir(), "class.yaml")
-			if err := os.WriteFile(p, []byte(tc.content), 0600); err != nil {
+			if err := os.WriteFile(p, []byte(tc.content), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := CheckSchemas([]string{p}); (err == nil) != tc.valid {
@@ -73,7 +73,7 @@ spec:
 func TestUnresolvedTemplateReference(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "reference.yaml")
 	b := []byte("apiVersion: v1\nkind: ClusterClass\nmetadata: {name: demo, namespace: default}\nspec:\n  infrastructure:\n    templateRef: {kind: HypervisorClusterTemplate, name: missing}\n")
-	if err := os.WriteFile(p, b, 0600); err != nil {
+	if err := os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckReferences([]string{p}); err == nil {
@@ -102,7 +102,7 @@ func TestControlPlaneReferenceRequiresProviderGroup(t *testing.T) {
 		t.Fatal("fixture reference missing")
 	}
 	p := filepath.Join(t.TempDir(), "cluster.yaml")
-	if err := os.WriteFile(p, []byte(changed), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(changed), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckReferences([]string{p}); err == nil || !strings.Contains(err.Error(), "provider group") {
@@ -132,7 +132,7 @@ spec: {topology: {classRef: {name: demo}, workers: {machineDeployments: [{name: 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := filepath.Join(t.TempDir(), "cluster.yaml")
-			if err := os.WriteFile(p, []byte(tc.input), 0600); err != nil {
+			if err := os.WriteFile(p, []byte(tc.input), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := CheckManifestTopology([]string{p}); (err == nil) != tc.valid {
@@ -148,10 +148,10 @@ func TestTopologyIssuesKeepSourceForNamespacedObjects(t *testing.T) {
 	makeSet := func(namespace, class, label string) []byte {
 		return []byte(fmt.Sprintf("kind: ClusterClass\nmetadata: {name: %s, namespace: %s}\nspec: {workers: {machineDeployments: []}}\n---\nkind: Cluster\nmetadata: {name: shared, namespace: %s, labels: {cluster.x-k8s.io/cluster-name: %s}}\nspec: {topology: {classRef: {name: %s}, workers: {machineDeployments: []}}}\n", class, namespace, namespace, label, class))
 	}
-	if err := os.WriteFile(first, makeSet("a", "class-a", "wrong"), 0600); err != nil {
+	if err := os.WriteFile(first, makeSet("a", "class-a", "wrong"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(second, makeSet("b", "class-b", "shared"), 0600); err != nil {
+	if err := os.WriteFile(second, makeSet("b", "class-b", "shared"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	err := CheckManifestTopology([]string{first, second})
@@ -173,14 +173,14 @@ kind: ClusterResourceSet
 metadata: {name: addons}
 spec: {clusterSelector: {matchLabels: {app: lab}}, resources: [{kind: Secret, name: addon}]}
 `
-	if err := os.WriteFile(manifest, []byte(source), 0600); err != nil {
+	if err := os.WriteFile(manifest, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	addons := filepath.Join(dir, "addons")
-	if err := os.MkdirAll(filepath.Join(addons, "secrets"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(addons, "secrets"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(addons, "secrets", "secret.yaml"), []byte("apiVersion: v1\nkind: Secret\nmetadata: {name: addon}\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(addons, "secrets", "secret.yaml"), []byte("apiVersion: v1\nkind: Secret\nmetadata: {name: addon}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckAddons([]string{manifest}, addons); err != nil {
@@ -191,7 +191,7 @@ spec: {clusterSelector: {matchLabels: {app: lab}}, resources: [{kind: Secret, na
 func TestDeepImageRequiresAbsolutePathOrSearchRoot(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "image.yaml")
 	source := "kind: HypervisorClusterTemplate\nspec: {template: {spec: {images: [{path: ../../k8labs.yaml}]}}}\n"
-	if err := os.WriteFile(p, []byte(source), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckImageFiles([]string{p}, ""); err == nil {
@@ -209,7 +209,7 @@ func TestDeepImageRequiresAbsolutePathOrSearchRoot(t *testing.T) {
 func TestDeepImageReportsEveryMissingFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "image.yaml")
 	source := "kind: HypervisorClusterTemplate\nmetadata: {name: sample}\nspec: {template: {spec: {images: [{path: /missing/a}, {path: /missing/b}]}}}\n"
-	if err := os.WriteFile(p, []byte(source), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var issues Issues
@@ -286,7 +286,7 @@ func TestTemplateRejectsDNSDifferentFromGateway(t *testing.T) {
 		t.Fatal("fixture DNS not found")
 	}
 	p := filepath.Join(t.TempDir(), "cluster.yaml")
-	if err := os.WriteFile(p, []byte(changed), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(changed), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckTemplates([]string{p}, "k8labs", cl, c.Global.BaseImage, lock); err == nil || !strings.Contains(err.Error(), "dnsIP") {

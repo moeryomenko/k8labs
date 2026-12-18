@@ -31,7 +31,7 @@ users:
 	cases := []struct{ name, doc string }{{"insecure", strings.Replace(base, "server: https://127.0.0.1:6443", "server: https://127.0.0.1:6443\n    insecure-skip-tls-verify: true", 1)}, {"http", strings.Replace(base, "https://", "http://", 1)}, {"exec", strings.Replace(base, "token: token", "exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: /bin/false", 1)}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(path, []byte(tc.doc), 0600); err != nil {
+			if err := os.WriteFile(path, []byte(tc.doc), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := ExplicitClient(path, "explicit", runtime.NewScheme()); err == nil {

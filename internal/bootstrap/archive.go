@@ -132,7 +132,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 			if e = root.MkdirAll(path.Dir(name), 0700); e != nil {
 				return "", e
 			}
-			out, e := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			out, e := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 			if e != nil {
 				return "", e
 			}

@@ -52,7 +52,7 @@ func TestSchemasRejectNegativeAndOverflowReplicasAndCPU(t *testing.T) {
 				t.Fatalf("fixture lacks %q", tc.old)
 			}
 			p := filepath.Join(t.TempDir(), "manifest.yaml")
-			if err := os.WriteFile(p, []byte(strings.Replace(src, tc.old, tc.replacement, 1)), 0600); err != nil {
+			if err := os.WriteFile(p, []byte(strings.Replace(src, tc.old, tc.replacement, 1)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := CheckSchemas([]string{p}); err == nil {

@@ -207,7 +207,7 @@ func Check(dir string, expected map[string][]byte) error {
 
 // Write publishes generated files; existing symlinks are refused.
 func Write(dir string, files map[string][]byte) error {
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	info, err := os.Lstat(dir)

@@ -60,13 +60,13 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 	}
 	for name, original := range files {
 		path := filepath.Join(dir, name)
-		if err = os.WriteFile(path, append(append([]byte(nil), original...), []byte("---\nkind: Secret\n")...), 0600); err != nil {
+		if err = os.WriteFile(path, append(append([]byte(nil), original...), []byte("---\nkind: Secret\n")...), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err = Check(dir, files); err == nil {
 			t.Fatal("accepted extra YAML document")
 		}
-		if err = os.WriteFile(path, original, 0600); err != nil {
+		if err = os.WriteFile(path, original, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		break
@@ -84,10 +84,10 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 func TestRejectsDuplicatesOversizedAndSymlink(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"rbac", "coredns", ciliumLabel} {
-		if err := os.MkdirAll(filepath.Join(root, name), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, name, "a.yaml"), []byte("kind: X\n"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, name, "a.yaml"), []byte("kind: X\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

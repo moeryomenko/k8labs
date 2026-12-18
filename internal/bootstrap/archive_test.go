@@ -18,7 +18,7 @@ func archive(t *testing.T, name string, kind byte) []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	h := &tar.Header{Name: name, Mode: 0600, Typeflag: kind}
+	h := &tar.Header{Name: name, Mode: 0o600, Typeflag: kind}
 	if kind == tar.TypeReg {
 		h.Size = 1
 	}
@@ -47,11 +47,11 @@ func TestExtractRejectsUnsafeArchivesBeforeWrites(t *testing.T) {
 			dir := t.TempDir()
 			data := archive(t, tc.path, tc.kind)
 			p := filepath.Join(dir, "a.tgz")
-			if err := os.WriteFile(p, data, 0600); err != nil {
+			if err := os.WriteFile(p, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			dest := filepath.Join(dir, "dest")
-			if err := os.Mkdir(dest, 0700); err != nil {
+			if err := os.Mkdir(dest, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			hash := sha256.Sum256(data)
@@ -69,11 +69,11 @@ func TestExtractOfflineFixture(t *testing.T) {
 	dir := t.TempDir()
 	data := archive(t, "provider/file.txt", tar.TypeReg)
 	p := filepath.Join(dir, "a.tgz")
-	if err := os.WriteFile(p, data, 0600); err != nil {
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dest := filepath.Join(dir, "dest")
-	if err := os.Mkdir(dest, 0700); err != nil {
+	if err := os.Mkdir(dest, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(data)
@@ -96,11 +96,11 @@ func TestPinnedProviderArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deployment, err := os.ReadFile(filepath.Join(root, "config/manager/deployment.yaml"))
+	deployment, err := os.ReadFile(filepath.Join(root, "config", "manager", "deployment.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	webhooks, err := os.ReadFile(filepath.Join(root, "config/webhook/manifests.yaml"))
+	webhooks, err := os.ReadFile(filepath.Join(root, "config", "webhook", "manifests.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
