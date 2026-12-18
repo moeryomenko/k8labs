@@ -264,18 +264,7 @@ func checkFile(path string, mode fs.FileMode, raw []byte) ([]string, error) {
 func paths(root string) ([]string, error) {
 	if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
 		cmd := exec.Command("git", "-C", root, "ls-files", "--cached", "-z")
-		data, e := cmd.Output()
-		if e != nil {
-			return nil, fmt.Errorf("list repository files: %w", e)
-		}
-		var out []string
-		for _, p := range strings.Split(string(data), "\x00") {
-			if p != "" && !excluded(p) {
-				out = append(out, p)
-			}
-		}
-		sort.Strings(out)
-		return out, nil
+		return readTrackedPaths(cmd)
 	}
 	var out []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -302,6 +291,21 @@ func paths(root string) ([]string, error) {
 	})
 	sort.Strings(out)
 	return out, err
+}
+
+func readTrackedPaths(cmd *exec.Cmd) ([]string, error) {
+	data, e := cmd.Output()
+	if e != nil {
+		return nil, fmt.Errorf("list repository files: %w", e)
+	}
+	var out []string
+	for _, p := range strings.Split(string(data), "\x00") {
+		if p != "" && !excluded(p) {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 func scan(root string) ([]string, error) {
 	names, err := paths(root)
