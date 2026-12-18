@@ -32,11 +32,11 @@ func (a *countingLabAdapter) Observe(context.Context, lab.Goal) (lab.Observation
 	a.observations.Add(1)
 	return lab.Observation{}, errObserved
 }
-func (a *countingLabAdapter) Intent(context.Context, lab.Decision) (json.RawMessage, json.RawMessage, error) {
+func (a *countingLabAdapter) Intent(context.Context, lab.Decision) (resultBefore, resultAfter json.RawMessage, resultErr error) {
 	a.effects.Add(1)
 	return nil, nil, errors.New("unexpected intent")
 }
-func (a *countingLabAdapter) InspectEffect(context.Context, lab.Decision) (ownership.Identity, bool, json.RawMessage, error) {
+func (a *countingLabAdapter) InspectEffect(context.Context, lab.Decision) (effectOwner ownership.Identity, effectPresent bool, effectData json.RawMessage, effectErr error) {
 	a.effects.Add(1)
 	return ownership.Identity{}, false, nil, errors.New("unexpected inspect")
 }

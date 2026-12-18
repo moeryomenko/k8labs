@@ -85,8 +85,35 @@ func TestG02CompiledSuiteCleanupBlocksRootUntilRecovery(t *testing.T) {
 		t.Fatalf("attempts: %v %v", entries, err)
 	}
 	dir := filepath.Join(output, entries[0].Name())
+	t.Run("reject escaping design symlink", func(t *testing.T) {
+		path := filepath.Join(dir, "design.json")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outside := filepath.Join(t.TempDir(), "design.json")
+		if err := os.WriteFile(outside, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		backup := path + ".backup"
+		if err := os.Rename(path, backup); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = os.Remove(path)
+			if err := os.Rename(backup, path); err != nil {
+				t.Error(err)
+			}
+		}()
+		if err := os.Symlink(outside, path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Inspect(dir); err == nil {
+			t.Fatal("accepted design symlink outside attempt")
+		}
+	})
 	status, err := Inspect(dir)
-	if err != nil || status.State != "dirty" || !status.RecoveryRequired || status.CompleteVerified {
+	if err != nil || status.State != expectedAttemptDirty || !status.RecoveryRequired || status.CompleteVerified {
 		t.Fatalf("dirty attempt: %+v %v", status, err)
 	}
 	if err = Simulate(context.Background(), binary, plan, fixture, output); err == nil || !strings.Contains(err.Error(), "requires recovery") {
@@ -165,7 +192,7 @@ func TestCompiledSimulation(t *testing.T) {
 	badDir := t.TempDir()
 	badManifest := release.Current()
 	badManifest.Release = "mismatch"
-	badDescriptor := evidence.Descriptor{Release: badManifest, Version: "k8labs.simulation/v1", Run: "r", Block: "b001", Attempt: 1, Directory: badDir, Cells: []evidence.Cell{{ID: "p01", Profile: "least-allocated"}, {ID: "p02", Profile: "most-allocated"}}}
+	badDescriptor := evidence.Descriptor{Release: badManifest, Version: "k8labs.simulation/v1", Run: "r", Block: firstBlockID, Attempt: 1, Directory: badDir, Cells: []evidence.Cell{{ID: firstProfileID, Profile: "least-allocated"}, {ID: secondProfileID, Profile: "most-allocated"}}}
 	badPath := filepath.Join(badDir, "descriptor.json")
 	if err = evidence.WriteJSON(badPath, badDescriptor); err != nil {
 		t.Fatal(err)
@@ -224,7 +251,7 @@ func TestCompiledSimulation(t *testing.T) {
 	if err = json.Unmarshal(rawAttempt, &a); err != nil {
 		t.Fatal(err)
 	}
-	if err = attempt.Validate(a, []string{"p01", "p02"}); err != nil || a.State != "complete" || a.DesignDigest != evidence.Hash(design) || a.BindingDigest != digest {
+	if err = attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil || a.State != expectedAttemptComplete || a.DesignDigest != evidence.Hash(design) || a.BindingDigest != digest {
 		t.Fatalf("invalid attempt: %+v %v", a, err)
 	}
 	records, dirty, err := (ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}).Read()
@@ -235,7 +262,7 @@ func TestCompiledSimulation(t *testing.T) {
 	if err != nil || !inspection.CompleteVerified || !inspection.Synthetic || inspection.ResumeEligible || inspection.VerdictAllowed {
 		t.Fatalf("invalid inspection: %+v %v", inspection, err)
 	}
-	for _, id := range []string{"p01", "p02"} {
+	for _, id := range []string{firstProfileID, secondProfileID} {
 		b, err := os.ReadFile(filepath.Join(output, dirs[0].Name(), id+".json"))
 		if err != nil {
 			t.Fatal(err)
@@ -280,10 +307,10 @@ func TestReportRejectsInvalidExecutions(t *testing.T) {
 }
 
 func TestManifestChecks(t *testing.T) {
-	cell := evidence.Cell{ID: "p01", Profile: "least-allocated"}
-	d := evidence.Descriptor{Run: "r", Block: "b001", Attempt: 1, DesignHash: "design", FixtureHash: "fixture"}
+	cell := evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}
+	d := evidence.Descriptor{Run: "r", Block: firstBlockID, Attempt: 1, DesignHash: "design", FixtureHash: "fixture"}
 	result := validPlacementResult(t)
-	m := evidence.Manifest{Version: "k8labs.simulated-cell/v1", Run: d.Run, Block: d.Block, Attempt: 1, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(result), Simulated: true, CleanupVerified: true, Result: result}
+	m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: d.Run, Block: d.Block, Attempt: 1, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(result), Simulated: true, CleanupVerified: true, Result: result}
 	if err := validateManifest(m, d, cell); err != nil {
 		t.Fatalf("valid slower result must pass: %v", err)
 	}
@@ -375,10 +402,10 @@ func TestG01RejectsSkippedSelection(t *testing.T) {
 	}
 }
 func TestG02RejectsFailedCleanup(t *testing.T) {
-	cell := evidence.Cell{ID: "p01"}
-	d := evidence.Descriptor{Run: "r", Block: "b001", Attempt: 1}
+	cell := evidence.Cell{ID: firstProfileID}
+	d := evidence.Descriptor{Run: "r", Block: firstBlockID, Attempt: 1}
 	raw := validPlacementResult(t)
-	m := evidence.Manifest{Version: "k8labs.simulated-cell/v1", Run: "r", Block: "b001", Attempt: 1, Cell: cell, Simulated: true, CleanupVerified: true, Result: raw, ResultHash: evidence.Hash(raw)}
+	m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: "r", Block: firstBlockID, Attempt: 1, Cell: cell, Simulated: true, CleanupVerified: true, Result: raw, ResultHash: evidence.Hash(raw)}
 	if err := validateManifest(m, d, cell); err != nil {
 		t.Fatal(err)
 	}
@@ -388,10 +415,10 @@ func TestG02RejectsFailedCleanup(t *testing.T) {
 	}
 }
 func TestG03AcceptsSlowMeasurement(t *testing.T) {
-	cell := evidence.Cell{ID: "p01"}
-	d := evidence.Descriptor{Run: "r", Block: "b001", Attempt: 1}
+	cell := evidence.Cell{ID: firstProfileID}
+	d := evidence.Descriptor{Run: "r", Block: firstBlockID, Attempt: 1}
 	raw := validPlacementResult(t)
-	m := evidence.Manifest{Version: "k8labs.simulated-cell/v1", Run: "r", Block: "b001", Attempt: 1, Cell: cell, Simulated: true, CleanupVerified: true, Result: raw, ResultHash: evidence.Hash(raw)}
+	m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: "r", Block: firstBlockID, Attempt: 1, Cell: cell, Simulated: true, CleanupVerified: true, Result: raw, ResultHash: evidence.Hash(raw)}
 	if err := validateManifest(m, d, cell); err != nil {
 		t.Fatal(err)
 	}

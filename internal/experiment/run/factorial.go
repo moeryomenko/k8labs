@@ -31,10 +31,10 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	if err != nil {
 		return "", err
 	}
-	if err = CheckSuiteRelease(ctx, suitePath); err != nil {
+	if err := CheckSuiteRelease(ctx, suitePath); err != nil {
 		return "", err
 	}
-	if err = os.MkdirAll(outputDir, 0700); err != nil {
+	if err := os.MkdirAll(outputDir, 0o700); err != nil {
 		return "", err
 	}
 	outputDir, err = filepath.Abs(outputDir)
@@ -46,7 +46,7 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 		return "", err
 	}
 	defer unlockRoot(lock)
-	if err = checkRootRecovery(outputDir); err != nil {
+	if err := checkRootRecovery(outputDir); err != nil {
 		return "", err
 	}
 	dir, err := os.MkdirTemp(outputDir, "analysis-")
@@ -54,7 +54,7 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 		return "", err
 	}
 	fixtureCopy := filepath.Join(dir, "fixture.json")
-	if err = evidence.WriteNewBytes(fixtureCopy, fixture); err != nil {
+	if err := evidence.WriteNewBytes(fixtureCopy, fixture); err != nil {
 		return "", err
 	}
 	d := synthetic.Descriptor{Format: "k8labs.synthetic-factorial-descriptor/v1", Release: release.Current(), Directory: dir, Fixture: fixtureCopy, FixtureHash: evidence.Hash(fixture)}
@@ -64,7 +64,7 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	}
 	desc = append(desc, 10)
 	descPath := filepath.Join(dir, "descriptor.json")
-	if err = evidence.WriteNewBytes(descPath, desc); err != nil {
+	if err := evidence.WriteNewBytes(descPath, desc); err != nil {
 		return "", err
 	}
 	lease, err := os.OpenFile(filepath.Join(dir, "lease.lock"), os.O_CREATE|os.O_RDWR, 0o600)
@@ -72,14 +72,14 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 		return "", err
 	}
 	defer func() { _ = lease.Close() }()
-	if err = syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return "", err
 	}
 	defer func() { _ = syscall.Flock(int(lease.Fd()), syscall.LOCK_UN) }()
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	reportPath := filepath.Join(dir, "report.json")
-	cmd := exec.CommandContext(ctx, suitePath, "-test.run=^TestExperiments$", "-test.timeout=35s", "-ginkgo.fail-on-empty", "-ginkgo.label-filter=synthetic-factorial", "-ginkgo.json-report="+reportPath, "-ginkgo.timeout=30s")
+	cmd := exec.CommandContext(ctx, suitePath, "-test.run=^TestExperiments$", "-test.timeout=35s", "-ginkgo.fail-on-empty", "-ginkgo.label-filter=synthetic-factorial", "-ginkgo.json-report="+reportPath, "-ginkgo.timeout=30s") // #nosec G204 G702 -- The caller selects the suite executable and arguments are passed without a shell.
 	cmd.ExtraFiles = []*os.File{lease}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -92,7 +92,7 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	if err != nil {
 		return "", err
 	}
-	if err = validateLabeledReport(report, evidence.Hash(desc), "synthetic factorial analysis", "synthetic-factorial"); err != nil {
+	if err := validateLabeledReport(report, evidence.Hash(desc), "synthetic factorial analysis", "synthetic-factorial"); err != nil {
 		return "", err
 	}
 	started, err := os.ReadFile(filepath.Join(dir, "analysis.started"))
@@ -112,7 +112,7 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 		return "", fmt.Errorf("synthetic analysis mismatch")
 	}
 	resultPath := filepath.Join(dir, "published.json")
-	if err = evidence.WriteNewBytes(resultPath, actual); err != nil {
+	if err := evidence.WriteNewBytes(resultPath, actual); err != nil {
 		return "", err
 	}
 	return resultPath, nil

@@ -32,10 +32,15 @@ func acquireSyntheticLease(ctx context.Context, root string) (*ownership.Lease, 
 	if err != nil {
 		return nil, err
 	}
-	if err = os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+	parent, err := os.OpenRoot(filepath.Dir(dir))
+	if err != nil {
 		return nil, err
 	}
-	info, err := os.Lstat(dir)
+	defer parent.Close()
+	if err = parent.Mkdir(filepath.Base(dir), 0o700); err != nil && !os.IsExist(err) {
+		return nil, err
+	}
+	info, err := parent.Lstat(filepath.Base(dir))
 	if err != nil {
 		return nil, err
 	}

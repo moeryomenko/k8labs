@@ -17,14 +17,16 @@ import (
 
 type simulatedRecovery struct{}
 
-var recoveryOwner = ownership.Identity{Installation: "simulated", Network: "simulated", ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+func recoveryOwner() ownership.Identity {
+	return ownership.Identity{Installation: modeSimulated, Network: modeSimulated, ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+}
 
 func (simulatedRecovery) Fence(context.Context) error { return nil }
-func (simulatedRecovery) Inspect(_ context.Context, r ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
-	if r.Owner != recoveryOwner || r.Action != "simulated-profile" || string(r.Before) != `{"profile":"baseline"}` {
+func (simulatedRecovery) Inspect(_ context.Context, r ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
+	if r.Owner != recoveryOwner() || r.Action != simulatedProfileLabel || string(r.Before) != `{"profile":"baseline"}` {
 		return ownership.Identity{}, false, nil, errors.New("unexpected simulated recovery record")
 	}
-	return recoveryOwner, true, json.RawMessage(`{"profile":"baseline"}`), nil
+	return recoveryOwner(), true, json.RawMessage(`{"profile":"baseline"}`), nil
 }
 func (simulatedRecovery) Restore(context.Context, ownership.Record, string) error {
 	return errors.New("synthetic fixture state unexpectedly persisted")
@@ -61,25 +63,27 @@ func RecoverSimulation(ctx context.Context, dir string) (Inspection, error) {
 	if err != nil {
 		return Inspection{}, err
 	}
-	if status.State == "complete" {
+	if status.State == statusComplete {
 		return status, nil
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return Inspection{}, err
 	}
 	store := ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}
+	return recoverSimulationAttempt(ctx, dir, store)
+}
+
+func recoverSimulationAttempt(ctx context.Context, dir string, store ownership.Store) (Inspection, error) {
 	records, _, err := store.Read()
 	if err != nil {
 		return Inspection{}, err
 	}
-	for _, r := range records {
-		if r.Owner != recoveryOwner || r.Action != "simulated-profile" || (r.Key != "p01" && r.Key != "p02") || string(r.Before) != `{"profile":"baseline"}` {
-			return Inspection{}, errors.New("unexpected simulated journal identity")
-		}
+	if err := validateRecoveryRecords(records); err != nil {
+		return Inspection{}, err
 	}
 	cleanup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err = store.Recover(cleanup, simulatedRecovery{}); err != nil {
+	if err := store.Recover(cleanup, simulatedRecovery{}); err != nil {
 		return Inspection{}, err
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "attempt.json"))
@@ -87,20 +91,30 @@ func RecoverSimulation(ctx context.Context, dir string) (Inspection, error) {
 		return Inspection{}, err
 	}
 	var a attempt.Attempt
-	if err = json.Unmarshal(raw, &a); err != nil {
+	if err := json.Unmarshal(raw, &a); err != nil {
 		return Inspection{}, err
 	}
-	if a.State == "dirty" || a.State == "invalid" {
+	if a.State == statusDirty || a.State == "invalid" {
 		a.State = "invalid"
 	} else {
 		a.State = "interrupted"
 	}
 	a.CleanupVerified = true
-	if err = attempt.Validate(a, []string{"p01", "p02"}); err != nil {
+	if err := attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil {
 		return Inspection{}, err
 	}
-	if err = evidence.WriteJSON(filepath.Join(dir, "attempt.json"), a); err != nil {
+	if err := evidence.WriteJSON(filepath.Join(dir, "attempt.json"), a); err != nil {
 		return Inspection{}, err
 	}
 	return Inspect(dir)
+}
+
+func validateRecoveryRecords(records []ownership.Record) error {
+	for recordIndex := range records {
+		r := &records[recordIndex]
+		if r.Owner != recoveryOwner() || r.Action != simulatedProfileLabel || (r.Key != firstProfileID && r.Key != secondProfileID) || string(r.Before) != `{"profile":"baseline"}` {
+			return errors.New("unexpected simulated journal identity")
+		}
+	}
+	return nil
 }

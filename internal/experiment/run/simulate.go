@@ -23,18 +23,18 @@ import (
 
 // Simulate runs the compiled suite in an isolated, fresh attempt directory.
 func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir string) (resultErr error) {
-	plan, err := os.ReadFile(planPath)
+	plan, err := os.ReadFile(planPath) // #nosec G703 -- The caller selects the input plan path.
 	if err != nil {
 		return err
 	}
 	var design evidence.Design
-	if err = json.Unmarshal(plan, &design); err != nil {
+	if err := json.Unmarshal(plan, &design); err != nil {
 		return err
 	}
-	if design.Format != "k8labs.design/v1" || design.Case != "kube-sched/capacity" || design.Revision != 2 || design.Phase != "smoke" || design.Analysis.AllowVerdict || len(design.Blocks) != 1 || design.Blocks[0].ID != "b001" || len(design.Blocks[0].Cells) != 2 || design.Blocks[0].Cells[0] != (evidence.Cell{ID: "p01", Profile: "least-allocated"}) || design.Blocks[0].Cells[1] != (evidence.Cell{ID: "p02", Profile: "most-allocated"}) {
+	if design.Format != "k8labs.design/v1" || design.Case != "kube-sched/capacity" || design.Revision != 2 || design.Phase != "smoke" || design.Analysis.AllowVerdict || len(design.Blocks) != 1 || design.Blocks[0].ID != firstBlockID || len(design.Blocks[0].Cells) != 2 || design.Blocks[0].Cells[0] != (evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}) || design.Blocks[0].Cells[1] != (evidence.Cell{ID: secondProfileID, Profile: "most-allocated"}) {
 		return fmt.Errorf("unsupported simulation design")
 	}
-	fixture, err := os.ReadFile(fixturePath)
+	fixture, err := os.ReadFile(fixturePath) // #nosec G703 -- The caller selects the input fixture path.
 	if err != nil {
 		return err
 	}
@@ -42,14 +42,14 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err != nil {
 		return err
 	}
-	if err = CheckSuiteRelease(ctx, suitePath); err != nil {
+	if err := CheckSuiteRelease(ctx, suitePath); err != nil {
 		return err
 	}
 	sim, err := placement.PrepareSimulation(fixture)
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(outputDir, 0700); err != nil {
+	if err := os.MkdirAll(outputDir, 0o700); err != nil { // #nosec G703 -- The caller selects the output directory.
 		return err
 	}
 	outputDir, err = filepath.Abs(outputDir)
@@ -66,7 +66,7 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 		return err
 	}
 	defer resourceLease.Release()
-	if err = checkRootRecovery(outputDir); err != nil {
+	if err := checkRootRecovery(outputDir); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp(outputDir, "attempt-")
@@ -77,12 +77,17 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err != nil {
 		return err
 	}
-	fixtureCopy := filepath.Join(dir, "fixture.json")
-	if err = evidence.WriteBytes(fixtureCopy, fixture); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
 		return err
 	}
-	d := evidence.Descriptor{Release: release.Current(), Version: "k8labs.simulation/v1", Run: filepath.Base(dir), Block: "b001", Attempt: 1, DesignHash: evidence.Hash(plan), FixtureHash: evidence.Hash(fixture), Fixture: fixtureCopy, Directory: dir, Cells: design.Blocks[0].Cells}
-	if err = evidence.WriteBytes(filepath.Join(dir, "design.json"), plan); err != nil {
+	defer root.Close()
+	fixtureCopy := filepath.Join(dir, "fixture.json")
+	if err := evidence.WriteBytes(fixtureCopy, fixture); err != nil {
+		return err
+	}
+	d := evidence.Descriptor{Release: release.Current(), Version: "k8labs.simulation/v1", Run: filepath.Base(dir), Block: firstBlockID, Attempt: 1, DesignHash: evidence.Hash(plan), FixtureHash: evidence.Hash(fixture), Fixture: fixtureCopy, Directory: dir, Cells: design.Blocks[0].Cells}
+	if err := evidence.WriteBytes(filepath.Join(dir, "design.json"), plan); err != nil {
 		return err
 	}
 	frozen := binding.Simulated(d.DesignHash, d.FixtureHash, sim.Workers)
@@ -90,11 +95,11 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err != nil {
 		return err
 	}
-	if err = evidence.WriteBytes(filepath.Join(dir, "binding.json"), bound); err != nil {
+	if err := evidence.WriteBytes(filepath.Join(dir, "binding.json"), bound); err != nil {
 		return err
 	}
 	current := attempt.Attempt{Format: "k8labs.attempt/v1", RunID: d.Run, BlockID: d.Block, AttemptID: fmt.Sprint(d.Attempt), DesignDigest: d.DesignHash, BindingDigest: bindingHash, State: "started", Cells: []attempt.Cell{}}
-	if err = attempt.Validate(current, []string{"p01", "p02"}); err != nil {
+	if err := attempt.Validate(current, []string{firstProfileID, secondProfileID}); err != nil {
 		return err
 	}
 	initialAttempt, err := json.Marshal(current)
@@ -102,19 +107,19 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 		return err
 	}
 	initialAttempt = append(initialAttempt, 10)
-	if err = evidence.WriteBytes(filepath.Join(dir, "attempt.json"), initialAttempt); err != nil {
+	if err := evidence.WriteBytes(filepath.Join(dir, "attempt.json"), initialAttempt); err != nil {
 		return err
 	}
 	desc := filepath.Join(dir, "descriptor.json")
-	if err = evidence.WriteJSON(desc, d); err != nil {
+	if err := evidence.WriteJSON(desc, d); err != nil {
 		return err
 	}
-	lease, err := os.OpenFile(filepath.Join(dir, "lease.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lease, err := root.OpenFile("lease.lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lease.Close() }()
-	if err = syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return err
 	}
 	defer func() { _ = syscall.Flock(int(lease.Fd()), syscall.LOCK_UN) }()
@@ -127,13 +132,13 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 		if readErr != nil || !dirty {
 			return
 		}
-		current.State = "dirty"
+		current.State = statusDirty
 		current.CleanupVerified = false
 		if writeErr := evidence.WriteJSON(filepath.Join(dir, "attempt.json"), current); writeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("persist dirty attempt: %w", writeErr))
 		}
 	}()
-	descriptorBytes, err := os.ReadFile(desc)
+	descriptorBytes, err := root.ReadFile("descriptor.json")
 	if err != nil {
 		return err
 	}
@@ -141,7 +146,7 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	ctx, cancel := context.WithTimeout(ctx, 150*time.Second)
 	defer cancel()
 	report := filepath.Join(dir, "report.json")
-	cmd := exec.CommandContext(ctx, suitePath, "-test.run=^TestExperiments$", "-test.timeout=145s", "-ginkgo.fail-on-empty", "-ginkgo.label-filter=block-b001", "-ginkgo.json-report="+report, "-ginkgo.junit-report="+filepath.Join(dir, "junit.xml"), "-ginkgo.timeout=140s")
+	cmd := exec.CommandContext(ctx, suitePath, "-test.run=^TestExperiments$", "-test.timeout=145s", "-ginkgo.fail-on-empty", "-ginkgo.label-filter=block-b001", "-ginkgo.json-report="+report, "-ginkgo.junit-report="+filepath.Join(dir, "junit.xml"), "-ginkgo.timeout=140s") // #nosec G204 G702 -- The caller selects the suite executable and arguments are passed without a shell.
 	cmd.ExtraFiles = append([]*os.File{lease}, resourceLease.Files()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -151,43 +156,43 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err != nil {
 		return fmt.Errorf("suite failed: %w: %s", err, out)
 	}
-	b, err := os.ReadFile(report)
+	b, err := root.ReadFile("report.json")
 	if err != nil {
 		return err
 	}
-	if err = validateReport(b, descriptorHash); err != nil {
+	if err := validateReport(b, descriptorHash); err != nil {
 		return err
 	}
 	for _, cell := range d.Cells {
-		marker, markerErr := os.ReadFile(filepath.Join(dir, cell.ID+".started"))
+		marker, markerErr := root.ReadFile(cell.ID + ".started")
 		expected, expectedErr := evidence.StartDescriptor(d, cell)
 		if markerErr != nil || expectedErr != nil || !bytes.Equal(marker, expected) {
 			return fmt.Errorf("missing start marker %s", cell.ID)
 		}
 		var m evidence.Manifest
-		b, err = os.ReadFile(filepath.Join(dir, cell.ID+".json"))
+		b, err = root.ReadFile(cell.ID + ".json")
 		if err != nil {
 			return err
 		}
-		if err = json.Unmarshal(b, &m); err != nil {
+		if err := json.Unmarshal(b, &m); err != nil {
 			return err
 		}
-		if err = validateManifest(m, d, cell); err != nil {
+		if err := validateManifest(m, d, cell); err != nil {
 			return err
 		}
-		if err = evidence.ValidatePlacementForFixture(m.Result, fixture); err != nil {
+		if err := evidence.ValidatePlacementForFixture(m.Result, fixture); err != nil {
 			return err
 		}
 	}
-	actual, err := os.ReadFile(filepath.Join(dir, "design.json"))
+	actual, err := root.ReadFile("design.json")
 	if err != nil || !bytes.Equal(actual, plan) {
 		return fmt.Errorf("design artifact changed")
 	}
-	actual, err = os.ReadFile(filepath.Join(dir, "binding.json"))
+	actual, err = root.ReadFile("binding.json")
 	if err != nil || !bytes.Equal(actual, bound) {
 		return fmt.Errorf("binding artifact changed")
 	}
-	actual, err = os.ReadFile(filepath.Join(dir, "attempt.json"))
+	actual, err = root.ReadFile("attempt.json")
 	if err != nil || !bytes.Equal(actual, initialAttempt) {
 		return fmt.Errorf("attempt artifact changed")
 	}
@@ -196,28 +201,33 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err != nil || dirty || len(records) != 2 {
 		return fmt.Errorf("cleanup journal invalid")
 	}
-	for i, r := range records {
-		if r.Key != d.Cells[i].ID || r.Action != "simulated-profile" || r.Cleanup != "verified" || r.Owner.Installation != "simulated" {
+	for i := range records {
+		r := &records[i]
+		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" || r.Owner.Installation != modeSimulated {
 			return fmt.Errorf("fixture cleanup not verified")
 		}
 	}
-	current.State = "complete"
+	current.State = statusComplete
 	current.CleanupVerified = true
-	current.Cells = []attempt.Cell{{ID: "p01", AttemptID: current.AttemptID, State: "complete"}, {ID: "p02", AttemptID: current.AttemptID, State: "complete"}}
-	if err = attempt.Validate(current, []string{"p01", "p02"}); err != nil {
+	current.Cells = []attempt.Cell{{ID: firstProfileID, AttemptID: current.AttemptID, State: statusComplete}, {ID: secondProfileID, AttemptID: current.AttemptID, State: statusComplete}}
+	if err := attempt.Validate(current, []string{firstProfileID, secondProfileID}); err != nil {
 		return err
 	}
-	if err = evidence.WriteJSON(filepath.Join(dir, "attempt.json"), current); err != nil {
+	if err := evidence.WriteJSON(filepath.Join(dir, "attempt.json"), current); err != nil {
 		return err
 	}
 	return nil
 }
 
 func validateManifest(m evidence.Manifest, d evidence.Descriptor, cell evidence.Cell) error {
-	if m.Version != "k8labs.simulated-cell/v1" || m.Run != d.Run || m.Block != d.Block || m.Attempt != d.Attempt || m.Cell != cell || m.DesignHash != d.DesignHash || m.FixtureHash != d.FixtureHash || !m.Simulated || !m.CleanupVerified || len(m.Result) == 0 || m.ResultHash != evidence.Hash(m.Result) || !json.Valid(m.Result) {
+	if mismatchedManifest(m, d, cell) || m.ResultHash != evidence.Hash(m.Result) || !json.Valid(m.Result) {
 		return fmt.Errorf("invalid cell manifest %s", cell.ID)
 	}
 	return evidence.ValidatePlacement(m.Result)
+}
+
+func mismatchedManifest(m evidence.Manifest, d evidence.Descriptor, cell evidence.Cell) bool {
+	return m.Version != simulatedCellSchemaV1 || m.Run != d.Run || m.Block != d.Block || m.Attempt != d.Attempt || m.Cell != cell || m.DesignHash != d.DesignHash || m.FixtureHash != d.FixtureHash || !m.Simulated || !m.CleanupVerified || len(m.Result) == 0
 }
 
 // validateReport accepts exactly one executed leaf and binds it to this handoff.

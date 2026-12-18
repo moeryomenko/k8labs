@@ -22,9 +22,8 @@ import (
 	"github.com/moeryomenko/k8labs/internal/release"
 )
 
-var helperVersion = flag.Bool("version", false, "release manifest")
-
 func TestMain(m *testing.M) {
+	helperVersion := flag.Bool("version", false, "release manifest")
 	flag.Parse()
 	if *helperVersion {
 		b, e := release.JSON()
@@ -43,7 +42,7 @@ func TestMain(m *testing.M) {
 type fakeRecovery struct{ owner ownership.Identity }
 
 func (f fakeRecovery) Fence(context.Context) error { return nil }
-func (f fakeRecovery) Inspect(context.Context, ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (f fakeRecovery) Inspect(context.Context, ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	return f.owner, true, json.RawMessage(`{"restored":true}`), nil
 }
 func (f fakeRecovery) Restore(context.Context, ownership.Record, string) error { return nil }
@@ -81,20 +80,20 @@ func TestExperiments(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := evidence.Hash(descriptor)
-	if mode == "G06" {
+	if mode == gateG06 {
 		digest = "stale"
 	}
 	digestJSON, _ := json.Marshal(digest)
 	state := "passed"
-	if mode == "G01" {
+	if mode == gateG01 {
 		state = "skipped"
 	}
 	attempts := 1
-	if mode == "G05" {
+	if mode == gateG05 {
 		attempts = 2
 	}
 	report := []any{map[string]any{"SuiteSucceeded": true, "SuiteConfig": map[string]any{"DryRun": false}, "SpecReports": []any{map[string]any{"State": state, "NumAttempts": attempts, "LeafNodeText": "simulated block b001", "LeafNodeLabels": []string{"block-b001"}, "ReportEntries": []any{map[string]any{"Name": "descriptor", "Value": map[string]any{"AsJSON": string(digestJSON)}}}}}}}
-	if mode == "EXTRA" {
+	if mode == eXTRALabel {
 		suite := report[0].(map[string]any)
 		suite["SpecReports"] = append(suite["SpecReports"].([]any), map[string]any{"State": "passed", "LeafNodeText": "unexpected"})
 	}
@@ -105,7 +104,7 @@ func TestExperiments(t *testing.T) {
 	if err = evidence.WriteJSON(reportFlag.Value.String(), report); err != nil {
 		t.Fatal(err)
 	}
-	if mode != "G02" && mode != "G03" {
+	if mode != gateG02 && mode != valueG03 {
 		return
 	}
 	raw, err := os.ReadFile(d.Fixture)
@@ -126,7 +125,7 @@ func TestExperiments(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := ownership.Store{Path: filepath.Join(d.Directory, "fixture-journal.json")}
-	owner := ownership.Identity{Installation: "simulated", Network: "simulated", ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+	owner := ownership.Identity{Installation: modeSimulated, Network: modeSimulated, ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
 	for _, cell := range d.Cells {
 		start, err := evidence.StartDescriptor(d, cell)
 		if err != nil {
@@ -135,11 +134,11 @@ func TestExperiments(t *testing.T) {
 		if err = ownership.StartMeasurement(filepath.Join(d.Directory, cell.ID+".started"), start); err != nil {
 			t.Fatal(err)
 		}
-		m := evidence.Manifest{Version: "k8labs.simulated-cell/v1", Run: d.Run, Block: d.Block, Attempt: d.Attempt, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(payload), Simulated: true, CleanupVerified: mode != "G02", Result: payload}
+		m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: d.Run, Block: d.Block, Attempt: d.Attempt, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(payload), Simulated: true, CleanupVerified: mode != gateG02, Result: payload}
 		if err = evidence.WriteJSON(filepath.Join(d.Directory, cell.ID+".json"), m); err != nil {
 			t.Fatal(err)
 		}
-		record := ownership.Record{Key: cell.ID, Action: "simulated-profile", Owner: owner, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"simulated":true}`)}
+		record := ownership.Record{Key: cell.ID, Action: simulatedProfileLabel, Owner: owner, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"simulated":true}`)}
 		if err = store.Begin(record); err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +149,7 @@ func TestExperiments(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if mode == "G02" {
+	if mode == gateG02 {
 		if err = store.SetDirty(true); err != nil {
 			t.Fatal(err)
 		}
@@ -174,12 +173,12 @@ func TestCompiledSubprocessFaults(t *testing.T) {
 	}
 	plan := filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json")
 	fixture := filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json")
-	for _, mode := range []string{"G01", "G02", "G03", "G05", "G06", "EXTRA"} {
+	for _, mode := range []string{gateG01, gateG02, valueG03, gateG05, gateG06, eXTRALabel} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("K8LABS_TEST_FAULT", mode)
 			output := t.TempDir()
 			err := Simulate(context.Background(), exe, plan, fixture, output)
-			if mode == "G03" {
+			if mode == valueG03 {
 				if err != nil {
 					t.Fatalf("valid slower measurement rejected: %v", err)
 				}
@@ -212,7 +211,7 @@ func TestCompiledSubprocessFaults(t *testing.T) {
 				if err == nil {
 					t.Fatalf("%s unexpectedly accepted", mode)
 				}
-				expected := map[string]string{"G01": "invalid block report", "G02": "invalid cell manifest", "G05": "invalid block report", "G06": "report descriptor mismatch", "EXTRA": "invalid suite report"}[mode]
+				expected := map[string]string{gateG01: "invalid block report", gateG02: "invalid cell manifest", gateG05: "invalid block report", gateG06: "report descriptor mismatch", eXTRALabel: "invalid suite report"}[mode]
 				if !strings.Contains(err.Error(), expected) {
 					t.Fatalf("%s wrong rejection: %v", mode, err)
 				}
@@ -221,10 +220,10 @@ func TestCompiledSubprocessFaults(t *testing.T) {
 					t.Fatalf("attempt missing: %v", readErr)
 				}
 				status, inspectErr := Inspect(filepath.Join(output, dirs[0].Name()))
-				if inspectErr != nil || status.CompleteVerified || status.State == "complete" {
+				if inspectErr != nil || status.CompleteVerified || status.State == expectedAttemptComplete {
 					t.Fatalf("fault published complete: %+v %v", status, inspectErr)
 				}
-				if mode == "G02" && (status.State != "dirty" || !status.RecoveryRequired || status.ResumeEligible) {
+				if mode == gateG02 && (status.State != expectedAttemptDirty || !status.RecoveryRequired || status.ResumeEligible) {
 					t.Fatalf("cleanup failure not fenced: %+v", status)
 				}
 			}
@@ -241,7 +240,7 @@ func TestReportFromEarlierAttemptRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("K8LABS_TEST_FAULT", "G03")
+	t.Setenv("K8LABS_TEST_FAULT", valueG03)
 	output := t.TempDir()
 	plan := filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json")
 	fixture := filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json")
@@ -276,7 +275,7 @@ func TestSyntheticRecoveryPreservesStartedMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("K8LABS_TEST_FAULT", "G02")
+	t.Setenv("K8LABS_TEST_FAULT", gateG02)
 	output := t.TempDir()
 	err = Simulate(context.Background(), exe, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), output)
 	if err == nil {
