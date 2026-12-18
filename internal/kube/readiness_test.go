@@ -37,8 +37,12 @@ func TestDiscoveryAndDeploymentReadiness(t *testing.T) {
 		t.Fatal("discovery error ignored")
 	}
 	scheme := runtime.NewScheme()
-	corev1.AddToScheme(scheme)
-	appsv1.AddToScheme(scheme)
+	if err := corev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	replicas := int32(1)
 	ns := &corev1.Namespace{Name: "kube-system", UID: "cluster"}
 	dep := &appsv1.Deployment{Name: "provider", Namespace: "default", UID: "deployment", Generation: 2, Spec: appsv1.DeploymentSpec{Replicas: &replicas}, Status: appsv1.DeploymentStatus{ObservedGeneration: 1, ReadyReplicas: 1, AvailableReplicas: 1, Conditions: []appsv1.DeploymentCondition{{Type: appsv1.DeploymentAvailable, Status: corev1.ConditionTrue}}}}

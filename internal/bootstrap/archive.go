@@ -32,7 +32,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 		return "", err
 	}
 	f := os.NewFile(uintptr(fd), archive)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	before, err := f.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return "", errors.New("archive is not regular")
@@ -59,7 +59,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 	if err != nil {
 		return "", err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	process := func(write bool) (string, error) {
 		if _, e := f.Seek(0, io.SeekStart); e != nil {
 			return "", e
@@ -68,7 +68,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 		if e != nil {
 			return "", e
 		}
-		defer gz.Close()
+		defer func() { _ = gz.Close() }()
 		tr := tar.NewReader(io.LimitReader(gz, 1<<30))
 		top := ""
 		seen := map[string]bool{}

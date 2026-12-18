@@ -44,7 +44,7 @@ func BindReleaseTree(ctx context.Context, plan Prepared, tree ReleaseTree) (Prep
 	if err != nil {
 		return Prepared{}, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	actual, err := fingerprintRelease(ctx, root)
 	if err != nil {
 		return Prepared{}, err
@@ -87,7 +87,7 @@ func MaterializeRelease(ctx context.Context, archive, destination, digest, image
 	if err != nil {
 		return ReleaseTree{}, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	deployment, err := readReleaseFile(root, providerDeploymentPath)
 	if err != nil {
 		return ReleaseTree{}, err
@@ -173,7 +173,7 @@ func fingerprintRelease(ctx context.Context, root *os.Root) (string, error) {
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		binary.BigEndian.PutUint64(size[:], uint64(info.Size()))
 		_, _ = hash.Write(size[:])
 		n, err := io.Copy(hash, io.LimitReader(contextReader{ctx: ctx, reader: f}, info.Size()+1))
@@ -225,7 +225,7 @@ func readReleaseFile(root *os.Root, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
 	if err != nil {
 		return nil, err
