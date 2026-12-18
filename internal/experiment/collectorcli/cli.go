@@ -51,6 +51,38 @@ func emit(c *cobra.Command, v any) error {
 func Register(experiment *cobra.Command) {
 	group := &cobra.Command{Use: valueCollector, Short: "Reduce captured observations offline"}
 	experiment.AddCommand(group)
+	registerMetricAndProcCommands(group)
+	var qb, qa string
+	quota := &cobra.Command{Use: "quota", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		b, e := read(qb, 1<<20)
+		if e != nil {
+			return e
+		}
+		a, e := read(qa, 1<<20)
+		if e != nil {
+			return e
+		}
+		bv, e := tuning.ReadCPUStat(strings.NewReader(string(b)))
+		if e != nil {
+			return e
+		}
+		av, e := tuning.ReadCPUStat(strings.NewReader(string(a)))
+		if e != nil {
+			return e
+		}
+		d, e := collector.ReduceQuota(bv, av)
+		if e != nil {
+			return e
+		}
+		return emit(c, d)
+	}}
+	quota.Flags().StringVar(&qb, "before", "", "absolute before sample")
+	quota.Flags().StringVar(&qa, "after", "", "absolute after sample")
+	group.AddCommand(quota)
+	registerTraceCommand(group)
+}
+
+func registerMetricAndProcCommands(group *cobra.Command) {
 	var source, raw string
 	var duration, warmup float64
 	metric := &cobra.Command{Use: "metric", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -96,33 +128,9 @@ func Register(experiment *cobra.Command) {
 	proc.Flags().StringVar(&before, "before", "", "absolute before sample")
 	proc.Flags().StringVar(&after, "after", "", "absolute after sample")
 	group.AddCommand(proc)
-	var qb, qa string
-	quota := &cobra.Command{Use: "quota", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		b, e := read(qb, 1<<20)
-		if e != nil {
-			return e
-		}
-		a, e := read(qa, 1<<20)
-		if e != nil {
-			return e
-		}
-		bv, e := tuning.ReadCPUStat(strings.NewReader(string(b)))
-		if e != nil {
-			return e
-		}
-		av, e := tuning.ReadCPUStat(strings.NewReader(string(a)))
-		if e != nil {
-			return e
-		}
-		d, e := collector.ReduceQuota(bv, av)
-		if e != nil {
-			return e
-		}
-		return emit(c, d)
-	}}
-	quota.Flags().StringVar(&qb, "before", "", "absolute before sample")
-	quota.Flags().StringVar(&qa, "after", "", "absolute after sample")
-	group.AddCommand(quota)
+}
+
+func registerTraceCommand(group *cobra.Command) {
 	var tracePath, qualityPath, pids string
 	trace := &cobra.Command{Use: "trace", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		data, e := read(tracePath, 64<<20)
@@ -136,7 +144,7 @@ func Register(experiment *cobra.Command) {
 		var q collector.Quality
 		decoder := json.NewDecoder(strings.NewReader(string(qdata)))
 		decoder.DisallowUnknownFields()
-		if e = decoder.Decode(&q); e != nil {
+		if e := decoder.Decode(&q); e != nil {
 			return e
 		}
 		var extra any
