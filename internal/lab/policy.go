@@ -221,7 +221,7 @@ func Retain(entries []Snapshot, keep int, inventoryComplete bool) ([]string, err
 
 // ValidatePublication binds a published root-disk snapshot to this operation.
 func ValidatePublication(want ownership.Identity, digest string, o Observation) error {
-	if !o.SnapshotPublished || !o.SnapshotVerified || o.PublishedSnapshotID == "" || o.PublishedScope != "root-disk" || o.PublishedPlanDigest != digest {
+	if !o.SnapshotPublished || !o.SnapshotVerified || o.PublishedSnapshotID == "" || o.PublishedScope != rootDiskLabel || o.PublishedPlanDigest != digest {
 		return fmt.Errorf("snapshot publication is not verified for this operation")
 	}
 	if err := want.Match(o.PublishedOwner); err != nil {
@@ -232,7 +232,7 @@ func ValidatePublication(want ownership.Identity, digest string, o Observation) 
 
 // ValidateRestore binds a selected snapshot to the verified owner and scope.
 func ValidateRestore(want ownership.Identity, o Observation) error {
-	if !o.SnapshotAvailable || !o.SnapshotVerified || o.VerifiedSnapshotID == "" || o.SnapshotScope != "root-disk" || len(o.SnapshotPlanDigest) != 64 {
+	if !o.SnapshotAvailable || !o.SnapshotVerified || o.VerifiedSnapshotID == "" || o.SnapshotScope != rootDiskLabel || len(o.SnapshotPlanDigest) != 64 {
 		return fmt.Errorf("snapshot identity, scope or provenance is unverified")
 	}
 	if _, err := hex.DecodeString(o.SnapshotPlanDigest); err != nil {

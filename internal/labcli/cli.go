@@ -35,7 +35,7 @@ func Register(root *cobra.Command) {
 		root.AddCommand(c)
 		return c
 	}
-	cluster, snapshot := group("cluster"), group("snapshot")
+	cluster, snapshot := group(commandCluster), group(commandSnapshot)
 	add := func(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command {
 		for _, c := range parent.Commands() {
 			if c.Name() == name {
@@ -44,15 +44,15 @@ func Register(root *cobra.Command) {
 		}
 		c := &cobra.Command{Use: name, Args: args}
 		c.RunE = func(c *cobra.Command, args []string) error {
-			if f := c.Root().PersistentFlags().Lookup("json"); f != nil && f.Value.String() == "true" {
+			if f := c.Root().PersistentFlags().Lookup("json"); f != nil && f.Value.String() == trueText {
 				return errors.New("JSON preview unavailable")
 			}
 			local := c.Flags().Lookup("dry-run")
 			global := c.Root().PersistentFlags().Lookup("dry-run")
-			if (local == nil || local.Value.String() != "true") && (global == nil || global.Value.String() != "true") {
+			if (local == nil || local.Value.String() != trueText) && (global == nil || global.Value.String() != trueText) {
 				return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
 			}
-			if parent.Name() == "snapshot" && len(args) > 0 && !validSnapshot(args[0]) {
+			if parent.Name() == commandSnapshot && len(args) > 0 && !validSnapshot(args[0]) {
 				return errors.New("invalid snapshot ID")
 			}
 			cwd, err := os.Getwd()
@@ -70,8 +70,8 @@ func Register(root *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			clusterName := value("cluster")
-			if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed && clusterName == "" {
+			clusterName := value(commandCluster)
+			if f := c.Root().PersistentFlags().Lookup(commandCluster); f != nil && f.Changed && clusterName == "" {
 				return errors.New("validation error: explicit cluster is empty")
 			}
 			if clusterName == "" {
@@ -125,7 +125,7 @@ func Register(root *cobra.Command) {
 				if mgmt {
 					scope = "management only"
 				}
-				take := cfg.Snapshots.OnDown == "snapshot" && !noSnap
+				take := cfg.Snapshots.OnDown == commandSnapshot && !noSnap
 				keep := cluster.Retention.Keep
 				if c.Flags().Changed("keep") {
 					v, _ := c.Flags().GetUint("keep")
@@ -215,10 +215,10 @@ func Register(root *cobra.Command) {
 		}
 		return originalRestore(c, args)
 	}
-	deleteCmd := add(snapshot, "delete", cobra.ExactArgs(1), "Inspect the selected snapshot, ownership and dependent overlays; remove only after checks and verify absence.")
+	deleteCmd := add(snapshot, deleteAction, cobra.ExactArgs(1), "Inspect the selected snapshot, ownership and dependent overlays; remove only after checks and verify absence.")
 	deleteCmd.Flags().BoolP("yes", "y", false, "skip confirmation")
 	deleteCmd.Flags().Bool("force", false, "allow dependent overlays")
-	prune := add(snapshot, "prune", cobra.NoArgs, "Inspect isolated snapshot inventory and retention; identify eligible snapshots and dependent overlays; verify removals.")
+	prune := add(snapshot, pruneCommand, cobra.NoArgs, "Inspect isolated snapshot inventory and retention; identify eligible snapshots and dependent overlays; verify removals.")
 	prune.Flags().Uint("keep", 0, "snapshot retention")
 	prune.Flags().String("output", "", "table or json")
 	originalPrune := prune.RunE

@@ -34,7 +34,7 @@ func TestSimulationNoWritesForBlockedAndHealthy(t *testing.T) {
 		goal Goal
 		obs  Observation
 		fail bool
-	}{{"healthy", Up, Observation{Known: true, Owner: id, Healthy: true}, false}, {"missing snapshot", Up, Observation{Known: true, Owner: id, Absent: true, NamedSnapshot: "missing"}, true}, {"missing disk", Down, Observation{Known: true, Owner: id, ExpectedDisks: []Disk{{ID: "disk", Owner: id}}}, true}} {
+	}{{statusHealthy, Up, Observation{Known: true, Owner: id, Healthy: true}, false}, {"missing snapshot", Up, Observation{Known: true, Owner: id, Absent: true, NamedSnapshot: statusMissing}, true}, {"missing disk", Down, Observation{Known: true, Owner: id, ExpectedDisks: []Disk{{ID: diskLabel, Owner: id}}}, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)

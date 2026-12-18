@@ -14,7 +14,7 @@ import (
 )
 
 func identity() ownership.Identity {
-	return ownership.Identity{Installation: "k8labs", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
+	return ownership.Identity{Installation: labName, Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 }
 func TestL01HealthyUpNoop(t *testing.T) {
 	id := identity()
@@ -40,7 +40,7 @@ func TestL02InspectionPreservesStaging(t *testing.T) {
 func TestL03ExactForeignOwner(t *testing.T) {
 	id := identity()
 	foreign := id
-	foreign.Installation = "k8labs-2"
+	foreign.Installation = secondLabName
 	if _, err := Decide(Down, id, Observation{Known: true, Owner: foreign}); err == nil {
 		t.Fatal("foreign owner accepted")
 	}
@@ -69,7 +69,7 @@ func TestL05RunLeaseBlocksDown(t *testing.T) {
 }
 func TestL06MissingNamedRestoreCannotCreate(t *testing.T) {
 	id := identity()
-	if _, err := Decide(Up, id, Observation{Known: true, Owner: id, Absent: true, NamedSnapshot: "missing"}); err == nil {
+	if _, err := Decide(Up, id, Observation{Known: true, Owner: id, Absent: true, NamedSnapshot: statusMissing}); err == nil {
 		t.Fatal("fell back to fresh create")
 	}
 }
@@ -127,7 +127,7 @@ func TestL08LockInodePersists(t *testing.T) {
 }
 func TestL09MissingSentinelNotFullRecovery(t *testing.T) {
 	id := identity()
-	d, err := Decide(Restore, id, Observation{Known: true, Owner: id, SnapshotAvailable: true, SnapshotVerified: true, RestoredSnapshotID: "snap", ManagementReady: true, WorkloadReady: true})
+	d, err := Decide(Restore, id, Observation{Known: true, Owner: id, SnapshotAvailable: true, SnapshotVerified: true, RestoredSnapshotID: snapLabel, ManagementReady: true, WorkloadReady: true})
 	if err != nil || d != Incomplete {
 		t.Fatalf("%s %v", d, err)
 	}
@@ -141,7 +141,7 @@ func TestRetentionProtectsPinsAndDependencies(t *testing.T) {
 	if _, err = Retain(entries, 1, false); err == nil {
 		t.Fatal("unknown inventory accepted")
 	}
-	entries[0].Dependencies = []string{"missing"}
+	entries[0].Dependencies = []string{statusMissing}
 	if _, err = Retain(entries, 1, true); err == nil {
 		t.Fatal("missing dependency accepted")
 	}

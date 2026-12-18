@@ -65,9 +65,9 @@ func (a *isolatedObservedAdapter) Observe(ctx context.Context, _ Goal) (Observat
 	if err != nil && !apierrors.IsNotFound(err) {
 		return Observation{}, err
 	}
-	sentinelVerified := err == nil && sentinel.UID != "" && sentinel.Data["state"] == "healthy"
+	sentinelVerified := err == nil && sentinel.UID != "" && sentinel.Data[stateKey] == statusHealthy
 	owner := ownership.Identity{Installation: reservation.Labels["installation"], Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
-	observation := Observation{Known: true, Owner: owner, Healthy: reservation.Labels["state"] == "healthy" && sentinelVerified, SentinelVerified: sentinelVerified, ManagementReady: true, WorkloadReady: true}
+	observation := Observation{Known: true, Owner: owner, Healthy: reservation.Labels[stateKey] == statusHealthy && sentinelVerified, SentinelVerified: sentinelVerified, ManagementReady: true, WorkloadReady: true}
 	if a.snapshotName != "" {
 		snapshot, e := a.management.CoreV1().ConfigMaps("default").Get(ctx, a.snapshotName, metav1.GetOptions{})
 		if e != nil {
@@ -80,8 +80,8 @@ func (a *isolatedObservedAdapter) Observe(ctx context.Context, _ Goal) (Observat
 		observation.NamedSnapshot = a.snapshotName
 		observation.RestoredSnapshotID = reservation.Annotations["restored-snapshot"]
 		observation.VerifiedSnapshotID = snapshot.Name
-		observation.SnapshotAvailable = snapshot.Data["available"] == "true"
-		observation.SnapshotVerified = snapshot.Data["verified"] == "true"
+		observation.SnapshotAvailable = snapshot.Data["available"] == trueText
+		observation.SnapshotVerified = snapshot.Data["verified"] == trueText
 		observation.SnapshotScope = snapshot.Data["scope"]
 		observation.SnapshotPlanDigest = snapshot.Data["plan_sha256"]
 		observation.SnapshotOwner = ownership.Identity{Installation: snapshot.Data["owner_installation"], Network: snapshot.Data["owner_network"], ClusterUID: snapshot.Data["owner_cluster_uid"], OwnerUID: snapshot.Data["owner_uid"], Generation: generation}
@@ -159,19 +159,19 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reservation := &appsv1.Deployment{Name: "reservation", Labels: map[string]string{"installation": "k8labs", "state": "healthy"}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "test"}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "test"}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "test", Image: "example.invalid/no-kubelet"}}}}}}
+	reservation := &appsv1.Deployment{Name: "reservation", Labels: map[string]string{"installation": labName, stateKey: statusHealthy}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabel: testOperation}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{appLabel: testOperation}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: testOperation, Image: "example.invalid/no-kubelet"}}}}}}
 	reservation, err = setupManagement.AppsV1().Deployments("default").Create(ctx, reservation, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = setupWorkload.CoreV1().ConfigMaps("default").Create(ctx, &corev1.ConfigMap{Name: "sentinel", Data: map[string]string{"state": "healthy"}}, metav1.CreateOptions{})
+	_, err = setupWorkload.CoreV1().ConfigMaps("default").Create(ctx, &corev1.ConfigMap{Name: "sentinel", Data: map[string]string{stateKey: statusHealthy}}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if managementNS.UID == workloadNS.UID || reservation.UID == "" || reservation.Generation < 1 {
 		t.Fatal("independent observed identities missing")
 	}
-	owner := ownership.Identity{Installation: "k8labs", Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
+	owner := ownership.Identity{Installation: labName, Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
 	var writes atomic.Int64
 	monitored := func(cfg *rest.Config) *kubernetes.Clientset {
 		t.Helper()
@@ -203,7 +203,7 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reservation.Labels["installation"] = "k8labs-2"
+	reservation.Labels["installation"] = secondLabName
 	reservation, err = setupManagement.AppsV1().Deployments("default").Update(ctx, reservation, metav1.UpdateOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.UID != reservation.UID || after.Generation != reservation.Generation || after.Labels["installation"] != "k8labs-2" {
+	if after.UID != reservation.UID || after.Generation != reservation.Generation || after.Labels["installation"] != secondLabName {
 		t.Fatal("reservation changed during blocked run")
 	}
 	t.Logf("independent API UIDs verified; effects=%d HTTP writes=%d", adapter.effects.Load(), writes.Load())
@@ -281,13 +281,13 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 	if managementNS.UID == workloadNS.UID {
 		t.Fatal("API identities not distinct")
 	}
-	reservation := &appsv1.Deployment{Name: "reservation", Labels: map[string]string{"installation": "k8labs", "state": "healthy"}, Annotations: map[string]string{"restored-snapshot": "snapshot"}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "test"}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "test"}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "test", Image: "example.invalid/no-kubelet"}}}}}}
+	reservation := &appsv1.Deployment{Name: "reservation", Labels: map[string]string{"installation": labName, stateKey: statusHealthy}, Annotations: map[string]string{"restored-snapshot": commandSnapshot}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabel: testOperation}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{appLabel: testOperation}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: testOperation, Image: "example.invalid/no-kubelet"}}}}}}
 	reservation, err = setupManagement.AppsV1().Deployments("default").Create(ctx, reservation, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := ownership.Identity{Installation: "k8labs", Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
-	snapshot := &corev1.ConfigMap{Name: "snapshot", Data: map[string]string{"available": "true", "verified": "true", "scope": "root-disk", "plan_sha256": strings.Repeat("a", 64), "owner_installation": owner.Installation, "owner_network": owner.Network, "owner_cluster_uid": owner.ClusterUID, "owner_uid": owner.OwnerUID, "owner_generation": strconv.FormatInt(owner.Generation, 10)}}
+	owner := ownership.Identity{Installation: labName, Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
+	snapshot := &corev1.ConfigMap{Name: commandSnapshot, Data: map[string]string{"available": trueText, "verified": trueText, "scope": rootDiskLabel, "plan_sha256": strings.Repeat("a", 64), "owner_installation": owner.Installation, "owner_network": owner.Network, "owner_cluster_uid": owner.ClusterUID, "owner_uid": owner.OwnerUID, "owner_generation": strconv.FormatInt(owner.Generation, 10)}}
 	if _, err = setupManagement.CoreV1().ConfigMaps("default").Create(ctx, snapshot, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 		}
 		return c
 	}
-	adapter := &isolatedObservedAdapter{management: monitored(managementConfig), workload: monitored(workloadConfig), snapshotName: "snapshot"}
+	adapter := &isolatedObservedAdapter{management: monitored(managementConfig), workload: monitored(workloadConfig), snapshotName: commandSnapshot}
 	observation, err := adapter.Observe(ctx, Restore)
 	if err != nil {
 		t.Fatal(err)

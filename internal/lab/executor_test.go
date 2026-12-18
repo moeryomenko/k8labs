@@ -45,10 +45,10 @@ func (f *fakeAdapter) ApplyEffect(_ context.Context, d Decision, key string) (js
 	case Publish:
 		f.o.SnapshotPublished = true
 		f.o.SnapshotVerified = true
-		f.o.PublishedSnapshotID = "snap"
+		f.o.PublishedSnapshotID = snapLabel
 		f.o.PublishedOwner = f.o.Owner
 		f.o.PublishedPlanDigest = strings.Repeat("a", 64)
-		f.o.PublishedScope = "root-disk"
+		f.o.PublishedScope = rootDiskLabel
 	case Release:
 		if !f.o.SnapshotPublished || !f.o.SnapshotVerified {
 			return nil, errors.New("release before publication")
@@ -73,7 +73,7 @@ func executorFixture(t *testing.T, a *fakeAdapter) Executor {
 }
 func TestExecutorDownPublishesBeforeRelease(t *testing.T) {
 	id := identity()
-	disk := Disk{ID: "disk", Owner: id}
+	disk := Disk{ID: diskLabel, Owner: id}
 	a := &fakeAdapter{o: Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}}}
 	e := executorFixture(t, a)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -96,7 +96,7 @@ func TestExecutorDownPublishesBeforeRelease(t *testing.T) {
 }
 func TestExecutorBlocksUnverifiedPublishAndLostReply(t *testing.T) {
 	id := identity()
-	disk := Disk{ID: "disk", Owner: id}
+	disk := Disk{ID: diskLabel, Owner: id}
 	for _, tc := range []struct {
 		name       string
 		deny, lost bool
@@ -125,8 +125,8 @@ func TestExecutorBlocksUnverifiedPublishAndLostReply(t *testing.T) {
 }
 func TestExecutorRejectsUnboundPublication(t *testing.T) {
 	id := identity()
-	disk := Disk{ID: "disk", Owner: id}
-	a := &fakeAdapter{o: Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}, SnapshotPublished: true, SnapshotVerified: true, PublishedSnapshotID: "snap", PublishedOwner: id, PublishedPlanDigest: strings.Repeat("b", 64), PublishedScope: "root-disk"}}
+	disk := Disk{ID: diskLabel, Owner: id}
+	a := &fakeAdapter{o: Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}, SnapshotPublished: true, SnapshotVerified: true, PublishedSnapshotID: snapLabel, PublishedOwner: id, PublishedPlanDigest: strings.Repeat("b", 64), PublishedScope: rootDiskLabel}}
 	e := executorFixture(t, a)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
