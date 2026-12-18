@@ -38,6 +38,10 @@ func registerReplay(experiment *cobra.Command) {
 	replay.Flags().StringVar(&fixturePath, "fixture", "", "synthetic observation path")
 
 	experiment.AddCommand(replay)
+	registerFreeze(experiment)
+}
+
+func registerFreeze(experiment *cobra.Command) {
 	var freezePlan, freezeFixture, freezeOut string
 	freeze := &cobra.Command{Use: "freeze", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		if freezePlan == "" || freezeFixture == "" || freezeOut == "" {
@@ -63,7 +67,7 @@ func registerReplay(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		if err = evidence.WriteNewBytes(freezeOut, canonical); err != nil {
+		if err := evidence.WriteNewBytes(freezeOut, canonical); err != nil {
 			return err
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, "binding_sha256": digest, pathKey: freezeOut})

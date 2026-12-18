@@ -51,39 +51,15 @@ func registerModes(experiment *cobra.Command) {
 			var records []any
 			if format == "metrics-csv" {
 				header = []string{"scenario", "mode", "group", "kind", "parent", "weight", "threads", "cpu_max", "metric", "mean", "sd", "n", "unit", "expected", "delta", "note"}
-				for _, m := range result.Metrics {
-					records = append(records, m)
+				for i := range result.Metrics {
+					records = append(records, &result.Metrics[i])
 				}
 			} else {
-				for _, s := range result.Shares {
-					records = append(records, s)
+				for i := range result.Shares {
+					records = append(records, &result.Shares[i])
 				}
 			}
-			writer := csv.NewWriter(c.OutOrStdout())
-			if err = writer.Write(header); err != nil {
-				return err
-			}
-			for _, record := range records {
-				b, e := json.Marshal(record)
-				if e != nil {
-					return e
-				}
-				var object map[string]any
-				if e = json.Unmarshal(b, &object); e != nil {
-					return e
-				}
-				values := make([]string, len(header))
-				for i, key := range header {
-					if object[key] != nil {
-						values[i] = fmt.Sprint(object[key])
-					}
-				}
-				if e = writer.Write(values); e != nil {
-					return e
-				}
-			}
-			writer.Flush()
-			return writer.Error()
+			return writeModeCSV(c, header, records)
 		default:
 			return UsageError{fmt.Errorf("format must be json, csv or metrics-csv")}
 		}
@@ -94,4 +70,32 @@ func registerModes(experiment *cobra.Command) {
 	cmd.Flags().BoolVar(&synthetic, modeSynthetic, false, "declare synthetic input")
 	cmd.Flags().BoolVar(&smoke, "isolated-smoke", false, "analyze self-reported disposable guest smoke")
 	experiment.AddCommand(cmd)
+}
+
+func writeModeCSV(c *cobra.Command, header []string, records []any) error {
+	writer := csv.NewWriter(c.OutOrStdout())
+	if err := writer.Write(header); err != nil {
+		return err
+	}
+	for _, record := range records {
+		b, e := json.Marshal(record)
+		if e != nil {
+			return e
+		}
+		var object map[string]any
+		if e := json.Unmarshal(b, &object); e != nil {
+			return e
+		}
+		values := make([]string, len(header))
+		for i, key := range header {
+			if object[key] != nil {
+				values[i] = fmt.Sprint(object[key])
+			}
+		}
+		if e := writer.Write(values); e != nil {
+			return e
+		}
+	}
+	writer.Flush()
+	return writer.Error()
 }

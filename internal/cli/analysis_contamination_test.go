@@ -29,7 +29,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 	if out, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("build: %v: %s", e, out)
 	}
-	base := filepath.Join(root, "testdata/migration/reference/synthetic/cpu-limits/confirmatory")
+	base := filepath.Join(root, "testdata", "migration", "reference", modeSynthetic, "cpu-limits", modeConfirmatory)
 	originals := []string{filepath.Join(base, "blocks.csv"), filepath.Join(base, "metrics.csv"), filepath.Join(base, "cgroups.csv")}
 	invoke := func(args ...string) (string, string, error) {
 		t.Helper()
@@ -114,7 +114,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 			}
 		})
 	}
-	fixture := filepath.Join(root, "testdata/migration/reference/synthetic/linux-injected.json")
+	fixture := filepath.Join(root, "testdata", "migration", "reference", modeSynthetic, "linux-injected.json")
 	raw, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)

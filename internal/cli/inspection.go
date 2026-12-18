@@ -22,38 +22,7 @@ import (
 )
 
 func registerInspection(experiment *cobra.Command) {
-	var cpuPolicyPath, cpuSizePath, cpuRenderedPath string
-	validateCPU := &cobra.Command{Use: "validate-cpu-freeze", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if cpuPolicyPath == "" || cpuSizePath == "" || cpuRenderedPath == "" {
-			return UsageError{fmt.Errorf("--cpu-policies, --sample-size and --rendered are required")}
-		}
-		var policies freeze.CPUPolicies
-		var size freeze.CPUSize
-		var rendered map[string]freeze.CPUValues
-		for _, input := range []struct {
-			path   string
-			target any
-		}{{cpuPolicyPath, &policies}, {cpuSizePath, &size}, {cpuRenderedPath, &rendered}} {
-			data, err := os.ReadFile(input.path)
-			if err != nil {
-				return err
-			}
-			if err = json.Unmarshal(data, input.target); err != nil {
-				return err
-			}
-		}
-		if err := freeze.ValidateCPUPolicies(policies, rendered); err != nil {
-			return err
-		}
-		if err := freeze.ValidateCPUSize(size); err != nil {
-			return err
-		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, modeSynthetic: size.Synthetic, fieldLiveExecutionQualified: false})
-	}}
-	validateCPU.Flags().StringVar(&cpuPolicyPath, "cpu-policies", "", "CPU policy freeze")
-	validateCPU.Flags().StringVar(&cpuSizePath, "sample-size", "", "pilot sample-size freeze")
-	validateCPU.Flags().StringVar(&cpuRenderedPath, "rendered", "", "rendered workload policy values")
-	experiment.AddCommand(validateCPU)
+	registerCPUValidation(experiment)
 	var validationPath string
 	validate := &cobra.Command{Use: "validate", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		if validationPath == "" {
@@ -82,14 +51,14 @@ func registerInspection(experiment *cobra.Command) {
 		var a attempt.Attempt
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
-		if err = dec.Decode(&a); err != nil {
+		if err := dec.Decode(&a); err != nil {
 			return err
 		}
 		var extra any
 		if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
 			return fmt.Errorf("trailing attempt data")
 		}
-		if err = attempt.Validate(a, []string{"p01", "p02"}); err != nil {
+		if err := attempt.Validate(a, []string{"p01", "p02"}); err != nil {
 			return err
 		}
 		planBytes, err := os.ReadFile(inspectPlan)
@@ -106,7 +75,7 @@ func registerInspection(experiment *cobra.Command) {
 			return err
 		}
 		var saved binding.Binding
-		if err = json.Unmarshal(bindingBytes, &saved); err != nil {
+		if err := json.Unmarshal(bindingBytes, &saved); err != nil {
 			return err
 		}
 		canonicalBinding, bindingHash, err := binding.Freeze(saved)
@@ -124,9 +93,44 @@ func registerInspection(experiment *cobra.Command) {
 	experiment.AddCommand(inspect)
 }
 
+func registerCPUValidation(experiment *cobra.Command) {
+	var cpuPolicyPath, cpuSizePath, cpuRenderedPath string
+	validateCPU := &cobra.Command{Use: "validate-cpu-freeze", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if cpuPolicyPath == "" || cpuSizePath == "" || cpuRenderedPath == "" {
+			return UsageError{fmt.Errorf("--cpu-policies, --sample-size and --rendered are required")}
+		}
+		var policies freeze.CPUPolicies
+		var size freeze.CPUSize
+		var rendered map[string]freeze.CPUValues
+		for _, input := range []struct {
+			path   string
+			target any
+		}{{cpuPolicyPath, &policies}, {cpuSizePath, &size}, {cpuRenderedPath, &rendered}} {
+			data, err := os.ReadFile(input.path)
+			if err != nil {
+				return err
+			}
+			if err := json.Unmarshal(data, input.target); err != nil {
+				return err
+			}
+		}
+		if err := freeze.ValidateCPUPolicies(policies, rendered); err != nil {
+			return err
+		}
+		if err := freeze.ValidateCPUSize(size); err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, modeSynthetic: size.Synthetic, fieldLiveExecutionQualified: false})
+	}}
+	validateCPU.Flags().StringVar(&cpuPolicyPath, "cpu-policies", "", "CPU policy freeze")
+	validateCPU.Flags().StringVar(&cpuSizePath, "sample-size", "", "pilot sample-size freeze")
+	validateCPU.Flags().StringVar(&cpuRenderedPath, "rendered", "", "rendered workload policy values")
+	experiment.AddCommand(validateCPU)
+}
+
 // validateAnyPlan recompiles the supplied design and checks its complete content.
 // Execution paths retain their narrower smoke-only validation.
-func validateAnyPlan(path string) (string, string, error) {
+func validateAnyPlan(path string) (kind, digest string, resultErr error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", "", err
@@ -134,7 +138,7 @@ func validateAnyPlan(path string) (string, string, error) {
 	var got map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	if err = decoder.Decode(&got); err != nil {
+	if err := decoder.Decode(&got); err != nil {
 		return "", "", err
 	}
 	var trailing any
@@ -146,10 +150,15 @@ func validateAnyPlan(path string) (string, string, error) {
 	if !caseOK || !phaseOK {
 		return "", "", fmt.Errorf("invalid case or phase")
 	}
+	return validatePlanPayload(data, got, caseID, phase)
+}
+
+func validatePlanPayload(data []byte, got map[string]any, caseID, phase string) (validatedCase, validatedPhase string, resultErr error) {
+	var err error
 	var expected []byte
 	if caseID == phase8CaseID {
 		var input phase8.Plan
-		if err = json.Unmarshal(data, &input); err != nil {
+		if err := json.Unmarshal(data, &input); err != nil {
 			return "", "", err
 		}
 		var compiled phase8.Plan
@@ -177,9 +186,9 @@ func validateAnyPlan(path string) (string, string, error) {
 		return "", "", err
 	}
 	var want map[string]any
-	decoder = json.NewDecoder(bytes.NewReader(expected))
+	decoder := json.NewDecoder(bytes.NewReader(expected))
 	decoder.UseNumber()
-	if err = decoder.Decode(&want); err != nil {
+	if err := decoder.Decode(&want); err != nil {
 		return "", "", err
 	}
 	if !reflect.DeepEqual(got, want) {

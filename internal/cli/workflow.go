@@ -63,41 +63,12 @@ func registerWorkflow(experiment *cobra.Command) {
 	runCmd.Flags().StringVar(&runFixture, "fixture", "", "synthetic fixture path")
 	runCmd.Flags().StringVar(&runOut, "out", "", "output directory")
 	experiment.AddCommand(runCmd)
-	var plotFixture, plotOut string
-	plotCmd := &cobra.Command{Use: "plot", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if plotFixture == "" || plotOut == "" {
-			return UsageError{fmt.Errorf("--fixture and --out are required")}
-		}
-		raw, err := os.ReadFile(plotFixture)
-		if err != nil {
-			return err
-		}
-		var input struct {
-			Synthetic bool                    `json:"synthetic"`
-			Rows      []analysis.FactorialRow `json:"rows"`
-		}
-		if err = json.Unmarshal(raw, &input); err != nil {
-			return err
-		}
-		if !input.Synthetic {
-			return fmt.Errorf("only synthetic factorial plots are supported")
-		}
-		result, err := analysis.AnalyzeFactorial(input.Rows)
-		if err != nil {
-			return err
-		}
-		svg, err := plot.FactorialSVG(result)
-		if err != nil {
-			return err
-		}
-		if err = evidence.WriteNewBytes(plotOut, svg); err != nil {
-			return err
-		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, pathKey: plotOut})
-	}}
-	plotCmd.Flags().StringVar(&plotFixture, "fixture", "", "synthetic factorial fixture")
-	plotCmd.Flags().StringVar(&plotOut, "out", "", "new SVG path")
-	experiment.AddCommand(plotCmd)
+	registerPlot(experiment)
+	registerReport(experiment)
+	registerResume(experiment)
+}
+
+func registerReport(experiment *cobra.Command) {
 	var reportDir string
 	report := &cobra.Command{Use: "report", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		if reportDir == "" {
@@ -136,6 +107,9 @@ func registerWorkflow(experiment *cobra.Command) {
 	recoverCmd.Flags().StringVar(&recoverDir, "dir", "", "simulation attempt directory")
 	recoverCmd.Flags().BoolVar(&recoverInspect, "inspect", false, "inspect without recovery writes")
 	experiment.AddCommand(recoverCmd)
+}
+
+func registerResume(experiment *cobra.Command) {
 	var resumeDir string
 	var resumeInspect bool
 	resume := &cobra.Command{Use: "resume", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
@@ -166,4 +140,42 @@ func registerWorkflow(experiment *cobra.Command) {
 	sim.Flags().StringVar(&simFixture, "fixture", "", "synthetic observation")
 	sim.Flags().StringVar(&simOut, "out", "", "fresh output directory")
 	experiment.AddCommand(sim)
+}
+
+func registerPlot(experiment *cobra.Command) {
+	var plotFixture, plotOut string
+	plotCmd := &cobra.Command{Use: "plot", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if plotFixture == "" || plotOut == "" {
+			return UsageError{fmt.Errorf("--fixture and --out are required")}
+		}
+		raw, err := os.ReadFile(plotFixture)
+		if err != nil {
+			return err
+		}
+		var input struct {
+			Synthetic bool                    `json:"synthetic"`
+			Rows      []analysis.FactorialRow `json:"rows"`
+		}
+		if err := json.Unmarshal(raw, &input); err != nil {
+			return err
+		}
+		if !input.Synthetic {
+			return fmt.Errorf("only synthetic factorial plots are supported")
+		}
+		result, err := analysis.AnalyzeFactorial(input.Rows)
+		if err != nil {
+			return err
+		}
+		svg, err := plot.FactorialSVG(result)
+		if err != nil {
+			return err
+		}
+		if err := evidence.WriteNewBytes(plotOut, svg); err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, pathKey: plotOut})
+	}}
+	plotCmd.Flags().StringVar(&plotFixture, "fixture", "", "synthetic factorial fixture")
+	plotCmd.Flags().StringVar(&plotOut, "out", "", "new SVG path")
+	experiment.AddCommand(plotCmd)
 }

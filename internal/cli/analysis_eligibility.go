@@ -35,7 +35,7 @@ func registerAnalysisEligibility(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		if err = analysis.ValidateConfirmatoryEvidence(input); err != nil {
+		if err := analysis.ValidateConfirmatoryEvidence(input); err != nil {
 			return err
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "promotion_performed": false, "live_admission_qualified": false})

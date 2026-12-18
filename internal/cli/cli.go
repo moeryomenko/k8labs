@@ -138,7 +138,7 @@ func validatePlan(path string) error {
 	var got map[string]any
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
-	if e = dec.Decode(&got); e != nil {
+	if e := dec.Decode(&got); e != nil {
 		return e
 	}
 	var trailing any
@@ -164,7 +164,7 @@ func validatePlan(path string) error {
 	var want map[string]any
 	dec = json.NewDecoder(bytes.NewReader(expected))
 	dec.UseNumber()
-	if e = dec.Decode(&want); e != nil {
+	if e := dec.Decode(&want); e != nil {
 		return e
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -195,7 +195,7 @@ func checkCPUFreezeInputs(policyPath, sizePath string) error {
 	var p struct {
 		Status string `json:"status"`
 	}
-	if err = json.Unmarshal(b, &p); err != nil {
+	if err := json.Unmarshal(b, &p); err != nil {
 		return err
 	}
 	if p.Status != "PASS" {
@@ -211,7 +211,7 @@ func checkCPUFreezeInputs(policyPath, sizePath string) error {
 			Status string `json:"status"`
 		} `json:"scenarios"`
 	}
-	if err = json.Unmarshal(b, &size); err != nil {
+	if err := json.Unmarshal(b, &size); err != nil {
 		return err
 	}
 	if size.Status != "PASS" || len(size.Scenarios) == 0 {

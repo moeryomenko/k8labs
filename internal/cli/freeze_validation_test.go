@@ -103,7 +103,7 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 	if len(q.Design.Blocks) != 24 || q.SampleSize.Blocks != 24 {
 		t.Fatal("frozen N not applied")
 	}
-	var statuses []plan.QuotaCellStatus
+	statuses := make([]plan.QuotaCellStatus, 0, len(q.Design.Blocks[0].OrderedCells))
 	for _, cell := range q.Design.Blocks[0].OrderedCells {
 		s := plan.QuotaCellStatus{CellID: cell.ID, ObserverDirectory: cell.ObserverDirectory}
 		for _, observer := range q.Design.Protocol.Observers {

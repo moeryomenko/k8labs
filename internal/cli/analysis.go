@@ -33,7 +33,7 @@ func registerAnalysis(experiment *cobra.Command) {
 				Spec      analysis.DeltaSpec  `json:"spec"`
 				Rows      []analysis.DeltaRow `json:"rows"`
 			}
-			if err = json.Unmarshal(raw, &input); err != nil {
+			if err := json.Unmarshal(raw, &input); err != nil {
 				return err
 			}
 			if !input.Synthetic {
@@ -104,7 +104,7 @@ func registerAnalysis(experiment *cobra.Command) {
 			Synthetic bool                    `json:"synthetic"`
 			Rows      []analysis.FactorialRow `json:"rows"`
 		}
-		if err = json.Unmarshal(b, &input); err != nil {
+		if err := json.Unmarshal(b, &input); err != nil {
 			return err
 		}
 		if !input.Synthetic {

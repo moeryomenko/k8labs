@@ -25,6 +25,10 @@ func validateQuotaDesign(q quotaDesign) error {
 	if q.Format != "k8labs.quota-frozen-design/v1" || !strings.HasPrefix(q.Design.Case, "linux-sched/quota-v3/") || q.Design.Protocol == nil || q.SampleSize.Workload != strings.TrimPrefix(q.Design.Case, "linux-sched/quota-v3/") {
 		return fmt.Errorf("invalid quota design identity")
 	}
+	return validateQuotaSampling(q)
+}
+
+func validateQuotaSampling(q quotaDesign) error {
 	if err := freeze.ValidateSampleSize(q.SampleSize); err != nil {
 		return err
 	}
@@ -33,14 +37,14 @@ func validateQuotaDesign(q quotaDesign) error {
 		return err
 	}
 	var canonical plan.FactorialPreview
-	if err = json.Unmarshal(compiled, &canonical); err != nil {
+	if err := json.Unmarshal(compiled, &canonical); err != nil {
 		return err
 	}
 	compiled, err = plan.CompileFactorialBlocks(*canonical.Protocol, canonical.Seed, q.SampleSize.Blocks)
 	if err != nil {
 		return err
 	}
-	if err = json.Unmarshal(compiled, &canonical); err != nil {
+	if err := json.Unmarshal(compiled, &canonical); err != nil {
 		return err
 	}
 	if !reflect.DeepEqual(q.Design, canonical) {
@@ -64,7 +68,7 @@ func registerQuota(experiment *cobra.Command) {
 			return err
 		}
 		var preview plan.FactorialPreview
-		if err = json.Unmarshal(data, &preview); err != nil {
+		if err := json.Unmarshal(data, &preview); err != nil {
 			return err
 		}
 		data, err = os.ReadFile(sizePath)
@@ -72,7 +76,7 @@ func registerQuota(experiment *cobra.Command) {
 			return err
 		}
 		var size freeze.SampleSize
-		if err = json.Unmarshal(data, &size); err != nil {
+		if err := json.Unmarshal(data, &size); err != nil {
 			return err
 		}
 		if preview.Protocol == nil {
@@ -82,18 +86,18 @@ func registerQuota(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		if err = json.Unmarshal(data, &preview); err != nil {
+		if err := json.Unmarshal(data, &preview); err != nil {
 			return err
 		}
 		q := quotaDesign{Format: "k8labs.quota-frozen-design/v1", SampleSize: size, Design: preview}
-		if err = validateQuotaDesign(q); err != nil {
+		if err := validateQuotaDesign(q); err != nil {
 			return err
 		}
 		data, err = json.MarshalIndent(q, "", "  ")
 		if err != nil {
 			return err
 		}
-		if err = evidence.WriteNewBytes(outputPath, append(data, 10)); err != nil {
+		if err := evidence.WriteNewBytes(outputPath, append(data, 10)); err != nil {
 			return err
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"blocks": size.Blocks, "cells_per_block": 12, "executable": false})
@@ -102,6 +106,10 @@ func registerQuota(experiment *cobra.Command) {
 	build.Flags().StringVar(&sizePath, "sample-size", "", "separately frozen sample size")
 	build.Flags().StringVar(&outputPath, "out", "", "new frozen design path")
 	experiment.AddCommand(build)
+	registerQuotaValidation(experiment)
+}
+
+func registerQuotaValidation(experiment *cobra.Command) {
 	var designPath, blockID, statusPath string
 	validate := &cobra.Command{Use: "validate-quota-block", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		if designPath == "" || blockID == "" || statusPath == "" {
@@ -112,10 +120,10 @@ func registerQuota(experiment *cobra.Command) {
 			return err
 		}
 		var q quotaDesign
-		if err = json.Unmarshal(data, &q); err != nil {
+		if err := json.Unmarshal(data, &q); err != nil {
 			return err
 		}
-		if err = validateQuotaDesign(q); err != nil {
+		if err := validateQuotaDesign(q); err != nil {
 			return err
 		}
 		data, err = os.ReadFile(statusPath)
@@ -123,10 +131,10 @@ func registerQuota(experiment *cobra.Command) {
 			return err
 		}
 		var statuses []plan.QuotaCellStatus
-		if err = json.Unmarshal(data, &statuses); err != nil {
+		if err := json.Unmarshal(data, &statuses); err != nil {
 			return err
 		}
-		if err = plan.ValidateQuotaBlock(q.Design, blockID, statuses); err != nil {
+		if err := plan.ValidateQuotaBlock(q.Design, blockID, statuses); err != nil {
 			return err
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "cells": len(statuses), "artifact_provenance_verified": false})
@@ -184,19 +192,20 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		var milli int64
 		if validationErr == nil {
 			for _, quota := range quotas.Quotas {
-				if quota.Workload == q.SampleSize.Workload {
-					quantity, err := resource.ParseQuantity(quota.CPULimit)
-					if err != nil {
-						validationErr = err
-						break
-					}
-					milli = quantity.MilliValue()
-					exact := resource.NewMilliQuantity(milli, resource.DecimalSI)
-					if quantity.Cmp(*exact) != 0 {
-						validationErr = fmt.Errorf("quota is not exact millicores")
-					}
+				if quota.Workload != q.SampleSize.Workload {
+					continue
+				}
+				quantity, err := resource.ParseQuantity(quota.CPULimit)
+				if err != nil {
+					validationErr = err
 					break
 				}
+				milli = quantity.MilliValue()
+				exact := resource.NewMilliQuantity(milli, resource.DecimalSI)
+				if quantity.Cmp(*exact) != 0 {
+					validationErr = fmt.Errorf("quota is not exact millicores")
+				}
+				break
 			}
 		}
 		if validationErr == nil {
@@ -211,7 +220,7 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		if err = evidence.WriteNewBytes(outputPath, append(data, 10)); err != nil {
+		if err := evidence.WriteNewBytes(outputPath, append(data, 10)); err != nil {
 			return err
 		}
 		if validationErr != nil {
