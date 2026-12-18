@@ -18,6 +18,32 @@ type cgroup struct {
 	CPUMax  string `json:"cpu_max"`
 }
 
+func (c *cgroup) UnmarshalJSON(raw []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	stat, ok := fields["cpu_stat"]
+	if !ok || bytes.Equal(bytes.TrimSpace(stat), []byte("null")) {
+		return errors.New("missing cpu.stat")
+	}
+	if err := json.Unmarshal(stat, &c.CPUStat); err != nil {
+		return err
+	}
+	if maximum, ok := fields["cpu_max"]; ok {
+		if bytes.Equal(bytes.TrimSpace(maximum), []byte("null")) {
+			return errors.New("invalid cpu.max")
+		}
+		if err := json.Unmarshal(maximum, &c.CPUMax); err != nil {
+			return err
+		}
+		if c.CPUMax == "" {
+			return errors.New("invalid cpu.max")
+		}
+	}
+	return nil
+}
+
 // cgroupField distinguishes an explicit missing snapshot from an omitted key.
 type cgroupField struct {
 	Present bool
@@ -44,24 +70,22 @@ func snapshots(before, after cgroupField, required []string) (*cgroup, *cgroup, 
 	if !before.Present || !after.Present {
 		return nil, nil, errors.New("omitted cgroup snapshot")
 	}
-	if before.Value == nil || after.Value == nil {
-		for _, snapshot := range []*cgroup{before.Value, after.Value} {
-			if snapshot == nil {
-				continue
+	for _, snapshot := range []*cgroup{before.Value, after.Value} {
+		if snapshot == nil {
+			continue
+		}
+		counters, err := parseCPUStat(snapshot.CPUStat)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, key := range required {
+			if _, ok := counters[key]; !ok {
+				return nil, nil, fmt.Errorf("missing counter %s", key)
 			}
-			counters, err := parseCPUStat(snapshot.CPUStat)
-			if err != nil {
+		}
+		if snapshot.CPUMax != "" {
+			if _, _, err = parseCPUMax(snapshot.CPUMax); err != nil {
 				return nil, nil, err
-			}
-			for _, key := range required {
-				if _, ok := counters[key]; !ok {
-					return nil, nil, fmt.Errorf("missing counter %s", key)
-				}
-			}
-			if snapshot.CPUMax != "" {
-				if _, _, err = parseCPUMax(snapshot.CPUMax); err != nil {
-					return nil, nil, err
-				}
 			}
 		}
 	}

@@ -55,7 +55,7 @@ func TestQuickReportsExplicitMissingFinalAlongsideValidRow(t *testing.T) {
 	}
 }
 func TestQuickRejectsMalformedExplicitMissingPair(t *testing.T) {
-	for _, data := range []string{`[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1"},"final_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null,"final_cgroup":17}]`} {
+	for _, data := range []string{`[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1"},"final_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null,"final_cgroup":17}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":null},"final_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1\nnr_periods 1\nnr_throttled 0\nthrottled_usec 0","cpu_max":null},"final_cgroup":null}]`} {
 		path := filepath.Join(t.TempDir(), "summary.json")
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 			t.Fatal(err)
