@@ -244,7 +244,7 @@ func candidate(path string, mode fs.FileMode, raw []byte) bool {
 	case ".go", ".sh", ".bash", ".zsh", ".yml", ".yaml", ".toml", ".md", ".mk", ".make", ".dockerfile", ".hcl":
 		return true
 	}
-	return mode&0111 != 0 || bytes.HasPrefix(raw, []byte("#!")) || base == "makefile" || base == "dockerfile" || base == "containerfile" || base == "taskfile" || base == "justfile" || base == "procfile"
+	return mode&0o111 != 0 || bytes.HasPrefix(raw, []byte("#!")) || base == "makefile" || base == "dockerfile" || base == "containerfile" || base == "taskfile" || base == "justfile" || base == "procfile"
 }
 func checkFile(path string, mode fs.FileMode, raw []byte) ([]string, error) {
 	if retiredFile(path) {

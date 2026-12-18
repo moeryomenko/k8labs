@@ -24,7 +24,7 @@ func writeJSON(t *testing.T, dir, path string, v any) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = os.WriteFile(filepath.Join(dir, path), append(raw, '\n'), 0600); e != nil {
+	if e = os.WriteFile(filepath.Join(dir, path), append(raw, '\n'), 0o600); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -39,7 +39,7 @@ func checksum(t *testing.T, dir string) {
 		sum := sha256.Sum256(raw)
 		fmt.Fprintf(&out, "%x  %s\n", sum, p)
 	}
-	if e := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(out.String()), 0600); e != nil {
+	if e := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(out.String()), 0o600); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -47,7 +47,7 @@ func fixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, p := range []string{leastLabel, mostLabel} {
-		if e := os.Mkdir(filepath.Join(dir, p), 0700); e != nil {
+		if e := os.Mkdir(filepath.Join(dir, p), 0o700); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -124,10 +124,10 @@ func fixture(t *testing.T) string {
 		markers += fmt.Sprintf("SINGLE-INFO worker=%s uid=%s\n", w.Name, w.UID)
 	}
 	markers += fmt.Sprintf("SINGLE-INFO control-plane=k8labs-single-control-plane uid=%s\nSINGLE-PASS qualification-child\nSINGLE-PASS cluster-deleted\nSINGLE-PASS artifact-export\nSINGLE-PASS complete\n", b.Control.UID)
-	if err := os.WriteFile(filepath.Join(dir, "markers.log"), []byte(markers), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "markers.log"), []byte(markers), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "result.txt"), []byte("mode=cluster\nstatus=0\nbase_sha256=28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f\ntest_sha256="+strings.Repeat("a", 64)+"\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "result.txt"), []byte("mode=cluster\nstatus=0\nbase_sha256=28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f\ntest_sha256="+strings.Repeat("a", 64)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	checksum(t, dir)
@@ -156,7 +156,7 @@ func mutate(t *testing.T, dir, path string, fn func(map[string]any)) {
 func TestRejectTamperedEvidence(t *testing.T) {
 	tests := map[string]func(*testing.T, string){
 		"checksum": func(t *testing.T, d string) {
-			if err := os.WriteFile(filepath.Join(d, "binding.json"), []byte("{}"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(d, "binding.json"), []byte("{}"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -225,7 +225,7 @@ func TestRejectTamperedEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			raw = append([]byte("{\"format\":\"x\","), raw[1:]...)
-			if err = os.WriteFile(filepath.Join(d, "result.json"), raw, 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(d, "result.json"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			checksum(t, d)

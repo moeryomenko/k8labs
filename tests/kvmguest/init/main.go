@@ -127,8 +127,8 @@ func cgroupCheck(newReq func(string, int64, time.Duration) guest.Request) {
 	}
 	dir := filepath.Join(root, "k8labs-qualification")
 	other := filepath.Join(root, "k8labs-unrelated")
-	must(os.Mkdir(dir, 0755))
-	must(os.Mkdir(other, 0755))
+	must(os.Mkdir(dir, 0o755))
+	must(os.Mkdir(other, 0o755))
 	otherBefore, e := os.ReadFile(filepath.Join(other, "cpu.max"))
 	must(e)
 	maxPath := filepath.Join(dir, "cpu.max")
@@ -243,7 +243,7 @@ func main() {
 		return
 	}
 	for _, p := range []string{"/proc", "/sys", "/dev", "/state", "/etc/k8labs"} {
-		must(os.MkdirAll(p, 0700))
+		must(os.MkdirAll(p, 0o700))
 	}
 	must(unix.Mount("proc", "/proc", "proc", 0, ""))
 	if err := guardCmdline(); err != nil {
@@ -273,7 +273,7 @@ func main() {
 	sum := sha256.Sum256(binary)
 	digest := hex.EncodeToString(sum[:])
 	config := fmt.Sprintf(`{"state_root":"/state","cpu_binary":"/cpu_burn","cpu_sha256":%q}`, digest)
-	must(os.WriteFile("/etc/k8labs/guest.json", []byte(config), 0600))
+	must(os.WriteFile("/etc/k8labs/guest.json", []byte(config), 0o600))
 	newReq := func(id string, duration int64, expiry time.Duration) guest.Request {
 		return guest.Request{Version: guest.Version, Method: guest.Prepare, Identity: guest.Identity{RunID: "kvm", AttemptID: id, OperationID: fieldCpu, BootID: boot}, Deadline: time.Now().Add(20 * time.Second), Operation: "cpu-burn", CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}}, Expires: time.Now().Add(expiry)}}
 	}

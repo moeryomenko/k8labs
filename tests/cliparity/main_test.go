@@ -16,13 +16,13 @@ func TestGoldenComparisonRejectsMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := filepath.Join(dir, "expected")
-	if err = os.WriteFile(fixture, []byte(strings.Repeat(string(b)+"\n", 63)), 0600); err != nil {
+	if err = os.WriteFile(fixture, []byte(strings.Repeat(string(b)+"\n", 63)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "go.norm.out"), []byte("hello "+dir), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "go.norm.out"), []byte("hello "+dir), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "go.norm.err"), []byte("failure"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "go.norm.err"), []byte("failure"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{fixture, "1", dir, "1", "--config", filepath.Join(dir, "config")}
@@ -41,7 +41,7 @@ func TestGoldenComparisonRejectsMismatch(t *testing.T) {
 }
 func TestImageCheckRejectsWrongJSON(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "image.json")
-	if err := os.WriteFile(p, []byte(`{"directory":"/lab/build","images":[]}`), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(`{"directory":"/lab/build","images":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := image([]string{"list", p, "/lab"}); err != nil {

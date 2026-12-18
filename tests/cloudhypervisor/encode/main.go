@@ -28,7 +28,7 @@ func encode(ctx context.Context, source, destination string) (err error) {
 	if err != nil || !os.SameFile(info, opened) {
 		return fmt.Errorf("source changed while opening")
 	}
-	out, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	out, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}

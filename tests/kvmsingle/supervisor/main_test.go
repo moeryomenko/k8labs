@@ -23,7 +23,7 @@ func TestDetectsGuestScriptFailure(t *testing.T) {
 	if found, err := scriptsUserFailed(path); err != nil || found {
 		t.Fatalf("missing console: %v %v", found, err)
 	}
-	if err := os.WriteFile(path, []byte("normal\nFailed to run module scripts_user\n"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("normal\nFailed to run module scripts_user\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if found, err := scriptsUserFailed(path); err != nil || !found {

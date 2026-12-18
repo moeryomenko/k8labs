@@ -32,7 +32,7 @@ func main() {
 		os.Exit(2)
 	}
 	for _, p := range []string{"/proc", "/dev"} {
-		if e := os.MkdirAll(p, 0755); e != nil {
+		if e := os.MkdirAll(p, 0o755); e != nil {
 			end(false, e.Error())
 		}
 	}

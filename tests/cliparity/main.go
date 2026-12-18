@@ -84,7 +84,7 @@ func image(args []string) error {
 	case "list":
 		want = map[string]any{"directory": filepath.Join(args[2], "build"), "images": []any{}}
 	case "status":
-		want = map[string]any{"base_image": map[string]any{"path": filepath.Join(args[2], "build/k8labs-base.qcow2"), "present": false, "size_bytes": nil}, "firmware": map[string]any{"path": filepath.Join(args[2], "build/CLOUDHV.fd"), "present": false, "size_bytes": nil}, "bake_image": "localhost/k8labs-bake:dev"}
+		want = map[string]any{"base_image": map[string]any{"path": filepath.Join(args[2], "build", "k8labs-base.qcow2"), "present": false, "size_bytes": nil}, "firmware": map[string]any{"path": filepath.Join(args[2], "build", "CLOUDHV.fd"), "present": false, "size_bytes": nil}, "bake_image": "localhost/k8labs-bake:dev"}
 	default:
 		return errors.New("unknown image check")
 	}

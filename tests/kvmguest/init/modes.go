@@ -139,7 +139,7 @@ func fiveModes() (result error) {
 			cancel()
 			return e
 		}
-		if e = os.WriteFile(barrier, []byte("start"), 0600); e != nil {
+		if e = os.WriteFile(barrier, []byte("start"), 0o600); e != nil {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 			cancel()

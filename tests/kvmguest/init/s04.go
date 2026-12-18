@@ -71,7 +71,7 @@ func (e s04Env) Write(ctx context.Context, r tuning.Resource, before, after json
 	}
 	switch desired {
 	case "present":
-		return e.root.Mkdir(ownedGroup, 0755)
+		return e.root.Mkdir(ownedGroup, 0o755)
 	case "absent":
 		return e.root.Remove(ownedGroup)
 	default:
@@ -193,7 +193,7 @@ func s04Check(boot string) {
 		}
 	}()
 	other := "/sys/fs/cgroup/k8labs-s04-unrelated"
-	must(os.Mkdir(other, 0755))
+	must(os.Mkdir(other, 0o755))
 	before, e := os.ReadFile(filepath.Join(other, "cgroup.procs"))
 	must(e)
 	for _, kind := range []string{s04Label, "g04"} {
@@ -227,7 +227,7 @@ func ginkgoCheck(boot string) {
 	baseline, e := os.ReadFile(modePath)
 	must(e)
 	other := "/sys/fs/cgroup/k8labs-ginkgo-unrelated"
-	must(os.Mkdir(other, 0755))
+	must(os.Mkdir(other, 0o755))
 	before, e := os.ReadFile(filepath.Join(other, "cgroup.procs"))
 	must(e)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

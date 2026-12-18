@@ -10,7 +10,7 @@ import (
 func TestEncodeRejectsBadInputAndExistingDestination(t *testing.T) {
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "source"), filepath.Join(dir, "image")
-	if err := os.WriteFile(src, []byte("short"), 0600); err != nil {
+	if err := os.WriteFile(src, []byte("short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := encode(context.Background(), src, dst); err == nil {
@@ -19,7 +19,7 @@ func TestEncodeRejectsBadInputAndExistingDestination(t *testing.T) {
 	if err := os.Truncate(src, 32<<20); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dst, []byte("untouched"), 0600); err != nil {
+	if err := os.WriteFile(dst, []byte("untouched"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := encode(context.Background(), src, dst); err == nil {

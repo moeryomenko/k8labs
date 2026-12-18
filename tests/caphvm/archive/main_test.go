@@ -49,7 +49,7 @@ func TestArchiveRejectsDuplicateMissingAndLinks(t *testing.T) {
 			gz := gzip.NewWriter(f)
 			tw := tar.NewWriter(gz)
 			for _, m := range tc.members {
-				h := &tar.Header{Name: m.name, Mode: 0600, Typeflag: m.kind}
+				h := &tar.Header{Name: m.name, Mode: 0o600, Typeflag: m.kind}
 				if m.kind == tar.TypeSymlink {
 					h.Linkname = "target"
 				} else {
@@ -74,7 +74,7 @@ func TestArchiveRejectsDuplicateMissingAndLinks(t *testing.T) {
 				t.Fatal(e)
 			}
 			dest := filepath.Join(dir, "out")
-			if e = os.Mkdir(dest, 0700); e != nil {
+			if e = os.Mkdir(dest, 0o700); e != nil {
 				t.Fatal(e)
 			}
 			e = extract(path, dest)
@@ -101,7 +101,7 @@ func TestArchiveRejectsTruncationAndChecksumFailure(t *testing.T) {
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
 	for _, name := range []string{"client.go", "process.go"} {
-		h := &tar.Header{Name: "cluster-api-hypervisor-0.3.17/internal/ch/" + name, Mode: 0600, Size: 1}
+		h := &tar.Header{Name: "cluster-api-hypervisor-0.3.17/internal/ch/" + name, Mode: 0o600, Size: 1}
 		if err = tw.WriteHeader(h); err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestArchiveRejectsTruncationAndChecksumFailure(t *testing.T) {
 	}{{"truncated", raw[:len(raw)-3]}, {"checksum", append(append([]byte(nil), raw[:len(raw)-8]...), append([]byte{raw[len(raw)-8] ^ 0xff}, raw[len(raw)-7:]...)...)}} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := filepath.Join(t.TempDir(), "bad")
-			if err := os.WriteFile(input, tc.data, 0600); err != nil {
+			if err := os.WriteFile(input, tc.data, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			dest := t.TempDir()

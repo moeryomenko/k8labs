@@ -30,27 +30,27 @@ func TestForbiddenAndAllowedExamples(t *testing.T) {
 		mode             os.FileMode
 		bad              bool
 	}{
-		{"source", "script.py", "", 0600, true},
-		{"rust source", "lib.rs", "", 0600, true},
-		{"packaging", "pyproject.toml", "", 0600, true},
-		{"shebang", "bin/tool", "#!/usr/bin/env python3\n", 0755, true},
-		{"shell", "script.sh", "#!/bin/sh\npython3 -m pytest\n", 0755, true},
-		{"heredoc", "script.sh", "python3 <<EOF\nEOF\n", 0600, true},
+		{"source", "script.py", "", 0o600, true},
+		{"rust source", "lib.rs", "", 0o600, true},
+		{"packaging", "pyproject.toml", "", 0o600, true},
+		{"shebang", "bin/tool", "#!/usr/bin/env python3\n", 0o755, true},
+		{"shell", "script.sh", "#!/bin/sh\npython3 -m pytest\n", 0o755, true},
+		{"heredoc", "script.sh", "python3 <<EOF\nEOF\n", 0o600, true},
 		{"script path", "task.sh", "./scripts/old.py --x\n", 0600, true},
-		{"yaml", "task.yml", "run: |\n  python3 -m pytest\n", 0600, true},
-		{"docker", "Dockerfile", "RUN cargo build --release\n", 0600, true},
+		{"yaml", "task.yml", "run: |\n  python3 -m pytest\n", 0o600, true},
+		{"docker", "Dockerfile", "RUN cargo build --release\n", 0o600, true},
 		{"go exec", "main.go", `package main; import "os/exec"; func x(){ exec.Command("python3", "-V") }`, 0600, true},
 		{"go shell", "main.go", `package main; import "os/exec"; func x(){ exec.Command("sh", "-c", "python3 -m pytest") }`, 0600, true},
 		{"go variable", "main.go", `package main; import "os/exec"; func x(){ p := "python" + "3"; exec.Command(p, "-V") }`, 0600, true},
-		{"mise", "mise.toml", "[tools]\nuv = \"1.0\"\n", 0600, true},
+		{"mise", "mise.toml", "[tools]\nuv = \"1.0\"\n", 0o600, true},
 		{"package dependency", "build.sh", "dnf install -y \\\n  python3 python3-bcc gcc\n", 0600, false},
 		{"package then execute", "build.sh", "dnf install python3 && python3 -m pytest\n", 0600, true},
-		{"historical prose", "old.md", "Historical file: `old.py`; hash abcdef.\n", 0600, false},
-		{"historical filename tree", "old.md", "```text\nphase2/old.py\n```\n", 0600, false},
+		{"historical prose", "old.md", "Historical file: `old.py`; hash abcdef.\n", 0o600, false},
+		{"historical filename tree", "old.md", "```text\nphase2/old.py\n```\n", 0o600, false},
 		{"comment", "build.sh", "# python3 -m pytest was retired\n", 0600, false},
 		{"go ordinary string", "main.go", `package main; var note = "historical python3 -m pytest"`, 0600, false},
 		{"external bcc", "build.sh", "dnf install python3-bcc\n", 0600, false},
-		{"scheduler name", "doc.md", "The scx_rusty scheduler was measured.\n", 0600, false},
+		{"scheduler name", "doc.md", "The scx_rusty scheduler was measured.\n", 0o600, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -74,12 +74,12 @@ func TestCompilersAndEmbeddedScripts(t *testing.T) {
 		{"main.go", `package main; import "os/exec"; func x(){ exec.Command("rustc", "main.rs") }`},
 		{"main.go", "package main\nvar script = `#!/bin/sh\npython3 -m x\n`\n"},
 	} {
-		got, err := checkFile(tt.path, 0600, []byte(tt.body))
+		got, err := checkFile(tt.path, 0o600, []byte(tt.body))
 		if err != nil || len(got) == 0 {
 			t.Errorf("%s: violations=%v, error=%v", tt.body, got, err)
 		}
 	}
-	got, err := checkFile("firmware.yaml", 0600, []byte("python: \"Python 3.14.8\"\n"))
+	got, err := checkFile("firmware.yaml", 0o600, []byte("python: \"Python 3.14.8\"\n"))
 	if err != nil || len(got) != 0 {
 		t.Fatalf("version metadata: %v, %v", got, err)
 	}
@@ -88,10 +88,10 @@ func TestArchiveFallbackAndExclusions(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, body string) {
 		p := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(body), 0600); err != nil {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
