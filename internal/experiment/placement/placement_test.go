@@ -176,11 +176,11 @@ func TestReplayRejectsIncorrectCapacityAndCounts(t *testing.T) {
 	if err = json.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
 	}
-	cap := doc["capacity"].(map[string]any)
-	submitted := cap["submitted"].([]any)
-	observed := cap["observed"].([]any)
-	cap["submitted"] = submitted[:14]
-	cap["observed"] = observed[:14]
+	capacity := doc["capacity"].(map[string]any)
+	submitted := capacity["submitted"].([]any)
+	observed := capacity["observed"].([]any)
+	capacity["submitted"] = submitted[:14]
+	capacity["observed"] = observed[:14]
 	changed, err = json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)

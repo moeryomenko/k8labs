@@ -55,7 +55,7 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 	if in.Lease == nil || !filepath.IsAbs(in.AttemptDir) || !filepath.IsAbs(in.Journal.Path) || in.Profile == "" || in.CellID == "" || filepath.Base(in.CellID) != in.CellID || !json.Valid(in.MarkerDescriptor) {
 		return result, errors.New("invalid run paths or profile")
 	}
-	if err = attempt.Validate(in.Attempt, in.PlannedCells); err != nil {
+	if err := attempt.Validate(in.Attempt, in.PlannedCells); err != nil {
 		return result, err
 	}
 	if in.Attempt.State != "started" || len(in.Attempt.Cells) != 0 {
@@ -100,7 +100,8 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 	if dirty {
 		return result, errors.New("journal is dirty")
 	}
-	for _, r := range records {
+	for recordIndex := range records {
+		r := &records[recordIndex]
 		if r.Cleanup != "verified" {
 			return result, errors.New("journal has unrestored operations")
 		}
@@ -115,7 +116,7 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 	if e != nil {
 		return result, e
 	}
-	if e = binding.Check(in.Binding, observed); e != nil {
+	if e := binding.Check(in.Binding, observed); e != nil {
 		return result, e
 	}
 	// Recovery is registered before preparation so partial setup is also fenced.
@@ -126,14 +127,14 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 			err = errors.Join(err, fmt.Errorf("cleanup unverified: %w", e))
 		}
 	}()
-	if err = adapter.Prepare(ctx, in.Journal); err != nil {
+	if err := adapter.Prepare(ctx, in.Journal); err != nil {
 		return result, err
 	}
 	profile, e := adapter.Profile(ctx)
 	if e != nil {
 		return result, e
 	}
-	if e = placement.ValidateProfile(in.Profile, profile); e != nil {
+	if e := placement.ValidateProfile(in.Profile, profile); e != nil {
 		return result, e
 	}
 	watch, e := adapter.OpenWatch(ctx)
@@ -145,7 +146,7 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 			err = errors.Join(err, e)
 		}
 	}()
-	if e = ownership.StartMeasurement(marker, in.MarkerDescriptor); e != nil {
+	if e := ownership.StartMeasurement(marker, in.MarkerDescriptor); e != nil {
 		return result, e
 	}
 	created, e := adapter.CreateOnce(ctx)

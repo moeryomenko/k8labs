@@ -60,23 +60,30 @@ func ValidateCapacityRejections(pods []Pod, eligibleWorkers int) error {
 		if pod.Spec.Node != "" {
 			continue
 		}
-		found := false
-		for _, condition := range pod.Status.Conditions {
-			if condition.Type == "PodScheduled" && condition.Status == "False" && condition.Reason == "Unschedulable" {
-				suffix := strings.TrimSpace(strings.TrimPrefix(condition.Message, prefix))
-				if found || !strings.HasPrefix(condition.Message, prefix) || (suffix != "" && !strings.HasPrefix(suffix, "preemption:")) {
-					return fmt.Errorf("non-capacity or mixed rejection for %s", pod.Metadata.Name)
-				}
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("missing rejection for %s", pod.Metadata.Name)
+		if err := requireCapacityCondition(prefix, pod); err != nil {
+			return err
 		}
 		rejections++
 	}
 	if rejections != 3 {
 		return fmt.Errorf("expected three capacity rejections")
+	}
+	return nil
+}
+
+func requireCapacityCondition(prefix string, pod Pod) error {
+	found := false
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == valuePodScheduled && condition.Status == conditionFalse && condition.Reason == valueUnschedulable {
+			suffix := strings.TrimSpace(strings.TrimPrefix(condition.Message, prefix))
+			if found || !strings.HasPrefix(condition.Message, prefix) || (suffix != "" && !strings.HasPrefix(suffix, "preemption:")) {
+				return fmt.Errorf("non-capacity or mixed rejection for %s", pod.Metadata.Name)
+			}
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("missing rejection for %s", pod.Metadata.Name)
 	}
 	return nil
 }
@@ -101,29 +108,8 @@ func ValidateCapacityRejectionsWithControlPlane(pods []Pod) error {
 			found = true
 			message, _, _ := strings.Cut(condition.Message, ". preemption:")
 			message = strings.TrimSuffix(message, ".")
-			const prefix = "0/4 nodes are available: "
-			if !strings.HasPrefix(message, prefix) {
-				return fmt.Errorf("unexpected scheduler population for %s", pod.Metadata.Name)
-			}
-			cpu, excluded := false, false
-			for part := range strings.SplitSeq(strings.TrimPrefix(message, prefix), ", ") {
-				switch part {
-				case "3 Insufficient cpu":
-					if cpu {
-						return errors.New("duplicate CPU reason")
-					}
-					cpu = true
-				case "1 node(s) didn't match Pod's node affinity/selector", "1 node(s) didn't satisfy plugin(s) [NodeAffinity]", "1 node(s) had untolerated taint(s)":
-					if excluded {
-						return errors.New("duplicate control-plane exclusion")
-					}
-					excluded = true
-				default:
-					return fmt.Errorf("unexpected scheduler rejection %q", part)
-				}
-			}
-			if !cpu || !excluded {
-				return errors.New("capacity and control-plane exclusion not both verified")
+			if err := validateControlPlaneRejection(pod, message); err != nil {
+				return err
 			}
 		}
 		if !found {
@@ -133,6 +119,34 @@ func ValidateCapacityRejectionsWithControlPlane(pods []Pod) error {
 	}
 	if rejections != 3 {
 		return errors.New("expected three capacity rejections")
+	}
+	return nil
+}
+
+func validateControlPlaneRejection(pod Pod, message string) error {
+	const prefix = "0/4 nodes are available: "
+	if !strings.HasPrefix(message, prefix) {
+		return fmt.Errorf("unexpected scheduler population for %s", pod.Metadata.Name)
+	}
+	cpu, excluded := false, false
+	for part := range strings.SplitSeq(strings.TrimPrefix(message, prefix), ", ") {
+		switch part {
+		case "3 Insufficient cpu":
+			if cpu {
+				return errors.New("duplicate CPU reason")
+			}
+			cpu = true
+		case "1 node(s) didn't match Pod's node affinity/selector", "1 node(s) didn't satisfy plugin(s) [NodeAffinity]", "1 node(s) had untolerated taint(s)":
+			if excluded {
+				return errors.New("duplicate control-plane exclusion")
+			}
+			excluded = true
+		default:
+			return fmt.Errorf("unexpected scheduler rejection %q", part)
+		}
+	}
+	if !cpu || !excluded {
+		return errors.New("capacity and control-plane exclusion not both verified")
 	}
 	return nil
 }
@@ -439,19 +453,23 @@ func CheckTopology(domains []string, counts map[string]int, maxSkew int) error {
 	if len(domains) == 0 || maxSkew < 0 {
 		return errors.New("invalid topology")
 	}
+	return validateTopologySkew(domains, counts, maxSkew)
+}
+
+func validateTopologySkew(domains []string, counts map[string]int, maxSkew int) error {
 	seen := map[string]bool{}
-	min, max := int(^uint(0)>>1), 0
+	minimum, maximum := int(^uint(0)>>1), 0
 	for _, d := range domains {
 		if d == "" || seen[d] || counts[d] < 0 {
 			return errors.New("invalid topology domain")
 		}
 		seen[d] = true
 		n := counts[d]
-		if n < min {
-			min = n
+		if n < minimum {
+			minimum = n
 		}
-		if n > max {
-			max = n
+		if n > maximum {
+			maximum = n
 		}
 	}
 	for d := range counts {
@@ -459,7 +477,7 @@ func CheckTopology(domains []string, counts map[string]int, maxSkew int) error {
 			return errors.New("ineligible topology domain")
 		}
 	}
-	if max-min > maxSkew {
+	if maximum-minimum > maxSkew {
 		return errors.New("topology skew exceeds contract")
 	}
 	return nil

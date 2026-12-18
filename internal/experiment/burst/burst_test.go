@@ -60,7 +60,7 @@ func (f *fakeAdapter) Fence(context.Context) error {
 	}
 	return nil
 }
-func (f *fakeAdapter) Inspect(context.Context, ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (f *fakeAdapter) Inspect(context.Context, ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	return ownership.Identity{}, false, nil, errors.New("unexpected record")
 }
 func (f *fakeAdapter) Restore(context.Context, ownership.Record, string) error {
