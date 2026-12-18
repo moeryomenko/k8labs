@@ -118,56 +118,73 @@ func report(m metadata, r modes.Result, only string) string {
 	}
 	for _, sc := range m.Scenarios {
 		fmt.Fprintf(&b, "\n## %s\n\nThe model assumes full concurrency; model deltas are references, not verdicts.\n\n| mode | group | weight | threads | share mean %% | share sd %% | expected %% | delta pp | per-task %% | relative to smp |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n", sc)
-		for i := range r.Shares {
-			v := &r.Shares[i]
-			if v.Scenario != sc || (only != "" && v.Mode != only) {
-				continue
-			}
-			expected, delta, relative := "", "", ""
-			if v.ExpectedPct != nil {
-				expected = fmt.Sprintf("%.2f", *v.ExpectedPct)
-			}
-			if v.RelativeToSMP != nil {
-				relative = fmt.Sprintf("%.4f", *v.RelativeToSMP)
-			}
-			if v.DeltaPP != nil {
-				delta = fmt.Sprintf("%+.2f", *v.DeltaPP)
-			}
-			fmt.Fprintf(&b, "| %s | %s | %d | %d | %.2f | %.2f | %s | %s | %.2f | %s |\n", v.Mode, v.Group, v.Weight, v.Threads, v.ShareMeanPct, v.ShareSDPct, expected, delta, v.PerTaskMeanPct, relative)
-		}
-		if sc == "qos_nested" && len(r.Pods) > 0 {
-			fmt.Fprintln(&b, "\n### QoS and pod split\n\n| mode | parent | child | within parent % | sd % | machine % | n |\n|---|---|---|---:|---:|---:|---:|")
-			for _, v := range r.Pods {
-				if v.Scenario == sc && (only == "" || v.Mode == only) {
-					fmt.Fprintf(&b, "| %s | %s | %s | %.2f | %.2f | %.2f | %d |\n", v.Mode, v.Parent, v.Child, v.MeanPct, v.SDPct, v.MachinePct, v.N)
-				}
-			}
-		}
-		switch sc {
-		case "latency":
-			fmt.Fprintln(&b, "\n### Wakeup latency and related metrics")
-		case "quota":
-			fmt.Fprintln(&b, "\n### Quota enforcement and related metrics")
-		default:
-			fmt.Fprintln(&b, "\n### Detailed metrics")
-		}
+		writeScenarioShares(&r, only, &b, sc)
+		writeQoSSplit(&r, only, &b, sc)
 		fmt.Fprintln(&b, "\n| mode | group | metric | mean | sd | n | unit | expected | delta | note |\n|---|---|---|---:|---:|---:|---|---:|---:|---|")
-		for i := range r.Metrics {
-			v := &r.Metrics[i]
-			if v.Scenario != sc || (only != "" && v.Mode != only) {
-				continue
-			}
-			expected, delta := "", ""
-			if v.Expected != nil {
-				expected = fmt.Sprint(*v.Expected)
-			}
-			if v.Delta != nil {
-				delta = fmt.Sprint(*v.Delta)
-			}
-			fmt.Fprintf(&b, "| %s | %s | %s | %g | %g | %d | %s | %s | %s | %s |\n", v.Mode, v.Group, v.Metric, v.Mean, v.SD, v.N, v.Unit, expected, delta, strings.ReplaceAll(v.Note, "|", "\\|"))
-		}
+		writeScenarioMetrics(&r, only, &b, sc)
 	}
 	fmt.Fprintln(&b, "\n## Findings\n\nThese descriptions are computed from the supplied rows and are not statistical verdicts.")
+	writeScenarioFindings(&m, &r, only, &b)
+	return b.String()
+}
+
+func writeScenarioMetrics(r *modes.Result, only string, b *strings.Builder, sc string) {
+	for i := range r.Metrics {
+		v := &r.Metrics[i]
+		if v.Scenario != sc || (only != "" && v.Mode != only) {
+			continue
+		}
+		expected, delta := "", ""
+		if v.Expected != nil {
+			expected = fmt.Sprint(*v.Expected)
+		}
+		if v.Delta != nil {
+			delta = fmt.Sprint(*v.Delta)
+		}
+		fmt.Fprintf(b, "| %s | %s | %s | %g | %g | %d | %s | %s | %s | %s |\n", v.Mode, v.Group, v.Metric, v.Mean, v.SD, v.N, v.Unit, expected, delta, strings.ReplaceAll(v.Note, "|", "\\|"))
+	}
+}
+
+func writeQoSSplit(r *modes.Result, only string, b *strings.Builder, sc string) {
+	if sc == "qos_nested" && len(r.Pods) > 0 {
+		fmt.Fprintln(b, "\n### QoS and pod split\n\n| mode | parent | child | within parent % | sd % | machine % | n |\n|---|---|---|---:|---:|---:|---:|")
+		for _, v := range r.Pods {
+			if v.Scenario == sc && (only == "" || v.Mode == only) {
+				fmt.Fprintf(b, "| %s | %s | %s | %.2f | %.2f | %.2f | %d |\n", v.Mode, v.Parent, v.Child, v.MeanPct, v.SDPct, v.MachinePct, v.N)
+			}
+		}
+	}
+	switch sc {
+	case "latency":
+		fmt.Fprintln(b, "\n### Wakeup latency and related metrics")
+	case "quota":
+		fmt.Fprintln(b, "\n### Quota enforcement and related metrics")
+	default:
+		fmt.Fprintln(b, "\n### Detailed metrics")
+	}
+}
+
+func writeScenarioShares(r *modes.Result, only string, b *strings.Builder, sc string) {
+	for i := range r.Shares {
+		v := &r.Shares[i]
+		if v.Scenario != sc || (only != "" && v.Mode != only) {
+			continue
+		}
+		expected, delta, relative := "", "", ""
+		if v.ExpectedPct != nil {
+			expected = fmt.Sprintf("%.2f", *v.ExpectedPct)
+		}
+		if v.RelativeToSMP != nil {
+			relative = fmt.Sprintf("%.4f", *v.RelativeToSMP)
+		}
+		if v.DeltaPP != nil {
+			delta = fmt.Sprintf("%+.2f", *v.DeltaPP)
+		}
+		fmt.Fprintf(b, "| %s | %s | %d | %d | %.2f | %.2f | %s | %s | %.2f | %s |\n", v.Mode, v.Group, v.Weight, v.Threads, v.ShareMeanPct, v.ShareSDPct, expected, delta, v.PerTaskMeanPct, relative)
+	}
+}
+
+func writeScenarioFindings(m *metadata, r *modes.Result, only string, b *strings.Builder) {
 	for _, scenario := range m.Scenarios {
 		var best *modes.Share
 		for i := range r.Shares {
@@ -180,10 +197,9 @@ func report(m metadata, r modes.Result, only string) string {
 			}
 		}
 		if best != nil {
-			fmt.Fprintf(&b, "- `%s`: the highest reported group share is %.2f%% for `%s` under `%s`.\n", scenario, best.ShareMeanPct, best.Group, best.Mode)
+			fmt.Fprintf(b, "- `%s`: the highest reported group share is %.2f%% for `%s` under `%s`.\n", scenario, best.ShareMeanPct, best.Group, best.Mode)
 		}
 	}
-	return b.String()
 }
 func run(matrix, meta, output string) error {
 	mr, e := os.ReadFile(matrix)
