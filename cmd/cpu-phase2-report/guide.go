@@ -63,7 +63,8 @@ func guide(dir string, out io.Writer) error {
 	})
 	var b strings.Builder
 	b.WriteString("# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nUNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. This guide summarizes supplied experiment inputs. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n")
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		duration, exit, rate, periods, throttled := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
 		if r.Duration != nil {
 			if *r.Duration <= 0 {

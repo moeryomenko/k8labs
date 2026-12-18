@@ -51,7 +51,7 @@ func readThrottle(path string) (throttleResult, error) {
 		return result, err
 	}
 	var row throttleEvidence
-	if err = json.Unmarshal(raw, &row); err != nil {
+	if err := json.Unmarshal(raw, &row); err != nil {
 		return result, err
 	}
 	if row.Name == "" || row.Workload == "" || row.QoS == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
@@ -109,7 +109,7 @@ func parseWeight(raw json.RawMessage) (*int, error) {
 		return nil, nil
 	}
 	value := string(raw)
-	if len(value) > 0 && value[0] == '"' {
+	if value != "" && value[0] == '"' {
 		if err := json.Unmarshal(raw, &value); err != nil {
 			return nil, err
 		}
@@ -121,27 +121,14 @@ func parseWeight(raw json.RawMessage) (*int, error) {
 	return &n, nil
 }
 func throttleReport(dir string, out io.Writer) error {
-	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
-	if err != nil {
-		return err
-	}
-	var rows []throttleResult
-	for _, p := range paths {
-		if filepath.Base(p) == summaryJsonFile {
-			continue
-		}
-		r, e := readThrottle(p)
-		if e != nil {
-			return fmt.Errorf("%s: %w", p, e)
-		}
-		rows = append(rows, r)
-	}
-	if len(rows) == 0 {
-		return errors.New("no individual Phase 2 evidence")
+	rows, rowsErr := loadThrottleResults(dir)
+	if rowsErr != nil {
+		return rowsErr
 	}
 	var b strings.Builder
 	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		fmt.Fprintf(&b, "\nExperiment: %s\nType: %s, QoS: %s, Duration: %.1fs\n", r.Name, r.Workload, r.QoS, r.Duration)
 		if r.Qualification != "" {
 			fmt.Fprintf(&b, "Input qualification: %s\n", r.Qualification)
@@ -168,7 +155,8 @@ func throttleReport(dir string, out io.Writer) error {
 		}
 	}
 	fmt.Fprintln(&b, "\nQoS Class Comparison")
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if r.Count < 2 {
 			fmt.Fprintf(&b, "%s %s: unavailable\n", r.Workload, r.QoS)
 		} else {
@@ -180,6 +168,28 @@ func throttleReport(dir string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return e
+}
+
+func loadThrottleResults(dir string) ([]throttleResult, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var rows []throttleResult
+	for _, p := range paths {
+		if filepath.Base(p) == summaryJsonFile {
+			continue
+		}
+		r, e := readThrottle(p)
+		if e != nil {
+			return nil, fmt.Errorf("%s: %w", p, e)
+		}
+		rows = append(rows, r)
+	}
+	if len(rows) == 0 {
+		return nil, errors.New("no individual Phase 2 evidence")
+	}
+	return rows, nil
 }
 func throttleCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("throttling", flag.ContinueOnError)

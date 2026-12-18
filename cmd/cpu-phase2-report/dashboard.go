@@ -22,7 +22,7 @@ type dashboardRow struct {
 	Width         float64
 }
 
-var dashboardTemplate = template.Must(template.New("dashboard").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CPU limits: Phase 2 evidence</title><style>body{font-family:sans-serif;max-width:70rem;margin:auto;padding:2rem;color:#17233b}table{border-collapse:collapse;width:100%}td,th{padding:.6rem;border-bottom:1px solid #ccd;text-align:left}.bar{height:1rem;background:#277da1}.missing{color:#555}</style></head><body><h1>CPU limits: Phase 2 evidence</h1><p>UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. Averages include only successful runs with a parsed stress-ng rate; missing data are unavailable.</p><table><thead><tr><th>Workload</th><th>QoS</th><th>Included runs</th><th>Average bogo ops/s</th><th>Relative magnitude</th></tr></thead><tbody>{{range .}}<tr><td>{{.Workload}}</td><td>{{.QoS}}</td><td>{{.Samples}}</td><td>{{.Average}}</td><td>{{if .Samples}}<div class="bar" style="width:{{printf "%.2f" .Width}}%"></div>{{else}}<span class="missing">unavailable</span>{{end}}</td></tr>{{end}}</tbody></table></body></html>`))
+const dashboardHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CPU limits: Phase 2 evidence</title><style>body{font-family:sans-serif;max-width:70rem;margin:auto;padding:2rem;color:#17233b}table{border-collapse:collapse;width:100%}td,th{padding:.6rem;border-bottom:1px solid #ccd;text-align:left}.bar{height:1rem;background:#277da1}.missing{color:#555}</style></head><body><h1>CPU limits: Phase 2 evidence</h1><p>UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. Averages include only successful runs with a parsed stress-ng rate; missing data are unavailable.</p><table><thead><tr><th>Workload</th><th>QoS</th><th>Included runs</th><th>Average bogo ops/s</th><th>Relative magnitude</th></tr></thead><tbody>{{range .}}<tr><td>{{.Workload}}</td><td>{{.QoS}}</td><td>{{.Samples}}</td><td>{{.Average}}</td><td>{{if .Samples}}<div class="bar" style="width:{{printf "%.2f" .Width}}%"></div>{{else}}<span class="missing">unavailable</span>{{end}}</td></tr>{{end}}</tbody></table></body></html>`
 
 func dashboard(dir string, out io.Writer) error {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
@@ -86,11 +86,11 @@ func dashboard(dir string, out io.Writer) error {
 		return errors.New("no individual Phase 2 evidence")
 	}
 	keys := make([]string, 0, len(groups))
-	max := 0.0
+	maxValue := 0.0
 	for k, g := range groups {
 		keys = append(keys, k)
 		if g.count > 0 {
-			max = math.Max(max, g.sum/float64(g.count))
+			maxValue = math.Max(maxValue, g.sum/float64(g.count))
 		}
 	}
 	sort.Strings(keys)
@@ -101,13 +101,17 @@ func dashboard(dir string, out io.Writer) error {
 		if g.count > 0 {
 			avg := g.sum / float64(g.count)
 			r.Average = fmt.Sprintf("%.2f", avg)
-			if max > 0 {
-				r.Width = 100 * avg / max
+			if maxValue > 0 {
+				r.Width = 100 * avg / maxValue
 			}
 		}
 		rows = append(rows, r)
 	}
-	return dashboardTemplate.Execute(out, rows)
+	tmpl, err := template.New("dashboard").Parse(dashboardHTML)
+	if err != nil {
+		return err
+	}
+	return tmpl.Execute(out, rows)
 }
 func dashboardCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("dashboard", flag.ContinueOnError)

@@ -66,7 +66,7 @@ func (f *cgroupField) UnmarshalJSON(raw []byte) error {
 
 // snapshots requires both keys and validates any independently recorded
 // snapshot even when its counterpart is explicitly unavailable.
-func snapshots(before, after cgroupField, required []string) (*cgroup, *cgroup, error) {
+func snapshots(before, after cgroupField, required []string) (beforeSnapshot, afterSnapshot *cgroup, resultErr error) {
 	if !before.Present || !after.Present {
 		return nil, nil, errors.New("omitted cgroup snapshot")
 	}
@@ -148,7 +148,7 @@ func quickReport(path string, out io.Writer) error {
 		return err
 	}
 	var rows []quickExperiment
-	if err = json.Unmarshal(raw, &rows); err != nil {
+	if err := json.Unmarshal(raw, &rows); err != nil {
 		return err
 	}
 	if len(rows) == 0 {
@@ -157,7 +157,8 @@ func quickReport(path string, out io.Writer) error {
 	var b strings.Builder
 	fmt.Fprintln(&b, "CPU LIMITS RESEARCH - PHASE 2 RESULTS (historical evidence)")
 	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
 			return errors.New("missing or invalid experiment identity or duration")
 		}
@@ -182,16 +183,8 @@ func quickReport(path string, out io.Writer) error {
 			return e
 		}
 		delta := map[string]uint64{}
-		for _, key := range []string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField} {
-			a, aok := before[key]
-			z, zok := after[key]
-			if !aok || !zok || z < a {
-				return fmt.Errorf("missing or reset counter %s", key)
-			}
-			delta[key] = z - a
-		}
-		if delta[nrThrottledField] > delta[fieldNrPeriods] {
-			return errors.New("throttled periods exceed total periods")
+		if err := collectQuickDeltas(before, after, delta); err != nil {
+			return err
 		}
 		used := float64(delta["usage_usec"]) / 1e6
 		throttled := float64(delta[throttledUsecField]) / 1e6
@@ -217,6 +210,21 @@ func quickReport(path string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return e
+}
+
+func collectQuickDeltas(before, after, delta map[string]uint64) error {
+	for _, key := range []string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField} {
+		a, aok := before[key]
+		z, zok := after[key]
+		if !aok || !zok || z < a {
+			return fmt.Errorf("missing or reset counter %s", key)
+		}
+		delta[key] = z - a
+	}
+	if delta[nrThrottledField] > delta[fieldNrPeriods] {
+		return errors.New("throttled periods exceed total periods")
+	}
+	return nil
 }
 func quickCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("quick", flag.ContinueOnError)

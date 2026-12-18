@@ -155,17 +155,17 @@ func report(dir string, out io.Writer) error {
 	return err
 }
 func run(args []string, out io.Writer) error {
-	if len(args) > 0 && args[0] == "quick" {
-		return quickCommand(args[1:], out)
-	}
-	if len(args) > 0 && args[0] == "throttling" {
-		return throttleCommand(args[1:], out)
-	}
-	if len(args) > 0 && args[0] == "dashboard" {
-		return dashboardCommand(args[1:], out)
-	}
-	if len(args) > 0 && args[0] == "guide" {
-		return guideCommand(args[1:], out)
+	if len(args) > 0 {
+		switch args[0] {
+		case "quick":
+			return quickCommand(args[1:], out)
+		case "throttling":
+			return throttleCommand(args[1:], out)
+		case "dashboard":
+			return dashboardCommand(args[1:], out)
+		case "guide":
+			return guideCommand(args[1:], out)
+		}
 	}
 	f := flag.NewFlagSet("cpu-phase2-report", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
