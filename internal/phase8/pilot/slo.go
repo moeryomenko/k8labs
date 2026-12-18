@@ -25,12 +25,18 @@ var failedRequests = regexp.MustCompile(`^(\d+) of (\d+) requests failed`)
 
 // Verdict treats missing measurements and generator failures as invalid. A
 // reached target with a high failed-request share is a service breach.
-func Verdict(o Observation, slo SLO, required []string, threshold float64) (phase8.Outcome, string, error) {
+func validateSLO(slo SLO, threshold float64) error {
 	if !finite(threshold) || threshold < 0 || threshold > 1 {
-		return "", "", errors.New("invalid_error_share must be within 0..=1")
+		return errors.New("invalid_error_share must be within 0..=1")
 	}
 	if !finite(slo.MaxP99LatencyMS) || slo.MaxP99LatencyMS <= 0 || !finite(slo.MinThroughputRPS) || slo.MinThroughputRPS < 0 || !finite(slo.MaxErrorRatio) || slo.MaxErrorRatio < 0 || slo.MaxErrorRatio > 1 || !finite(slo.MinAvailabilityRatio) || slo.MinAvailabilityRatio < 0 || slo.MinAvailabilityRatio > 1 {
-		return "", "", errors.New("invalid SLO")
+		return errors.New("invalid SLO")
+	}
+	return nil
+}
+func Verdict(o Observation, slo SLO, required []string, threshold float64) (phase8.Outcome, string, error) {
+	if err := validateSLO(slo, threshold); err != nil {
+		return "", "", err
 	}
 	if !o.LoadgenValid {
 		reason := o.LoadgenInvalidReason
