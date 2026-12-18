@@ -42,7 +42,6 @@ type image struct {
 	SHA  string `json:"sha256"`
 	Size int64  `json:"size_bytes"`
 }
-type request struct{ Script, Repo, Source, Extension, Output string }
 type Runner func(context.Context, string, string, string, string) error
 
 var binaries = map[string][]string{"kubelet": {"kubelet"}, "kubernetes-cp": {"kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubectl"}, "cri-o": {"crio", "crictl", "pinns"}}
@@ -218,7 +217,7 @@ func extract(ctx context.Context, archive, dest, extension string) error {
 		if e != nil {
 			return e
 		}
-		if h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeRegA {
+		if h.Typeflag != tar.TypeReg {
 			continue
 		}
 		for name := range remaining {

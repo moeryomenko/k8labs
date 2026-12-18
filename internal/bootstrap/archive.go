@@ -103,7 +103,7 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 			} else if top != component {
 				return "", errors.New("archive must contain one source root")
 			}
-			if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeRegA {
+			if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg {
 				return "", fmt.Errorf("unsupported archive member %q type %d", name, h.Typeflag)
 			}
 			if seen[name] {

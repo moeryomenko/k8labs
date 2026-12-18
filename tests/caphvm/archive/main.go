@@ -11,17 +11,17 @@ import (
 	"path/filepath"
 )
 
-func extract(archive, dest string) error {
+func extract(archive, dest string) (result error) {
 	f, err := os.Open(archive)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { result = errors.Join(result, f.Close()) }()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		return err
 	}
-	defer gz.Close()
+	defer func() { result = errors.Join(result, gz.Close()) }()
 	limited := &io.LimitedReader{R: gz, N: (256 << 20) + 1}
 	tr := tar.NewReader(limited)
 	names := map[string]string{"cluster-api-hypervisor-0.3.17/internal/ch/client.go": "client.go", "cluster-api-hypervisor-0.3.17/internal/ch/process.go": "process.go"}
