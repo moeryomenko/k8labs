@@ -30,22 +30,7 @@ func writePilotWorkloads(out *strings.Builder, cells []ReportCell) error {
 		}
 		return a.condition < b.condition
 	})
-	mean := func(values []float64) (string, error) {
-		if len(values) == 0 {
-			return "not recorded", nil
-		}
-		sum := 0.0
-		for _, v := range values {
-			if math.IsNaN(v) || math.IsInf(v, 0) {
-				return "", errors.New("nonfinite workload observation")
-			}
-			sum += v / float64(len(values))
-		}
-		if math.IsInf(sum, 0) || math.IsNaN(sum) {
-			return "", errors.New("nonfinite workload mean")
-		}
-		return fmt.Sprintf("%.6f", sum), nil
-	}
+	mean := formatWorkloadMean
 	out.WriteString("\n## CPU use and throttling by workload and policy\n\n| workload | policy | condition | mean CPU seconds | defined throttled ratios | no-quota zero-period cases | mean throttled ratio | mean throttled seconds |\n|---|---|---|---:|---:|---:|---:|---:|\n")
 	for _, k := range keys {
 		group := groups[k]
@@ -106,4 +91,21 @@ func writePilotWorkloads(out *strings.Builder, cells []ReportCell) error {
 		out.WriteByte('\n')
 	}
 	return nil
+}
+
+func formatWorkloadMean(values []float64) (string, error) {
+	if len(values) == 0 {
+		return "not recorded", nil
+	}
+	sum := 0.0
+	for _, v := range values {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return "", errors.New("nonfinite workload observation")
+		}
+		sum += v / float64(len(values))
+	}
+	if math.IsInf(sum, 0) || math.IsNaN(sum) {
+		return "", errors.New("nonfinite workload mean")
+	}
+	return fmt.Sprintf("%.6f", sum), nil
 }

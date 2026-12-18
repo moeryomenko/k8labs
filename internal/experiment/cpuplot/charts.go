@@ -34,7 +34,8 @@ func heatmap(s Summary) []byte {
 	noteText := note(s)
 	workloads, policies := map[string]bool{}, map[string]bool{}
 	values := map[string]*mean{}
-	for _, c := range s.Cells {
+	for i := range s.Cells {
+		c := &s.Cells[i]
 		workloads[c.Workload] = true
 		policies[c.Policy+" / "+c.Condition] = true
 		if c.Throughput == nil {
@@ -46,6 +47,10 @@ func heatmap(s Summary) []byte {
 		}
 		values[key].add(*c.Throughput)
 	}
+	return renderHeatmap(title, noteText, workloads, policies, values)
+}
+
+func renderHeatmap(title, noteText string, workloads, policies map[string]bool, values map[string]*mean) []byte {
 	if len(values) == 0 {
 		return empty(title, noteText)
 	}
@@ -106,7 +111,8 @@ func scatter(s Summary) []byte {
 		quota, usage float64
 	}
 	var points []point
-	for _, c := range s.Cells {
+	for i := range s.Cells {
+		c := &s.Cells[i]
 		if c.CPUUsage == nil || c.Params == nil {
 			continue
 		}
@@ -142,7 +148,8 @@ func throttling(s Summary) []byte {
 	cells := s.Cells
 	hasValues := false
 	maxTime := 0.0
-	for _, c := range s.Cells {
+	for i := range s.Cells {
+		c := &s.Cells[i]
 		if c.ThrottleRatio != nil || c.ThrottleSeconds != nil {
 			hasValues = true
 			if c.ThrottleSeconds != nil {
@@ -159,7 +166,8 @@ func throttling(s Summary) []byte {
 	height := 135 + len(cells)*48
 	var b strings.Builder
 	b.WriteString(`<text x="25" y="82" font-size="11">Blue: period fraction (0–1); orange: seconds (separate scale)</text>`)
-	for i, c := range cells {
+	for i := range cells {
+		c := &cells[i]
 		y := 110 + i*48
 		label := c.BlockID + " / " + c.CellID
 		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text>`, y+15, esc(label), esc(short(label)))

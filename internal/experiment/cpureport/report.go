@@ -66,11 +66,12 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		return "# CPU-limits results: NOT MEASURED\n\nNo complete cells are available. See GATES.md for gate status. Missing observations are not zero.\n", nil
 	}
 	var out strings.Builder
-	if s.Synthetic {
+	switch {
+	case s.Synthetic:
 		out.WriteString("# CPU-limits results: SYNTHETIC\n\nSynthetic data are not measurements.\n")
-	} else if s.Phase == modePilot {
+	case s.Phase == modePilot:
 		out.WriteString("# CPU-limits pilot descriptive results\n\nUNQUALIFIED: pilot descriptive, not confirmatory.\n")
-	} else {
+	default:
 		out.WriteString("# CPU-limits results: UNQUALIFIED\n\nProvenance and admission are not established by this report.\n")
 	}
 	blocks := map[string]bool{}
@@ -158,30 +159,21 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		}
 	}
 	if len(o.SampleSize.Scenarios) > 0 {
-		max := 0
+		maximum := 0
 		for _, v := range o.SampleSize.Scenarios {
-			if v.Required != nil && *v.Required > max {
-				max = *v.Required
+			if v.Required != nil && *v.Required > maximum {
+				maximum = *v.Required
 			}
 		}
 		fmt.Fprintf(&out, "\n## Sample size\n\n- Scenarios: %d\n", len(o.SampleSize.Scenarios))
-		if max > 0 {
-			fmt.Fprintf(&out, "- Largest reported required block count: %d\n", max)
+		if maximum > 0 {
+			fmt.Fprintf(&out, "- Largest reported required block count: %d\n", maximum)
 		}
 	}
 	if len(s.Traces) > 0 {
-		delays := []float64{}
-		cells := map[string]bool{}
-		for _, t := range s.Traces {
-			if t.CellID != "" {
-				cells[t.CellID] = true
-			}
-			if t.Event == "runqueue_delay" && t.Latency != nil {
-				if math.IsNaN(*t.Latency) || math.IsInf(*t.Latency, 0) || *t.Latency < 0 {
-					return "", errors.New("invalid trace latency")
-				}
-				delays = append(delays, *t.Latency)
-			}
+		delays, cells, delaysErr := collectTraceDelays(s)
+		if delaysErr != nil {
+			return "", delaysErr
 		}
 		fmt.Fprintf(&out, "\n## Trace evidence\n\n- Trace rows: %d\n- Trace cells: %d\n- Trace evidence covers bounded slices only.\n", len(s.Traces), len(cells))
 		if len(cells) > 0 {
@@ -218,4 +210,21 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		out.WriteString("- Pilot estimates do not make a confirmatory result.\n")
 	}
 	return out.String(), nil
+}
+
+func collectTraceDelays(s ReportSummary) (delays []float64, cells map[string]bool, err error) {
+	delays = []float64{}
+	cells = map[string]bool{}
+	for _, t := range s.Traces {
+		if t.CellID != "" {
+			cells[t.CellID] = true
+		}
+		if t.Event == "runqueue_delay" && t.Latency != nil {
+			if math.IsNaN(*t.Latency) || math.IsInf(*t.Latency, 0) || *t.Latency < 0 {
+				return nil, nil, errors.New("invalid trace latency")
+			}
+			delays = append(delays, *t.Latency)
+		}
+	}
+	return delays, cells, nil
 }

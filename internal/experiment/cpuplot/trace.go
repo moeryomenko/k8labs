@@ -10,18 +10,19 @@ import (
 func latency(s Summary) []byte {
 	title := "Raw latency sample distribution"
 	groups := map[string][]float64{}
-	max := 0.0
-	for _, c := range s.Cells {
+	maximumValue := 0.0
+	for i := range s.Cells {
+		c := &s.Cells[i]
 		for _, v := range c.LatencySamples {
 			groups[c.Workload] = append(groups[c.Workload], v)
-			max = math.Max(max, v)
+			maximumValue = math.Max(maximumValue, v)
 		}
 	}
 	if len(groups) == 0 {
 		return empty(title, note(s))
 	}
-	if max == 0 {
-		max = 1
+	if maximumValue == 0 {
+		maximumValue = 1
 	}
 	var b strings.Builder
 	b.WriteString(`<line x1="100" y1="430" x2="900" y2="430" stroke="black"/><line x1="100" y1="90" x2="100" y2="430" stroke="black"/><text x="500" y="475" text-anchor="middle">Latency (ms)</text><text x="25" y="260" transform="rotate(-90 25 260)" text-anchor="middle">Empirical fraction</text><text x="110" y="105" font-size="10">Cells without raw samples omitted</text>`)
@@ -36,11 +37,11 @@ func latency(s Summary) []byte {
 		sort.Float64s(values)
 		var pts strings.Builder
 		for j, v := range values {
-			fmt.Fprintf(&pts, "%.2f,%.2f ", 100+800*(v/max), 430-340*float64(j+1)/float64(len(values)))
+			fmt.Fprintf(&pts, "%.2f,%.2f ", 100+800*(v/maximumValue), 430-340*float64(j+1)/float64(len(values)))
 		}
 		fmt.Fprintf(&b, `<polyline fill="none" stroke="%s" stroke-width="2" points="%s"><title>%s</title></polyline><text x="%d" y="80" fill="%s" font-size="11">%s</text>`, colors[i%len(colors)], pts.String(), esc(name), 120+i*180, colors[i%len(colors)], esc(short(name)))
 	}
-	fmt.Fprintf(&b, `<text x="870" y="450" font-size="11">%.3g</text>`, max)
+	fmt.Fprintf(&b, `<text x="870" y="450" font-size="11">%.3g</text>`, maximumValue)
 	return svg(title, note(s), 500, b.String())
 }
 func traces(s Summary) []Trace {
@@ -52,19 +53,19 @@ func traces(s Summary) []Trace {
 func histogram(s Summary) []byte {
 	title := "Run-queue delay histogram"
 	var values []uint64
-	var max uint64
+	var maximumValueValueValue uint64
 	for _, r := range traces(s) {
-		if r.Event == "runqueue_delay" && r.Latency != nil {
+		if isRunqueueLatency(r) {
 			values = append(values, *r.Latency)
-			if *r.Latency > max {
-				max = *r.Latency
+			if *r.Latency > maximumValueValueValue {
+				maximumValueValueValue = *r.Latency
 			}
 		}
 	}
 	if len(values) == 0 {
 		return empty(title, note(s))
 	}
-	den := float64(max)
+	den := float64(maximumValueValueValue)
 	if den == 0 {
 		den = 1
 	}
@@ -85,9 +86,13 @@ func histogram(s Summary) []byte {
 	for i, n := range bins {
 		height := 300 * float64(n) / float64(highest)
 		x := 110 + i*78
-		fmt.Fprintf(&b, `<rect x="%d" y="%.2f" width="60" height="%.2f" fill="#59a14f"><title>%d events</title></rect><text x="%d" y="450" text-anchor="middle" font-size="10">%.3g</text>`, x, 430-height, height, n, x+30, float64(max)*float64(i)/10)
+		fmt.Fprintf(&b, `<rect x="%d" y="%.2f" width="60" height="%.2f" fill="#59a14f"><title>%d events</title></rect><text x="%d" y="450" text-anchor="middle" font-size="10">%.3g</text>`, x, 430-height, height, n, x+30, float64(maximumValueValueValue)*float64(i)/10)
 	}
 	return svg(title, note(s), 500, b.String())
+}
+
+func isRunqueueLatency(r Trace) bool {
+	return r.Event == "runqueue_delay" && r.Latency != nil
 }
 func timeline(s Summary) []byte {
 	title := "Trace event timeline"
@@ -120,21 +125,21 @@ func timeline(s Summary) []byte {
 	for _, n := range names {
 		selected[n] = true
 	}
-	var min, max uint64
+	var minimum, maximum uint64
 	first := true
 	for _, r := range rows {
 		if !selected[r.key] {
 			continue
 		}
-		if first || r.ts < min {
-			min = r.ts
+		if first || r.ts < minimum {
+			minimum = r.ts
 		}
-		if first || r.ts > max {
-			max = r.ts
+		if first || r.ts > maximum {
+			maximum = r.ts
 		}
 		first = false
 	}
-	span := float64(max - min)
+	span := float64(maximum - minimum)
 	if span == 0 {
 		span = 1
 	}
@@ -147,7 +152,7 @@ func timeline(s Summary) []byte {
 			if r.key != name {
 				continue
 			}
-			x := 380 + 500*float64(r.ts-min)/span
+			x := 380 + 500*float64(r.ts-minimum)/span
 			color := "#287da1"
 			if strings.Contains(strings.ToLower(r.event), "throttle") {
 				color = "#d62728"
@@ -161,7 +166,8 @@ func parameterMap(s Summary) []byte {
 	title := "Cgroup parameter map"
 	type entry struct{ label, key, value string }
 	var entries []entry
-	for _, c := range s.Cells {
+	for cellIndex := range s.Cells {
+		c := &s.Cells[cellIndex]
 		keys := make([]string, 0, len(c.Params))
 		for k := range c.Params {
 			if k != "synthetic" {
@@ -185,18 +191,18 @@ func parameterMap(s Summary) []byte {
 }
 func optional(title string, s Summary, rows []OptionalRow) []byte {
 	hasValues := false
-	max := 0.0
+	maximumValueValue := 0.0
 	for _, r := range rows {
 		if r.Value != nil {
 			hasValues = true
-			max = math.Max(max, *r.Value)
+			maximumValueValue = math.Max(maximumValueValue, *r.Value)
 		}
 	}
 	if !hasValues {
 		return empty(title, note(s))
 	}
-	if max == 0 {
-		max = 1
+	if maximumValueValue == 0 {
+		maximumValueValue = 1
 	}
 	var b strings.Builder
 	for i, r := range rows {
@@ -215,7 +221,7 @@ func optional(title string, s Summary, rows []OptionalRow) []byte {
 			fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><text x="350" y="%d" font-size="11">NOT MEASURED</text>`, y+15, esc(label), esc(short(label)), y+15)
 			continue
 		}
-		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><rect x="350" y="%d" width="%.2f" height="20" fill="#af7aa1"/><text x="870" y="%d" font-size="11">%.4g</text>`, y+15, esc(label), esc(short(label)), y, 500*(*r.Value/max), y+15, *r.Value)
+		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><rect x="350" y="%d" width="%.2f" height="20" fill="#af7aa1"/><text x="870" y="%d" font-size="11">%.4g</text>`, y+15, esc(label), esc(short(label)), y, 500*(*r.Value/maximumValueValue), y+15, *r.Value)
 	}
 	return svg(title, note(s), 120+len(rows)*45, b.String())
 }

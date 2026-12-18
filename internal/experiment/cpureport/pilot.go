@@ -28,11 +28,8 @@ func RenderPilot(p Pilot) (string, error) {
 		return "# CPU-limits pilot: NOT MEASURED\n\nNo complete pilot cells were supplied. No performance result can be inferred.\n", nil
 	}
 	blocks := map[string]bool{}
-	for _, c := range p.Cells {
-		if c.BlockID == "" || c.Phase != modePilot || c.Synthetic {
-			return "", errors.New("invalid pilot cell")
-		}
-		blocks[c.BlockID] = true
+	if err := collectPilotBlocks(p, blocks); err != nil {
+		return "", err
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "# CPU-limits pilot descriptive results\n\nUNQUALIFIED: provenance is not established; these results do not authorize a confirmatory run.\n\n## Campaign coverage\n\n- Complete cells: %d\n- Blocks represented: %d\n\n## Paired descriptive estimates\n\n| family | workload | metric | estimate | 95%% interval | paired blocks |\n|---|---|---|---:|---|---:|\n", len(p.Cells), len(blocks))
@@ -45,7 +42,8 @@ func RenderPilot(p Pilot) (string, error) {
 		}
 		return fmt.Sprintf("%.6f", *v), nil
 	}
-	for _, c := range p.Contrasts {
+	for contrastIndex := range p.Contrasts {
+		c := &p.Contrasts[contrastIndex]
 		if c.Decision != "pilot descriptive" && c.Decision != "incomplete" || c.PValue != nil || c.HolmThreshold != nil || c.HolmRejected != nil {
 			return "", errors.New("confirmatory decision in pilot report")
 		}
@@ -65,6 +63,17 @@ func RenderPilot(p Pilot) (string, error) {
 	}
 	out.WriteString("\n## Limitations\n\n- Pilot estimates are descriptive, not confirmatory.\n- Missing observations are not zero and are not filled.\n- These calculations do not establish provenance, cleanup, or execution eligibility.\n")
 	return out.String(), nil
+}
+
+func collectPilotBlocks(p Pilot, blocks map[string]bool) error {
+	for i := range p.Cells {
+		c := &p.Cells[i]
+		if c.BlockID == "" || c.Phase != modePilot || c.Synthetic {
+			return errors.New("invalid pilot cell")
+		}
+		blocks[c.BlockID] = true
+	}
+	return nil
 }
 
 func escape(s string) string {

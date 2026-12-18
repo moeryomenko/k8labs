@@ -87,7 +87,8 @@ func parse(raw []byte) (Summary, error) {
 	seen := map[string]bool{}
 	workloads, policies := map[string]bool{}, map[string]bool{}
 	totalLatency, totalParams := 0, 0
-	for _, c := range s.Cells {
+	for i := range s.Cells {
+		c := &s.Cells[i]
 		if c.CellID == "" || c.Workload == "" || c.Policy == "" || c.Condition == "" || c.BlockID == "" {
 			return s, errors.New("missing cell identity")
 		}
