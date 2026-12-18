@@ -29,4 +29,10 @@ func TestAttachTraceChecksIdentityAndPreservesInteger(t *testing.T) {
 	if err := attachTrace(p, cells, map[string]json.RawMessage{}); err == nil {
 		t.Fatal("joined foreign trace")
 	}
+	if err := os.WriteFile(p, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := attachTrace(p, []analysis.Cell{{RunID: "r\x00b", BlockID: "c", CellID: "x"}}, map[string]json.RawMessage{}); err == nil {
+		t.Fatal("invalid identity accepted")
+	}
 }

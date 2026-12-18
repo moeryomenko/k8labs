@@ -4,10 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 
 	analysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
+
+var traceIdentity = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$`)
+
+type traceKey struct{ run, block, cell string }
 
 // attachTrace only joins explicit run/block/cell identities. This does not
 // establish PID continuity or qualify the historical measurements.
@@ -41,9 +46,12 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 	if len(rows) > 1000000 {
 		return errors.New("too many trace rows")
 	}
-	known := map[string]bool{}
+	known := map[traceKey]bool{}
 	for _, c := range cells {
-		known[c.RunID+"\x00"+c.BlockID+"\x00"+c.CellID] = true
+		if !traceIdentity.MatchString(c.RunID) || !traceIdentity.MatchString(c.BlockID) || !traceIdentity.MatchString(c.CellID) {
+			return errors.New("invalid cell identity")
+		}
+		known[traceKey{c.RunID, c.BlockID, c.CellID}] = true
 	}
 	for _, r := range rows {
 		block := r.Block
@@ -53,7 +61,7 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 		if r.Block != "" && r.BlockID != "" && r.Block != r.BlockID {
 			return errors.New("ambiguous trace block")
 		}
-		if r.RunID == "" || block == "" || r.CellID == "" || r.Event == "" || r.Timestamp == nil || r.PID == nil || *r.PID == 0 || !known[r.RunID+"\x00"+block+"\x00"+r.CellID] {
+		if !traceIdentity.MatchString(r.RunID) || !traceIdentity.MatchString(block) || !traceIdentity.MatchString(r.CellID) || r.Event == "" || r.Timestamp == nil || r.PID == nil || *r.PID == 0 || !known[traceKey{r.RunID, block, r.CellID}] {
 			return fmt.Errorf("trace row has unknown or incomplete identity")
 		}
 	}
