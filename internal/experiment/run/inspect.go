@@ -89,10 +89,10 @@ func Inspect(dir string) (Inspection, error) {
 	if err := attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil {
 		return Inspection{}, err
 	}
-	if a.RunID != d.Run || a.BlockID != d.Block || a.AttemptID != fmt.Sprint(d.Attempt) || a.DesignDigest != d.DesignHash || a.BindingDigest != bindingHash {
-		return Inspection{}, errors.New("attempt identity mismatch")
+	out, outErr := inspectAttemptIdentity(&d, bindingHash, &a)
+	if outErr != nil {
+		return Inspection{}, outErr
 	}
-	out := Inspection{Run: d.Run, Block: d.Block, Attempt: d.Attempt, State: a.State, Synthetic: true, RecoveryRequired: a.State == "started" || a.State == statusDirty || !a.CleanupVerified}
 	if a.State != statusComplete {
 		return out, nil
 	}
@@ -104,6 +104,14 @@ func Inspect(dir string) (Inspection, error) {
 		return Inspection{}, err
 	}
 	return inspectCellManifests(root, d, fixture, out)
+}
+
+func inspectAttemptIdentity(d *evidence.Descriptor, bindingHash string, a *attempt.Attempt) (Inspection, error) {
+	if a.RunID != d.Run || a.BlockID != d.Block || a.AttemptID != fmt.Sprint(d.Attempt) || a.DesignDigest != d.DesignHash || a.BindingDigest != bindingHash {
+		return Inspection{}, errors.New("attempt identity mismatch")
+	}
+	out := Inspection{Run: d.Run, Block: d.Block, Attempt: d.Attempt, State: a.State, Synthetic: true, RecoveryRequired: a.State == "started" || a.State == statusDirty || !a.CleanupVerified}
+	return out, nil
 }
 
 func readVerifiedReport(dir string, root *os.Root, d evidence.Descriptor) ([]byte, error) {

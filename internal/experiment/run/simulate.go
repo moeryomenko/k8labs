@@ -31,7 +31,7 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err := json.Unmarshal(plan, &design); err != nil {
 		return err
 	}
-	if design.Format != "k8labs.design/v1" || design.Case != "kube-sched/capacity" || design.Revision != 2 || design.Phase != "smoke" || design.Analysis.AllowVerdict || len(design.Blocks) != 1 || design.Blocks[0].ID != firstBlockID || len(design.Blocks[0].Cells) != 2 || design.Blocks[0].Cells[0] != (evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}) || design.Blocks[0].Cells[1] != (evidence.Cell{ID: secondProfileID, Profile: "most-allocated"}) {
+	if invalidSimulationDesign(&design) {
 		return fmt.Errorf("unsupported simulation design")
 	}
 	fixture, err := os.ReadFile(fixturePath) // #nosec G703 -- The caller selects the input fixture path.
@@ -197,15 +197,8 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 		return fmt.Errorf("attempt artifact changed")
 	}
 	journal := ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}
-	records, dirty, err := journal.Read()
-	if err != nil || dirty || len(records) != 2 {
-		return fmt.Errorf("cleanup journal invalid")
-	}
-	for i := range records {
-		r := &records[i]
-		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" || r.Owner.Installation != modeSimulated {
-			return fmt.Errorf("fixture cleanup not verified")
-		}
+	if err := verifyCleanupJournal(&d, journal); err != nil {
+		return err
 	}
 	current.State = statusComplete
 	current.CleanupVerified = true
@@ -217,6 +210,24 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 		return err
 	}
 	return nil
+}
+
+func verifyCleanupJournal(d *evidence.Descriptor, journal ownership.Store) error {
+	records, dirty, err := journal.Read()
+	if err != nil || dirty || len(records) != 2 {
+		return fmt.Errorf("cleanup journal invalid")
+	}
+	for i := range records {
+		r := &records[i]
+		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" || r.Owner.Installation != modeSimulated {
+			return fmt.Errorf("fixture cleanup not verified")
+		}
+	}
+	return nil
+}
+
+func invalidSimulationDesign(design *evidence.Design) bool {
+	return design.Format != "k8labs.design/v1" || design.Case != "kube-sched/capacity" || design.Revision != 2 || design.Phase != "smoke" || design.Analysis.AllowVerdict || len(design.Blocks) != 1 || design.Blocks[0].ID != firstBlockID || len(design.Blocks[0].Cells) != 2 || design.Blocks[0].Cells[0] != (evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}) || design.Blocks[0].Cells[1] != (evidence.Cell{ID: secondProfileID, Profile: "most-allocated"})
 }
 
 func validateManifest(m evidence.Manifest, d evidence.Descriptor, cell evidence.Cell) error {
