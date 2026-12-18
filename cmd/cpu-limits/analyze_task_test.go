@@ -18,9 +18,9 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 		t.Skip("task executable unavailable")
 	}
 	base := t.TempDir()
-	root := filepath.Join(base, "research/cpu-limits")
+	root := filepath.Join(base, "research", "cpu-limits")
 	dir := filepath.Join(root, "confirmatory")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
@@ -49,12 +49,12 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 		if err = w.WriteAll(rows); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, name := range []string{"policies.json", "sample-size.json"} {
-		if err = os.WriteFile(filepath.Join(root, name), []byte("{}"), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(root, name), []byte("{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,7 +65,7 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("task %v: %s", err, out)
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "analysis/summary.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "analysis", "summary.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

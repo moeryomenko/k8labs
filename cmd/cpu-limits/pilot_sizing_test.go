@@ -37,7 +37,7 @@ func TestPilotSizingUnqualified(t *testing.T) {
 		if err := w.WriteAll(rows); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), b.Bytes(), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), b.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,7 +83,7 @@ func TestPilotSizingUnqualified(t *testing.T) {
 		t.Fatalf("unexpected descriptive analysis: %+v", report)
 	}
 	summary := filepath.Join(dir, "summary.json")
-	if err := os.WriteFile(summary, out.Bytes(), 0600); err != nil {
+	if err := os.WriteFile(summary, out.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()

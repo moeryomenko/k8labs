@@ -18,9 +18,9 @@ func TestSampleSizeTaskDoesNotCreateAdmissionArtifact(t *testing.T) {
 		t.Skip("task executable unavailable")
 	}
 	base := t.TempDir()
-	root := filepath.Join(base, "research/cpu-limits")
+	root := filepath.Join(base, "research", "cpu-limits")
 	dir := filepath.Join(root, "pilot")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
@@ -49,11 +49,11 @@ func TestSampleSizeTaskDoesNotCreateAdmissionArtifact(t *testing.T) {
 		if err = w.WriteAll(rows); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(filepath.Join(dir, name), b.Bytes(), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, name), b.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err = os.WriteFile(filepath.Join(root, "policies.json"), []byte("{}"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(root, "policies.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)

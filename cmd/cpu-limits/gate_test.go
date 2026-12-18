@@ -18,12 +18,12 @@ func gateFixture(t *testing.T) string {
 	files := map[string]string{"sys/fs/cgroup/cgroup.controllers": "cpu io memory\n", "proc/sys/kernel/osrelease": "test-kernel\n", "sys/kernel/debug/sched/cgroup_mode": "concur\n", "sys/kernel/debug/sched/base_slice_ns": "3000000\n", "sys/fs/cgroup/kubepods.slice/cpu.max": "max 100000\n", "sys/fs/cgroup/kubepods.slice/cpu.weight": "100\n", "fixtures/input.mp4": "fixture", "usr/bin/bpftrace": "bin", "usr/bin/perf": "bin", "usr/bin/wrk2": "bin"}
 	for p, v := range files {
 		dest := filepath.Join(root, p)
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		mode := os.FileMode(0644)
+		mode := os.FileMode(0o644)
 		if strings.HasPrefix(p, "usr/bin/") {
-			mode = 0755
+			mode = 0o755
 		}
 		if err := os.WriteFile(dest, []byte(v), mode); err != nil {
 			t.Fatal(err)
@@ -36,13 +36,13 @@ func TestGateRejectsLinkAndFIFO(t *testing.T) {
 	for _, kind := range []string{"symlink", "fifo"} {
 		t.Run(kind, func(t *testing.T) {
 			root := gateFixture(t)
-			path := filepath.Join(root, "sys/fs/cgroup/cgroup.controllers")
+			path := filepath.Join(root, "sys", "fs", "cgroup", "cgroup.controllers")
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
 			var err error
 			if kind == "fifo" {
-				err = unix.Mkfifo(path, 0600)
+				err = unix.Mkfifo(path, 0o600)
 			} else {
 				err = os.Symlink(filepath.Join(t.TempDir(), "outside"), path)
 			}
@@ -63,7 +63,7 @@ func TestGateRejectsControllerAndEmptyKernel(t *testing.T) {
 	} {
 		t.Run(path, func(t *testing.T) {
 			root := gateFixture(t)
-			if err := os.WriteFile(filepath.Join(root, path), []byte(value), 0644); err != nil {
+			if err := os.WriteFile(filepath.Join(root, path), []byte(value), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			if got := inspectGate(root, false); got.Status != "FAIL" {
@@ -127,7 +127,7 @@ func TestGateRejectsMissingAndReadonly(t *testing.T) {
 		})
 	}
 	root := gateFixture(t)
-	if err := os.Chmod(filepath.Join(root, "sys/kernel/debug/sched/cgroup_mode"), 0444); err != nil {
+	if err := os.Chmod(filepath.Join(root, "sys", "kernel", "debug", "sched", "cgroup_mode"), 0o444); err != nil {
 		t.Fatal(err)
 	}
 	if got := inspectGate(root, true); got.Status != "FAIL" {

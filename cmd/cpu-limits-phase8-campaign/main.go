@@ -92,7 +92,7 @@ func run(args []string, out, errout io.Writer) int {
 		return 1
 	}
 	data = append(data, '\n')
-	dst, err := os.OpenFile(*output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	dst, err := os.OpenFile(*output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

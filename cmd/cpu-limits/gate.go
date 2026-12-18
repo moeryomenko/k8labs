@@ -47,7 +47,7 @@ func inspectGate(rootPath string, focused bool) gateResult {
 			result.Checks = append(result.Checks, gateCheck{name, "FAIL", "required permission unavailable"})
 			return ""
 		}
-		if mode == 0222 && unix.Faccessat(int(f.Fd()), "", unix.W_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) != nil {
+		if mode == 0o222 && unix.Faccessat(int(f.Fd()), "", unix.W_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) != nil {
 			result.Checks = append(result.Checks, gateCheck{name, "FAIL", "effective write access unavailable"})
 			return ""
 		}
@@ -61,7 +61,7 @@ func inspectGate(rootPath string, focused bool) gateResult {
 			value = string(raw)
 		}
 		detail := "/" + path
-		if mode == 0222 {
+		if mode == 0o222 {
 			detail += " (effective access only; no write attempted)"
 		}
 		result.Checks = append(result.Checks, gateCheck{name, "PASS", detail})
@@ -86,8 +86,8 @@ func inspectGate(rootPath string, focused bool) gateResult {
 	} else if result.Checks[len(result.Checks)-1].Status == "PASS" {
 		result.Checks[len(result.Checks)-1].Detail = strings.TrimSpace(release)
 	}
-	check("cgroup_mode_readable", "sys/kernel/debug/sched/cgroup_mode", true, 0444)
-	check("base_slice_ns_readable", "sys/kernel/debug/sched/base_slice_ns", true, 0444)
+	check("cgroup_mode_readable", "sys/kernel/debug/sched/cgroup_mode", true, 0o444)
+	check("base_slice_ns_readable", "sys/kernel/debug/sched/base_slice_ns", true, 0o444)
 	for _, name := range []string{"bpftrace", "perf", "wrk2"} {
 		found := ""
 		for _, dir := range []string{"usr/bin", "usr/local/bin", "bin"} {
@@ -96,7 +96,7 @@ func inspectGate(rootPath string, focused bool) gateResult {
 				continue
 			}
 			info, e := f.Stat()
-			accessible := e == nil && info.Mode().Perm()&0111 != 0 && unix.Faccessat(int(f.Fd()), "", unix.X_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) == nil
+			accessible := e == nil && info.Mode().Perm()&0o111 != 0 && unix.Faccessat(int(f.Fd()), "", unix.X_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) == nil
 			_ = f.Close()
 			if accessible {
 				found = "/" + dir + "/" + name
@@ -111,12 +111,12 @@ func inspectGate(rootPath string, focused bool) gateResult {
 		}
 		result.Checks = append(result.Checks, gateCheck{"command_" + name, status, detail})
 	}
-	check("fixture_input_mp4", "fixtures/input.mp4", false, 0444)
-	check("cpu_max_readable", "sys/fs/cgroup/kubepods.slice/cpu.max", true, 0444)
-	check("cpu_weight_readable", "sys/fs/cgroup/kubepods.slice/cpu.weight", true, 0444)
+	check("fixture_input_mp4", "fixtures/input.mp4", false, 0o444)
+	check("cpu_max_readable", "sys/fs/cgroup/kubepods.slice/cpu.max", true, 0o444)
+	check("cpu_weight_readable", "sys/fs/cgroup/kubepods.slice/cpu.weight", true, 0o444)
 	if focused {
-		check("cgroup_mode_writable", "sys/kernel/debug/sched/cgroup_mode", false, 0222)
-		check("base_slice_ns_writable", "sys/kernel/debug/sched/base_slice_ns", false, 0222)
+		check("cgroup_mode_writable", "sys/kernel/debug/sched/cgroup_mode", false, 0o222)
+		check("base_slice_ns_writable", "sys/kernel/debug/sched/base_slice_ns", false, 0o222)
 	}
 	result.Status = "PASS"
 	for _, c := range result.Checks {

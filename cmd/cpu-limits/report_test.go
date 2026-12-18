@@ -11,7 +11,7 @@ func TestReportCommandSyntheticAndFreshOutput(t *testing.T) {
 	dir := t.TempDir()
 	md := filepath.Join(dir, "summary.md")
 	dst := filepath.Join(dir, "report.md")
-	if err := os.WriteFile(md, []byte("Summary"), 0600); err != nil {
+	if err := os.WriteFile(md, []byte("Summary"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"--summary-json", "../../testdata/migration/reference/synthetic/cpu-limits/analysis/summary.json", "--summary-md", md, "--output", dst}

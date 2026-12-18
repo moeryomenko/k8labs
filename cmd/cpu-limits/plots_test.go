@@ -12,7 +12,7 @@ import (
 func TestPlotsCommandPublishesFreshFigures(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "summary.json")
-	if err := os.WriteFile(input, []byte(`{"cells":[],"contrasts":[]}`), 0600); err != nil {
+	if err := os.WriteFile(input, []byte(`{"cells":[],"contrasts":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "figures")
@@ -32,7 +32,7 @@ func TestPlotsCommandPublishesFreshFigures(t *testing.T) {
 func TestPlotsRejectsInvalidWithoutPublication(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "summary.json")
-	if err := os.WriteFile(input, []byte(`{"cells":[],"cells":[]}`), 0600); err != nil {
+	if err := os.WriteFile(input, []byte(`{"cells":[],"cells":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "figures")

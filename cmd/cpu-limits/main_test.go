@@ -80,7 +80,7 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 			}
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(dest, "analysis/summary.json"))
+	b, err := os.ReadFile(filepath.Join(dest, "analysis", "summary.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	b, err = os.ReadFile(filepath.Join(dest, "analysis/figures/performance-heatmap.svg"))
+	b, err = os.ReadFile(filepath.Join(dest, "analysis", "figures", "performance-heatmap.svg"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,14 +134,14 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 	if cells != 16 || !bytes.Contains(b, []byte("ratio")) || !bytes.Contains(b, []byte("cpu-bound")) {
 		t.Fatalf("heatmap lacks labeled data cells: %d", cells)
 	}
-	report, err := os.ReadFile(filepath.Join(dest, "analysis/report.md"))
+	report, err := os.ReadFile(filepath.Join(dest, "analysis", "report.md"))
 	if err != nil || !bytes.Contains(report, []byte("108 synthetic cells and 16 contrasts")) || !bytes.Contains(report, []byte("underpowered")) {
 		t.Fatalf("report=%q error=%v", report, err)
 	}
 	if err = run(context.Background(), []string{"dry-run", "--output-dir", dest}, io.Discard); err == nil {
 		t.Fatal("existing output accepted")
 	}
-	after, err := os.ReadFile(filepath.Join(dest, "analysis/summary.json"))
+	after, err := os.ReadFile(filepath.Join(dest, "analysis", "summary.json"))
 	if err != nil || !bytes.Equal(after, before) {
 		t.Fatal("existing output changed")
 	}

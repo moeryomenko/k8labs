@@ -16,7 +16,7 @@ func TestRequiresExplicitContextAndRejectsExecAuth(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "input.json")
 	cfg := filepath.Join(dir, "config")
-	if err := os.WriteFile(input, []byte(`{"run_id":"r","namespace":"cpu-limits","node":"node","targets":[]}`), 0600); err != nil {
+	if err := os.WriteFile(input, []byte(`{"run_id":"r","namespace":"cpu-limits","node":"node","targets":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	data := `apiVersion: v1
@@ -38,7 +38,7 @@ users:
       command: forbidden
       interactiveMode: Never
 `
-	if err := os.WriteFile(cfg, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(cfg, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"--root", dir, "--input", input, "--kubeconfig", cfg, "--context", "x"}

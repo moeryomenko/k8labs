@@ -17,7 +17,7 @@ import (
 func makePilot(t *testing.T, root string) {
 	t.Helper()
 	dir := filepath.Join(root, "pilot")
-	if err := os.Mkdir(dir, 0700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	var blocks, groups strings.Builder
@@ -83,7 +83,7 @@ func TestFreezeFailsClosedOnMissingAndSyntheticInputs(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err = os.WriteFile(p, []byte(strings.Replace(string(b), "pilot,false", "pilot,true", 1)), 0600); err != nil {
+				if err = os.WriteFile(p, []byte(strings.Replace(string(b), "pilot,false", "pilot,true", 1)), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}

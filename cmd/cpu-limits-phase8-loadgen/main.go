@@ -60,7 +60,7 @@ func run(ctx context.Context, args []string, out, errout io.Writer) int {
 	}
 	data = append(data, '\n')
 	if output != "" {
-		dst, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		dst, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			_, _ = fmt.Fprintln(errout, err)
 			return 1

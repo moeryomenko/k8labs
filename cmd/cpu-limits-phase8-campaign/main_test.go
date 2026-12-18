@@ -13,7 +13,7 @@ func TestOfflinePreviewAndRefusal(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "factors.json")
 	output := filepath.Join(dir, "plan.json")
-	if err := os.WriteFile(input, []byte(`{"cpu":[100,200],"workload":["http","compute"]}`), 0600); err != nil {
+	if err := os.WriteFile(input, []byte(`{"cpu":[100,200],"workload":["http","compute"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out, errout bytes.Buffer
