@@ -13,7 +13,7 @@ import (
 func TestOfflineMetrics(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "raw")
-	if err := os.WriteFile(p, []byte("tps = 2490.123456 (without initial connection time)\n"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("tps = 2490.123456 (without initial connection time)\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
