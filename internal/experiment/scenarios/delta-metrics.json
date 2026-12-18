@@ -1,0 +1,171 @@
+[
+  {
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "EEVDF slice protection and timer restart",
+    "group": "probe",
+    "metric": "p999_us",
+    "rationale": "The series bounds how long the current entity may keep the CPU when a shorter-slice entity becomes runnable. The 99.9th wakeup delay is the predeclared tail metric.",
+    "scenario": "wakeup"
+  },
+  {
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "EEVDF slice protection and timer restart",
+    "group": "probe",
+    "metric": "p99_us",
+    "rationale": "The same wakeup mechanism, at the 99th percentile.",
+    "scenario": "wakeup"
+  },
+  {
+    "direction": "higher",
+    "expected": "equivalent",
+    "feature": "EEVDF throughput",
+    "group": "load",
+    "metric": "iterations_per_s",
+    "rationale": "A latency improvement must not be bought with a throughput loss. The null band is the same 5% used by the sibling series.",
+    "scenario": "wakeup"
+  },
+  {
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "EEVDF slice protection",
+    "group": "burst",
+    "metric": "p99_us",
+    "rationale": "A short burst is the entity that the protection changes target; its 99th start delay should fall if the bound is effective.",
+    "scenario": "slice"
+  },
+  {
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "EEVDF candidate selection",
+    "group": "fair",
+    "metric": "p99_us",
+    "rationale": "Keeping the best equal-slice candidate on wakeup should not increase the tail; this checks the fix does not regress it.",
+    "scenario": "fairness"
+  },
+  {
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "EEVDF candidate selection",
+    "group": "fair",
+    "metric": "thread_cv",
+    "rationale": "Four equal-weight threads should complete a similar number of periods. The coefficient of variation measures that fairness.",
+    "scenario": "fairness"
+  },
+  {
+    "direction": "equivalent",
+    "expected": "equivalent",
+    "feature": "CFS bandwidth (commits 21 and 63)",
+    "group": "limited",
+    "metric": "delivered_cpu_pct",
+    "rationale": "The custom kernel restores the queueing branch inside the same series. It must not change the quota contract or grant extra CPU.",
+    "scenario": "quota"
+  },
+  {
+    "direction": "equivalent",
+    "expected": "equivalent",
+    "feature": "CFS bandwidth (commits 21 and 63)",
+    "group": "limited",
+    "metric": "throttled_period_pct",
+    "rationale": "The limited group exhausts its 0.5 CPU cap in both kernels. A different throttle ratio would mean the series changed CFS bandwidth enforcement.",
+    "scenario": "quota"
+  },
+  {
+    "direction": "lower",
+    "expected": "equivalent",
+    "feature": "CFS bandwidth tail",
+    "group": "limited",
+    "metric": "p99_us",
+    "rationale": "The timer probe inside the capped group is a descriptive check. The series is not expected to remove quota-induced delay.",
+    "scenario": "quota"
+  },
+  {
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "scheduler constant overhead",
+    "group": "churn",
+    "metric": "p99_us",
+    "rationale": "The augmented-rbtree and static-key changes reduce fixed work per enqueue. Short-lived task completion is the closest userspace proxy for that cost.",
+    "scenario": "churn"
+  },
+  {
+    "direction": "higher",
+    "expected": "equivalent",
+    "feature": "scheduler constant overhead",
+    "group": "churn",
+    "metric": "tasks_per_s",
+    "rationale": "The series does not change the algorithmic complexity, so the completion rate is a null control for a large throughput gain.",
+    "scenario": "churn"
+  },
+  {
+    "contrast": "governor",
+    "direction": "lower",
+    "expected": "improve",
+    "feature": "steal governor",
+    "group": "pair",
+    "metric": "p99_us",
+    "rationale": "Moving the unpinned burners onto the preferred CPU can free the pinned responder's vCPU. The pair itself cannot migrate, so this is not a pair-consolidation effect.",
+    "scenario": "steal"
+  },
+  {
+    "contrast": "governor",
+    "direction": "higher",
+    "expected": "improve",
+    "feature": "steal governor",
+    "group": "pair",
+    "metric": "round_trips_per_s",
+    "rationale": "The pair's completed round trips are the throughput view.",
+    "scenario": "steal"
+  },
+  {
+    "contrast": "governor",
+    "direction": "higher",
+    "expected": "regress",
+    "feature": "steal governor trade-off",
+    "group": "burn",
+    "metric": "iterations_per_s",
+    "rationale": "The unpinned independent burners lose useful parallelism when the governor consolidates them onto the preferred CPU. A measured regression is the expected trade-off, not a defect in the series.",
+    "scenario": "steal"
+  },
+  {
+    "direction": "lower",
+    "feature": "EEVDF tail",
+    "group": "probe",
+    "metric": "max_us",
+    "rationale": "A single worst-case sample is reported but never decided.",
+    "scenario": "wakeup"
+  },
+  {
+    "direction": "lower",
+    "feature": "EEVDF slice protection",
+    "group": "burst",
+    "metric": "missed_periods",
+    "rationale": "A missed period is a stronger failure than a late start, but the count is often zero on a short window, so it is reported without a ratio verdict.",
+    "scenario": "slice"
+  },
+  {
+    "direction": "lower",
+    "feature": "EEVDF slice protection",
+    "group": "burst",
+    "metric": "missed_period_rate_pct",
+    "rationale": "The rate normalises for the number of periods.",
+    "scenario": "slice"
+  },
+  {
+    "direction": "higher",
+    "feature": "quota neighbour",
+    "group": "open",
+    "metric": "iterations_per_s",
+    "rationale": "The uncapped neighbour shows the cost of the capped group.",
+    "scenario": "quota"
+  },
+  {
+    "direction": "lower",
+    "feature": "steal governor",
+    "group": "pair",
+    "metric": "p999_us",
+    "rationale": "The 99.9th percentile is descriptive on a small block count.",
+    "scenario": "steal"
+  }
+]

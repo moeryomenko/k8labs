@@ -1,0 +1,155 @@
+{
+  "churn": [
+    {
+      "cpu_max": "",
+      "name": "load",
+      "weight": 400,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        }
+      ]
+    },
+    {
+      "cpu_max": "",
+      "name": "churn",
+      "weight": 100,
+      "workloads": [
+        {
+          "kind": "churn",
+          "rate": 200,
+          "work_us": 20
+        }
+      ]
+    }
+  ],
+  "fairness": [
+    {
+      "cpu_max": "",
+      "name": "load",
+      "weight": 400,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        }
+      ]
+    },
+    {
+      "cpu_max": "",
+      "name": "fair",
+      "weight": 100,
+      "workloads": [
+        {
+          "burn_us": 200,
+          "kind": "periodic",
+          "period_us": 2000,
+          "threads": 4
+        }
+      ]
+    }
+  ],
+  "quota": [
+    {
+      "cpu_max": "50000 100000",
+      "name": "limited",
+      "weight": 100,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        },
+        {
+          "interval_us": 1000,
+          "kind": "wakeup"
+        }
+      ]
+    },
+    {
+      "cpu_max": "",
+      "name": "open",
+      "weight": 100,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        }
+      ]
+    }
+  ],
+  "slice": [
+    {
+      "cpu_max": "",
+      "name": "load",
+      "weight": 400,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        }
+      ]
+    },
+    {
+      "cpu_max": "",
+      "name": "burst",
+      "weight": 100,
+      "workloads": [
+        {
+          "burn_us": 500,
+          "kind": "periodic",
+          "period_us": 5000,
+          "threads": 1
+        }
+      ]
+    }
+  ],
+  "steal": [
+    {
+      "cpu_max": "",
+      "name": "pair",
+      "weight": 400,
+      "workloads": [
+        {
+          "burn_us": 20,
+          "kind": "pingpong"
+        }
+      ]
+    },
+    {
+      "cpu_max": "",
+      "name": "burn",
+      "weight": 100,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        }
+      ]
+    }
+  ],
+  "wakeup": [
+    {
+      "cpu_max": "",
+      "name": "load",
+      "weight": 400,
+      "workloads": [
+        {
+          "kind": "cpu",
+          "threads": 2
+        }
+      ]
+    },
+    {
+      "cpu_max": "",
+      "name": "probe",
+      "weight": 100,
+      "workloads": [
+        {
+          "interval_us": 1000,
+          "kind": "wakeup"
+        }
+      ]
+    }
+  ]
+}
