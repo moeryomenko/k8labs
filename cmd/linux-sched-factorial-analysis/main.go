@@ -1,0 +1,175 @@
+// linux-sched-factorial-analysis reduces historical factorial rows without
+// asserting campaign provenance or live eligibility.
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+func rows(data []byte) ([]analysis.FactorialRow, error) {
+	r := csv.NewReader(bytes.NewReader(data))
+	header, err := r.Read()
+	if err != nil {
+		return nil, err
+	}
+	idx := map[string]int{}
+	for i, k := range header {
+		if _, ok := idx[k]; ok {
+			return nil, fmt.Errorf("duplicate column %s", k)
+		}
+		idx[k] = i
+	}
+	for _, k := range []string{"block_id", "workload", "metric", "scheduler", "value"} {
+		if _, ok := idx[k]; !ok {
+			return nil, fmt.Errorf("missing column %s", k)
+		}
+	}
+	out := []analysis.FactorialRow{}
+	for {
+		a, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		get := func(k string) string {
+			if i, ok := idx[k]; ok {
+				return strings.TrimSpace(a[i])
+			}
+			return ""
+		}
+		out = append(out, analysis.FactorialRow{Block: get("block_id"), Workload: get("workload"), Metric: get("metric"), Scheduler: get("scheduler"), Policy: get("policy"), Direction: get("direction"), Value: get("value")})
+	}
+	return out, nil
+}
+func r6(f float64) float64 { return math.RoundToEven(f*1e6) / 1e6 }
+func run(args []string, out io.Writer) error {
+	f := flag.NewFlagSet("linux-sched-factorial-analysis", flag.ContinueOnError)
+	blocks := f.String("blocks", "", "")
+	output := f.String("output-dir", "", "")
+	sample := f.String("sample-size", "", "")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if *blocks == "" || *output == "" || f.NArg() != 0 {
+		return fmt.Errorf("blocks and output-dir required")
+	}
+	data, err := evidencefile.Read(*blocks, 16<<20)
+	if err != nil {
+		return err
+	}
+	input, err := rows(data)
+	if err != nil {
+		return err
+	}
+	if *sample == "" {
+		candidate := filepath.Join(filepath.Dir(filepath.Dir(*blocks)), "sample-size.json")
+		if _, e := os.Lstat(candidate); e == nil {
+			*sample = candidate
+		} else if !os.IsNotExist(e) {
+			return e
+		}
+	}
+	var sampleData []byte
+	if *sample != "" {
+		sampleData, err = evidencefile.Read(*sample, 4<<20)
+		if err != nil {
+			return err
+		}
+	}
+	required, err := sizing.ParseCounts(sampleData)
+	if err != nil {
+		return err
+	}
+	result, err := analysis.AnalyzeHistoricalFactorial(input, required)
+	if err != nil {
+		return err
+	}
+	if len(result.Verdicts) == 0 {
+		return fmt.Errorf("no comparable paired blocks")
+	}
+	values := []map[string]any{}
+	var csvout bytes.Buffer
+	w := csv.NewWriter(&csvout)
+	_ = w.Write([]string{"scope", "workload", "metric", "scheduler", "blocks", "geometric_mean_ratio", "ci_low", "ci_high", "bootstrap_low", "bootstrap_high", "decision", "effect", "descriptive", "contrast", "policy", "family"})
+	for _, v := range result.Verdicts {
+		var policy any
+		if v.Policy != "" {
+			policy = v.Policy
+		}
+		m := map[string]any{"workload": v.Workload, "metric": v.Metric, "scheduler": v.Scheduler, "blocks": v.Blocks, "geometric_mean_ratio": r6(v.Ratio), "ci_low": nil, "ci_high": nil, "bootstrap_low": nil, "bootstrap_high": nil, "decision": v.Decision, "effect": v.Effect, "descriptive": v.Descriptive, "contrast": v.Contrast, "policy": policy, "family": v.Family}
+		lo, hi, bl, bh := "nan", "nan", "nan", "nan"
+		if v.Decision != "incomplete" {
+			m["ci_low"] = r6(v.CILow)
+			m["ci_high"] = r6(v.CIHigh)
+			m["bootstrap_low"] = r6(v.BootstrapLow)
+			m["bootstrap_high"] = r6(v.BootstrapHigh)
+			lo = fmt.Sprintf("%.6f", v.CILow)
+			hi = fmt.Sprintf("%.6f", v.CIHigh)
+			bl = fmt.Sprintf("%.6f", v.BootstrapLow)
+			bh = fmt.Sprintf("%.6f", v.BootstrapHigh)
+		}
+		values = append(values, m)
+		desc := "no"
+		if v.Descriptive {
+			desc = "yes"
+		}
+		_ = w.Write([]string{"historical-unverified", v.Workload, v.Metric, v.Scheduler, strconv.Itoa(v.Blocks), fmt.Sprintf("%.6f", v.Ratio), lo, hi, bl, bh, v.Decision, fmt.Sprintf("%.2f", v.Effect), desc, v.Contrast, v.Policy, v.Family})
+	}
+	w.Flush()
+	if err = w.Error(); err != nil {
+		return err
+	}
+	summary := map[string]any{"schema_version": 2, "scope": "historical-unverified", "control_scheduler": "eevdf", "performance_effect": .05, "throttle_effect": .1, "practical_effect": .05, "descriptive_workloads": []string{}, "min_blocks_for_verdict": 3, "primary_contrasts": 55, "families": map[string]int{"scheduler_unlimited": 25, "quota_interaction": 10, "throttling": 20}, "quota_capable_schedulers": []string{"scx_lavd", "scx_mavd"}, "policies": []string{"unlimited", "limited"}, "multiplicity": "holm step-down within each pre-registered family", "bootstrap_resamples": 10000, "bootstrap_seed": 20261015, "power": .9, "alpha": .05, "verdicts": values, "skipped": result.Skipped}
+	raw, err := json.MarshalIndent(summary, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	if err = os.MkdirAll(*output, 0755); err != nil {
+		return err
+	}
+	if *sample != "" {
+		source, e := os.Stat(*sample)
+		if e != nil {
+			return e
+		}
+		for _, name := range []string{"summary.csv", "summary.json"} {
+			target, e := os.Lstat(filepath.Join(*output, name))
+			if e == nil && os.SameFile(source, target) {
+				return fmt.Errorf("output is the sample-size input")
+			}
+			if e != nil && !os.IsNotExist(e) {
+				return e
+			}
+		}
+	}
+	if err = evidencefile.Publish(filepath.Join(*output, "summary.csv"), csvout.Bytes(), *blocks); err != nil {
+		return err
+	}
+	if err = evidencefile.Publish(filepath.Join(*output, "summary.json"), raw, *blocks); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "wrote %d historical-unverified verdicts to %s\n", len(values), *output)
+	return err
+}
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
