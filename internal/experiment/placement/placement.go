@@ -181,110 +181,38 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 		return r, errors.New("placement requires exactly three eligible workers")
 	}
 	eligible := map[string]bool{}
-	for _, w := range workers {
-		if w == "" || eligible[w] {
-			return r, errors.New("invalid worker binding")
-		}
-		eligible[w] = true
+	if err := validateObservationInputs(created, workers, snapshots, eligible); err != nil {
+		return r, err
 	}
-	if len(created) == 0 || len(snapshots) == 0 {
-		return r, errors.New("missing creates or observations")
-	}
-	uids := map[string]bool{}
-	for name, uid := range created {
-		if name == "" || uid == "" || uids[uid] {
-			return r, errors.New("invalid create response")
-		}
-		uids[uid] = true
-	}
-	for _, snapshot := range snapshots {
-		seen := map[string]bool{}
-		for _, p := range snapshot {
-			uid, ok := created[p.Metadata.Name]
-			if !ok {
-				continue
-			}
-			if uid != p.Metadata.UID || seen[uid] {
-				return r, fmt.Errorf("UID mismatch or duplicate for %s", p.Metadata.Name)
-			}
-			seen[uid] = true
-		}
-		if len(seen) != len(created) {
-			return r, errors.New("missing managed UID")
-		}
-	}
-	// Stability requires explicit repeated observations, not a single snapshot.
-	if elapsed < 10*time.Second || len(snapshots) < 2 {
-		return r, errors.New("insufficient continuous observation")
+	if err := validateSnapshotContinuity(created, snapshots, elapsed); err != nil {
+		return r, err
 	}
 	states := map[string]string{}
-	hasRejectionMessage := false
+	hasRejectionMessage := hasManagedRejection(created, snapshots)
 	for _, snapshot := range snapshots {
-		for _, pod := range snapshot {
-			if _, managed := created[pod.Metadata.Name]; !managed {
-				continue
-			}
-			for _, condition := range pod.Status.Conditions {
-				if condition.Type == valuePodScheduled && condition.Status == conditionFalse && condition.Reason == valueUnschedulable && condition.Message != "" {
-					hasRejectionMessage = true
-				}
-			}
-		}
-	}
-	for _, snapshot := range snapshots {
-		if hasRejectionMessage || knownControlPlane {
-			managed := make([]Pod, 0, len(created))
-			for _, pod := range snapshot {
-				if _, ok := created[pod.Metadata.Name]; ok {
-					managed = append(managed, pod)
-				}
-			}
-			var err error
-			if knownControlPlane {
-				err = ValidateCapacityRejectionsWithControlPlane(managed)
-			} else {
-				err = ValidateCapacityRejections(managed, len(workers))
-			}
-			if err != nil {
-				return r, err
-			}
+		if err := validateRejectionSnapshot(created, workers, knownControlPlane, hasRejectionMessage, snapshot); err != nil {
+			return r, err
 		}
 		for _, p := range snapshot {
 			uid, ok := created[p.Metadata.Name]
 			if !ok {
 				continue
 			}
-			state := ""
-			var scheduled time.Time
-			for _, c := range p.Status.Conditions {
-				if c.Type == valuePodScheduled {
-					if state != "" {
-						return r, errors.New("duplicate scheduled condition")
-					}
-					if c.Status == "True" {
-						state = "bound"
-						scheduled = c.Transition
-					} else if c.Status == conditionFalse && c.Reason == valueUnschedulable {
-						state = statusRejected
-					}
-				}
+			state, scheduled, stateErr := classifyPodPlacement(eligible, p)
+			if stateErr != nil {
+				return r, stateErr
 			}
-			if state == "bound" && !eligible[p.Spec.Node] {
-				return r, errors.New("bound to ineligible worker")
-			}
-			if state == statusRejected && p.Spec.Node != "" {
-				return r, errors.New("inconsistent pod state")
-			}
-			if state == "" {
-				return r, errors.New("unresolved or unexpected pod condition")
-			}
-			if prev := states[uid]; prev != "" && prev != state {
-				return r, errors.New("unstable observation")
+			if err := validatePlacementState(states, p, uid, state); err != nil {
+				return r, err
 			}
 			states[uid] = state
 			_ = scheduled
 		}
 	}
+	return summarizeFinalPlacement(created, snapshots, capacityExhausted, r, states)
+}
+
+func summarizeFinalPlacement(created map[string]string, snapshots [][]Pod, capacityExhausted bool, r Result, states map[string]string) (Result, error) {
 	for _, p := range snapshots[len(snapshots)-1] {
 		uid, ok := created[p.Metadata.Name]
 		if !ok {
@@ -297,20 +225,142 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 			r.Rejected++
 			continue
 		}
-		var t time.Time
-		for _, c := range p.Status.Conditions {
-			if c.Type == valuePodScheduled && c.Status == "True" {
-				t = c.Transition
-			}
-		}
-		if t.IsZero() || p.Metadata.Creation.IsZero() || t.Before(p.Metadata.Creation) {
-			return r, errors.New("invalid timestamps")
+		t, tErr := scheduledTransition(p)
+		if tErr != nil {
+			return r, tErr
 		}
 		d := t.Sub(p.Metadata.Creation)
 		r.Bound++
 		r.Latencies = append(r.Latencies, Latency{UID: uid, Milliseconds: d.Milliseconds(), Created: p.Metadata.Creation, Scheduled: t, Source: "kubernetes pod timestamps", Precision: "1s", Censored: d < time.Second})
 	}
 	return r, nil
+}
+
+func validatePlacementState(states map[string]string, p Pod, uid, state string) error {
+	if state == statusRejected && p.Spec.Node != "" {
+		return errors.New("inconsistent pod state")
+	}
+	if state == "" {
+		return errors.New("unresolved or unexpected pod condition")
+	}
+	if prev := states[uid]; prev != "" && prev != state {
+		return errors.New("unstable observation")
+	}
+	return nil
+}
+
+func validateRejectionSnapshot(created map[string]string, workers []string, knownControlPlane, hasRejectionMessage bool, snapshot []Pod) error {
+	if hasRejectionMessage || knownControlPlane {
+		managed := make([]Pod, 0, len(created))
+		for _, pod := range snapshot {
+			if _, ok := created[pod.Metadata.Name]; ok {
+				managed = append(managed, pod)
+			}
+		}
+		var err error
+		if knownControlPlane {
+			err = ValidateCapacityRejectionsWithControlPlane(managed)
+		} else {
+			err = ValidateCapacityRejections(managed, len(workers))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func classifyPodPlacement(eligible map[string]bool, p Pod) (state string, scheduled time.Time, err error) {
+	for _, c := range p.Status.Conditions {
+		if c.Type == valuePodScheduled {
+			if state != "" {
+				return "", time.Time{}, errors.New("duplicate scheduled condition")
+			}
+			if c.Status == "True" {
+				state = "bound"
+				scheduled = c.Transition
+			} else if c.Status == conditionFalse && c.Reason == valueUnschedulable {
+				state = statusRejected
+			}
+		}
+	}
+	if state == "bound" && !eligible[p.Spec.Node] {
+		return "", time.Time{}, errors.New("bound to ineligible worker")
+	}
+	return state, scheduled, nil
+}
+
+func scheduledTransition(p Pod) (time.Time, error) {
+	var t time.Time
+	for _, c := range p.Status.Conditions {
+		if c.Type == valuePodScheduled && c.Status == "True" {
+			t = c.Transition
+		}
+	}
+	if t.IsZero() || p.Metadata.Creation.IsZero() || t.Before(p.Metadata.Creation) {
+		return time.Time{}, errors.New("invalid timestamps")
+	}
+	return t, nil
+}
+
+func validateSnapshotContinuity(created map[string]string, snapshots [][]Pod, elapsed time.Duration) error {
+	for _, snapshot := range snapshots {
+		seen := map[string]bool{}
+		for _, p := range snapshot {
+			uid, ok := created[p.Metadata.Name]
+			if !ok {
+				continue
+			}
+			if uid != p.Metadata.UID || seen[uid] {
+				return fmt.Errorf("UID mismatch or duplicate for %s", p.Metadata.Name)
+			}
+			seen[uid] = true
+		}
+		if len(seen) != len(created) {
+			return errors.New("missing managed UID")
+		}
+	}
+	// Stability requires explicit repeated observations, not a single snapshot.
+	if elapsed < 10*time.Second || len(snapshots) < 2 {
+		return errors.New("insufficient continuous observation")
+	}
+	return nil
+}
+
+func validateObservationInputs(created map[string]string, workers []string, snapshots [][]Pod, eligible map[string]bool) error {
+	for _, w := range workers {
+		if w == "" || eligible[w] {
+			return errors.New("invalid worker binding")
+		}
+		eligible[w] = true
+	}
+	if len(created) == 0 || len(snapshots) == 0 {
+		return errors.New("missing creates or observations")
+	}
+	uids := map[string]bool{}
+	for name, uid := range created {
+		if name == "" || uid == "" || uids[uid] {
+			return errors.New("invalid create response")
+		}
+		uids[uid] = true
+	}
+	return nil
+}
+
+func hasManagedRejection(created map[string]string, snapshots [][]Pod) bool {
+	for _, snapshot := range snapshots {
+		for _, pod := range snapshot {
+			if _, managed := created[pod.Metadata.Name]; !managed {
+				continue
+			}
+			for _, condition := range pod.Status.Conditions {
+				if condition.Type == valuePodScheduled && condition.Status == conditionFalse && condition.Reason == valueUnschedulable && condition.Message != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // Simulation contains explicit inputs derived from a synthetic snapshot.
@@ -355,6 +405,10 @@ func PrepareSimulation(data []byte) (Simulation, error) {
 		}
 		out.Creates[name] = byName[name]
 	}
+	return calculateWorkerSlots(&f, out, counts)
+}
+
+func calculateWorkerSlots(f *fixture, out Simulation, counts map[string]int) (Simulation, error) {
 	for _, w := range f.Workers {
 		name := w.Metadata.Name
 		if name == "" {
