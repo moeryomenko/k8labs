@@ -13,10 +13,10 @@ func request(t *testing.T) Request {
 	t.Helper()
 	dir := t.TempDir()
 	bins := map[string]string{}
-	for _, k := range []string{"cpu", "wakeup", "periodic", "churn", "pingpong"} {
+	for _, k := range []string{fieldCpu, workloadWakeup, modePeriodic, workloadChurn, workloadPingpong} {
 		bins[k] = filepath.Join(dir, k)
 	}
-	return Request{Family: "modes", Scenario: "qos_nested", Mode: "tasks", RunID: "run", Node: "node", Kernel: "kernel", WorkDir: dir, CPUs: 2, Rep: 1, ParentWeight: 300, Duration: .001, Binaries: bins}
+	return Request{Family: modesLabel, Scenario: "qos_nested", Mode: tasksLabel, RunID: "run", Node: "node", Kernel: "kernel", WorkDir: dir, CPUs: 2, Rep: 1, ParentWeight: 300, Duration: .001, Binaries: bins}
 }
 func TestBuildNestedAndQuota(t *testing.T) {
 	r := request(t)
@@ -27,7 +27,7 @@ func TestBuildNestedAndQuota(t *testing.T) {
 	if p.Parents["qos-burstable-pod-a"] != "qos-burstable" || !p.Configs["qos-burstable"].Subtree || len(p.Workloads) != 3 {
 		t.Fatal(p)
 	}
-	r.Scenario = "quota"
+	r.Scenario = modeQuota
 	p, err = Build(r)
 	if err != nil || p.Configs["limited"].CPUMax != "50000 100000" {
 		t.Fatal(p, err)
@@ -38,7 +38,7 @@ func TestBuildNestedAndQuota(t *testing.T) {
 	}
 }
 func TestSimulationCoversCatalog(t *testing.T) {
-	for _, family := range []string{"modes", "delta"} {
+	for _, family := range []string{modesLabel, deltaLabel} {
 		t.Run(family, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -54,7 +54,7 @@ func TestSimulationCoversCatalog(t *testing.T) {
 				seen[row["scenario"].(string)] = true
 			}
 			want := scenarios.ModeScenarioNames()
-			if family == "delta" {
+			if family == deltaLabel {
 				want = scenarios.DeltaScenarioNames()
 			}
 			for _, name := range want {
@@ -66,7 +66,7 @@ func TestSimulationCoversCatalog(t *testing.T) {
 	}
 }
 func TestSimulationRequiresDeadline(t *testing.T) {
-	if _, err := Simulate(context.Background(), "modes"); err == nil {
+	if _, err := Simulate(context.Background(), modesLabel); err == nil {
 		t.Fatal("unbounded simulation")
 	}
 }
@@ -74,7 +74,7 @@ func TestSimulationRequiresDeadline(t *testing.T) {
 func TestSelectedSimulationOrdering(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
 	defer cancel()
-	sel := Selection{Family: "modes", Scenarios: []string{"quota"}, Modes: []string{"up", "smp"}, Reps: 2, Seed: 42}
+	sel := Selection{Family: modesLabel, Scenarios: []string{modeQuota}, Modes: []string{"up", "smp"}, Reps: 2, Seed: 42}
 	rows, err := SimulateSelected(ctx, sel)
 	if err != nil {
 		t.Fatal(err)
@@ -83,15 +83,15 @@ func TestSelectedSimulationOrdering(t *testing.T) {
 		t.Fatalf("rows=%d", len(rows))
 	}
 	for _, r := range rows {
-		if r["scenario"] != "quota" || r["mode_order"] == "" {
+		if r["scenario"] != modeQuota || r["mode_order"] == "" {
 			t.Fatal(r)
 		}
 	}
-	sel.Scenarios = []string{"quota", "quota"}
+	sel.Scenarios = []string{modeQuota, modeQuota}
 	if _, err = SimulateSelected(ctx, sel); err == nil {
 		t.Fatal("duplicate scenario accepted")
 	}
-	sel = Selection{Family: "delta", Scenarios: []string{"steal"}, Arm: "stock", Reps: 1}
+	sel = Selection{Family: deltaLabel, Scenarios: []string{"steal"}, Arm: "stock", Reps: 1}
 	if _, err = SimulateSelected(ctx, sel); err == nil {
 		t.Fatal("invalid steal arm accepted")
 	}

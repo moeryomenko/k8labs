@@ -74,7 +74,7 @@ func (f ProfileFixture) Prepare(ctx context.Context, store ownership.Store, key,
 	}
 	raw, _ := json.Marshal(profileBefore{before.Profile})
 	conditions, _ := json.Marshal(profilePreconditions{Version: before.Version, Target: target, Instance: before.Instance})
-	record := ownership.Record{Key: key, Action: "scheduler-profile", Owner: before.Owner, Before: raw, Preconditions: conditions}
+	record := ownership.Record{Key: key, Action: schedulerProfileLabel, Owner: before.Owner, Before: raw, Preconditions: conditions}
 	if err = store.Begin(record); err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func (f ProfileFixture) Fence(ctx context.Context) error {
 	return f.Transport.Fence(ctx)
 }
 func (f ProfileFixture) Inspect(ctx context.Context, r ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
-	if r.Action != "scheduler-profile" {
+	if r.Action != schedulerProfileLabel {
 		return ownership.Identity{}, false, nil, errors.New("unexpected recovery action")
 	}
 	var before profileBefore
@@ -142,7 +142,7 @@ func (f ProfileFixture) Inspect(ctx context.Context, r ownership.Record) (owners
 	return current.Owner, current.Profile == before.Profile, observed, nil
 }
 func (f ProfileFixture) Restore(ctx context.Context, r ownership.Record, key string) error {
-	if r.Action != "scheduler-profile" || key == "" {
+	if r.Action != schedulerProfileLabel || key == "" {
 		return errors.New("invalid restore action")
 	}
 	var before profileBefore

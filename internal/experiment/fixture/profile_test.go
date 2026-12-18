@@ -37,7 +37,7 @@ func (f *fakeProfile) Set(_ context.Context, expected ProfileState, target, key 
 	}
 	f.state.OperationKey = key
 	if f.foreignKey {
-		f.state.OperationKey = "foreign"
+		f.state.OperationKey = foreignLabel
 	}
 	if f.lost {
 		f.lost = false
@@ -49,7 +49,7 @@ func (f *fakeProfile) Fence(context.Context) error { f.fenced = true; return nil
 func TestProfileLostReplyRestoresWithRecordedIdentity(t *testing.T) {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal.json")}
-	transport := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: "scheduler-1", Profile: "baseline"}, store: store, lost: true}
+	transport := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: valueScheduler1, Profile: baselineLabel}, store: store, lost: true}
 	fixture := ProfileFixture{Transport: transport, Expected: owner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -62,7 +62,7 @@ func TestProfileLostReplyRestoresWithRecordedIdentity(t *testing.T) {
 	if e := store.Recover(ctx, fixture); e != nil {
 		t.Fatal(e)
 	}
-	if !transport.fenced || transport.state.Profile != "baseline" || transport.sets != 2 {
+	if !transport.fenced || transport.state.Profile != baselineLabel || transport.sets != 2 {
 		t.Fatal("restoration not verified")
 	}
 	records, dirty, e := store.Read()
@@ -73,15 +73,15 @@ func TestProfileLostReplyRestoresWithRecordedIdentity(t *testing.T) {
 func TestProfileForeignDriftBlocksRestore(t *testing.T) {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal.json")}
-	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: "scheduler-1", Profile: "baseline"}, store: store}
+	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: valueScheduler1, Profile: baselineLabel}, store: store}
 	adapter := ProfileFixture{Transport: f, Expected: owner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if e := adapter.Prepare(ctx, store, "cell", "treatment"); e != nil {
 		t.Fatal(e)
 	}
-	f.state.Profile = "foreign"
-	f.state.OperationKey = "other"
+	f.state.Profile = foreignLabel
+	f.state.OperationKey = otherLabel
 	if e := store.Recover(ctx, adapter); e == nil {
 		t.Fatal("foreign drift restored")
 	}
@@ -94,7 +94,7 @@ func TestProfileForeignDriftBlocksRestore(t *testing.T) {
 func TestAlreadyTargetRequiresRestartWitness(t *testing.T) {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal.json")}
-	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: "scheduler-1", Profile: "treatment"}, store: store}
+	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: valueScheduler1, Profile: "treatment"}, store: store}
 	adapter := ProfileFixture{Transport: f, Expected: owner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -108,7 +108,7 @@ func TestAlreadyTargetRequiresRestartWitness(t *testing.T) {
 func TestForeignOperationKeyRejectsReadback(t *testing.T) {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal.json")}
-	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: "scheduler-1", Profile: "baseline"}, store: store, foreignKey: true}
+	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: valueScheduler1, Profile: baselineLabel}, store: store, foreignKey: true}
 	adapter := ProfileFixture{Transport: f, Expected: owner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -126,7 +126,7 @@ func TestForeignOperationKeyRejectsReadback(t *testing.T) {
 func TestProfileRequiresChangedSchedulerInstance(t *testing.T) {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal.json")}
-	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: "scheduler-1", Profile: "baseline"}, store: store, noRestart: true}
+	f := &fakeProfile{state: ProfileState{Owner: owner, Version: "1", Instance: valueScheduler1, Profile: baselineLabel}, store: store, noRestart: true}
 	adapter := ProfileFixture{Transport: f, Expected: owner}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

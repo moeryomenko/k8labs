@@ -51,15 +51,15 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 	if verify == nil {
 		return nil, errors.New("missing ownership scope verifier")
 	}
-	if p.Request.Family == "delta" && (observer == nil || (reflect.ValueOf(observer).Kind() == reflect.Pointer && reflect.ValueOf(observer).IsNil())) {
+	if p.Request.Family == deltaLabel && (observer == nil || (reflect.ValueOf(observer).Kind() == reflect.Pointer && reflect.ValueOf(observer).IsNil())) {
 		return nil, errors.New("delta requires system observations")
 	}
 	if err = verify(ctx, p); err != nil {
 		return nil, err
 	}
 	cell.Mode = p.Request.Mode
-	cell.Group = "matrix-root"
-	cell.Groups = []string{"matrix-root"}
+	cell.Group = matrixRootLabel
+	cell.Groups = []string{matrixRootLabel}
 	for _, g := range p.Groups {
 		cell.Groups = append(cell.Groups, g.Name)
 	}
@@ -72,7 +72,7 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 	}
 	merged := map[string]map[string]any{}
 	for _, r := range report.Rows {
-		name, ok := r["group"].(string)
+		name, ok := r[fieldGroup].(string)
 		if !ok {
 			return nil, errors.New("missing workload group")
 		}
@@ -80,7 +80,7 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 			merged[name] = map[string]any{}
 		}
 		for k, v := range r {
-			if k == "group" || k == "elapsed_s" {
+			if k == fieldGroup || k == fieldElapsedS {
 				continue
 			}
 			if _, exists := merged[name][k]; exists {
@@ -95,17 +95,17 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 		if !ok {
 			return nil, fmt.Errorf("missing counters for %s", g.Name)
 		}
-		r := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, "group": g.Name, "kind": g.Kind, "parent": g.Parent, "weight": g.Weight, "threads": g.Threads, "cpu_max": p.Configs[g.Name].CPUMax, "cpu_weight_read": p.Configs[g.Name].Weight, "elapsed_s": report.Elapsed.Seconds()}
-		if p.Request.Family == "delta" {
+		r := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, fieldGroup: g.Name, "kind": g.Kind, "parent": g.Parent, "weight": g.Weight, "threads": g.Threads, "cpu_max": p.Configs[g.Name].CPUMax, "cpu_weight_read": p.Configs[g.Name].Weight, fieldElapsedS: report.Elapsed.Seconds()}
+		if p.Request.Family == deltaLabel {
 			r["block"] = p.Request.Block
 		}
-		if g.Parent == "matrix-root" {
+		if g.Parent == matrixRootLabel {
 			r["parent"] = ""
 		}
 		for _, k := range []string{"usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
 			r[k] = c[k]
 		}
-		if p.Request.Family == "delta" {
+		if p.Request.Family == deltaLabel {
 			elapsed := report.Elapsed.Seconds()
 			if elapsed <= 0 {
 				return nil, errors.New("invalid measurement elapsed time")
@@ -136,11 +136,11 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 		}
 		rows = append(rows, r)
 	}
-	if p.Request.Family == "delta" {
+	if p.Request.Family == deltaLabel {
 		if len(report.System) == 0 {
 			return nil, errors.New("missing system observation")
 		}
-		system := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, "group": "system", "kind": "system", "elapsed_s": report.Elapsed.Seconds()}
+		system := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, fieldGroup: "system", "kind": "system", fieldElapsedS: report.Elapsed.Seconds()}
 		system["block"] = p.Request.Block
 		if report.Scheduler != nil {
 			system["pingpong_migrations"] = report.Scheduler.Migrations
@@ -181,7 +181,7 @@ type Plan struct {
 // Build validates the entire cell before any fixture effect.
 func Build(r Request) (Plan, error) {
 	var p Plan
-	if r.Family != "modes" && r.Family != "delta" {
+	if r.Family != modesLabel && r.Family != deltaLabel {
 		return p, errors.New("unknown matrix family")
 	}
 	if r.RunID == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Rep < 1 || r.ParentWeight < 1 || r.ParentWeight > 10000 || !filepath.IsAbs(r.WorkDir) || filepath.Clean(r.WorkDir) != r.WorkDir || r.Duration <= 0 || r.Warmup < 0 || r.Duration+r.Warmup > 3600 || math.IsNaN(r.Duration) || math.IsNaN(r.Warmup) || math.IsInf(r.Duration, 0) || math.IsInf(r.Warmup, 0) {
@@ -191,8 +191,8 @@ func Build(r Request) (Plan, error) {
 		return p, err
 	}
 	p = Plan{Request: r, Parents: map[string]string{}, Configs: map[string]tuning.GroupConfig{}, Groups: []Group{}, Workloads: []worker.Workload{}}
-	root := "matrix-root"
-	p.Configs[root] = tuning.GroupConfig{Weight: r.ParentWeight, CPUMax: "max 100000", CPUSet: r.CPUSet, Subtree: true}
+	root := matrixRootLabel
+	p.Configs[root] = tuning.GroupConfig{Weight: r.ParentWeight, CPUMax: unlimitedCPUQuota, CPUSet: r.CPUSet, Subtree: true}
 	add := func(g Group, kind string, w scenarios.DeltaWorkload) error {
 		if _, exists := p.Configs[g.Name]; exists {
 			return errors.New("duplicate group")
@@ -206,7 +206,7 @@ func Build(r Request) (Plan, error) {
 		p.Parents[g.Name] = g.Parent
 		limit := g.CPUMax
 		if limit == "" {
-			limit = "max 100000"
+			limit = unlimitedCPUQuota
 		}
 		p.Configs[g.Name] = tuning.GroupConfig{Weight: g.Weight, CPUMax: limit, Subtree: g.Subtree}
 		p.Groups = append(p.Groups, g)
@@ -216,7 +216,7 @@ func Build(r Request) (Plan, error) {
 		return nil
 	}
 	switch r.Family {
-	case "modes":
+	case modesLabel:
 		groups, err := scenarios.ModeGroups(r.Scenario)
 		if err != nil {
 			return Plan{}, err
@@ -224,17 +224,17 @@ func Build(r Request) (Plan, error) {
 		for _, g := range groups {
 			kind := g.Workload
 			if kind == "latency" {
-				kind = "wakeup"
+				kind = workloadWakeup
 			}
 			if err = add(Group{Name: g.Name, Parent: g.Parent, Kind: g.Kind, Weight: g.Weight, Threads: g.Threads, CPUMax: g.CPUMax, Subtree: g.Subtree}, kind, scenarios.DeltaWorkload{Kind: kind, Threads: g.Threads, IntervalUS: 1000}); err != nil {
 				return Plan{}, err
 			}
 		}
-	case "delta":
-		if r.Arm != "stock" && r.Arm != "custom" && r.Arm != "custom-nogov" && r.Arm != "custom-gov" {
+	case deltaLabel:
+		if r.Arm != "stock" && r.Arm != "custom" && r.Arm != modeCustomNogov && r.Arm != modeCustomGov {
 			return Plan{}, errors.New("unknown delta arm")
 		}
-		if r.Scenario == "steal" && r.Arm != "custom-nogov" && r.Arm != "custom-gov" {
+		if r.Scenario == "steal" && r.Arm != modeCustomNogov && r.Arm != modeCustomGov {
 			return Plan{}, errors.New("steal requires governor arm")
 		}
 		groups, err := scenarios.DeltaGroups(r.Scenario)
@@ -254,9 +254,9 @@ func Build(r Request) (Plan, error) {
 		switch r.Arm {
 		case "stock", "custom":
 			p.RequireGovernorUnloaded = true
-		case "custom-nogov":
+		case modeCustomNogov:
 			p.Governor = &tuning.GovernorConfig{}
-		case "custom-gov":
+		case modeCustomGov:
 			v := r.Governor
 			if !v.Loaded {
 				return Plan{}, errors.New("governor arm requires loaded settings")

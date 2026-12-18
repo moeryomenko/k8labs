@@ -59,7 +59,7 @@ func (o simObserver) Abort(context.Context) error {
 }
 
 func (s *simulated) identity(context.Context) (ownership.Identity, string, error) {
-	return s.owner, "simulation-boot", nil
+	return s.owner, simulationBootLabel, nil
 }
 func (s *simulated) Inspect(_ context.Context, r tuning.Resource) (tuning.Observed, error) {
 	s.mu.Lock()
@@ -74,7 +74,7 @@ func (s *simulated) Inspect(_ context.Context, r tuning.Resource) (tuning.Observ
 		return tuning.Observed{}, errors.New("unsupported simulated resource")
 	}
 	raw, err := json.Marshal(value)
-	return tuning.Observed{Owner: s.owner, BootID: "simulation-boot", Value: raw}, err
+	return tuning.Observed{Owner: s.owner, BootID: simulationBootLabel, Value: raw}, err
 }
 func (s *simulated) Write(_ context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
 	s.mu.Lock()
@@ -126,7 +126,7 @@ func (s *simulated) Create(_ context.Context, n string) error {
 			return errors.New("parent unavailable")
 		}
 	}
-	s.groups[n] = tuning.GroupConfig{Weight: 100, CPUMax: "max 100000"}
+	s.groups[n] = tuning.GroupConfig{Weight: 100, CPUMax: unlimitedCPUQuota}
 	return nil
 }
 func (s *simulated) Remove(_ context.Context, n string) error {
@@ -168,7 +168,7 @@ func (s *simulated) WriteConfig(_ context.Context, n string, b, a tuning.GroupCo
 }
 func (s *simulated) Allows(kind string) bool {
 	switch kind {
-	case "cpu", "wakeup", "periodic", "churn", "pingpong":
+	case fieldCpu, workloadWakeup, modePeriodic, workloadChurn, workloadPingpong:
 		return true
 	}
 	return false
@@ -222,11 +222,11 @@ func (p *simProcess) Wait(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	switch p.kind {
-	case "cpu":
+	case fieldCpu:
 		return []byte(`{"iterations":100,"threads":1}`), nil
-	case "wakeup", "periodic", "pingpong":
+	case workloadWakeup, modePeriodic, workloadPingpong:
 		return []byte(`{"samples":10,"p50_us":1,"p99_us":2}`), nil
-	case "churn":
+	case workloadChurn:
 		return []byte(`{"created":10,"completed":10}`), nil
 	}
 	return nil, errors.New("unsupported simulated workload")
@@ -239,7 +239,7 @@ func (p *simProcess) Stop(context.Context) error {
 // Simulate runs the complete selected matrix through the journaled cell and
 // in-memory adapters. Every result is synthetic and cannot qualify a campaign.
 func Simulate(ctx context.Context, family string) ([]map[string]any, error) {
-	return SimulateSelected(ctx, Selection{Family: family, Reps: 1, Seed: 20261024, Arm: "custom-gov"})
+	return SimulateSelected(ctx, Selection{Family: family, Reps: 1, Seed: 20261024, Arm: modeCustomGov})
 }
 
 type Selection struct {
@@ -261,7 +261,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	}
 	var available []string
 	switch sel.Family {
-	case "modes":
+	case modesLabel:
 		available = scenarios.ModeScenarioNames()
 		if len(sel.Modes) == 0 {
 			sel.Modes = scenarios.ModeNames()
@@ -269,7 +269,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 		if err := validateSelection(sel.Modes, scenarios.ModeNames()); err != nil {
 			return nil, err
 		}
-	case "delta":
+	case deltaLabel:
 		available = scenarios.DeltaScenarioNames()
 		if sel.Block == "" {
 			sel.Block = "01"
@@ -278,7 +278,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 			return nil, errors.New("invalid block")
 		}
 		if sel.Arm == "" {
-			sel.Arm = "custom-gov"
+			sel.Arm = modeCustomGov
 		}
 		if err := validateSelection([]string{sel.Arm}, scenarios.DeltaArms()); err != nil {
 			return nil, err
@@ -292,7 +292,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	if err := validateSelection(sel.Scenarios, available); err != nil {
 		return nil, err
 	}
-	if sel.Family == "delta" && sel.Arm != "custom-gov" && sel.Arm != "custom-nogov" {
+	if sel.Family == deltaLabel && sel.Arm != modeCustomGov && sel.Arm != modeCustomNogov {
 		for _, name := range sel.Scenarios {
 			if name == "steal" {
 				return nil, errors.New("steal requires governor arm")
@@ -303,7 +303,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	index := 0
 	for rep := 1; rep <= sel.Reps; rep++ {
 		order := append([]string(nil), sel.Scenarios...)
-		if sel.Family == "modes" {
+		if sel.Family == modesLabel {
 			order = append([]string(nil), sel.Modes...)
 		}
 		seed := sel.Seed + int64(rep)
@@ -316,7 +316,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 		rng := legacyrand.New(u)
 		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
 		pairs := [][2]string{}
-		if sel.Family == "modes" {
+		if sel.Family == modesLabel {
 			for _, mode := range order {
 				for _, scenario := range sel.Scenarios {
 					pairs = append(pairs, [2]string{scenario, mode})
@@ -324,7 +324,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 			}
 		} else {
 			for _, scenario := range order {
-				pairs = append(pairs, [2]string{scenario, "tasks"})
+				pairs = append(pairs, [2]string{scenario, tasksLabel})
 			}
 		}
 		for _, pair := range pairs {
@@ -344,7 +344,7 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 				return nil, removeErr
 			}
 			for _, row := range rows {
-				if sel.Family == "modes" {
+				if sel.Family == modesLabel {
 					row["mode_order"] = strings.Join(order, ",")
 				} else {
 					row["scenario_order"] = strings.Join(order, ",")
@@ -374,12 +374,12 @@ func validateSelection(values, available []string) error {
 	return nil
 }
 func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir string, index, rep int) ([]map[string]any, error) {
-	owner := ownership.Identity{Installation: "sim", Network: "sim", ClusterUID: "sim", OwnerUID: "sim", Generation: 1}
-	r := Request{Family: family, Scenario: scenario, Mode: mode, RunID: "simulation", Node: "simulation", Kernel: "simulation", WorkDir: dir, CPUs: 2, Rep: rep, ParentWeight: 300, Duration: .001, Binaries: map[string]string{}}
-	for _, kind := range []string{"cpu", "wakeup", "periodic", "churn", "pingpong"} {
+	owner := ownership.Identity{Installation: modeSim, Network: modeSim, ClusterUID: modeSim, OwnerUID: modeSim, Generation: 1}
+	r := Request{Family: family, Scenario: scenario, Mode: mode, RunID: modeSimulation, Node: modeSimulation, Kernel: modeSimulation, WorkDir: dir, CPUs: 2, Rep: rep, ParentWeight: 300, Duration: .001, Binaries: map[string]string{}}
+	for _, kind := range []string{fieldCpu, workloadWakeup, modePeriodic, workloadChurn, workloadPingpong} {
 		r.Binaries[kind] = filepath.Join(dir, kind)
 	}
-	if family == "delta" {
+	if family == deltaLabel {
 		r.Arm = arm
 		r.Block = block
 		r.ParentWeight = 10000
@@ -390,12 +390,12 @@ func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir s
 		return nil, err
 	}
 	s := &simulated{owner: owner, parents: p.Parents, groups: map[string]tuning.GroupConfig{}, mode: "tasks", reads: map[string]int{}, barriers: map[string]bool{}}
-	allowed := map[string]bool{"matrix-root": true}
+	allowed := map[string]bool{matrixRootLabel: true}
 	for _, g := range p.Groups {
 		allowed[g.Name] = true
 	}
 	env := worker.GroupEnvironment{Base: s, FS: s, ConfigFS: s, Allowed: allowed, Identity: s.identity}
-	cell := worker.Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(dir, "journal")}, Env: env, Owner: owner, BootID: "simulation-boot"}, LeaseDir: dir, MarkerDir: dir, Node: "simulation", RunID: "simulation", ID: fmt.Sprintf("cell-%d", index), CleanupTimeout: time.Second}
+	cell := worker.Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(dir, "journal")}, Env: env, Owner: owner, BootID: simulationBootLabel}, LeaseDir: dir, MarkerDir: dir, Node: modeSimulation, RunID: modeSimulation, ID: fmt.Sprintf("cell-%d", index), CleanupTimeout: time.Second}
 	rows, err := Run(ctx, p, cell, s, s, simObserver{s}, func(_ context.Context, got Plan) error {
 		if len(got.Parents) != len(p.Parents) {
 			return errors.New("scope mismatch")

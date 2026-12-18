@@ -81,7 +81,7 @@ func (p *processProfileTransport) start(ctx context.Context, profile, operation 
 		p.cmd = nil
 	}
 	profileFile := "least-allocated.yaml"
-	if profile == "wrong-scheduler" || profile == "desired-scheduler" {
+	if profile == wrongSchedulerLabel || profile == "desired-scheduler" {
 		profileFile = "most-allocated.yaml"
 	}
 	raw, err := os.ReadFile(filepath.Join("../../../research/kube-sched/profiles", profileFile))
@@ -136,7 +136,7 @@ func (p *processProfileTransport) Set(ctx context.Context, expected ProfileState
 		return errors.New("stale local process state")
 	}
 	if target == "desired-scheduler" {
-		target = "wrong-scheduler"
+		target = wrongSchedulerLabel
 	}
 	return p.start(ctx, target, key)
 }
@@ -178,10 +178,10 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	}()
 	dir := t.TempDir()
 	kube := clientcmdapi.NewConfig()
-	kube.Clusters["isolated"] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
-	kube.AuthInfos["isolated"] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
-	kube.Contexts["isolated"] = &clientcmdapi.Context{Cluster: "isolated", AuthInfo: "isolated"}
-	kube.CurrentContext = "isolated"
+	kube.Clusters[modeIsolated] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
+	kube.AuthInfos[modeIsolated] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
+	kube.Contexts[modeIsolated] = &clientcmdapi.Context{Cluster: modeIsolated, AuthInfo: modeIsolated}
+	kube.CurrentContext = modeIsolated
 	kubeBytes, err := clientcmd.Write(*kube)
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
-	owner := ownership.Identity{Installation: "isolated", Network: "test", ClusterUID: "test-cluster", OwnerUID: "test-owner", Generation: 1}
+	owner := ownership.Identity{Installation: modeIsolated, Network: "test", ClusterUID: "test-cluster", OwnerUID: "test-owner", Generation: 1}
 	transport := &processProfileTransport{owner: owner, binary: binary, kubeconfig: kubePath, directory: dir, endpoint: "https://" + address, client: &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}}
 	defer func() {
 		if transport.cmd != nil {
@@ -219,7 +219,7 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 		t.Fatal("wrong effective profile accepted")
 	}
 	wrong, err := transport.Observe(ctx)
-	if err != nil || wrong.Profile != "wrong-scheduler" || wrong.Instance == baseline.Instance {
+	if err != nil || wrong.Profile != wrongSchedulerLabel || wrong.Instance == baseline.Instance {
 		t.Fatalf("wrong profile not witnessed: %+v %v", wrong, err)
 	}
 	if err = store.Recover(ctx, fixture); err != nil {
@@ -240,7 +240,7 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.MarshalIndent(map[string]any{"baseline": baseline, "wrong": wrong, "restored": restored, "cleanup": records[0].Cleanup, "burst_started": false, "provenance": "isolated envtest with real kube-scheduler configz; operation identity is test transport only"}, "", "  ")
+	data, err := json.MarshalIndent(map[string]any{baselineLabel: baseline, "wrong": wrong, "restored": restored, "cleanup": records[0].Cleanup, "burst_started": false, "provenance": "isolated envtest with real kube-scheduler configz; operation identity is test transport only"}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
