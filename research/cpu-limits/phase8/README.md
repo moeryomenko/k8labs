@@ -24,6 +24,19 @@ closed-loop samples report achieved throughput. The report's latency values
 are integer-millisecond nearest-rank percentiles. They are not the historical
 HDR histogram implementation, so compare only within a documented protocol.
 
+For offline pilot analysis, `go run ./cmd/cpu-limits-phase8-pilot --input
+measurements.json --out report.json` accepts `k8labs.phase8-pilot-input/v1`
+JSON. Supply `node_capacity_millicores`, `min_limit_millicores`,
+`max_limit_millicores`, `growth`, `max_cells`, the four explicit `slo`
+thresholds, and an ordered `measurements` array. Each measurement contains
+`limit_millicores`, `target_reached`, `before` and `after` cgroup samples
+(`at_seconds`, `nr_periods`, `nr_throttled`, `throttled_usec`, `usage_usec`),
+and `load` fields (`p50_latency_ms`, `p99_latency_ms`, `achieved_rate_rps`,
+`error_ratio`, `completed`, `errors`, `valid`, and optionally `invalid_reason`).
+The report labels its scope as supplied offline measurements; it does not prove
+their origin or ownership. Live pilot dispatch remains disabled pending a
+qualified Kubernetes adapter and ownership/cleanup integration.
+
 The service uses [pgx v5.13.0](https://github.com/jackc/pgx) (MIT),
 [go-redis v9.24.1](https://github.com/redis/go-redis) (BSD-2-Clause), and
 [OpenTelemetry Go v1.48.0](https://github.com/open-telemetry/opentelemetry-go)
