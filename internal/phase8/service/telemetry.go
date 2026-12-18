@@ -54,6 +54,10 @@ func ValidateTelemetry(endpoint string, ratio float64) error {
 	if ratio < 0 || ratio > 1 || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
 		return errors.New("invalid trace sample ratio")
 	}
+	return validateTelemetryEndpoint(endpoint)
+}
+
+func validateTelemetryEndpoint(endpoint string) error {
 	if endpoint == "" {
 		return nil
 	}

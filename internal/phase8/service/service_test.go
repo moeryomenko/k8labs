@@ -147,7 +147,7 @@ func TestTelemetryValidation(t *testing.T) {
 func TestCPUBurnHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := burn(ctx, 100000); !errors.Is(err, context.Canceled) {
+	if err := (&Service{}).burn(ctx, 100000); !errors.Is(err, context.Canceled) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

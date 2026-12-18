@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/bits"
 	"net/http"
 	"strconv"
@@ -31,16 +32,32 @@ type Service struct {
 	metrics        *Metrics
 	tracer         trace.Tracer
 	served, failed atomic.Uint64
+	cpuSink        atomic.Uint64
 	started        time.Time
 }
 
-var weights = map[string]struct {
+type mixWeight struct {
 	reads int
 	scale float64
-}{"read-heavy": {9, .25}, "write-heavy": {2, 1}, "balanced": {5, .5}, "cpu-heavy": {3, 4}}
+}
+
+func weightForMix(mix string) (mixWeight, bool) {
+	switch mix {
+	case "read-heavy":
+		return mixWeight{9, .25}, true
+	case "write-heavy":
+		return mixWeight{2, 1}, true
+	case "balanced":
+		return mixWeight{5, .5}, true
+	case "cpu-heavy":
+		return mixWeight{3, 4}, true
+	default:
+		return mixWeight{}, false
+	}
+}
 
 func ValidateConfig(c Config) error {
-	if _, ok := weights[c.Mix]; !ok || c.Profile == "" || c.CPUIterations > 100_000_000 {
+	if _, ok := weightForMix(c.Mix); !ok || c.Profile == "" || c.CPUIterations > 100_000_000 {
 		return fmt.Errorf("invalid service configuration")
 	}
 	return nil
@@ -86,7 +103,7 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 	if mix == "" {
 		mix = s.config.Mix
 	}
-	spec, ok := weights[mix]
+	spec, ok := weightForMix(mix)
 	if !ok {
 		http.Error(w, "unknown workload mix", http.StatusBadRequest)
 		return
@@ -108,9 +125,13 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 	}
 	iterations := uint64(float64(s.config.CPUIterations) * spec.scale)
 	if workErr == nil {
-		_, cpuSpan := s.tracer.Start(ctx, "cpu.work", trace.WithAttributes(attribute.Int64("cpu.iterations", int64(iterations))))
-		workErr = burn(ctx, iterations)
-		cpuSpan.End()
+		if iterations > math.MaxInt64 {
+			workErr = fmt.Errorf("CPU iterations exceed tracing limit")
+		} else {
+			_, cpuSpan := s.tracer.Start(ctx, "cpu.work", trace.WithAttributes(attribute.Int64("cpu.iterations", int64(iterations))))
+			workErr = s.burn(ctx, iterations)
+			cpuSpan.End()
+		}
 	}
 	status := http.StatusOK
 	if workErr != nil {
@@ -131,9 +152,7 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("ok"))
 }
 
-var cpuSink atomic.Uint64
-
-func burn(ctx context.Context, iterations uint64) error {
+func (s *Service) burn(ctx context.Context, iterations uint64) error {
 	acc := uint64(0x9e3779b97f4a7c15)
 	for i := uint64(0); i < iterations; i++ {
 		if i%4096 == 0 {
@@ -143,6 +162,6 @@ func burn(ctx context.Context, iterations uint64) error {
 		}
 		acc = acc*6364136223846793005 + (i ^ bits.RotateLeft64(acc, 17))
 	}
-	cpuSink.Store(acc)
+	s.cpuSink.Store(acc)
 	return nil
 }
