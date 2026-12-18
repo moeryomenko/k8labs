@@ -142,6 +142,10 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 		}
 		system := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, "group": "system", "kind": "system", "elapsed_s": report.Elapsed.Seconds()}
 		system["block"] = p.Request.Block
+		if report.Scheduler != nil {
+			system["pingpong_migrations"] = report.Scheduler.Migrations
+			system["pingpong_non_preferred_migrations"] = report.Scheduler.NonPreferred
+		}
 		for k, v := range report.System {
 			if _, exists := system[k]; exists {
 				return nil, fmt.Errorf("system observation overlaps %s", k)

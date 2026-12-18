@@ -17,6 +17,11 @@ type Process interface {
 	Stop(context.Context) error
 }
 
+// SchedulerCounterProcess returns fresh counters for the same owned process.
+type SchedulerCounterProcess interface {
+	SchedulerCounters(context.Context) (SchedulerCounters, error)
+}
+
 // Backend starts only preverified executables in the supplied owned group and
 // releases its preconfigured barriers. No production backend is installed.
 type Backend interface {
@@ -53,6 +58,7 @@ type BatchReport struct {
 	Elapsed       time.Duration
 	System        map[string]any
 	Governor      *tuning.GovernorConfig
+	Scheduler     *SchedulerCounters
 }
 
 // Run prepares every command before effects, starts one owned cell once,
@@ -169,6 +175,26 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 			observerStarted = true
 		}
 		before := map[string]tuning.CPUStat{}
+		var schedulerBefore *SchedulerCounters
+		var schedulerProcess SchedulerCounterProcess
+		for i, workload := range b.Workloads {
+			if workload.Kind != "pingpong" || counters == nil {
+				continue
+			}
+			if schedulerProcess != nil {
+				return errors.New("multiple pingpong processes")
+			}
+			var ok bool
+			schedulerProcess, ok = procs[i].(SchedulerCounterProcess)
+			if !ok {
+				return errors.New("missing fenced scheduler counter reader")
+			}
+			v, e := schedulerProcess.SchedulerCounters(ctx)
+			if e != nil {
+				return e
+			}
+			schedulerBefore = &v
+		}
 		if counters != nil {
 			for _, group := range groups {
 				v, e := counters.ReadCounters(ctx, group)
@@ -189,6 +215,17 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 				window.Stop()
 				return ctx.Err()
 			case <-window.C:
+			}
+			if schedulerBefore != nil {
+				after, e := schedulerProcess.SchedulerCounters(ctx)
+				if e != nil {
+					return e
+				}
+				delta, e := SchedulerDelta(*schedulerBefore, after)
+				if e != nil {
+					return e
+				}
+				report.Scheduler = &delta
 			}
 			report.GroupCounters = map[string]tuning.CPUStat{}
 			for _, group := range groups {

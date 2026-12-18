@@ -206,6 +206,15 @@ type simProcess struct {
 	state *simulated
 	kind  string
 	once  sync.Once
+	sched uint64
+}
+
+func (p *simProcess) SchedulerCounters(ctx context.Context) (worker.SchedulerCounters, error) {
+	if err := ctx.Err(); err != nil {
+		return worker.SchedulerCounters{}, err
+	}
+	p.sched++
+	return worker.SchedulerCounters{Migrations: p.sched, NonPreferred: p.sched}, nil
 }
 
 func (p *simProcess) Wait(ctx context.Context) ([]byte, error) {
