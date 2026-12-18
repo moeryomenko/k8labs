@@ -122,25 +122,7 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		}
 		return result, nil
 	}
-	a, z := []float64{}, []float64{}
-	logs := []float64{}
-	loggable := true
-	for _, p := range result.Pairs {
-		a = append(a, p.Control)
-		z = append(z, p.Treatment)
-		if p.Control <= 0 || p.Treatment <= 0 {
-			loggable = false
-		} else {
-			logs = append(logs, math.Log(p.Treatment/p.Control))
-		}
-	}
-	result.ControlMedian = new(median(a))
-	result.TreatmentMedian = new(median(z))
-	result.Decision = statusInconclusive
-	if s.Expected == modeDescriptive {
-		result.Decision = modeDescriptive
-		result.Status = modeDescriptive
-	}
+	logs, loggable := initializeDeltaSummary(s, &result)
 	if loggable {
 		mean := 0.0
 		for _, x := range logs {
@@ -150,13 +132,7 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		ratio := math.Exp(mean)
 		rng := newPythonRandom(seed)
 		samples := make([]float64, resamples)
-		for i := range samples {
-			total := 0.0
-			for range logs {
-				total += logs[rng.below(len(logs))]
-			}
-			samples[i] = total / float64(len(logs))
-		}
+		resampleDeltaLogs(logs, rng, samples)
 		sort.Float64s(samples)
 		lo, hi := math.Exp(samples[int(.025*float64(resamples-1))]), math.Exp(samples[int(.975*float64(resamples-1))])
 		oriented, orientedLo, orientedHi := ratio, lo, hi
@@ -180,17 +156,55 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 			case s.Direction != equivalentLabel && orientedLo >= .95 && orientedHi <= 1.05:
 				result.Decision = equivalentLabel
 			}
-			if result.Decision != statusInconclusive {
-				expected := map[string]string{"improve": "improved", "regress": "regressed", equivalentLabel: equivalentLabel}[s.Expected]
-				if result.Decision == expected {
-					result.Status = "PASS"
-				} else {
-					result.Status = "FAIL"
-				}
-			}
+			setDeltaStatus(s, &result)
 		}
 	}
 	return result, nil
+}
+
+func initializeDeltaSummary(s DeltaSpec, result *DeltaResult) ([]float64, bool) {
+	a := make([]float64, 0, len(result.Pairs))
+	z := make([]float64, 0, len(result.Pairs))
+	logs := []float64{}
+	loggable := true
+	for _, p := range result.Pairs {
+		a = append(a, p.Control)
+		z = append(z, p.Treatment)
+		if p.Control <= 0 || p.Treatment <= 0 {
+			loggable = false
+		} else {
+			logs = append(logs, math.Log(p.Treatment/p.Control))
+		}
+	}
+	result.ControlMedian = new(median(a))
+	result.TreatmentMedian = new(median(z))
+	result.Decision = statusInconclusive
+	if s.Expected == modeDescriptive {
+		result.Decision = modeDescriptive
+		result.Status = modeDescriptive
+	}
+	return logs, loggable
+}
+
+func resampleDeltaLogs(logs []float64, rng *pythonRandom, samples []float64) {
+	for i := range samples {
+		total := 0.0
+		for range logs {
+			total += logs[rng.below(len(logs))]
+		}
+		samples[i] = total / float64(len(logs))
+	}
+}
+
+func setDeltaStatus(s DeltaSpec, result *DeltaResult) {
+	if result.Decision != statusInconclusive {
+		expected := map[string]string{"improve": "improved", "regress": "regressed", equivalentLabel: equivalentLabel}[s.Expected]
+		if result.Decision == expected {
+			result.Status = "PASS"
+		} else {
+			result.Status = "FAIL"
+		}
+	}
 }
 
 func invalidDeltaRowIdentity(control, treatment string, r DeltaRow) bool {

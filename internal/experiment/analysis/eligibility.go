@@ -177,6 +177,10 @@ func ValidateConfirmatoryEvidence(input ConfirmatoryEvidence) error {
 	if design.Format != "k8labs.confirmatory-design/v1" || design.Phase != modeConfirmatory || design.BlockID != input.BlockID || len(design.Cells) == 0 {
 		return errors.New("invalid confirmatory design")
 	}
+	return validateConfirmatoryDesignSources(input, &design)
+}
+
+func validateConfirmatoryDesignSources(input ConfirmatoryEvidence, design *confirmatoryDesign) error {
 	allowed := map[string]bool{"workload": true, "observer": true, "cgroup": true, "pod-condition": true}
 	required := map[string]bool{}
 	cellIDs := map[string]bool{}

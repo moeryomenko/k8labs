@@ -134,22 +134,9 @@ func AnalyzeHistoricalFactorial(rows []FactorialRow, required map[[2]string]int)
 	return analyzeFactorial(rows, required, true)
 }
 func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historical bool) (FactorialResult, error) {
-	if len(rows) == 0 {
-		return FactorialResult{}, errors.New("missing factorial rows")
-	}
-	groups := map[groupKey]map[string]map[string]map[string]float64{}
-	for i := range rows {
-		r := &rows[i]
-		if err := validateFactorialMetadata(historical, r); err != nil {
-			return FactorialResult{}, err
-		}
-		value, valueErr := parseFactorialObservation(r)
-		if valueErr != nil {
-			return FactorialResult{}, valueErr
-		}
-		if err := recordFactorialObservation(groups, r, value); err != nil {
-			return FactorialResult{}, err
-		}
+	groups, groupsErr := groupFactorialObservations(rows, historical)
+	if groupsErr != nil {
+		return FactorialResult{}, groupsErr
 	}
 	keys := make([]groupKey, 0, len(groups))
 	for k := range groups {
@@ -181,12 +168,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 		}
 		sort.Strings(arms)
 		lower := k.direction == "lower-is-better"
-		if k.direction == "" {
-			switch k.metric {
-			case "latency_p99_ms", "latency_p50_ms", "submit_to_scheduled_p99_ms", "runqlat_p99_us", "runqlen_p99", "throttled_period_ratio", "throttled_usec", "throttled_time_ms", "throttled_time_us":
-				lower = true
-			}
-		}
+		lower = lowerIsBetter(k, lower)
 		throttle := strings.Contains(strings.ToLower(k.metric), "throttl")
 		allPolicies := map[string]bool{}
 		for _, p := range byArm {
@@ -207,12 +189,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 			}{}
 			if throttle {
 				policy := modeLimited
-				if historical && !allPolicies[policy] {
-					policy = ""
-					if allPolicies[modeUnlimited] {
-						policy = modeUnlimited
-					}
-				}
+				policy = selectHistoricalPolicy(historical, allPolicies, policy)
 				modes = append(modes, struct {
 					policy, contrast, family string
 					effect                   float64
@@ -304,13 +281,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				half := tCritical(0.975, n-1) * se
 				rng := newPythonRandom(20261015)
 				resamples := make([]float64, 10000)
-				for i := range resamples {
-					sum := 0.0
-					for range n {
-						sum += logs[rng.below(n)]
-					}
-					resamples[i] = sum / float64(n)
-				}
+				resampleFactorialLogs(logs, n, rng, resamples)
 				sort.Float64s(resamples)
 				bootLow := math.Exp(resamples[249])
 				bootHigh := math.Exp(resamples[9749])
@@ -379,6 +350,57 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 		result.Verdicts = append(result.Verdicts, c.FactorialVerdict)
 	}
 	return result, nil
+}
+
+func resampleFactorialLogs(logs []float64, n int, rng *pythonRandom, resamples []float64) {
+	for i := range resamples {
+		sum := 0.0
+		for range n {
+			sum += logs[rng.below(n)]
+		}
+		resamples[i] = sum / float64(n)
+	}
+}
+
+func lowerIsBetter(k groupKey, lower bool) bool {
+	if k.direction == "" {
+		switch k.metric {
+		case "latency_p99_ms", "latency_p50_ms", "submit_to_scheduled_p99_ms", "runqlat_p99_us", "runqlen_p99", "throttled_period_ratio", "throttled_usec", "throttled_time_ms", "throttled_time_us":
+			lower = true
+		}
+	}
+	return lower
+}
+
+func selectHistoricalPolicy(historical bool, allPolicies map[string]bool, policy string) string {
+	if historical && !allPolicies[policy] {
+		policy = ""
+		if allPolicies[modeUnlimited] {
+			policy = modeUnlimited
+		}
+	}
+	return policy
+}
+
+func groupFactorialObservations(rows []FactorialRow, historical bool) (map[groupKey]map[string]map[string]map[string]float64, error) {
+	if len(rows) == 0 {
+		return nil, errors.New("missing factorial rows")
+	}
+	groups := map[groupKey]map[string]map[string]map[string]float64{}
+	for i := range rows {
+		r := &rows[i]
+		if err := validateFactorialMetadata(historical, r); err != nil {
+			return nil, err
+		}
+		value, valueErr := parseFactorialObservation(r)
+		if valueErr != nil {
+			return nil, valueErr
+		}
+		if err := recordFactorialObservation(groups, r, value); err != nil {
+			return nil, err
+		}
+	}
+	return groups, nil
 }
 
 func supportsBandwidthComparison(historical bool, control, policies map[string]map[string]float64, capable bool) bool {
