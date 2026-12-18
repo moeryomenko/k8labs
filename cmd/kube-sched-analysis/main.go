@@ -63,6 +63,10 @@ func readPods(r io.Reader) ([]pod, error) {
 	for i, k := range header {
 		indices[k] = i
 	}
+	return readPodRows(c, indices)
+}
+
+func readPodRows(c *csv.Reader, indices map[string]int) ([]pod, error) {
 	for _, k := range []string{"block_id", "profile", "pod", "latency_ms", "unschedulable", "correct"} {
 		if _, ok := indices[k]; !ok {
 			return nil, fmt.Errorf("missing required column: %s", k)
@@ -251,7 +255,7 @@ func run(input, dir string) error {
 	if e != nil {
 		return e
 	}
-	if e = os.MkdirAll(dir, 0755); e != nil {
+	if e := os.MkdirAll(dir, 0o755); e != nil {
 		return e
 	}
 	out, e := os.Create(filepath.Join(dir, "summary.csv"))
@@ -275,11 +279,15 @@ func run(input, dir string) error {
 	if e != nil {
 		return e
 	}
+	return writeAnalysisSummary(dir, r)
+}
+
+func writeAnalysisSummary(dir string, r summary) error {
 	raw, e := json.MarshalIndent(r, "", "  ")
 	if e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(dir, "summary.json"), append(raw, 10), 0644); e != nil {
+	if e := os.WriteFile(filepath.Join(dir, summaryJsonFile), append(raw, 10), 0o600); e != nil {
 		return e
 	}
 	for _, skipped := range r.Skipped {

@@ -41,7 +41,7 @@ func TestHistoricalSummaryGolden(t *testing.T) {
 	if err := run("testdata/pods.csv", out); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"summary.csv", "summary.json"} {
+	for _, name := range []string{"summary.csv", summaryJsonFile} {
 		want, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			t.Fatal(err)
@@ -50,7 +50,7 @@ func TestHistoricalSummaryGolden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name == "summary.json" {
+		if name == summaryJsonFile {
 			var a, b any
 			if err = json.Unmarshal(want, &a); err != nil {
 				t.Fatal(err)
@@ -89,7 +89,7 @@ func TestNoComparisonStillWritesArtifacts(t *testing.T) {
 	if err := run(input, out); err == nil {
 		t.Fatal("insufficient blocks accepted")
 	}
-	for _, name := range []string{"summary.csv", "summary.json"} {
+	for _, name := range []string{"summary.csv", summaryJsonFile} {
 		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestNoComparisonStillWritesArtifacts(t *testing.T) {
 }
 
 func TestPairedAndSkipped(t *testing.T) {
-	var rows []metric
+	rows := make([]metric, 0, 6)
 	for _, b := range []string{"1", "2", "3"} {
 		rows = append(rows, metric{b, control, latency, 100}, metric{b, "most-allocated", latency, 80})
 	}

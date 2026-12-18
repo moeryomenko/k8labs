@@ -52,6 +52,7 @@ type pod struct {
 type cluster struct{ tool, kubeconfig string }
 
 func (c cluster) call(ctx context.Context, input []byte, args ...string) ([]byte, error) {
+	// #nosec G204 -- This historical adapter is used by tests with a fixture executable; live dispatch is disabled.
 	cmd := exec.CommandContext(ctx, c.tool, append([]string{"--kubeconfig", c.kubeconfig}, args...)...)
 	cmd.Stdin = bytes.NewReader(input)
 	var stderr bytes.Buffer
@@ -112,6 +113,10 @@ func fit(nodes []node, pods []pod) (int, error) {
 		}
 		usage[p.Spec.Node] = u
 	}
+	return availableCapacity(nodes, usage)
+}
+
+func availableCapacity(nodes []node, usage map[string][2]int64) (int, error) {
 	total := int64(0)
 	for _, n := range nodes {
 		c, e := cpu(n.Status.Allocatable["cpu"])
@@ -141,7 +146,7 @@ func readList[T any](c cluster, ctx context.Context, args ...string) ([]T, error
 	var result struct {
 		Items []T `json:"items"`
 	}
-	if e = json.Unmarshal(data, &result); e != nil {
+	if e := json.Unmarshal(data, &result); e != nil {
 		return nil, e
 	}
 	return result.Items, nil
@@ -172,7 +177,7 @@ func observe(created map[string]string, workers []string, events []placement.Obs
 	return r, nil
 }
 
-func observeTopology(created map[string]string, zones map[string]string, events []placement.Observation, maxSkew int) (placement.Result, error) {
+func observeTopology(created, zones map[string]string, events []placement.Observation, maxSkew int) (placement.Result, error) {
 	workers := make([]string, 0, len(zones))
 	domainSet := map[string]bool{}
 	for worker, zone := range zones {
@@ -185,6 +190,10 @@ func observeTopology(created map[string]string, zones map[string]string, events 
 	if len(workers) != 3 || len(domainSet) < 2 {
 		return placement.Result{}, errors.New("topology requires three labelled workers and multiple domains")
 	}
+	return summarizeDomains(created, zones, events, maxSkew, workers, domainSet)
+}
+
+func summarizeDomains(created, zones map[string]string, events []placement.Observation, maxSkew int, workers []string, domainSet map[string]bool) (placement.Result, error) {
 	domains := make([]string, 0, len(domainSet))
 	for domain := range domainSet {
 		domains = append(domains, domain)
@@ -318,7 +327,7 @@ func run(ctx context.Context, c cluster, o options, stdout io.Writer) error {
 			return err
 		}
 		var response placement.Pod
-		if err = json.Unmarshal(raw, &response); err != nil {
+		if err := json.Unmarshal(raw, &response); err != nil {
 			return err
 		}
 		if response.Metadata.Name != name || response.Metadata.UID == "" {
