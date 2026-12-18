@@ -104,7 +104,7 @@ func fiveModes() (result error) {
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	for _, mode := range []string{"up", "smp", "concur", "max", "tasks"} {
 		if err = os.WriteFile(modePath, []byte(mode+"\n"), 0); err != nil {
 			return err
@@ -139,8 +139,8 @@ func fiveModes() (result error) {
 			return e
 		}
 		if e = os.WriteFile(barrier, []byte("start"), 0600); e != nil {
-			cmd.Process.Kill()
-			cmd.Wait()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
 			cancel()
 			return e
 		}

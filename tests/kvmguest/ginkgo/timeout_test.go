@@ -4,6 +4,7 @@ package ginkgo_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -88,7 +89,9 @@ var _ = Describe("owned guest workload", func() {
 				done := make(chan error, 1)
 				go func() { done <- cmd.Wait() }()
 				select {
-				case <-done:
+				case err := <-done:
+					var exitErr *exec.ExitError
+					Expect(err == nil || errors.As(err, &exitErr)).To(BeTrue())
 				case <-cleanup.Done():
 					Fail("worker did not exit")
 				}
@@ -117,7 +120,7 @@ var _ = Describe("owned guest workload", func() {
 		created = true
 		fd, e := syscall.Open(group, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
 		Expect(e).NotTo(HaveOccurred())
-		defer syscall.Close(fd)
+		defer func() { _ = syscall.Close(fd) }()
 		cmd = exec.Command("/cpu_burn", "--threads", "1", "--duration", "30", "--wait-file", "/state/ginkgo-barrier", "--output", "/state/ginkgo-output.json")
 		cmd.SysProcAttr = &syscall.SysProcAttr{UseCgroupFD: true, CgroupFD: fd}
 		Expect(cmd.Start()).To(Succeed())

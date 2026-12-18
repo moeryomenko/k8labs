@@ -109,12 +109,12 @@ func runS04(boot, trigger string) error {
 	if err != nil {
 		return err
 	}
-	defer debug.Close()
+	defer func() { _ = debug.Close() }()
 	groups, err := os.OpenRoot("/sys/fs/cgroup")
 	if err != nil {
 		return err
 	}
-	defer groups.Close()
+	defer func() { _ = groups.Close() }()
 	owner := ownership.Identity{Installation: "disposable-kvm", Network: "none", ClusterUID: "local", OwnerUID: "guest", Generation: 1}
 	files := tuning.Files{Root: debug, ModePath: "sched/cgroup_mode", ExpectedOwner: owner, ExpectedBoot: boot, Owner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Boot: func(context.Context) (string, error) {
 		b, e := os.ReadFile("/proc/sys/kernel/random/boot_id")

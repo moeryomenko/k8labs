@@ -23,7 +23,7 @@ import (
 
 func fail(format string, args ...any) {
 	fmt.Printf("KVM-FAIL "+format+"\n", args...)
-	unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF)
+	_ = unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF)
 	for {
 		time.Sleep(time.Second)
 	}
@@ -146,7 +146,7 @@ func cgroupCheck(newReq func(string, int64, time.Duration) guest.Request) {
 	fd, e := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	must(e)
 	response, e := callCgroup(r, fd)
-	unix.Close(fd)
+	must(unix.Close(fd))
 	if e != nil || response.State != "started" {
 		fail("cgroup start: %v", e)
 	}
@@ -254,7 +254,7 @@ func main() {
 	console, e := os.OpenFile("/dev/console", os.O_RDWR, 0)
 	if e == nil {
 		for i := 0; i < 3; i++ {
-			unix.Dup2(int(console.Fd()), i)
+			must(unix.Dup2(int(console.Fd()), i))
 		}
 	}
 	bootBytes, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
@@ -355,7 +355,7 @@ func main() {
 		}
 	}
 	fmt.Println("KVM-PASS all")
-	unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF)
+	must(unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF))
 	for {
 		time.Sleep(time.Second)
 	}

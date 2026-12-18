@@ -150,11 +150,11 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 	defer func() {
 		for _, g := range groups {
 			if g.cmd != nil && g.cmd.Process != nil && g.cmd.ProcessState == nil {
-				g.cmd.Process.Kill()
-				g.cmd.Wait()
+				_ = g.cmd.Process.Kill()
+				_ = g.cmd.Wait()
 			}
 			if g.fd >= 0 {
-				unix.Close(g.fd)
+				_ = unix.Close(g.fd)
 			}
 		}
 		for i := len(groups) - 1; i >= 0; i-- {

@@ -33,8 +33,8 @@ func startS05(name string) (*s05Process, error) {
 	}
 	id, err := guest.ObserveProcess(cmd.Process.Pid)
 	if err != nil {
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, err
 	}
 	return &s05Process{cmd: cmd, id: id}, nil
@@ -51,7 +51,11 @@ func (p *s05Process) stop(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-done:
+	case err := <-done:
+		var exitErr *exec.ExitError
+		if err != nil && !errors.As(err, &exitErr) {
+			return err
+		}
 		p.stopped = true
 		return nil
 	}
