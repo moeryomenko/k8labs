@@ -279,12 +279,12 @@ func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence
 	first, last := snapshots[0], snapshots[len(snapshots)-1]
 	start, _ := time.Parse(time.RFC3339Nano, first.Timestamp)
 	end, _ := time.Parse(time.RFC3339Nano, last.Timestamp)
-	row := func(s Snapshot) map[string]string {
+	row := func(s *Snapshot) map[string]string {
 		return map[string]string{"timestamp": s.Timestamp, "cpu_stat": s.CPUStat, "cpu_max": s.CPUMax, "cpu_weight": s.CPUWeight}
 	}
 	rows := make([]map[string]string, 0, len(snapshots))
-	for _, s := range snapshots {
-		rows = append(rows, row(s))
+	for i := range snapshots {
+		rows = append(rows, row(&snapshots[i]))
 	}
-	return Evidence{Qualification: "UNQUALIFIED", ExperimentID: req.ExperimentID, WorkloadName: req.WorkloadName, WorkloadType: req.WorkloadType, QoS: req.QoS, Identity: req.Identity, StartTime: first.Timestamp, EndTime: last.Timestamp, Duration: end.Sub(start).Seconds(), BaselineCgroup: row(first), FinalCgroup: row(last), BaselineCPU: first.NodeCPU, FinalCPU: last.NodeCPU, Samples: rows, ExitCode: *completion.ExitCode, Logs: completion.Logs}, nil
+	return Evidence{Qualification: "UNQUALIFIED", ExperimentID: req.ExperimentID, WorkloadName: req.WorkloadName, WorkloadType: req.WorkloadType, QoS: req.QoS, Identity: req.Identity, StartTime: first.Timestamp, EndTime: last.Timestamp, Duration: end.Sub(start).Seconds(), BaselineCgroup: row(&first), FinalCgroup: row(&last), BaselineCPU: first.NodeCPU, FinalCPU: last.NodeCPU, Samples: rows, ExitCode: *completion.ExitCode, Logs: completion.Logs}, nil
 }

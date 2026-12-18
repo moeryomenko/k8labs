@@ -13,10 +13,10 @@ import (
 	"unicode/utf8"
 )
 
-var columns = []string{"protocol", "run_id", "block_id", "cell_id", "source", "event", "ts_ns", "cpu", "pid", "tgid", "comm", "target_pid", "latency_ns", "runtime_ns", "prev_state", "cgroup_path"}
-
 // Columns returns a copy of the stable normalized trace CSV contract.
-func Columns() []string { return append([]string(nil), columns...) }
+func Columns() []string {
+	return []string{"protocol", "run_id", "block_id", "cell_id", "source", "event", "ts_ns", "cpu", "pid", "tgid", "comm", "target_pid", "latency_ns", "runtime_ns", "prev_state", "cgroup_path"}
+}
 
 type Event struct {
 	Kind            string
@@ -27,7 +27,7 @@ type Event struct {
 
 // Value returns one normalized source column, or an empty string if absent.
 func (e Event) Value(name string) string {
-	for i, column := range columns {
+	for i, column := range Columns() {
 		if name == column && i < len(e.Row) {
 			return e.Row[i]
 		}
@@ -48,6 +48,7 @@ func optionalUint(s string) (*uint64, error) {
 
 // ParseCSV rejects malformed rows rather than accepting partial evidence.
 func ParseCSV(raw []byte) ([]Event, error) {
+	columns := Columns()
 	if len(raw) == 0 || len(raw) > 64<<20 || !utf8.Valid(raw) {
 		return nil, errors.New("invalid trace size")
 	}
@@ -57,23 +58,9 @@ func ParseCSV(raw []byte) ([]Event, error) {
 		return nil, err
 	}
 	index := map[string]int{}
-	for i, k := range header {
-		if k == "" {
-			return nil, errors.New("empty trace column")
-		}
-		if _, ok := index[k]; ok {
-			return nil, errors.New("duplicate trace column")
-		}
-		index[k] = i
-	}
-	ts := "ts_ns"
-	if _, ok := index[ts]; !ok {
-		ts = "timestamp"
-	}
-	for _, k := range []string{"event", ts, "pid"} {
-		if _, ok := index[k]; !ok {
-			return nil, fmt.Errorf("missing trace column %s", k)
-		}
+	ts, tsErr := indexTraceColumns(header, index)
+	if tsErr != nil {
+		return nil, tsErr
 	}
 	r.FieldsPerRecord = len(header)
 	var events []Event
@@ -127,6 +114,28 @@ func ParseCSV(raw []byte) ([]Event, error) {
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Timestamp < events[j].Timestamp })
 	return events, nil
+}
+
+func indexTraceColumns(header []string, index map[string]int) (string, error) {
+	for i, k := range header {
+		if k == "" {
+			return "", errors.New("empty trace column")
+		}
+		if _, ok := index[k]; ok {
+			return "", errors.New("duplicate trace column")
+		}
+		index[k] = i
+	}
+	ts := "ts_ns"
+	if _, ok := index[ts]; !ok {
+		ts = "timestamp"
+	}
+	for _, k := range []string{"event", ts, "pid"} {
+		if _, ok := index[k]; !ok {
+			return "", fmt.Errorf("missing trace column %s", k)
+		}
+	}
+	return ts, nil
 }
 
 type Interval struct {

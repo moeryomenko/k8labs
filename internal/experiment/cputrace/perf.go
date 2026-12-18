@@ -8,9 +8,9 @@ import (
 	"strings"
 )
 
-var durationPattern = regexp.MustCompile(`^\s*([0-9]+(?:\.[0-9]+)?)\s*(ns|us|µs|ms|s)?\s*$`)
-var durationToken = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)\s*(ns|us|µs|ms|s)\b`)
-var pidPattern = regexp.MustCompile(`(?:^|[/:])([0-9]+)(?:\b|$)`)
+var durationPattern = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s)?\s*$`)
+var durationToken = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s)\b`)
+var pidPattern = regexp.MustCompile(`(?:^|[/:])(\d+)(?:\b|$)`)
 
 func durationNS(s string) (uint64, error) {
 	m := durationPattern.FindStringSubmatch(s)
@@ -50,6 +50,10 @@ func PerfLatencyRows(text string, targets map[uint64]bool) ([]PerfLatency, error
 	if len(text) > 16<<20 {
 		return nil, errors.New("perf output too large")
 	}
+	return parsePerfLatencyRows(text, targets)
+}
+
+func parsePerfLatencyRows(text string, targets map[uint64]bool) ([]PerfLatency, error) {
 	rows := []PerfLatency{}
 	for _, line := range strings.Split(text, "\n") {
 		fields := strings.Split(line, "|")
@@ -79,11 +83,11 @@ func PerfLatencyRows(text string, targets map[uint64]bool) ([]PerfLatency, error
 		if e != nil {
 			return nil, e
 		}
-		max, e := durationNS(fields[4])
+		maximum, e := durationNS(fields[4])
 		if e != nil {
 			return nil, e
 		}
-		rows = append(rows, PerfLatency{pid, runtime, switches, avg, max})
+		rows = append(rows, PerfLatency{pid, runtime, switches, avg, maximum})
 	}
 	return rows, nil
 }

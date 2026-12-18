@@ -93,11 +93,12 @@ func run(ctx context.Context, req Request, adapter Adapter, cleanupTimeout time.
 	var evidence *Evidence
 	if runErr == nil {
 		measured, e := adapter.Measure(ctx, req, reservation, target)
-		if e != nil {
+		switch {
+		case e != nil:
 			runErr = e
-		} else if measured.UID != target.UID || measured.Node != target.Node || measured.CellID != target.CellID || len(measured.Payload) == 0 {
+		case measured.UID != target.UID || measured.Node != target.Node || measured.CellID != target.CellID || len(measured.Payload) == 0:
 			runErr = errors.New("measurement identity mismatch")
-		} else {
+		default:
 			evidence = &measured
 		}
 	}

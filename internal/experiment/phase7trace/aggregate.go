@@ -37,32 +37,15 @@ type rawAggregate struct {
 	WaitMaxUS          *uint64         `json:"wait_max_us"`
 }
 
-var oneDecimal = regexp.MustCompile(`^(0|[1-9][0-9]*)\.[0-9]$`)
+var oneDecimal = regexp.MustCompile(`^(0|[1-9]\d*)\.\d$`)
 
 // ParseAggregate accepts the final JSON line from the legacy trace program.
 // A comm-filtered aggregate cannot prove target ownership, loss or coverage.
 func ParseAggregate(raw []byte) (Aggregate, error) {
 	var zero Aggregate
-	if len(raw) == 0 || len(raw) > 4<<20 {
-		return zero, errors.New("invalid trace size")
-	}
-	s := bufio.NewScanner(bytes.NewReader(raw))
-	s.Buffer(make([]byte, 4096), 1<<20)
-	var candidate string
-	for s.Scan() {
-		line := strings.TrimSpace(s.Text())
-		if strings.HasPrefix(line, "{") {
-			candidate = line
-		}
-	}
-	if err := s.Err(); err != nil {
-		return zero, err
-	}
-	if candidate == "" {
-		return zero, errors.New("trace aggregate JSON missing")
-	}
-	if err := evidencefile.ValidateJSON([]byte(candidate), 1<<20); err != nil {
-		return zero, err
+	candidate, candidateErr := readAggregateJSON(raw)
+	if candidateErr != nil {
+		return zero, candidateErr
 	}
 	var v rawAggregate
 	d := json.NewDecoder(strings.NewReader(candidate))
@@ -93,4 +76,29 @@ func ParseAggregate(raw []byte) (Aggregate, error) {
 		}
 	}
 	return Aggregate{*v.DurationMS, *v.Wakeups, *v.SwitchesIn, *v.SwitchesOut, *v.WaitsMeasured, *v.WaitsWithoutWakeup, *v.WaitTotalUS, json.Number(v.WaitMeanUS), *v.WaitMaxUS}, nil
+}
+
+func readAggregateJSON(raw []byte) (string, error) {
+	if len(raw) == 0 || len(raw) > 4<<20 {
+		return "", errors.New("invalid trace size")
+	}
+	s := bufio.NewScanner(bytes.NewReader(raw))
+	s.Buffer(make([]byte, 4096), 1<<20)
+	var candidate string
+	for s.Scan() {
+		line := strings.TrimSpace(s.Text())
+		if strings.HasPrefix(line, "{") {
+			candidate = line
+		}
+	}
+	if err := s.Err(); err != nil {
+		return "", err
+	}
+	if candidate == "" {
+		return "", errors.New("trace aggregate JSON missing")
+	}
+	if err := evidencefile.ValidateJSON([]byte(candidate), 1<<20); err != nil {
+		return "", err
+	}
+	return candidate, nil
 }
