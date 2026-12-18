@@ -8,6 +8,7 @@
 
 [[ -n ${_LINUX_SCHED_LIB_SH:-} ]] && return 0
 _LINUX_SCHED_LIB_SH=1
+_LINUX_SCHED_PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 
 set -Eeuo pipefail
 shopt -s inherit_errexit
@@ -310,14 +311,7 @@ within_wall_clock_cap() {
 # generator is seeded and recorded so the order can be replayed.
 seeded_permutation() {
     local seed="$1"
-    python3 - "$seed" "$LINUX_SCHED_ARMS" <<'PY'
-import random, sys
-seed = int(sys.argv[1])
-arms = sys.argv[2].split()
-rng = random.Random(seed)
-rng.shuffle(arms)
-print(" ".join(arms))
-PY
+    (cd -- "${_LINUX_SCHED_PROJECT_ROOT}" && go run ./cmd/linux-sched-helpers shuffle --seed "${seed}" --arms "${LINUX_SCHED_ARMS}")
 }
 
 # guest_cpu_busy_pct — see definition above (observer-driven).
@@ -540,18 +534,9 @@ frozen_quota_for() {
     local workload="$1"
     local file="${LINUX_SCHED_FROZEN_QUOTA_FILE:-${RAW_DATA_ROOT}/frozen-quotas.yaml}"
     [[ -f "$file" ]] || die "no frozen quota manifest at ${file}; run task linux-sched-freeze-quota"
-    python3 - "$file" "$workload" <<'PYQUOTA'
-import sys
-import yaml
-
-manifest = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-for entry in manifest.get("quotas", []):
-    if entry.get("workload") == sys.argv[2]:
-        print(entry["cpu_limit"])
-        break
-else:
-    raise SystemExit(f"no frozen quota for workload {sys.argv[2]!r}")
-PYQUOTA
+    local file_abs
+    file_abs="$(realpath -ms -- "${file}")"
+    (cd -- "${_LINUX_SCHED_PROJECT_ROOT}" && go run ./cmd/linux-sched-helpers quota-get --file "${file_abs}" --workload "${workload}")
 }
 
 # split_arms ORDER_STRING — print one whitespace-separated token per line.

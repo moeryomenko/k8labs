@@ -341,8 +341,10 @@ main() {
         local cpu_policy="${LINUX_SCHED_CPU_POLICY:-limited}"
         local -a limit_args=(--policy "${cpu_policy}")
         [[ -n "${LINUX_SCHED_CPU_LIMIT:-}" ]] && limit_args+=(--cpu-limit "${LINUX_SCHED_CPU_LIMIT}")
-        python3 "${LINUX_SCHED_DIR}/experiments/cpu_limit_policy.py" \
-            --manifest "$manifest" "${limit_args[@]}" \
+        local manifest_abs
+        manifest_abs=$(realpath -ms -- "${manifest}")
+        (cd -- "${LINUX_SCHED_DIR}/../.." && go run ./cmd/linux-sched-cpu-policy \
+            --manifest "${manifest_abs}" "${limit_args[@]}") \
             | sed -e "s|__NODE_NAME__|${target_node}|g" -e "s|__ARM__|${arm}|g" \
             > "$rendered"
         # Delete any leftover first. The workload Pod name is fixed per scenario

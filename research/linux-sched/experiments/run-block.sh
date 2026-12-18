@@ -215,9 +215,11 @@ activate_arm() {
 # collect_metric SCENARIO_RAW METRIC_COMMAND DURATION_S OUT_FILE
 collect_metric() {
     local raw="$1" metric_command="$2" duration="$3" out="$4"
-    python3 "${SCRIPT_DIR}/metrics.py" \
-        --metric-command "$metric_command" --raw "$raw" --duration-s "$duration" \
-        --warmup-s "${WARMUP_S:-0}" > "$out"
+    local raw_abs
+    raw_abs="$(realpath -ms -- "${raw}")"
+    (cd -- "${SCRIPT_DIR}/../../.." && go run ./cmd/linux-sched-metrics \
+        --metric-command "${metric_command}" --raw "${raw_abs}" --duration-s "${duration}" \
+        --warmup-s "${WARMUP_S:-0}") > "$out"
 }
 
 # collect_secondary SCENARIO ARM RAW_DIR — extract a scenario's secondary
@@ -237,10 +239,11 @@ collect_secondary() {
     if [[ ! -s "$csv" ]]; then
         printf 'block_id,scheduler,workload,metric,value,direction,policy\n' > "$csv"
     fi
-    local value
-    value="$(python3 "${SCRIPT_DIR}/metrics.py" \
-        --metric-command "$SECONDARY_METRIC_COMMAND" --raw "$source" \
-        --duration-s "$DURATION_S" --warmup-s "${WARMUP_S:-0}")" \
+    local value source_abs
+    source_abs="$(realpath -ms -- "${source}")"
+    value="$(cd -- "${SCRIPT_DIR}/../../.." && go run ./cmd/linux-sched-metrics \
+        --metric-command "${SECONDARY_METRIC_COMMAND}" --raw "${source_abs}" \
+        --duration-s "${DURATION_S}" --warmup-s "${WARMUP_S:-0}")" \
         || die "could not extract secondary metric for block ${block} arm ${arm}"
     printf '%s,%s,%s,%s,%s,%s,%s\n' \
         "$block" "$arm" "$scenario" "$SECONDARY_METRIC_COMMAND" "$value" \
@@ -377,20 +380,22 @@ write_run_summary() {
     seconds_csv="${seconds_csv%,}"
     local cap_flag=()
     (( cap_hit )) && cap_flag=(--cap-reached)
-    python3 "${SCRIPT_DIR}/../analysis/run_summary.py" \
-        --out "$out" --protocol "$LINUX_SCHED_PROTOCOL_VERSION" --phase "$mode" \
+    local out_abs
+    out_abs="$(realpath -ms -- "${out}")"
+    (cd -- "${SCRIPT_DIR}/../../.." && go run ./cmd/linux-sched-run-summary \
+        --out "${out_abs}" --protocol "$LINUX_SCHED_PROTOCOL_VERSION" --phase "$mode" \
         --scenario "$SCENARIO_NAME" --first "$first_block" --last "$last_block" \
         --completed "$completed" --cap-s "$cap_s" \
         --elapsed-s "$(( $(date -u +%s) - started_at ))" "${cap_flag[@]}" \
         --duration-s "$DURATION_S" --warmup-s "${WARMUP_S:-0}" \
-        --block-seconds "$seconds_csv" || die "could not write the run summary"
+        --block-seconds "$seconds_csv") || die "could not write the run summary"
     log "run summary: ${out}"
 }
 
 cmd_run() {
     local scenario="$1" mode="$2" dir="$3" data_root="$4"
     load_scenario "$dir" "$scenario"
-    require_cmd kubectl python3
+    require_cmd kubectl go
     resolve_hosts
 
     case "$data_root" in
@@ -499,7 +504,7 @@ cmd_run() {
 cmd_quota_calibrate() {
     local scenario="$1" dir="$2" data_root="$3"
     load_scenario "$dir" "$scenario"
-    require_cmd kubectl python3
+    require_cmd kubectl go
     resolve_hosts
 
     local phase_root="${data_root}/pilot"
@@ -542,10 +547,11 @@ cmd_quota_calibrate() {
         local before="${raw_dir}/${LINUX_SCHED_CONTROL}-limited.cpu-before.stat"
         local after="${raw_dir}/${LINUX_SCHED_CONTROL}-limited.cpu-after.stat"
         [[ -s "$before" && -s "$after" ]] || die "no cpu.stat snapshots for step ${step}"
-        local measured ratio
-        measured="$(python3 "${SCRIPT_DIR}/cgroup_stats.py" --before "$before" --after "$after" --json)" \
+        local ratio before_abs after_abs
+        before_abs="$(realpath -ms -- "${before}")"
+        after_abs="$(realpath -ms -- "${after}")"
+        ratio="$(cd -- "${SCRIPT_DIR}/../../.." && go run ./cmd/linux-sched-cgroup-stats --before "${before_abs}" --after "${after_abs}" --ratio-full)" \
             || die "could not compute the throttled ratio for step ${step}"
-        ratio="$(printf '%s' "$measured" | python3 -c 'import json,sys; print(json.load(sys.stdin)["throttled_period_ratio"])')"
 
         printf '%s,%s,%s,true\n' "$step" "$limit" "$ratio" >> "$steps_csv"
         log "  throttled_period_ratio=${ratio} at ${limit}"
@@ -554,32 +560,16 @@ cmd_quota_calibrate() {
             die "${SCENARIO_NAME}: ${ratio} throttling at ${limit} exceeds the healthy maximum ${max_ratio}"
         fi
         if awk -v r="$ratio" -v t="$target" 'BEGIN { exit !(r >= t) }'; then
-            python3 - "$calibration" "$SCENARIO_NAME" "$limit" "$ratio" <<'PYCAL'
-import csv
-import pathlib
-import sys
-
-path, workload, limit, ratio = sys.argv[1:5]
-rows = []
-if pathlib.Path(path).exists():
-    with open(path, newline="", encoding="utf-8") as handle:
-        rows = [r for r in csv.DictReader(handle) if r.get("workload") != workload]
-with open(path, "w", newline="", encoding="utf-8") as handle:
-    writer = csv.DictWriter(
-        handle, fieldnames=["workload", "cpu_limit", "throttled_period_ratio", "healthy"]
-    )
-    writer.writeheader()
-    writer.writerows(rows)
-    writer.writerow(
-        {"workload": workload, "cpu_limit": limit, "throttled_period_ratio": ratio, "healthy": "true"}
-    )
-PYCAL
+            local calibration_abs
+            calibration_abs="$(realpath -ms -- "${calibration}")"
+            (cd -- "${SCRIPT_DIR}/../../.." && go run ./cmd/linux-sched-helpers calibration-update \
+                --file "${calibration_abs}" --workload "${SCENARIO_NAME}" --limit "${limit}" --ratio "${ratio}")
             log "frozen quota ${SCENARIO_NAME}: ${limit} (${ratio} throttled)"
             return 0
         fi
 
-        limit="$(python3 "${SCRIPT_DIR}/quota_calibration.py" \
-            --current "$limit" --observed "$ratio" --target "$target" --floor "$floor")" \
+        limit="$(cd -- "${SCRIPT_DIR}/../../.." && go run ./cmd/linux-sched-quota-calibration \
+            --current "${limit}" --observed "${ratio}" --target "${target}" --floor "${floor}")" \
             || die "${SCENARIO_NAME}: no quota reached ${target} throttling above the request floor ${floor}"
     done
 
@@ -589,7 +579,7 @@ PYCAL
 cmd_overhead() {
     local scenario="$1" dir="$2" data_root="$3"
     load_scenario "$dir" "$scenario"
-    require_cmd kubectl python3
+    require_cmd kubectl go
     resolve_hosts
     RAW_DATA_ROOT="$data_root"
     DATA_ROOT="$data_root"
@@ -710,7 +700,7 @@ cmd_calibrate() {
     load_scenario "$dir" "$scenario"
     load_needs_rate \
         || die "scenario ${SCENARIO_NAME} has no __RPS__ placeholder to calibrate"
-    require_cmd kubectl python3
+    require_cmd kubectl go
     resolve_hosts
     DATA_ROOT="$data_root"
 

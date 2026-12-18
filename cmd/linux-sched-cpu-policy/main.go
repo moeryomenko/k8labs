@@ -1,0 +1,167 @@
+// linux-sched-cpu-policy renders the historical workload CPU limit template.
+package main
+
+import (
+	"bytes"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"go.yaml.in/yaml/v3"
+	"k8s.io/apimachinery/pkg/api/resource"
+)
+
+func render(src, policy, limit string) (string, error) {
+	if policy != "limited" && policy != "unlimited" {
+		return "", fmt.Errorf("unknown policy %q", policy)
+	}
+	if policy == "limited" {
+		q, err := resource.ParseQuantity(limit)
+		if err != nil || q.Sign() <= 0 {
+			return "", fmt.Errorf("invalid CPU limit %q", limit)
+		}
+	}
+	dec := yaml.NewDecoder(strings.NewReader(src))
+	var output bytes.Buffer
+	enc := yaml.NewEncoder(&output)
+	containers := 0
+	for {
+		var doc yaml.Node
+		if err := dec.Decode(&doc); err == io.EOF {
+			break
+		} else if err != nil {
+			return "", err
+		}
+		if len(doc.Content) != 1 {
+			return "", fmt.Errorf("invalid document")
+		}
+		root := doc.Content[0]
+		kind, err := member(root, "kind")
+		if err != nil || kind.Kind != yaml.ScalarNode {
+			return "", fmt.Errorf("missing kind")
+		}
+		switch kind.Value {
+		case "Pod":
+			spec, e := member(root, "spec")
+			if e != nil {
+				return "", e
+			}
+			list, e := member(spec, "containers")
+			if e != nil || list.Kind != yaml.SequenceNode || len(list.Content) == 0 {
+				return "", fmt.Errorf("missing containers")
+			}
+			for _, c := range list.Content {
+				resources, e := member(c, "resources")
+				if e != nil {
+					return "", e
+				}
+				requests, e := member(resources, "requests")
+				if e != nil {
+					return "", e
+				}
+				if _, e = member(requests, "cpu"); e != nil {
+					return "", e
+				}
+				limits, e := member(resources, "limits")
+				if e != nil || limits.Kind != yaml.MappingNode {
+					return "", fmt.Errorf("missing limits mapping")
+				}
+				cpuIndex := -1
+				for i := 0; i < len(limits.Content); i += 2 {
+					if limits.Content[i].Value == "cpu" {
+						if cpuIndex >= 0 {
+							return "", fmt.Errorf("duplicate cpu limit")
+						}
+						cpuIndex = i
+					}
+				}
+				if cpuIndex >= 0 && (limits.Content[cpuIndex+1].Kind != yaml.ScalarNode || limits.Content[cpuIndex+1].Value != "__CPU_LIMIT__") {
+					return "", fmt.Errorf("unexpected CPU limit template")
+				}
+				if policy == "unlimited" && cpuIndex >= 0 {
+					limits.Content = append(limits.Content[:cpuIndex], limits.Content[cpuIndex+2:]...)
+				}
+				if policy == "limited" {
+					if cpuIndex < 0 {
+						limits.Content = append(limits.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cpu"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: limit})
+					} else {
+						limits.Content[cpuIndex+1].Value = limit
+					}
+				}
+				containers++
+			}
+		case "Service":
+		default:
+			return "", fmt.Errorf("unsupported kind %q", kind.Value)
+		}
+		if err := enc.Encode(&doc); err != nil {
+			return "", err
+		}
+	}
+	if containers == 0 {
+		return "", fmt.Errorf("no containers")
+	}
+	if err := enc.Close(); err != nil {
+		return "", err
+	}
+	if strings.Contains(output.String(), "__CPU_LIMIT__") {
+		return "", fmt.Errorf("unresolved CPU limit placeholder")
+	}
+	return output.String(), nil
+}
+
+func member(n *yaml.Node, key string) (*yaml.Node, error) {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("expected mapping for %s", key)
+	}
+	var found *yaml.Node
+	for i := 0; i < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			if found != nil {
+				return nil, fmt.Errorf("duplicate %s", key)
+			}
+			found = n.Content[i+1]
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("missing %s", key)
+	}
+	return found, nil
+}
+
+func run(args []string, out io.Writer) error {
+	f := flag.NewFlagSet("linux-sched-cpu-policy", flag.ContinueOnError)
+	manifest := f.String("manifest", "", "input manifest")
+	policy := f.String("policy", "limited", "limited or unlimited")
+	limit := f.String("cpu-limit", "500m", "CPU limit")
+	output := f.String("output", "", "output file (default stdout)")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if *manifest == "" || f.NArg() != 0 {
+		return fmt.Errorf("a manifest is required")
+	}
+	data, err := evidencefile.Read(*manifest, 4<<20)
+	if err != nil {
+		return err
+	}
+	result, err := render(string(data), *policy, *limit)
+	if err != nil {
+		return err
+	}
+	if *output != "" {
+		return evidencefile.Publish(*output, []byte(result), *manifest)
+	}
+	_, err = io.WriteString(out, result)
+	return err
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
