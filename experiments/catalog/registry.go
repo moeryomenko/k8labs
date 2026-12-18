@@ -24,6 +24,28 @@ func (r *Registry) Register(p dsl.Protocol) error {
 	if p.ID == "" || p.Revision <= 0 || len(p.Factors) == 0 {
 		return fmt.Errorf("invalid protocol identity or factors")
 	}
+	if err := checkProtocolIdentity(r, &p); err != nil {
+		return err
+	}
+	return registerValidatedProtocol(r, p)
+}
+
+func registerValidatedProtocol(r *Registry, p dsl.Protocol) error {
+	if p.Metric.Name == "" || p.Metric.Unit == "" || p.Metric.Source == "" {
+		return fmt.Errorf("missing metric or unit")
+	}
+	if err := validateMetadata(p); err != nil {
+		return err
+	}
+	cloned, err := clone(p)
+	if err != nil {
+		return err
+	}
+	r.protocols[p.ID] = cloned
+	return nil
+}
+
+func checkProtocolIdentity(r *Registry, p *dsl.Protocol) error {
 	if _, ok := r.protocols[p.ID]; ok {
 		return fmt.Errorf("duplicate protocol %q", p.ID)
 	}
@@ -41,17 +63,6 @@ func (r *Registry) Register(p dsl.Protocol) error {
 			values[v] = true
 		}
 	}
-	if p.Metric.Name == "" || p.Metric.Unit == "" || p.Metric.Source == "" {
-		return fmt.Errorf("missing metric or unit")
-	}
-	if err := validateMetadata(p); err != nil {
-		return err
-	}
-	cloned, err := clone(p)
-	if err != nil {
-		return err
-	}
-	r.protocols[p.ID] = cloned
 	return nil
 }
 func clone(p dsl.Protocol) (dsl.Protocol, error) {
