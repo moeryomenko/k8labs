@@ -48,8 +48,21 @@ func ExportSizing(s SizingResult) map[string]any {
 
 // WriteSummaryCSV emits the historical column order, including synthetic label.
 func WriteSummaryCSV(w io.Writer, cells []Cell) error {
+	return writeSummaryCSV(w, cells, true)
+}
+
+// WriteUnqualifiedSummaryCSV labels each historical row as unqualified.
+func WriteUnqualifiedSummaryCSV(w io.Writer, cells []Cell) error {
+	return writeSummaryCSV(w, cells, false)
+}
+
+func writeSummaryCSV(w io.Writer, cells []Cell, synthetic bool) error {
 	writer := csv.NewWriter(w)
-	if err := writer.Write([]string{"block_id", "cell_id", "workload", "policy", "condition", "cpu_usage_seconds", "quota_utilization", "throttled_period_ratio", "throttled_time_seconds", "psi_some_seconds", "psi_full_seconds", "throughput", "latency_p99_ms", "cgroup_parameters", "synthetic"}); err != nil {
+	label := "synthetic"
+	if !synthetic {
+		label = "qualification"
+	}
+	if err := writer.Write([]string{"block_id", "cell_id", "workload", "policy", "condition", "cpu_usage_seconds", "quota_utilization", "throttled_period_ratio", "throttled_time_seconds", "psi_some_seconds", "psi_full_seconds", "throughput", "latency_p99_ms", "cgroup_parameters", label}); err != nil {
 		return err
 	}
 	number := func(v *float64) string {
@@ -59,7 +72,10 @@ func WriteSummaryCSV(w io.Writer, cells []Cell) error {
 		return strconv.FormatFloat(*v, 'g', -1, 64)
 	}
 	for _, c := range cells {
-		params := map[string]any{"synthetic": true}
+		params := map[string]any{}
+		if synthetic {
+			params["synthetic"] = true
+		}
 		for k, v := range c.CgroupParameters {
 			params[k] = v
 		}
@@ -67,7 +83,11 @@ func WriteSummaryCSV(w io.Writer, cells []Cell) error {
 		if err != nil {
 			return err
 		}
-		row := []string{c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition, number(c.CPUUsage), number(c.QuotaUtilization), number(c.ThrottledRatio), number(c.ThrottledTime), number(c.PSISome), number(c.PSIFull), number(c.Throughput), number(c.Latency), string(b), "true"}
+		qualification := "UNQUALIFIED"
+		if synthetic {
+			qualification = "true"
+		}
+		row := []string{c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition, number(c.CPUUsage), number(c.QuotaUtilization), number(c.ThrottledRatio), number(c.ThrottledTime), number(c.PSISome), number(c.PSIFull), number(c.Throughput), number(c.Latency), string(b), qualification}
 		if err = writer.Write(row); err != nil {
 			return err
 		}

@@ -42,6 +42,14 @@ func AnalyzeUnqualifiedPilot(cells []Cell) ([]Contrast, error) {
 	return analyze(cells, "pilot", false)
 }
 
+// AnalyzeUnqualifiedPhase produces descriptive intervals without decisions.
+func AnalyzeUnqualifiedPhase(cells []Cell, phase string) ([]Contrast, error) {
+	if phase != "pilot" && phase != "confirmatory" {
+		return nil, errors.New("unsupported phase")
+	}
+	return analyze(cells, phase, false)
+}
+
 func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	if err := validateEvidenceCells(cells, phase, synthetic); err != nil {
 		return nil, err
@@ -159,7 +167,10 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 					c.PValue = &p
 					c.Decision = "inconclusive"
 				} else {
-					c.Decision = "pilot descriptive"
+					c.Decision = "unqualified descriptive"
+					if phase == "pilot" {
+						c.Decision = "pilot descriptive"
+					}
 				}
 			}
 			out = append(out, c)

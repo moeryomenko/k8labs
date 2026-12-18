@@ -100,6 +100,11 @@ func JoinUnqualifiedPilot(blocks, metrics, cgroups io.Reader) ([]Cell, error) {
 	return joinPhase(blocks, metrics, cgroups, "pilot", false)
 }
 
+// JoinUnqualifiedPhase reads historical rows without authenticating provenance.
+func JoinUnqualifiedPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error) {
+	return joinPhase(blocks, metrics, cgroups, phase, false)
+}
+
 func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool) ([]Cell, error) {
 	if phase != "pilot" && phase != "confirmatory" {
 		return nil, errors.New("unsupported phase")
