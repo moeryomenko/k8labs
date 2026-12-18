@@ -11,9 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/collector"
 	"github.com/moeryomenko/k8labs/internal/ownership"
-	"golang.org/x/sys/unix"
 )
 
 // LinuxSystemSource reads only explicitly named files under a verified root.

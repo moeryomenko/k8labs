@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
 func frozenCell(id string) (cpulimits.Cell, error) {

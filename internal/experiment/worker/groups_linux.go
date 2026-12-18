@@ -13,9 +13,10 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 	"github.com/moeryomenko/k8labs/internal/ownership"
-	"golang.org/x/sys/unix"
 )
 
 // GroupFS operates only inside a fenced and ownership-verified delegated root.

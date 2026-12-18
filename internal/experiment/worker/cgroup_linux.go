@@ -14,9 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/guest"
 	"github.com/moeryomenko/k8labs/internal/guest/tuning"
-	"golang.org/x/sys/unix"
 )
 
 // CgroupAttacher writes only into an explicitly owned group. The caller must

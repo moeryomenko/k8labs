@@ -15,9 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/lab"
 	"github.com/moeryomenko/k8labs/internal/ownership"
-	"golang.org/x/sys/unix"
 )
 
 var errObserved = errors.New("test observed lifecycle")

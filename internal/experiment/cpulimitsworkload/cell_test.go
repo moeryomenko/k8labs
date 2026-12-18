@@ -5,9 +5,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
 func TestRenderFrozenCellsAndNoise(t *testing.T) {

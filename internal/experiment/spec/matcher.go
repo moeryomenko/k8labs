@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 	"github.com/onsi/gomega/types"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 )
 
 type placementMatcher struct{}

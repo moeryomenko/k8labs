@@ -11,10 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/collector"
-	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/collector"
+	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 )
 
 func read(path string, limit int64) ([]byte, error) {

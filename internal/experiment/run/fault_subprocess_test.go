@@ -13,12 +13,13 @@ import (
 	"testing"
 	"time"
 
+	_ "github.com/onsi/ginkgo/v2"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
 	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 	"github.com/moeryomenko/k8labs/internal/ownership"
 	"github.com/moeryomenko/k8labs/internal/release"
-	_ "github.com/onsi/ginkgo/v2"
 )
 
 var helperVersion = flag.Bool("version", false, "release manifest")
