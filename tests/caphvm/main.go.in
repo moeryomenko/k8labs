@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"caphvm/internal/ch"
+)
+
+func run() (err error) {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	dir := os.Getenv("CAPHVM_SOCKET_DIR")
+	if dir == "" || !filepath.IsAbs(dir) {
+		return fmt.Errorf("private socket directory required")
+	}
+	manager := ch.NewManager(ch.WithBinaryPath(os.Getenv("CAPHVM_CH")), ch.WithSocketDir(dir))
+	defer func() {
+		e := manager.Stop(context.Background())
+		_, statErr := os.Lstat(dir)
+		if e != nil || !os.IsNotExist(statErr) {
+			if err == nil {
+				err = fmt.Errorf("cleanup failed: stop=%v socket=%v", e, statErr)
+			}
+			return
+		}
+		fmt.Println("CAPH-VM cleanup socket-directory=removed child=reaped")
+	}()
+	socket, e := manager.Start(ctx)
+	if e != nil {
+		return fmt.Errorf("start: %w", e)
+	}
+	fmt.Printf("CAPH-VM started pid=%d\n", manager.PID())
+	if e = manager.WaitReady(ctx, 8*time.Second); e != nil {
+		return fmt.Errorf("socket ready: %w", e)
+	}
+	client := ch.NewClient(socket)
+	cfg := ch.VmConfig{Payload: &ch.PayloadConfig{Firmware: os.Getenv("CAPHVM_FIRMWARE")}, Cpus: &ch.CpusConfig{BootVCPUs: 1, MaxVCPUs: 1}, Memory: &ch.MemoryConfig{Size: 512 * 1024 * 1024}}
+	if e = client.Create(ctx, cfg); e != nil {
+		return fmt.Errorf("create: %w", e)
+	}
+	if e = client.Boot(ctx); e != nil {
+		return fmt.Errorf("boot: %w", e)
+	}
+	state, e := client.Info(ctx)
+	if e != nil {
+		return fmt.Errorf("info: %w", e)
+	}
+	if state != "Running" {
+		return fmt.Errorf("unexpected state %s", state)
+	}
+	fmt.Printf("CAPH-VM running state=%s pid=%d diskless=true network_devices=0\n", state, manager.PID())
+	if e = client.Shutdown(ctx); e != nil {
+		return fmt.Errorf("shutdown: %w", e)
+	}
+	state, e = client.Info(ctx)
+	if e != nil {
+		return fmt.Errorf("shutdown info: %w", e)
+	}
+	if state != "Shutdown" && state != "Created" {
+		return fmt.Errorf("unexpected shutdown state %s", state)
+	}
+	fmt.Printf("CAPH-VM shutdown state=%s\n", state)
+	return nil
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
