@@ -3,3 +3,6 @@ kernel-core-*.rpm filter=lfs diff=lfs merge=lfs -text
 kernel-modules-*.rpm filter=lfs diff=lfs merge=lfs -text
 kernel-modules-core-*.rpm filter=lfs diff=lfs merge=lfs -text
 kernel-modules-extra-*.rpm filter=lfs diff=lfs merge=lfs -text
+
+# Preserve the frozen migration inventory bytes.
+testdata/migration/migration-map.csv -text whitespace=cr-at-eol
