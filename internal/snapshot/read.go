@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -104,12 +105,12 @@ func ReadJournal(path string) (Journal, error) {
 }
 
 // VerifyFiles refuses traversal and symlinks, and never modifies a snapshot.
-func VerifyFiles(dir string, m Metadata) error {
+func VerifyFiles(dir string, m Metadata) (result error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	return verifyRoot(root, m)
 }
 func verifyRoot(root *os.Root, m Metadata) error {
@@ -125,12 +126,10 @@ func verifyRoot(root *os.Root, m Metadata) error {
 		}
 		stat, err := f.Stat()
 		if err != nil {
-			f.Close()
-			return err
+			return errors.Join(err, f.Close())
 		}
 		if !stat.Mode().IsRegular() {
-			f.Close()
-			return fmt.Errorf("not a regular snapshot file: %s", entry.Name)
+			return errors.Join(fmt.Errorf("not a regular snapshot file: %s", entry.Name), f.Close())
 		}
 		h := sha256.New()
 		n, copyErr := io.Copy(h, f)
@@ -180,7 +179,7 @@ func verifyRoot(root *os.Root, m Metadata) error {
 }
 
 // VerifySnapshot checks one published directory through a confined root.
-func VerifySnapshot(store, cluster, id string) error {
+func VerifySnapshot(store, cluster, id string) (result error) {
 	if id == "" || id == "." || id == ".." || filepath.Base(id) != id || cluster == "" || filepath.Base(cluster) != cluster || cluster == ".." {
 		return fmt.Errorf("invalid snapshot identity")
 	}
@@ -188,17 +187,17 @@ func VerifySnapshot(store, cluster, id string) error {
 	if err != nil {
 		return err
 	}
-	defer outer.Close()
+	defer func() { result = errors.Join(result, outer.Close()) }()
 	base, err := outer.OpenRoot(filepath.Join(cluster, "snapshots"))
 	if err != nil {
 		return err
 	}
-	defer base.Close()
+	defer func() { result = errors.Join(result, base.Close()) }()
 	root, err := base.OpenRoot(id)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	file, err := root.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
@@ -246,7 +245,7 @@ func validateNested(m Metadata) error {
 }
 
 // ReadPublished opens metadata and journal under the configured store root.
-func ReadPublished(store, cluster, id string) (Metadata, Journal, error) {
+func ReadPublished(store, cluster, id string) (metadata Metadata, journal Journal, result error) {
 	var m Metadata
 	var j Journal
 	if id == "" || filepath.Base(id) != id || id == "." || id == ".." || cluster == "" || filepath.Base(cluster) != cluster || cluster == ".." {
@@ -256,18 +255,18 @@ func ReadPublished(store, cluster, id string) (Metadata, Journal, error) {
 	if err != nil {
 		return m, j, err
 	}
-	defer outer.Close()
+	defer func() { result = errors.Join(result, outer.Close()) }()
 	root, err := outer.OpenRoot(filepath.Join(cluster, "snapshots", id))
 	if err != nil {
 		return m, j, err
 	}
-	defer root.Close()
-	read := func(name string) ([]byte, error) {
+	defer func() { result = errors.Join(result, root.Close()) }()
+	read := func(name string) (data []byte, result error) {
 		f, e := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if e != nil {
 			return nil, e
 		}
-		defer f.Close()
+		defer func() { result = errors.Join(result, f.Close()) }()
 		st, e := f.Stat()
 		if e != nil {
 			return nil, e

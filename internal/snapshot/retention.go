@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,7 +28,7 @@ type RetentionRequest struct {
 
 // PlanRetention inspects a fenced isolated store and returns candidates only;
 // it never deletes or changes current. No live source is wired to this API.
-func PlanRetention(ctx context.Context, p RetentionRequest) ([]string, error) {
+func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, result error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, fmt.Errorf("retention requires deadline")
 	}
@@ -48,7 +49,7 @@ func PlanRetention(ctx context.Context, p RetentionRequest) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	for _, n := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots")} {
 		st, e := root.Lstat(n)
 		if e != nil {
@@ -102,13 +103,13 @@ func PlanRetention(ctx context.Context, p RetentionRequest) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer dir.Close()
+	defer func() { result = errors.Join(result, dir.Close()) }()
 	f, err := dir.Open(".")
 	if err != nil {
 		return nil, err
 	}
 	entries, err := f.ReadDir(-1)
-	f.Close()
+	err = errors.Join(err, f.Close())
 	if err != nil {
 		return nil, err
 	}
@@ -131,59 +132,49 @@ func PlanRetention(ctx context.Context, p RetentionRequest) ([]string, error) {
 		}
 		file, e := snap.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if e != nil {
-			snap.Close()
-			return nil, e
+			return nil, errors.Join(e, snap.Close())
 		}
 		info, e := file.Stat()
 		if e != nil || !info.Mode().IsRegular() {
-			file.Close()
-			snap.Close()
-			return nil, fmt.Errorf("invalid metadata file")
+			return nil, errors.Join(fmt.Errorf("invalid metadata file"), e, file.Close(), snap.Close())
 		}
 		raw, e := io.ReadAll(io.LimitReader(file, (4<<20)+1))
-		file.Close()
+		e = errors.Join(e, file.Close())
 		if e != nil || len(raw) > 4<<20 {
-			snap.Close()
-			return nil, fmt.Errorf("invalid metadata size")
+			return nil, errors.Join(fmt.Errorf("invalid metadata size"), e, snap.Close())
 		}
 		var metadata Metadata
 		if e = decode(raw, &metadata); e != nil {
-			snap.Close()
-			return nil, e
+			return nil, errors.Join(e, snap.Close())
 		}
 		if metadata.SchemaVersion != 2 || metadata.ID != id || metadata.Cluster != p.Cluster || metadata.Status != "complete" {
-			snap.Close()
-			return nil, fmt.Errorf("snapshot identity or status mismatch")
+			return nil, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
 		}
 		if e = validateNested(metadata); e != nil {
-			snap.Close()
-			return nil, e
+			return nil, errors.Join(e, snap.Close())
 		}
 		if e = verifyRoot(snap, metadata); e != nil {
-			snap.Close()
-			return nil, e
+			return nil, errors.Join(e, snap.Close())
 		}
 		if e = checkPublishedFiles(snap, metadata); e != nil {
-			snap.Close()
-			return nil, e
+			return nil, errors.Join(e, snap.Close())
 		}
 		journalFile, e := snap.OpenFile(metadata.Paths.Journal, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if e != nil {
-			snap.Close()
-			return nil, e
+			return nil, errors.Join(e, snap.Close())
 		}
 		journalData, e := io.ReadAll(io.LimitReader(journalFile, (4<<20)+1))
-		journalFile.Close()
+		e = errors.Join(e, journalFile.Close())
 		if e != nil || len(journalData) > 4<<20 {
-			snap.Close()
-			return nil, fmt.Errorf("invalid snapshot journal")
+			return nil, errors.Join(fmt.Errorf("invalid snapshot journal"), e, snap.Close())
 		}
 		var journal Journal
 		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id || journal.Cluster != p.Cluster || journal.Phase != "complete" {
-			snap.Close()
-			return nil, fmt.Errorf("snapshot journal incomplete")
+			return nil, errors.Join(fmt.Errorf("snapshot journal incomplete"), e, snap.Close())
 		}
-		snap.Close()
+		if e = snap.Close(); e != nil {
+			return nil, e
+		}
 		var dependencies []struct {
 			Machine  string `json:"machine"`
 			Overlay  string `json:"overlay"`

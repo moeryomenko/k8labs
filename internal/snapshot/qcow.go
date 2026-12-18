@@ -13,12 +13,12 @@ import (
 
 // ReadBacking reads only the qcow2 header and backing filename. A non-qcow
 // file returns an empty string. Malformed or unknown qcow versions are errors.
-func ReadBacking(path string) (string, error) {
+func ReadBacking(path string) (name string, result error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { result = errors.Join(result, f.Close()) }()
 	info, err := f.Stat()
 	if err != nil {
 		return "", err
@@ -59,7 +59,7 @@ func ReadBacking(path string) (string, error) {
 	if !utf8.Valid(b) {
 		return "", fmt.Errorf("invalid qcow2 backing filename")
 	}
-	name := strings.TrimRight(string(b), "\x00")
+	name = strings.TrimRight(string(b), "\x00")
 	if strings.ContainsRune(name, 0) {
 		return "", fmt.Errorf("invalid qcow2 backing filename")
 	}
