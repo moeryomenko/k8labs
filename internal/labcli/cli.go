@@ -49,13 +49,8 @@ func Register(root *cobra.Command) {
 		if mode != "prompt" && mode != "restore" && mode != "fresh" {
 			return errors.New("invalid restore mode")
 		}
-		fresh, _ := c.Flags().GetBool("force-fresh")
-		snap, _ := c.Flags().GetString("from-snapshot")
-		if fresh && (snap != "" || mode == "restore") || snap != "" && mode == "fresh" {
-			return errors.New("contradictory restore options")
-		}
-		if snap != "" && !validSnapshot(snap) {
-			return errors.New("invalid snapshot ID")
+		if err := validateRestoreFlags(c, mode); err != nil {
+			return err
 		}
 		return original(c, args)
 	}
@@ -76,6 +71,18 @@ func Register(root *cobra.Command) {
 	shutdown.Flags().Bool("force", false, "force deletion")
 	shutdown.Flags().BoolP("yes", "y", false, "skip confirmation")
 	registerInspectionCommands(cluster, snapshot, add)
+}
+
+func validateRestoreFlags(c *cobra.Command, mode string) error {
+	fresh, _ := c.Flags().GetBool("force-fresh")
+	snap, _ := c.Flags().GetString("from-snapshot")
+	if fresh && (snap != "" || mode == "restore") || snap != "" && mode == "fresh" {
+		return errors.New("contradictory restore options")
+	}
+	if snap != "" && !validSnapshot(snap) {
+		return errors.New("invalid snapshot ID")
+	}
+	return nil
 }
 
 func addLifecycleCommand(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command {

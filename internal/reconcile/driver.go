@@ -86,16 +86,8 @@ type Driver struct {
 // deadline. Action implementations own durable intent, identity validation,
 // and postcondition recording; do not attach unguarded live writers here.
 func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
-	switch goal {
-	case Up, Down, Shutdown, Restore, Recover, FixturePrepare, FixtureRestore:
-	default:
-		return fmt.Errorf("unknown goal %q", goal)
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		return errors.New("reconciliation requires a deadline")
-	}
-	if digest == "" || d.Observe == nil || d.Lock == nil {
-		return errors.New("missing digest, observer, or lease")
+	if err := validateReconcileRun(&d, ctx, goal, digest); err != nil {
+		return err
 	}
 	selected := ""
 	ids := map[string]bool{}
@@ -188,6 +180,21 @@ func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
 			previous = &copyObs
 		}
 	}
+}
+
+func validateReconcileRun(d *Driver, ctx context.Context, goal Goal, digest string) error {
+	switch goal {
+	case Up, Down, Shutdown, Restore, Recover, FixturePrepare, FixtureRestore:
+	default:
+		return fmt.Errorf("unknown goal %q", goal)
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("reconciliation requires a deadline")
+	}
+	if digest == "" || d.Observe == nil || d.Lock == nil {
+		return errors.New("missing digest, observer, or lease")
+	}
+	return nil
 }
 
 func waitTimer(ctx context.Context, delay time.Duration) error {

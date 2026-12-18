@@ -33,12 +33,8 @@ type Executor struct {
 // guarded journaled effect. It requires a deadline and a caller-selected stable
 // operation key. Inspect is intentionally a separate read-only path.
 func (e Executor) Run(ctx context.Context, goal Goal) error {
-	if e.Adapter == nil || e.LeaseDir == "" || e.JournalPath == "" || !filepath.IsAbs(e.LeaseDir) || !filepath.IsAbs(e.JournalPath) || e.PlanDigest == "" || e.OperationKey == "" {
-		return fmt.Errorf("missing lifecycle inputs")
-	}
-	digest, err := hex.DecodeString(e.PlanDigest)
-	if err != nil || len(digest) != 32 {
-		return fmt.Errorf("invalid plan digest")
+	if err := validateLabExecutor(&e); err != nil {
+		return err
 	}
 	var rg reconcile.Goal
 	switch goal {
@@ -54,18 +50,8 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 	driver := reconcile.Driver{Lock: func(ctx context.Context) (func(), error) {
 		return ownership.Acquire(ctx, e.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: e.Owner.Installation}, {Level: ownership.Cluster, Name: e.Owner.ClusterUID}})
 	}, Observe: func(ctx context.Context, _ reconcile.Goal) (reconcile.Observation, error) {
-		records, dirty, readErr := (ownership.Store{Path: e.JournalPath}).Read()
-		if readErr != nil {
-			return reconcile.Observation{}, readErr
-		}
-		if dirty {
-			return reconcile.Observation{}, fmt.Errorf("lab journal is dirty")
-		}
-		for i := range records {
-			record := &records[i]
-			if record.State != ownership.Verified && record.Cleanup != "verified" {
-				return reconcile.Observation{}, fmt.Errorf("unfinished journal requires recovery")
-			}
+		if err := validateLabJournal(&e); err != nil {
+			return reconcile.Observation{}, err
 		}
 		o, err := e.Adapter.Observe(ctx, goal)
 		if err != nil {
@@ -157,6 +143,34 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 		}})
 	}
 	return driver.Run(ctx, rg, e.PlanDigest)
+}
+
+func validateLabJournal(e *Executor) error {
+	records, dirty, readErr := (ownership.Store{Path: e.JournalPath}).Read()
+	if readErr != nil {
+		return readErr
+	}
+	if dirty {
+		return fmt.Errorf("lab journal is dirty")
+	}
+	for i := range records {
+		record := &records[i]
+		if record.State != ownership.Verified && record.Cleanup != "verified" {
+			return fmt.Errorf("unfinished journal requires recovery")
+		}
+	}
+	return nil
+}
+
+func validateLabExecutor(e *Executor) error {
+	if e.Adapter == nil || e.LeaseDir == "" || e.JournalPath == "" || !filepath.IsAbs(e.LeaseDir) || !filepath.IsAbs(e.JournalPath) || e.PlanDigest == "" || e.OperationKey == "" {
+		return fmt.Errorf("missing lifecycle inputs")
+	}
+	digest, err := hex.DecodeString(e.PlanDigest)
+	if err != nil || len(digest) != 32 {
+		return fmt.Errorf("invalid plan digest")
+	}
+	return nil
 }
 
 func nonEmptyObject(raw json.RawMessage) bool {
