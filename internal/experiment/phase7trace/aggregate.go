@@ -53,12 +53,20 @@ func ParseAggregate(raw []byte) (Aggregate, error) {
 	if err := d.Decode(&v); err != nil {
 		return zero, err
 	}
-	if v.DurationMS == nil || v.Wakeups == nil || v.SwitchesIn == nil || v.SwitchesOut == nil || v.WaitsMeasured == nil || v.WaitsWithoutWakeup == nil || v.WaitTotalUS == nil || len(v.WaitMeanUS) == 0 || v.WaitMaxUS == nil {
+	if missingAggregateCounters(&v) {
 		return zero, errors.New("trace aggregate has missing or null fields")
 	}
 	if *v.DurationMS == 0 || *v.WaitsMeasured > *v.SwitchesIn || *v.WaitsMeasured > *v.Wakeups || *v.WaitsWithoutWakeup != *v.SwitchesIn-*v.WaitsMeasured || !oneDecimal.Match(v.WaitMeanUS) {
 		return zero, errors.New("inconsistent trace aggregate")
 	}
+	return validateWaitTotals(zero, &v)
+}
+
+func missingAggregateCounters(v *rawAggregate) bool {
+	return v.DurationMS == nil || v.Wakeups == nil || v.SwitchesIn == nil || v.SwitchesOut == nil || v.WaitsMeasured == nil || v.WaitsWithoutWakeup == nil || v.WaitTotalUS == nil || len(v.WaitMeanUS) == 0 || v.WaitMaxUS == nil
+}
+
+func validateWaitTotals(zero Aggregate, v *rawAggregate) (Aggregate, error) {
 	if *v.WaitsMeasured == 0 && (*v.WaitTotalUS != 0 || string(v.WaitMeanUS) != "0.0" || *v.WaitMaxUS != 0) {
 		return zero, errors.New("wait values without observations")
 	}

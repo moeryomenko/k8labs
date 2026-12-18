@@ -50,32 +50,8 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 				return TraceSummary{}, errors.New("invalid trace identity")
 			}
 		}
-		if _, e = strconv.ParseInt(row[7], 10, 32); e != nil {
-			return TraceSummary{}, errors.New("invalid trace priority")
-		}
-		id, _ := strconv.ParseUint(row[5], 10, 64)
-		switch row[4] {
-		case "sched_wakeup", "sched_wakeup_new":
-			if targets[id] {
-				if _, exists := pending[id]; !exists {
-					pending[id] = ts
-				}
-			}
-		case "sched_switch":
-			if targets[id] {
-				if wake, ok := pending[id]; ok {
-					out.LatencyNS = append(out.LatencyNS, ts-wake)
-					delete(pending, id)
-				} else {
-					out.UnmatchedSwitches++
-				}
-			}
-		case "sched_migrate_task":
-			if targets[id] {
-				out.Migrations++
-			}
-		default:
-			return TraceSummary{}, fmt.Errorf("unknown trace event %q", row[4])
+		if err := recordTraceEvent(targets, &out, pending, row, ts); err != nil {
+			return TraceSummary{}, err
 		}
 	}
 	out.PendingWakeups = uint64(len(pending))
@@ -83,6 +59,37 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 		return TraceSummary{}, errors.New("no paired wakeup events")
 	}
 	return out, nil
+}
+
+func recordTraceEvent(targets map[uint64]bool, out *TraceSummary, pending map[uint64]uint64, row []string, ts uint64) error {
+	if _, e := strconv.ParseInt(row[7], 10, 32); e != nil {
+		return errors.New("invalid trace priority")
+	}
+	id, _ := strconv.ParseUint(row[5], 10, 64)
+	switch row[4] {
+	case "sched_wakeup", "sched_wakeup_new":
+		if targets[id] {
+			if _, exists := pending[id]; !exists {
+				pending[id] = ts
+			}
+		}
+	case "sched_switch":
+		if targets[id] {
+			if wake, ok := pending[id]; ok {
+				out.LatencyNS = append(out.LatencyNS, ts-wake)
+				delete(pending, id)
+			} else {
+				out.UnmatchedSwitches++
+			}
+		}
+	case "sched_migrate_task":
+		if targets[id] {
+			out.Migrations++
+		}
+	default:
+		return fmt.Errorf("unknown trace event %q", row[4])
+	}
+	return nil
 }
 
 func openValidatedTrace(r io.Reader, targets map[uint64]bool, quality Quality) (*csv.Reader, error) {

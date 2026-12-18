@@ -58,24 +58,8 @@ func ParsePressure(r io.Reader) (Pressure, error) {
 			}
 			return v, nil
 		}
-		var line PressureLine
-		var err error
-		if line.Avg10, err = parseAvg("avg10"); err != nil {
+		if err := parsePressureLine(&out, fields, values, parseAvg); err != nil {
 			return Pressure{}, err
-		}
-		if line.Avg60, err = parseAvg("avg60"); err != nil {
-			return Pressure{}, err
-		}
-		if line.Avg300, err = parseAvg("avg300"); err != nil {
-			return Pressure{}, err
-		}
-		if line.TotalUsec, err = strconv.ParseUint(values["total"], 10, 64); err != nil {
-			return Pressure{}, err
-		}
-		if fields[0] == "some" {
-			out.Some = line
-		} else {
-			out.Full = &line
 		}
 	}
 	if err := s.Err(); err != nil {
@@ -85,6 +69,29 @@ func ParsePressure(r io.Reader) (Pressure, error) {
 		return Pressure{}, errors.New("missing some pressure")
 	}
 	return out, nil
+}
+
+func parsePressureLine(out *Pressure, fields []string, values map[string]string, parseAvg func(k string) (float64, error)) error {
+	var line PressureLine
+	var err error
+	if line.Avg10, err = parseAvg("avg10"); err != nil {
+		return err
+	}
+	if line.Avg60, err = parseAvg("avg60"); err != nil {
+		return err
+	}
+	if line.Avg300, err = parseAvg("avg300"); err != nil {
+		return err
+	}
+	if line.TotalUsec, err = strconv.ParseUint(values["total"], 10, 64); err != nil {
+		return err
+	}
+	if fields[0] == "some" {
+		out.Some = line
+	} else {
+		out.Full = &line
+	}
+	return nil
 }
 
 // PressureDelta rejects resets and a changed full-pressure capability.
