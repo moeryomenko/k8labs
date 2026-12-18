@@ -21,7 +21,7 @@ func TestDashboardObservedRatesAndEscaping(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := out.String()
-	for _, want := range []string{"cpu&lt;script&gt;", "98.76", "unavailable", "width:100.00%"} {
+	for _, want := range []string{"cpu&lt;script&gt;", "98.76", statusUnavailable, "width:100.00%"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q in %s", want, s)
 		}

@@ -37,7 +37,7 @@ func dashboard(dir string, out io.Writer) error {
 	groups := map[string]*group{}
 	qualification := ""
 	for _, p := range paths {
-		if filepath.Base(p) == "summary.json" {
+		if filepath.Base(p) == summaryJsonFile {
 			continue
 		}
 		raw, e := evidencefile.ReadJSON(p, 8<<20)
@@ -97,7 +97,7 @@ func dashboard(dir string, out io.Writer) error {
 	rows := make([]dashboardRow, 0, len(keys))
 	for _, k := range keys {
 		g := groups[k]
-		r := dashboardRow{Workload: g.workload, QoS: g.qos, Samples: g.count, Average: "unavailable"}
+		r := dashboardRow{Workload: g.workload, QoS: g.qos, Samples: g.count, Average: statusUnavailable}
 		if g.count > 0 {
 			avg := g.sum / float64(g.count)
 			r.Average = fmt.Sprintf("%.2f", avg)

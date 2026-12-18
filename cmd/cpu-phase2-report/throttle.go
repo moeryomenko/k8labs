@@ -80,7 +80,7 @@ func readThrottle(path string) (throttleResult, error) {
 		if e != nil {
 			return throttleResult{}, e
 		}
-		for _, key := range []string{"nr_periods", "nr_throttled", "throttled_usec"} {
+		for _, key := range []string{fieldNrPeriods, nrThrottledField, throttledUsecField} {
 			if _, ok := stat[key]; !ok {
 				return throttleResult{}, fmt.Errorf("missing counter %s", key)
 			}
@@ -91,14 +91,14 @@ func readThrottle(path string) (throttleResult, error) {
 		if i == 0 {
 			first = stat
 		} else {
-			result.Intervals = append(result.Intervals, throttleInterval{At: s.Timestamp, Seconds: at.Sub(lastTime).Seconds(), Events: stat["nr_throttled"] - last["nr_throttled"], Usec: stat["throttled_usec"] - last["throttled_usec"]})
+			result.Intervals = append(result.Intervals, throttleInterval{At: s.Timestamp, Seconds: at.Sub(lastTime).Seconds(), Events: stat[nrThrottledField] - last[nrThrottledField], Usec: stat[throttledUsecField] - last[throttledUsecField]})
 		}
 		last = stat
 		lastTime = at
 	}
-	result.Events = last["nr_throttled"] - first["nr_throttled"]
-	result.Periods = last["nr_periods"] - first["nr_periods"]
-	result.Usec = last["throttled_usec"] - first["throttled_usec"]
+	result.Events = last[nrThrottledField] - first[nrThrottledField]
+	result.Periods = last[fieldNrPeriods] - first[fieldNrPeriods]
+	result.Usec = last[throttledUsecField] - first[throttledUsecField]
 	if result.Events > result.Periods {
 		return throttleResult{}, errors.New("throttled periods exceed total")
 	}
@@ -127,7 +127,7 @@ func throttleReport(dir string, out io.Writer) error {
 	}
 	var rows []throttleResult
 	for _, p := range paths {
-		if filepath.Base(p) == "summary.json" {
+		if filepath.Base(p) == summaryJsonFile {
 			continue
 		}
 		r, e := readThrottle(p)

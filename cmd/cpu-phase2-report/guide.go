@@ -32,7 +32,7 @@ func guide(dir string, out io.Writer) error {
 	}
 	var rows []guideEvidence
 	for _, p := range paths {
-		if filepath.Base(p) == "summary.json" {
+		if filepath.Base(p) == summaryJsonFile {
 			continue
 		}
 		raw, e := evidencefile.ReadJSON(p, 8<<20)
@@ -64,7 +64,7 @@ func guide(dir string, out io.Writer) error {
 	var b strings.Builder
 	b.WriteString("# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nUNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. This guide summarizes supplied experiment inputs. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n")
 	for _, r := range rows {
-		duration, exit, rate, periods, throttled := "unavailable", "unavailable", "unavailable", "unavailable", "unavailable"
+		duration, exit, rate, periods, throttled := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
 		if r.Duration != nil {
 			if *r.Duration <= 0 {
 				return errors.New("invalid duration")
@@ -81,7 +81,7 @@ func guide(dir string, out io.Writer) error {
 			}
 			rate = fmt.Sprintf("%.2f", v)
 		}
-		baseline, final, e := snapshots(r.BaselineCgroup, r.FinalCgroup, []string{"nr_periods", "nr_throttled", "throttled_usec"})
+		baseline, final, e := snapshots(r.BaselineCgroup, r.FinalCgroup, []string{fieldNrPeriods, nrThrottledField, throttledUsecField})
 		if e != nil {
 			return e
 		}
@@ -95,7 +95,7 @@ func guide(dir string, out io.Writer) error {
 				return e
 			}
 			delta := map[string]uint64{}
-			for _, key := range []string{"nr_periods", "nr_throttled", "throttled_usec"} {
+			for _, key := range []string{fieldNrPeriods, nrThrottledField, throttledUsecField} {
 				a, aok := before[key]
 				z, zok := after[key]
 				if !aok || !zok || z < a {
@@ -103,11 +103,11 @@ func guide(dir string, out io.Writer) error {
 				}
 				delta[key] = z - a
 			}
-			if delta["nr_throttled"] > delta["nr_periods"] {
+			if delta[nrThrottledField] > delta[fieldNrPeriods] {
 				return errors.New("throttled periods exceed total")
 			}
-			periods = fmt.Sprintf("%d/%d", delta["nr_throttled"], delta["nr_periods"])
-			throttled = fmt.Sprintf("%.3f", float64(delta["throttled_usec"])/1e6)
+			periods = fmt.Sprintf("%d/%d", delta[nrThrottledField], delta[fieldNrPeriods])
+			throttled = fmt.Sprintf("%.3f", float64(delta[throttledUsecField])/1e6)
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", md(r.ID), md(r.Workload), md(r.QoS), duration, exit, rate, periods, throttled)
 	}

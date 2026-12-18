@@ -44,7 +44,7 @@ func report(dir string, out io.Writer) error {
 	}
 	rows := make([]evidence, 0, len(paths))
 	for _, path := range paths {
-		if filepath.Base(path) == "summary.json" {
+		if filepath.Base(path) == summaryJsonFile {
 			continue
 		}
 		raw, e := evidencefile.ReadJSON(path, 8<<20)
@@ -130,7 +130,7 @@ func report(dir string, out io.Writer) error {
 		}
 		if len(r.Cgroup) > 0 {
 			fmt.Fprintln(&b, "  CFS stats:")
-			for _, k := range []string{"nr_periods", "nr_throttled", "throttled_time"} {
+			for _, k := range []string{fieldNrPeriods, nrThrottledField, "throttled_time"} {
 				if v, ok := r.Cgroup[k]; ok {
 					fmt.Fprintf(&b, "    %s: %v\n", k, v)
 				}

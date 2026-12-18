@@ -47,7 +47,7 @@ func TestGuideEscapesEvidenceAndRejectsOneSided(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := out.String()
-	for _, want := range []string{`&lt;script&gt;&amp;`, `\[click\]\(https://bad.invalid\)`, `unavailable`} {
+	for _, want := range []string{`&lt;script&gt;&amp;`, `\[click\]\(https://bad.invalid\)`, statusUnavailable} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q in %s", want, s)
 		}

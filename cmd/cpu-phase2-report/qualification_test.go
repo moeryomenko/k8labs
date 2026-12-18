@@ -15,7 +15,7 @@ func TestAllReportsLabelUnqualifiedInputs(t *testing.T) {
 	if err := os.WriteFile(path, []byte(row), 0600); err != nil {
 		t.Fatal(err)
 	}
-	summary := filepath.Join(dir, "summary.json")
+	summary := filepath.Join(dir, summaryJsonFile)
 	if err := os.WriteFile(summary, []byte("["+row+"]"), 0600); err != nil {
 		t.Fatal(err)
 	}

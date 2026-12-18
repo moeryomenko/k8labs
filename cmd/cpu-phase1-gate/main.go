@@ -77,7 +77,7 @@ func (r *result) add(name string, ok bool, detail string) {
 }
 func envGate(e environment) result {
 	r := result{Scope: "offline supplied observation", Passed: true, Checks: []check{}}
-	r.add("identity", e.Node != "" && e.Node != "unknown" && e.Kernel != "" && e.Kernel != "unknown" && e.Boot != "" && e.Boot != "unknown", "node, kernel and boot identity")
+	r.add("identity", e.Node != "" && e.Node != statusUnknown && e.Kernel != "" && e.Kernel != statusUnknown && e.Boot != "" && e.Boot != statusUnknown, "node, kernel and boot identity")
 	seen := map[int]bool{}
 	valid := len(e.KernelMode.Online) > 0 && e.KernelMode.Max > 0
 	for _, cpu := range e.KernelMode.Online {

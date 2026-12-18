@@ -165,7 +165,7 @@ func quickReport(path string, out io.Writer) error {
 		if row.Qualification != "" {
 			fmt.Fprintf(&b, "  Input qualification: %s\n", row.Qualification)
 		}
-		baseline, final, e := snapshots(row.Baseline, row.Final, []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"})
+		baseline, final, e := snapshots(row.Baseline, row.Final, []string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField})
 		if e != nil {
 			return e
 		}
@@ -182,7 +182,7 @@ func quickReport(path string, out io.Writer) error {
 			return e
 		}
 		delta := map[string]uint64{}
-		for _, key := range []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"} {
+		for _, key := range []string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField} {
 			a, aok := before[key]
 			z, zok := after[key]
 			if !aok || !zok || z < a {
@@ -190,16 +190,16 @@ func quickReport(path string, out io.Writer) error {
 			}
 			delta[key] = z - a
 		}
-		if delta["nr_throttled"] > delta["nr_periods"] {
+		if delta[nrThrottledField] > delta[fieldNrPeriods] {
 			return errors.New("throttled periods exceed total periods")
 		}
 		used := float64(delta["usage_usec"]) / 1e6
-		throttled := float64(delta["throttled_usec"]) / 1e6
+		throttled := float64(delta[throttledUsecField]) / 1e6
 		fmt.Fprintf(&b, "  CPU Used: %.1fs (%.2fx vCPU equivalent)\n  Throttled: %.1fs\n", used, used/row.Duration, throttled)
-		if delta["nr_periods"] == 0 {
+		if delta[fieldNrPeriods] == 0 {
 			fmt.Fprintln(&b, "  Throttle ratio: unavailable (no periods)")
 		} else {
-			fmt.Fprintf(&b, "  Throttle Events: %d/%d periods (%.1f%%)\n", delta["nr_throttled"], delta["nr_periods"], 100*float64(delta["nr_throttled"])/float64(delta["nr_periods"]))
+			fmt.Fprintf(&b, "  Throttle Events: %d/%d periods (%.1f%%)\n", delta[nrThrottledField], delta[fieldNrPeriods], 100*float64(delta[nrThrottledField])/float64(delta[fieldNrPeriods]))
 		}
 		quota, period, e := parseCPUMax(final.CPUMax)
 		if e != nil {
