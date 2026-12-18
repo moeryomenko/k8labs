@@ -30,7 +30,7 @@ type CgroupAttacher struct {
 	Parents     map[string]string
 }
 
-func (a CgroupAttacher) openGroup(ctx context.Context, group string) (int, int, error) {
+func (a CgroupAttacher) openGroup(ctx context.Context, group string) (parentFD, groupFD int, resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return -1, -1, err
 	}
@@ -45,6 +45,10 @@ func (a CgroupAttacher) openGroup(ctx context.Context, group string) (int, int, 
 	if err != nil {
 		return -1, -1, err
 	}
+	return openGroupAncestry(a, ctx, group, root)
+}
+
+func openGroupAncestry(a CgroupAttacher, ctx context.Context, group string, root int) (parentFD, groupFD int, openErr error) {
 	chain := []string{}
 	seen := map[string]bool{group: true}
 	for p := a.Parents[group]; p != ""; p = a.Parents[p] {
@@ -56,7 +60,7 @@ func (a CgroupAttacher) openGroup(ctx context.Context, group string) (int, int, 
 		chain = append(chain, p)
 	}
 	for i := len(chain) - 1; i >= 0; i-- {
-		if err = a.VerifyScope(ctx, a.Root, chain[i]); err != nil {
+		if err := a.VerifyScope(ctx, a.Root, chain[i]); err != nil {
 			_ = unix.Close(root)
 			return -1, -1, err
 		}
@@ -76,7 +80,7 @@ func (a CgroupAttacher) openGroup(ctx context.Context, group string) (int, int, 
 }
 
 func (a CgroupAttacher) check(ctx context.Context, group string) error {
-	if nilValue(a.Session.Env) || !token.MatchString(a.Session.BootID) {
+	if invalidAttacherSession(a) {
 		return errors.New("missing cgroup identity")
 	}
 	if a.VerifyScope == nil {
@@ -92,7 +96,7 @@ func (a CgroupAttacher) check(ctx context.Context, group string) error {
 	if err != nil {
 		return err
 	}
-	if err = a.Session.Owner.Match(v.Owner); err != nil {
+	if err := a.Session.Owner.Match(v.Owner); err != nil {
 		return err
 	}
 	if v.BootID != a.Session.BootID {
@@ -103,6 +107,10 @@ func (a CgroupAttacher) check(ctx context.Context, group string) error {
 		return errors.New("owned cgroup is not present")
 	}
 	return nil
+}
+
+func invalidAttacherSession(a CgroupAttacher) bool {
+	return nilValue(a.Session.Env) || !token.MatchString(a.Session.BootID)
 }
 
 // Attach verifies the process boot and start identity before and after the
@@ -120,7 +128,7 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	if err != nil || resolved != a.Root {
 		return errors.New("noncanonical cgroup root")
 	}
-	if err = a.check(ctx, group); err != nil {
+	if err := a.check(ctx, group); err != nil {
 		return err
 	}
 	id, err := guest.ObserveProcess(pid)
@@ -137,11 +145,11 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	defer func() { _ = unix.Close(root) }()
 	defer func() { _ = unix.Close(dir) }()
 	var opened unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return err
 	}
 	var current unix.Stat_t
-	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR {
@@ -159,14 +167,14 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	if err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	again, err := guest.ObserveProcess(pid)
 	if err != nil || again != id {
 		return errors.New("process identity changed during attachment")
 	}
-	if err = a.check(ctx, group); err != nil {
+	if err := a.check(ctx, group); err != nil {
 		return err
 	}
 	fd, err = unix.Openat(dir, "cgroup.procs", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
@@ -206,7 +214,7 @@ func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.
 	if err != nil || resolved != a.Root {
 		return nil, errors.New("noncanonical cgroup root")
 	}
-	if err = a.check(ctx, group); err != nil {
+	if err := a.check(ctx, group); err != nil {
 		return nil, err
 	}
 	root, dir, err := a.openGroup(ctx, group)
@@ -216,10 +224,10 @@ func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.
 	defer func() { _ = unix.Close(root) }()
 	defer func() { _ = unix.Close(dir) }()
 	var opened, current unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return nil, err
 	}
-	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return nil, err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR {
@@ -244,10 +252,10 @@ func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.
 	if err != nil {
 		return nil, err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err = a.check(ctx, group); err != nil {
+	if err := a.check(ctx, group); err != nil {
 		return nil, err
 	}
 	return counters, nil
@@ -259,6 +267,11 @@ func (a CgroupAttacher) ReadConfig(ctx context.Context, group string) (tuning.Gr
 	if err := a.check(ctx, group); err != nil {
 		return zero, err
 	}
+	return readVerifiedCgroupConfig(a, ctx, group)
+}
+
+func readVerifiedCgroupConfig(a CgroupAttacher, ctx context.Context, group string) (tuning.GroupConfig, error) {
+	var zero tuning.GroupConfig
 	root, dir, err := a.openGroup(ctx, group)
 	if err != nil {
 		return zero, err
@@ -266,10 +279,10 @@ func (a CgroupAttacher) ReadConfig(ctx context.Context, group string) (tuning.Gr
 	defer func() { _ = unix.Close(root) }()
 	defer func() { _ = unix.Close(dir) }()
 	var opened, current unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return zero, err
 	}
-	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return zero, err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
@@ -279,10 +292,10 @@ func (a CgroupAttacher) ReadConfig(ctx context.Context, group string) (tuning.Gr
 	if err != nil {
 		return zero, err
 	}
-	if err = a.check(ctx, group); err != nil {
+	if err := a.check(ctx, group); err != nil {
 		return zero, err
 	}
-	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return zero, err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
@@ -306,6 +319,27 @@ func (a CgroupAttacher) GroupEmpty(ctx context.Context, group string) (bool, err
 	if err != nil {
 		return false, err
 	}
+	populated, populatedErr := parsePopulatedEvent(text)
+	if populatedErr != nil {
+		return false, populatedErr
+	}
+	if err := a.check(ctx, group); err != nil {
+		return false, err
+	}
+	var opened, current unix.Stat_t
+	if err := unix.Fstat(dir, &opened); err != nil {
+		return false, err
+	}
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return false, err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return false, errors.New("cgroup changed during empty check")
+	}
+	return !populated, nil
+}
+
+func parsePopulatedEvent(text string) (bool, error) {
 	found := false
 	populated := false
 	for _, line := range strings.Split(text, "\n") {
@@ -321,20 +355,7 @@ func (a CgroupAttacher) GroupEmpty(ctx context.Context, group string) (bool, err
 	if !found {
 		return false, errors.New("missing populated event")
 	}
-	if err = a.check(ctx, group); err != nil {
-		return false, err
-	}
-	var opened, current unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
-		return false, err
-	}
-	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return false, err
-	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino {
-		return false, errors.New("cgroup changed during empty check")
-	}
-	return !populated, nil
+	return populated, nil
 }
 
 // FenceGroup kills the entire owned subtree, then waits for a verified empty observation.
@@ -352,21 +373,25 @@ func (a CgroupAttacher) FenceGroup(ctx context.Context, group string) error {
 	defer func() { _ = unix.Close(root) }()
 	defer func() { _ = unix.Close(dir) }()
 	var opened, current unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return err
 	}
-	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
 		return errors.New("cgroup changed before fence")
 	}
-	if err = a.check(ctx, group); err != nil {
+	if err := a.check(ctx, group); err != nil {
 		return err
 	}
-	if err = writeController(dir, "cgroup.kill", "1"); err != nil {
+	if err := writeController(dir, "cgroup.kill", "1"); err != nil {
 		return err
 	}
+	return waitForEmptyGroup(a, ctx, group)
+}
+
+func waitForEmptyGroup(a CgroupAttacher, ctx context.Context, group string) error {
 	for {
 		empty, err := a.GroupEmpty(ctx, group)
 		if err != nil {

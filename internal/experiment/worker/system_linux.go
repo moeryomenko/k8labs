@@ -31,21 +31,21 @@ func (s LinuxSystemSource) check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.Identity == nil || s.Verify == nil || s.ExpectedBoot == "" || !filepath.IsAbs(s.Root) || filepath.Clean(s.Root) != s.Root {
+	if invalidSystemSource(s) {
 		return errors.New("invalid system scope")
 	}
 	resolved, err := filepath.EvalSymlinks(s.Root)
 	if err != nil || resolved != s.Root {
 		return errors.New("noncanonical system root")
 	}
-	if err = s.Verify(ctx, s.Root); err != nil {
+	if err := s.Verify(ctx, s.Root); err != nil {
 		return err
 	}
 	owner, boot, err := s.Identity(ctx)
 	if err != nil {
 		return err
 	}
-	if err = s.ExpectedOwner.Match(owner); err != nil {
+	if err := s.ExpectedOwner.Match(owner); err != nil {
 		return err
 	}
 	if boot != s.ExpectedBoot {
@@ -53,8 +53,12 @@ func (s LinuxSystemSource) check(ctx context.Context) error {
 	}
 	return nil
 }
+
+func invalidSystemSource(s LinuxSystemSource) bool {
+	return s.Identity == nil || s.Verify == nil || s.ExpectedBoot == "" || !filepath.IsAbs(s.Root) || filepath.Clean(s.Root) != s.Root
+}
 func systemRead(root int, path string, limit int64) ([]byte, error) {
-	if path == "" || filepath.IsAbs(path) || filepath.Clean(path) != path || path == ".." || strings.HasPrefix(path, "../") {
+	if invalidSystemPath(path) {
 		return nil, errors.New("invalid system path")
 	}
 	fd, err := unix.Openat2(root, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
@@ -79,6 +83,10 @@ func systemRead(root int, path string, limit int64) ([]byte, error) {
 	}
 	return data, nil
 }
+
+func invalidSystemPath(path string) bool {
+	return path == "" || filepath.IsAbs(path) || filepath.Clean(path) != path || path == ".." || strings.HasPrefix(path, "../")
+}
 func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error) {
 	var result SystemSnapshot
 	if err := s.check(ctx); err != nil {
@@ -90,10 +98,10 @@ func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error)
 	}
 	defer func() { _ = unix.Close(fd) }()
 	var opened, current unix.Stat_t
-	if err = unix.Fstat(fd, &opened); err != nil {
+	if err := unix.Fstat(fd, &opened); err != nil {
 		return result, err
 	}
-	if err = unix.Lstat(s.Root, &current); err != nil {
+	if err := unix.Lstat(s.Root, &current); err != nil {
 		return result, err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
@@ -127,10 +135,10 @@ func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error)
 			return result, err
 		}
 	}
-	if err = s.check(ctx); err != nil {
+	if err := s.check(ctx); err != nil {
 		return result, err
 	}
-	if err = unix.Lstat(s.Root, &current); err != nil {
+	if err := unix.Lstat(s.Root, &current); err != nil {
 		return result, err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {

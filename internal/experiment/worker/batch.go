@@ -106,7 +106,8 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 	}
 	workloadGroups := make([]string, 0, len(b.Workloads))
 	outputs := map[string]bool{}
-	for _, w := range b.Workloads {
+	for i := range b.Workloads {
+		w := &b.Workloads[i]
 		if !b.Backend.Allows(w.Kind) {
 			return report, errors.New("workload unsupported by backend")
 		}
@@ -177,7 +178,8 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 		before := map[string]tuning.CPUStat{}
 		var schedulerBefore *SchedulerCounters
 		var schedulerProcess SchedulerCounterProcess
-		for i, workload := range b.Workloads {
+		for i := range b.Workloads {
+			workload := &b.Workloads[i]
 			if workload.Kind != workloadPingpong || counters == nil {
 				continue
 			}

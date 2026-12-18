@@ -62,25 +62,9 @@ func (s *SystemSampler) read(ctx context.Context) (timedSnapshot, error) {
 	return timedSnapshot{at: time.Now(), value: v}, nil
 }
 func (s *SystemSampler) Start(ctx context.Context) error {
-	if _, ok := ctx.Deadline(); !ok {
-		return errors.New("sampler requires deadline")
-	}
-	if nilValue(s.Source) || s.Interval < 10*time.Millisecond || s.Interval > time.Second {
-		return errors.New("invalid sampler")
-	}
-	s.mu.Lock()
-	if s.started {
-		s.mu.Unlock()
-		return errors.New("sampler already started")
-	}
-	s.started = true
-	s.mu.Unlock()
-	first, err := s.read(ctx)
-	if err != nil {
-		s.mu.Lock()
-		s.started = false
-		s.mu.Unlock()
-		return err
+	first, firstErr := beginSampling(s, ctx)
+	if firstErr != nil {
+		return firstErr
 	}
 	sampleCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
@@ -116,6 +100,30 @@ func (s *SystemSampler) Start(ctx context.Context) error {
 		}
 	}()
 	return nil
+}
+
+func beginSampling(s *SystemSampler, ctx context.Context) (timedSnapshot, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return timedSnapshot{}, errors.New("sampler requires deadline")
+	}
+	if nilValue(s.Source) || s.Interval < 10*time.Millisecond || s.Interval > time.Second {
+		return timedSnapshot{}, errors.New("invalid sampler")
+	}
+	s.mu.Lock()
+	if s.started {
+		s.mu.Unlock()
+		return timedSnapshot{}, errors.New("sampler already started")
+	}
+	s.started = true
+	s.mu.Unlock()
+	first, err := s.read(ctx)
+	if err != nil {
+		s.mu.Lock()
+		s.started = false
+		s.mu.Unlock()
+		return timedSnapshot{}, err
+	}
+	return first, nil
 }
 func (s *SystemSampler) join(ctx context.Context) error {
 	s.mu.Lock()

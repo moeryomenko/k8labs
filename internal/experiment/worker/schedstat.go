@@ -27,7 +27,7 @@ func ParseSchedulerCounters(r io.Reader) (SchedulerCounters, error) {
 		}
 		key, val, ok := strings.Cut(line, ":")
 		key = strings.TrimSpace(key)
-		if !ok || (key != "se.nr_migrations" && key != "nr_migrations_cpu_non_preferred") {
+		if isUnrecognizedSchedulerCounter(key, ok) {
 			continue
 		}
 		if seen[key] {
@@ -51,6 +51,10 @@ func ParseSchedulerCounters(r io.Reader) (SchedulerCounters, error) {
 		return out, errors.New("required scheduler counter missing")
 	}
 	return out, nil
+}
+
+func isUnrecognizedSchedulerCounter(key string, ok bool) bool {
+	return !ok || (key != "se.nr_migrations" && key != "nr_migrations_cpu_non_preferred")
 }
 
 func SchedulerDelta(before, after SchedulerCounters) (SchedulerCounters, error) {

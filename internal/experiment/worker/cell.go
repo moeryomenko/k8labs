@@ -50,7 +50,7 @@ func privateDir(path string) error {
 		return err
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.IsDir() || info.Mode().Perm()&0077 != 0 || stat.Uid != uint32(os.Geteuid()) {
+	if !ok || !info.IsDir() || info.Mode().Perm()&0o077 != 0 || int64(stat.Uid) != int64(os.Geteuid()) {
 		return errors.New("directory must be private and owned")
 	}
 	return nil
@@ -75,13 +75,13 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("cell requires a deadline")
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if dispatch == nil || nilValue(c.Session.Env) || !token.MatchString(c.Session.BootID) || !token.MatchString(c.Node) || !token.MatchString(c.RunID) || !token.MatchString(c.ID) || !token.MatchString(c.Group) || !filepath.IsAbs(c.Session.Store.Path) || filepath.Clean(c.Session.Store.Path) != c.Session.Store.Path || c.CleanupTimeout <= 0 || c.CleanupTimeout > time.Minute {
 		return errors.New("invalid cell configuration")
 	}
-	if err = c.Session.Owner.Validate(); err != nil {
+	if err := c.Session.Owner.Validate(); err != nil {
 		return err
 	}
 	for _, dir := range []string{c.LeaseDir, c.MarkerDir, filepath.Dir(c.Session.Store.Path)} {
@@ -91,7 +91,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	}
 	if info, e := os.Lstat(c.Session.Store.Path); e == nil {
 		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || stat.Uid != uint32(os.Geteuid()) {
+		if !ok || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || int64(stat.Uid) != int64(os.Geteuid()) {
 			return errors.New("invalid journal file")
 		}
 	} else if !errors.Is(e, os.ErrNotExist) {
@@ -130,7 +130,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 		if e != nil {
 			return e
 		}
-		if e = tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); e != nil {
+		if e := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); e != nil {
 			return e
 		}
 	}
@@ -139,7 +139,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 		if e != nil {
 			return e
 		}
-		if e = tuning.Validate(tuning.Resource{Kind: tuning.Governor}, data); e != nil {
+		if e := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, data); e != nil {
 			return e
 		}
 	}
@@ -161,7 +161,8 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if dirty {
 		return errors.New("journal is dirty")
 	}
-	for _, record := range records {
+	for recordIndex := range records {
+		record := &records[recordIndex]
 		if record.Cleanup != "verified" {
 			return errors.New("journal has unresolved work")
 		}
@@ -171,7 +172,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 		if e != nil {
 			return e
 		}
-		if e = c.Session.Owner.Match(o.Owner); e != nil {
+		if e := c.Session.Owner.Match(o.Owner); e != nil {
 			return e
 		}
 		if o.BootID != c.Session.BootID {
@@ -187,7 +188,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 		if e != nil {
 			return e
 		}
-		if e = c.Session.Owner.Match(o.Owner); e != nil {
+		if e := c.Session.Owner.Match(o.Owner); e != nil {
 			return e
 		}
 		if o.BootID != c.Session.BootID {
@@ -209,11 +210,11 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = c.Session.Apply(ctx, c.ID+"/mode", tuning.Resource{Kind: tuning.Mode}, mode); err != nil {
+	if err := c.Session.Apply(ctx, c.ID+"/mode", tuning.Resource{Kind: tuning.Mode}, mode); err != nil {
 		return err
 	}
 	for _, group := range groups {
-		if err = c.Session.Apply(ctx, c.ID+"/group/"+group, tuning.Resource{Kind: tuning.Cgroup, Name: group}, json.RawMessage(`"present"`)); err != nil {
+		if err := c.Session.Apply(ctx, c.ID+"/group/"+group, tuning.Resource{Kind: tuning.Cgroup, Name: group}, json.RawMessage(`"present"`)); err != nil {
 			return err
 		}
 		if config, ok := c.Configs[group]; ok {
@@ -221,7 +222,7 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 			if e != nil {
 				return e
 			}
-			if err = c.Session.Apply(ctx, c.ID+"/config/"+group, tuning.Resource{Kind: tuning.CgroupConfig, Name: group}, data); err != nil {
+			if err := c.Session.Apply(ctx, c.ID+"/config/"+group, tuning.Resource{Kind: tuning.CgroupConfig, Name: group}, data); err != nil {
 				return err
 			}
 		}
@@ -231,18 +232,18 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 		if e != nil {
 			return e
 		}
-		if err = c.Session.Apply(ctx, c.ID+"/governor", tuning.Resource{Kind: tuning.Governor}, data); err != nil {
+		if err := c.Session.Apply(ctx, c.ID+"/governor", tuning.Resource{Kind: tuning.Governor}, data); err != nil {
 			return err
 		}
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	descriptor, err := json.Marshal(map[string]string{"run_id": c.RunID, "cell_id": c.ID, "boot_id": c.Session.BootID})
 	if err != nil {
 		return err
 	}
-	if err = ownership.StartMeasurement(marker, descriptor); err != nil {
+	if err := ownership.StartMeasurement(marker, descriptor); err != nil {
 		return err
 	}
 	return dispatch(ctx, c.ID)

@@ -49,16 +49,20 @@ func (g ScopedGovernorDriver) Read(ctx context.Context) (tuning.GovernorConfig, 
 	if err != nil {
 		return zero, err
 	}
-	if err = tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
+	if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
 		return zero, err
 	}
-	if !value.Loaded && (value.IntervalMS != 0 || value.High != 0 || value.Low != 0) {
+	if inconsistentLoadState(value) {
 		return zero, errors.New("unloaded governor has parameters")
 	}
-	if err = g.Verify(ctx); err != nil {
+	if err := g.Verify(ctx); err != nil {
 		return zero, err
 	}
 	return value, nil
+}
+
+func inconsistentLoadState(value tuning.GovernorConfig) bool {
+	return !value.Loaded && (value.IntervalMS != 0 || value.High != 0 || value.Low != 0)
 }
 func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.GovernorConfig, key string) error {
 	if key == "" {
@@ -68,7 +72,7 @@ func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.G
 	if err != nil {
 		return err
 	}
-	if err = tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
+	if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
 		return err
 	}
 	if !after.Loaded && (after.IntervalMS != 0 || after.High != 0 || after.Low != 0) {
@@ -85,10 +89,10 @@ func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.G
 		return nil
 	}
 	if current.Loaded {
-		if err = g.Verify(ctx); err != nil {
+		if err := g.Verify(ctx); err != nil {
 			return err
 		}
-		if err = g.Module.Unload(ctx, key+"/unload"); err != nil {
+		if err := g.Module.Unload(ctx, key+"/unload"); err != nil {
 			return err
 		}
 		current, err = g.Read(ctx)
@@ -100,10 +104,10 @@ func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.G
 		}
 	}
 	if after.Loaded {
-		if err = g.Verify(ctx); err != nil {
+		if err := g.Verify(ctx); err != nil {
 			return err
 		}
-		if err = g.Module.Load(ctx, after, key+"/load"); err != nil {
+		if err := g.Module.Load(ctx, after, key+"/load"); err != nil {
 			return err
 		}
 	}
@@ -130,6 +134,10 @@ func (g GovernorEnvironment) Inspect(ctx context.Context, r tuning.Resource) (tu
 		}
 		return g.Base.Inspect(ctx, r)
 	}
+	return inspectGovernor(g, ctx)
+}
+
+func inspectGovernor(g GovernorEnvironment, ctx context.Context) (tuning.Observed, error) {
 	if err := ctx.Err(); err != nil {
 		return tuning.Observed{}, err
 	}
@@ -167,6 +175,10 @@ func (g GovernorEnvironment) Write(ctx context.Context, r tuning.Resource, old, 
 	if err := tuning.Validate(r, next); err != nil {
 		return err
 	}
+	return writeGovernor(g, ctx, r, old, next, key)
+}
+
+func writeGovernor(g GovernorEnvironment, ctx context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
 	obs, err := g.Inspect(ctx, r)
 	if err != nil {
 		return err
@@ -175,7 +187,7 @@ func (g GovernorEnvironment) Write(ctx context.Context, r tuning.Resource, old, 
 	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil || json.Unmarshal(obs.Value, &current) != nil || before != current {
 		return errors.New("governor precondition changed")
 	}
-	if err = g.Driver.Switch(ctx, before, after, key); err != nil {
+	if err := g.Driver.Switch(ctx, before, after, key); err != nil {
 		return err
 	}
 	obs, err = g.Inspect(ctx, r)

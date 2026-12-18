@@ -65,6 +65,10 @@ func (g GroupEnvironment) Inspect(ctx context.Context, r tuning.Resource) (tunin
 	if err != nil {
 		return tuning.Observed{}, err
 	}
+	return inspectGroupConfiguration(g, ctx, r, owner, boot, present)
+}
+
+func inspectGroupConfiguration(g GroupEnvironment, ctx context.Context, r tuning.Resource, owner ownership.Identity, boot string, present bool) (tuning.Observed, error) {
 	if r.Kind == tuning.CgroupConfig {
 		if !present || nilValue(g.ConfigFS) {
 			return tuning.Observed{}, errors.New("group configuration unavailable")
@@ -112,7 +116,7 @@ func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, nex
 		if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil || json.Unmarshal(observed.Value, &current) != nil || current != before {
 			return errors.New("group configuration precondition changed")
 		}
-		if err = g.ConfigFS.WriteConfig(ctx, r.Name, before, after, key); err != nil {
+		if err := g.ConfigFS.WriteConfig(ctx, r.Name, before, after, key); err != nil {
 			return err
 		}
 		observed, err = g.Inspect(ctx, r)
@@ -178,7 +182,7 @@ func (g LinuxGroupFS) open(ctx context.Context, name string) (int, error) {
 	if err != nil || resolved != g.Root {
 		return -1, errors.New("noncanonical cgroup root")
 	}
-	if err = g.Verify(ctx, g.Root, name); err != nil {
+	if err := g.Verify(ctx, g.Root, name); err != nil {
 		return -1, err
 	}
 	fd, err := unix.Open(g.Root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
@@ -186,10 +190,14 @@ func (g LinuxGroupFS) open(ctx context.Context, name string) (int, error) {
 		return -1, err
 	}
 	var stat unix.Statfs_t
-	if err = unix.Fstatfs(fd, &stat); err != nil || uint64(stat.Type) != uint64(unix.CGROUP2_SUPER_MAGIC) {
+	if err = unix.Fstatfs(fd, &stat); err != nil || stat.Type != unix.CGROUP2_SUPER_MAGIC {
 		_ = unix.Close(fd)
 		return -1, errors.New("root is not cgroup v2")
 	}
+	return openGroupAncestors(g, ctx, name, fd)
+}
+
+func openGroupAncestors(g LinuxGroupFS, ctx context.Context, name string, fd int) (int, error) {
 	chain := []string{}
 	seen := map[string]bool{name: true}
 	for p := g.Parents[name]; p != ""; p = g.Parents[p] {
@@ -202,7 +210,7 @@ func (g LinuxGroupFS) open(ctx context.Context, name string) (int, error) {
 	}
 	for i := len(chain) - 1; i >= 0; i-- {
 		parent := chain[i]
-		if err = g.Verify(ctx, g.Root, parent); err != nil {
+		if err := g.Verify(ctx, g.Root, parent); err != nil {
 			_ = unix.Close(fd)
 			return -1, err
 		}
@@ -246,7 +254,7 @@ func (g LinuxGroupFS) Create(ctx context.Context, name string) error {
 		return err
 	}
 	defer func() { _ = unix.Close(root) }()
-	if err = unix.Mkdirat(root, name, 0755); err != nil {
+	if err := unix.Mkdirat(root, name, 0o755); err != nil {
 		return err
 	}
 	return ctx.Err()
@@ -274,17 +282,14 @@ func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if len(raw) > 1<<20 || strings.TrimSpace(string(raw)) != "" {
-		return errors.New("cgroup is not empty")
-	}
-	if err = ctx.Err(); err != nil {
+	if err := validateEmptyCgroup(ctx, raw); err != nil {
 		return err
 	}
 	var opened, current unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return err
 	}
-	if err = unix.Fstatat(root, name, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(root, name, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
@@ -292,6 +297,16 @@ func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 	}
 	if err = unix.Unlinkat(root, name, unix.AT_REMOVEDIR); err != nil {
 		return fmt.Errorf("remove cgroup: %w", err)
+	}
+	return nil
+}
+
+func validateEmptyCgroup(ctx context.Context, raw []byte) error {
+	if len(raw) > 1<<20 || strings.TrimSpace(string(raw)) != "" {
+		return errors.New("cgroup is not empty")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -355,12 +370,12 @@ func configAt(dir int) (tuning.GroupConfig, error) {
 	if err != nil {
 		return c, err
 	}
-	if err = tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: "config"}, data); err != nil {
+	if err := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: "config"}, data); err != nil {
 		return c, err
 	}
 	return c, nil
 }
-func (g LinuxGroupFS) configDir(ctx context.Context, name string) (int, int, error) {
+func (g LinuxGroupFS) configDir(ctx context.Context, name string) (parentFD, groupFD int, resultErr error) {
 	parent, err := g.open(ctx, name)
 	if err != nil {
 		return -1, -1, err
@@ -383,14 +398,14 @@ func (g LinuxGroupFS) ReadConfig(ctx context.Context, name string) (tuning.Group
 	if err != nil {
 		return tuning.GroupConfig{}, err
 	}
-	if err = g.Verify(ctx, g.Root, name); err != nil {
+	if err := g.Verify(ctx, g.Root, name); err != nil {
 		return tuning.GroupConfig{}, err
 	}
 	var opened, current unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return tuning.GroupConfig{}, err
 	}
-	if err = unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return tuning.GroupConfig{}, err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
@@ -406,7 +421,7 @@ func (g LinuxGroupFS) WriteConfig(ctx context.Context, name string, before, afte
 	if err != nil {
 		return err
 	}
-	if err = tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); err != nil {
+	if err := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); err != nil {
 		return err
 	}
 	parent, dir, err := g.configDir(ctx, name)
@@ -428,38 +443,17 @@ func (g LinuxGroupFS) WriteConfig(ctx context.Context, name string, before, afte
 		}
 		return writeController(dir, file, value)
 	}
-	if before.CPUSet != after.CPUSet {
-		if err = write("cpuset.cpus", after.CPUSet); err != nil {
-			return err
-		}
+	if err := writeChangedCgroupSettings(before, after, write); err != nil {
+		return err
 	}
-	if before.Weight != after.Weight {
-		if err = write("cpu.weight", strconv.Itoa(after.Weight)); err != nil {
-			return err
-		}
-	}
-	if before.CPUMax != after.CPUMax {
-		if err = write("cpu.max", after.CPUMax); err != nil {
-			return err
-		}
-	}
-	if before.Subtree != after.Subtree {
-		value := "-cpu"
-		if after.Subtree {
-			value = "+cpu"
-		}
-		if err = write("cgroup.subtree_control", value); err != nil {
-			return err
-		}
-	}
-	if err = g.Verify(ctx, g.Root, name); err != nil {
+	if err := g.Verify(ctx, g.Root, name); err != nil {
 		return err
 	}
 	var opened, currentStat unix.Stat_t
-	if err = unix.Fstat(dir, &opened); err != nil {
+	if err := unix.Fstat(dir, &opened); err != nil {
 		return err
 	}
-	if err = unix.Fstatat(parent, name, &currentStat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(parent, name, &currentStat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
 	if opened.Dev != currentStat.Dev || opened.Ino != currentStat.Ino {
@@ -471,6 +465,34 @@ func (g LinuxGroupFS) WriteConfig(ctx context.Context, name string, before, afte
 	}
 	if current != after {
 		return errors.New("controller readback mismatch")
+	}
+	return nil
+}
+
+func writeChangedCgroupSettings(before, after tuning.GroupConfig, write func(file string, value string) error) error {
+	if before.CPUSet != after.CPUSet {
+		if err := write("cpuset.cpus", after.CPUSet); err != nil {
+			return err
+		}
+	}
+	if before.Weight != after.Weight {
+		if err := write("cpu.weight", strconv.Itoa(after.Weight)); err != nil {
+			return err
+		}
+	}
+	if before.CPUMax != after.CPUMax {
+		if err := write("cpu.max", after.CPUMax); err != nil {
+			return err
+		}
+	}
+	if before.Subtree != after.Subtree {
+		value := "-cpu"
+		if after.Subtree {
+			value = "+cpu"
+		}
+		if err := write("cgroup.subtree_control", value); err != nil {
+			return err
+		}
 	}
 	return nil
 }

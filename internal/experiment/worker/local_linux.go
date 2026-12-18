@@ -56,24 +56,8 @@ func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach A
 		return nil, errors.New("missing attacher or approved binaries")
 	}
 	copyMap := make(map[string]ApprovedWorkload, len(approved))
-	for path, spec := range approved {
-		digest := spec.SHA256
-		if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(digest) != 64 {
-			return nil, errors.New("invalid approved binary")
-		}
-		if _, err := hex.DecodeString(digest); err != nil || strings.ToLower(digest) != digest {
-			return nil, errors.New("invalid binary digest")
-		}
-		switch spec.Kind {
-		case fieldCpu, workloadWakeup, modePeriodic, workloadPingpong:
-		case workloadChurn:
-			if _, ok := attach.(DescendantFencer); !ok {
-				return nil, errors.New("churn requires descendant fencing")
-			}
-		default:
-			return nil, errors.New("unsupported approved workload kind")
-		}
-		copyMap[path] = spec
+	if err := validateApprovedPrograms(approved, attach, copyMap); err != nil {
+		return nil, err
 	}
 	fd, err := unix.Open(filepath.Join(root, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -85,6 +69,29 @@ func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach A
 		return nil, err
 	}
 	return &LocalBackend{root: root, approved: copyMap, attach: attach, lock: lock}, nil
+}
+
+func validateApprovedPrograms(approved map[string]ApprovedWorkload, attach Attacher, copyMap map[string]ApprovedWorkload) error {
+	for path, spec := range approved {
+		digest := spec.SHA256
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(digest) != 64 {
+			return errors.New("invalid approved binary")
+		}
+		if _, err := hex.DecodeString(digest); err != nil || strings.ToLower(digest) != digest {
+			return errors.New("invalid binary digest")
+		}
+		switch spec.Kind {
+		case fieldCpu, workloadWakeup, modePeriodic, workloadPingpong:
+		case workloadChurn:
+			if _, ok := attach.(DescendantFencer); !ok {
+				return errors.New("churn requires descendant fencing")
+			}
+		default:
+			return errors.New("unsupported approved workload kind")
+		}
+		copyMap[path] = spec
+	}
+	return nil
 }
 
 func (b *LocalBackend) ownedPath(path string) bool {
@@ -103,60 +110,17 @@ func (b *LocalBackend) Allows(kind string) bool {
 }
 
 func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []string) (Process, error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return nil, errors.New("workload requires deadline")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !b.Allows(kind) {
-		return nil, errors.New("workload requires descendant-aware fencing")
-	}
-	if !token.MatchString(group) || len(args) < 3 || len(args)%2 == 0 {
-		return nil, errors.New("invalid workload command")
-	}
-	approved, ok := b.approved[args[0]]
-	if !ok || approved.Kind != kind {
-		return nil, errors.New("binary not approved")
+	approved, approvedErr := validateWorkloadCommand(b, ctx, group, kind, args)
+	if approvedErr != nil {
+		return nil, approvedErr
 	}
 	seen := map[string]bool{}
-	output, barrier := "", ""
-	for i := 1; i < len(args); i += 2 {
-		key, value := args[i], args[i+1]
-		if seen[key] {
-			return nil, errors.New("duplicate workload argument")
-		}
-		seen[key] = true
-		switch key {
-		case "--output":
-			output = value
-			if !b.ownedPath(value) {
-				return nil, errors.New("output outside attempt")
-			}
-		case waitFileFlag:
-			barrier = value
-			if !b.ownedPath(value) {
-				return nil, errors.New("barrier outside attempt")
-			}
-		case valueThreads, durationFlag, "--interval-us", "--period-us", burnUsFlag, "--rate", "--work-us", "--pin", "--pin-cpu":
-			if value == "" || strings.ContainsAny(value, "\x00\r\n") {
-				return nil, errors.New("invalid argument value")
-			}
-		default:
-			return nil, errors.New("unknown workload argument")
-		}
+	output, barrier, outputErr := parseWorkloadArguments(b, args, seen)
+	if outputErr != nil {
+		return nil, outputErr
 	}
-	if output == "" || !seen[waitFileFlag] {
-		return nil, errors.New("missing workload output or barrier")
-	}
-	if output == barrier {
-		return nil, errors.New("output and barrier must be distinct")
-	}
-	if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("output already exists or inaccessible")
-	}
-	if _, err := os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("barrier already exists or inaccessible")
+	if err := validateWorkloadPaths(seen, output, barrier); err != nil {
+		return nil, err
 	}
 	binaryFD, err := unix.Open(args[0], unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -199,10 +163,10 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 	if b.closed {
 		return nil, errors.New("backend closed")
 	}
-	cmd := exec.Command("/proc/self/fd/3", args[1:]...)
+	cmd := exec.Command("/proc/self/fd/3", args[1:]...) // #nosec G204 -- The executable descriptor is digest checked and arguments were validated above.
 	cmd.ExtraFiles = []*os.File{f, b.lock}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	if err = cmd.Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
 	pidfd, err := unix.PidfdOpen(cmd.Process.Pid, 0)
@@ -221,6 +185,71 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 	b.active++
 	go p.reap()
 	return p, nil
+}
+
+func validateWorkloadCommand(b *LocalBackend, ctx context.Context, group, kind string, args []string) (ApprovedWorkload, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return ApprovedWorkload{}, errors.New("workload requires deadline")
+	}
+	if err := ctx.Err(); err != nil {
+		return ApprovedWorkload{}, err
+	}
+	if !b.Allows(kind) {
+		return ApprovedWorkload{}, errors.New("workload requires descendant-aware fencing")
+	}
+	if !token.MatchString(group) || len(args) < 3 || len(args)%2 == 0 {
+		return ApprovedWorkload{}, errors.New("invalid workload command")
+	}
+	approved, ok := b.approved[args[0]]
+	if !ok || approved.Kind != kind {
+		return ApprovedWorkload{}, errors.New("binary not approved")
+	}
+	return approved, nil
+}
+
+func validateWorkloadPaths(seen map[string]bool, output, barrier string) error {
+	if output == "" || !seen[waitFileFlag] {
+		return errors.New("missing workload output or barrier")
+	}
+	if output == barrier {
+		return errors.New("output and barrier must be distinct")
+	}
+	if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("output already exists or inaccessible")
+	}
+	if _, err := os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("barrier already exists or inaccessible")
+	}
+	return nil
+}
+
+func parseWorkloadArguments(b *LocalBackend, args []string, seen map[string]bool) (output, barrier string, err error) {
+	for i := 1; i+1 < len(args); i += 2 {
+		key, value := args[i], args[i+1]
+		if seen[key] {
+			return "", "", errors.New("duplicate workload argument")
+		}
+		seen[key] = true
+		switch key {
+		case "--output":
+			output = value
+			if !b.ownedPath(value) {
+				return "", "", errors.New("output outside attempt")
+			}
+		case waitFileFlag:
+			barrier = value
+			if !b.ownedPath(value) {
+				return "", "", errors.New("barrier outside attempt")
+			}
+		case valueThreads, durationFlag, "--interval-us", "--period-us", burnUsFlag, "--rate", "--work-us", "--pin", "--pin-cpu":
+			if value == "" || strings.ContainsAny(value, "\x00\r\n") {
+				return "", "", errors.New("invalid argument value")
+			}
+		default:
+			return "", "", errors.New("unknown workload argument")
+		}
+	}
+	return output, barrier, nil
 }
 
 func (b *LocalBackend) Release(ctx context.Context, path string) error {
@@ -305,6 +334,10 @@ func (p *localProcess) Wait(ctx context.Context) ([]byte, error) {
 			return nil, errors.New("descendants remain in group")
 		}
 	}
+	return readProcessOutput(p)
+}
+
+func readProcessOutput(p *localProcess) ([]byte, error) {
 	p.finish()
 	fd, err := unix.Open(p.output, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
