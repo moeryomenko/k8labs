@@ -47,26 +47,52 @@ func inspectGate(rootPath string, focused bool) gateResult {
 			result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "required permission unavailable"})
 			return ""
 		}
-		if mode == 0o222 && unix.Faccessat(int(f.Fd()), "", unix.W_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) != nil {
-			result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "effective write access unavailable"})
+		return verifyControlAccess(&result, name, path, read, mode, f)
+	}
+	inspectCgroupControls(&result, check)
+	check("cgroup_mode_readable", "sys/kernel/debug/sched/cgroup_mode", true, 0o444)
+	check("base_slice_ns_readable", "sys/kernel/debug/sched/base_slice_ns", true, 0o444)
+	inspectRequiredTools(&result, root)
+	check("fixture_input_mp4", "fixtures/input.mp4", false, 0o444)
+	check("cpu_max_readable", "sys/fs/cgroup/kubepods.slice/cpu.max", true, 0o444)
+	check("cpu_weight_readable", "sys/fs/cgroup/kubepods.slice/cpu.weight", true, 0o444)
+	if focused {
+		check("cgroup_mode_writable", "sys/kernel/debug/sched/cgroup_mode", false, 0o222)
+		check("base_slice_ns_writable", "sys/kernel/debug/sched/base_slice_ns", false, 0o222)
+	}
+	result.Status = statusPASS
+	for _, c := range result.Checks {
+		if c.Status != statusPASS {
+			result.Status = statusFAIL
+			break
+		}
+	}
+	return result
+}
+
+func verifyControlAccess(result *gateResult, name, path string, read bool, mode os.FileMode, f *os.File) string {
+	if mode == 0o222 && unix.Faccessat(int(f.Fd()), "", unix.W_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) != nil {
+		result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "effective write access unavailable"})
+		return ""
+	}
+	value := ""
+	if read {
+		raw, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+		if e != nil || len(raw) > 1<<20 || !utf8.Valid(raw) {
+			result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "read failed or input too large"})
 			return ""
 		}
-		value := ""
-		if read {
-			raw, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-			if e != nil || len(raw) > 1<<20 || !utf8.Valid(raw) {
-				result.Checks = append(result.Checks, gateCheck{name, statusFAIL, "read failed or input too large"})
-				return ""
-			}
-			value = string(raw)
-		}
-		detail := "/" + path
-		if mode == 0o222 {
-			detail += " (effective access only; no write attempted)"
-		}
-		result.Checks = append(result.Checks, gateCheck{name, statusPASS, detail})
-		return value
+		value = string(raw)
 	}
+	detail := "/" + path
+	if mode == 0o222 {
+		detail += " (effective access only; no write attempted)"
+	}
+	result.Checks = append(result.Checks, gateCheck{name, statusPASS, detail})
+	return value
+}
+
+func inspectCgroupControls(result *gateResult, check func(name string, path string, read bool, mode os.FileMode) string) {
 	controllers := check("cgroup_v2", controllersPath, true, 0o444)
 	controllerOK := false
 	for _, v := range strings.Fields(controllers) {
@@ -86,8 +112,9 @@ func inspectGate(rootPath string, focused bool) gateResult {
 	} else if result.Checks[len(result.Checks)-1].Status == statusPASS {
 		result.Checks[len(result.Checks)-1].Detail = strings.TrimSpace(release)
 	}
-	check("cgroup_mode_readable", "sys/kernel/debug/sched/cgroup_mode", true, 0o444)
-	check("base_slice_ns_readable", "sys/kernel/debug/sched/base_slice_ns", true, 0o444)
+}
+
+func inspectRequiredTools(result *gateResult, root *os.File) {
 	for _, name := range []string{"bpftrace", "perf", "wrk2"} {
 		found := ""
 		for _, dir := range []string{"usr/bin", "usr/local/bin", binDir} {
@@ -111,21 +138,6 @@ func inspectGate(rootPath string, focused bool) gateResult {
 		}
 		result.Checks = append(result.Checks, gateCheck{"command_" + name, status, detail})
 	}
-	check("fixture_input_mp4", "fixtures/input.mp4", false, 0o444)
-	check("cpu_max_readable", "sys/fs/cgroup/kubepods.slice/cpu.max", true, 0o444)
-	check("cpu_weight_readable", "sys/fs/cgroup/kubepods.slice/cpu.weight", true, 0o444)
-	if focused {
-		check("cgroup_mode_writable", "sys/kernel/debug/sched/cgroup_mode", false, 0o222)
-		check("base_slice_ns_writable", "sys/kernel/debug/sched/base_slice_ns", false, 0o222)
-	}
-	result.Status = statusPASS
-	for _, c := range result.Checks {
-		if c.Status != statusPASS {
-			result.Status = statusFAIL
-			break
-		}
-	}
-	return result
 }
 func gateCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("gate", flag.ContinueOnError)

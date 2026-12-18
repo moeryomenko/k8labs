@@ -24,11 +24,15 @@ func relativeToRoot(root, path string) (string, error) {
 	}
 	return rel, nil
 }
-func openParent(root *os.File, relative string) (*os.File, string, error) {
+func openParent(root *os.File, relative string) (parent *os.File, leaf string, resultErr error) {
 	parts := strings.Split(relative, string(filepath.Separator))
 	if len(parts) == 0 {
 		return nil, "", errors.New("invalid path")
 	}
+	return walkParentDirectories(root, parts)
+}
+
+func walkParentDirectories(root *os.File, parts []string) (parent *os.File, leaf string, resultErr error) {
 	fd, err := unix.Dup(int(root.Fd()))
 	if err != nil {
 		return nil, "", err
@@ -147,6 +151,10 @@ func freezeCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return freezeRecordedInputs(out, dir, blocks, groups, output)
+}
+
+func freezeRecordedInputs(out io.Writer, dir *os.File, blocks, groups, output string) error {
 	var result freeze.Calibration
 	blockFile, readErr := openPilot(dir, blocks)
 	var groupFile *os.File
