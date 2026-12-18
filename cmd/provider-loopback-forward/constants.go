@@ -1,6 +1,5 @@
 package main
 
 const (
-	contextFlag  = "--context"
-	defaultLabel = "default"
+	contextFlag = "--context"
 )
