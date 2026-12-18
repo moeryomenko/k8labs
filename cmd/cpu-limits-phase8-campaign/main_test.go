@@ -51,7 +51,7 @@ func (failedWriter) Write([]byte) (int, error) { return 0, errors.New("write fai
 func TestPreviewReportsOutputWriteFailure(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "factors.json")
-	if err := os.WriteFile(input, []byte(`{"cpu":[100,200]}`), 0600); err != nil {
+	if err := os.WriteFile(input, []byte(`{"cpu":[100,200]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var errout bytes.Buffer
