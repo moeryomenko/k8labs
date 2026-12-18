@@ -31,7 +31,7 @@ func ParseCounts(data []byte) (map[[2]string]int, error) {
 	seen := map[[2]string]bool{}
 	for _, s := range rec.Scenarios {
 		k := [2]string{s.Scenario, s.Metric}
-		if k[0] == "" || k[1] == "" || seen[k] {
+		if invalidCountKey(seen, k) {
 			return nil, fmt.Errorf("invalid frozen counts")
 		}
 		seen[k] = true
@@ -49,6 +49,10 @@ func ParseCounts(data []byte) (map[[2]string]int, error) {
 	return out, nil
 }
 
+func invalidCountKey(seen map[[2]string]bool, k [2]string) bool {
+	return k[0] == "" || k[1] == "" || seen[k]
+}
+
 func critical(p float64, df int) float64 {
 	z := math.Sqrt2 * math.Erfinv(2*p-1)
 	d := float64(df)
@@ -61,7 +65,7 @@ func critical(p float64, df int) float64 {
 
 // StudentT approximates a Student-t quantile for the analysis degrees of freedom.
 func StudentT(p float64, df int) (float64, error) {
-	if p <= 0 || p >= 1 || math.IsNaN(p) || df < 2 {
+	if !validProbability(p) || df < 2 {
 		return 0, fmt.Errorf("invalid t quantile")
 	}
 	return critical(p, df), nil
@@ -69,7 +73,7 @@ func StudentT(p float64, df int) (float64, error) {
 
 // Required returns the first paired count meeting the t-based power estimate.
 func Required(sd, effect, alpha, power float64) (int, error) {
-	if math.IsNaN(sd) || math.IsInf(sd, 0) || sd < 0 || effect <= 0 || math.IsNaN(effect) || math.IsInf(effect, 0) || alpha <= 0 || alpha >= 1 || power <= 0 || power >= 1 || math.IsNaN(alpha) || math.IsNaN(power) {
+	if invalidSizingInputs(sd, effect) || !validProbability(alpha) || !validProbability(power) {
 		return 0, fmt.Errorf("invalid sizing parameters")
 	}
 	if sd == 0 {
@@ -85,8 +89,14 @@ func Required(sd, effect, alpha, power float64) (int, error) {
 	return 0, fmt.Errorf("required paired blocks exceed 100000")
 }
 
+func validProbability(p float64) bool { return p > 0 && p < 1 }
+
+func invalidSizingInputs(sd, effect float64) bool {
+	return math.IsNaN(sd) || math.IsInf(sd, 0) || sd < 0 || effect <= 0 || math.IsNaN(effect) || math.IsInf(effect, 0)
+}
+
 // Spread returns sample standard deviation and its Wilson-Hilferty 95% upper bound.
-func Spread(logs []float64) (float64, float64, error) {
+func Spread(logs []float64) (resultSD, resultUpper float64, resultErr error) {
 	if len(logs) < 3 {
 		return 0, 0, fmt.Errorf("at least three paired blocks required")
 	}
