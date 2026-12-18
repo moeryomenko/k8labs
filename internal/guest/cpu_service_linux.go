@@ -54,8 +54,7 @@ func syncDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return f.Sync()
+	return errors.Join(f.Sync(), f.Close())
 }
 func createRecord(path string, v any) error {
 	data, err := json.Marshal(v)
@@ -67,11 +66,11 @@ func createRecord(path string, v any) error {
 		return err
 	}
 	if _, err = f.Write(data); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	if err = f.Sync(); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	if err = f.Close(); err != nil {
@@ -84,7 +83,7 @@ func readJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
 	if err != nil {
 		return err
@@ -135,7 +134,7 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 		}
 		h := sha256.New()
 		_, e = io.Copy(h, f)
-		f.Close()
+		_ = f.Close()
 		if e != nil {
 			return "", e
 		}
@@ -160,10 +159,12 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 			NoWorkers     bool `json:"no_workers"`
 			BarrierAbsent bool `json:"barrier_absent"`
 		}{true, true}); e != nil {
-			lease.Close()
+			_ = lease.Close()
 			return "", e
 		}
-		lease.Close()
+		if e = lease.Close(); e != nil {
+			return "", e
+		}
 		if e = syncDir(dir); e != nil {
 			return "", e
 		}
@@ -264,7 +265,7 @@ func (s CPUService) stop(ctx context.Context, dir string) error {
 		}
 		lease, err := acquireWorkers(dir)
 		if err == nil {
-			defer lease.Close()
+			defer func() { _ = lease.Close() }()
 			if err = os.Remove(filepath.Join(dir, "start")); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
@@ -320,7 +321,7 @@ func (s CPUService) Monitor(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	defer lease.Close()
+	defer func() { _ = lease.Close() }()
 	var baseline struct {
 		NoWorkers     bool `json:"no_workers"`
 		BarrierAbsent bool `json:"barrier_absent"`
@@ -385,7 +386,7 @@ func (s CPUService) Evidence(ctx context.Context, r Request) ([]Artifact, error)
 			return nil, e
 		}
 		data, e := io.ReadAll(io.LimitReader(f, 8193))
-		f.Close()
+		_ = f.Close()
 		if e != nil {
 			return nil, e
 		}
