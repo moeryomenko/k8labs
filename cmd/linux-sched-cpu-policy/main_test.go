@@ -45,7 +45,7 @@ func TestRealWorkloads(t *testing.T) {
 				t.Fatal(err)
 			}
 			original := containers(t, string(data))
-			for _, policy := range []string{"limited", "unlimited"} {
+			for _, policy := range []string{modeLimited, "unlimited"} {
 				out, err := render(string(data), policy, "750m")
 				if err != nil {
 					t.Fatal(err)
@@ -65,7 +65,7 @@ func TestRealWorkloads(t *testing.T) {
 					}
 					limits := r["limits"].(map[string]any)
 					cpu, ok := limits["cpu"]
-					if policy == "limited" && (!ok || cpu != "750m") {
+					if policy == modeLimited && (!ok || cpu != "750m") {
 						t.Fatalf("limit: %v", limits)
 					}
 					if policy == "unlimited" && ok {
@@ -87,19 +87,19 @@ func TestCLIAndInvalidTemplates(t *testing.T) {
 	if err = os.WriteFile(in, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = run([]string{"--manifest", in, "--policy", "limited", "--cpu-limit", "750m", "--output", out}, &bytes.Buffer{}); err != nil {
+	if err = run([]string{"--manifest", in, "--policy", modeLimited, "--cpu-limit", "750m", "--output", out}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(out); err != nil {
 		t.Fatal(err)
 	}
 	for _, v := range []string{"bad\nlimits: {}", "0", "-1"} {
-		if _, err = render(string(data), "limited", v); err == nil {
+		if _, err = render(string(data), modeLimited, v); err == nil {
 			t.Fatalf("accepted %q", v)
 		}
 	}
 	for _, bad := range []string{strings.Replace(string(data), "__CPU_LIMIT__", "1", 1), strings.Replace(string(data), "limits:", "broken:", 1), string(data) + "\n# __CPU_LIMIT__\n"} {
-		if _, err = render(bad, "limited", "1"); err == nil {
+		if _, err = render(bad, modeLimited, "1"); err == nil {
 			t.Fatal("accepted malformed template")
 		}
 	}

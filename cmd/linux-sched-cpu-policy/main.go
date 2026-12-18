@@ -17,10 +17,10 @@ import (
 )
 
 func render(src, policy, limit string) (string, error) {
-	if policy != "limited" && policy != "unlimited" {
+	if policy != modeLimited && policy != "unlimited" {
 		return "", fmt.Errorf("unknown policy %q", policy)
 	}
-	if policy == "limited" {
+	if policy == modeLimited {
 		q, err := resource.ParseQuantity(limit)
 		if err != nil || q.Sign() <= 0 {
 			return "", fmt.Errorf("invalid CPU limit %q", limit)
@@ -86,7 +86,7 @@ func render(src, policy, limit string) (string, error) {
 				if policy == "unlimited" && cpuIndex >= 0 {
 					limits.Content = append(limits.Content[:cpuIndex], limits.Content[cpuIndex+2:]...)
 				}
-				if policy == "limited" {
+				if policy == modeLimited {
 					if cpuIndex < 0 {
 						limits.Content = append(limits.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cpu"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: limit})
 					} else {
@@ -137,7 +137,7 @@ func member(n *yaml.Node, key string) (*yaml.Node, error) {
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-cpu-policy", flag.ContinueOnError)
 	manifest := f.String("manifest", "", "input manifest")
-	policy := f.String("policy", "limited", "limited or unlimited")
+	policy := f.String("policy", modeLimited, "limited or unlimited")
 	limit := f.String("cpu-limit", "500m", "CPU limit")
 	output := f.String("output", "", "output file (default stdout)")
 	if err := f.Parse(args); err != nil {

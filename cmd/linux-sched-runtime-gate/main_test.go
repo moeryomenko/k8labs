@@ -22,12 +22,12 @@ func TestOfflineEvidence(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	id := identity{Scheduler: "scx_mavd", BinarySHA256: hash, KernelRelease: "7.3.0-test", BTFSHA256: strings.Repeat("b", 64), BootID: "01234567-89ab-cdef-0123-456789abcdef"}
 	missing, err := evaluate(nil, id)
-	if err != nil || missing.ObservationsComplete || missing.Eligible || missing.Checks["verifier"] != "unverified" {
+	if err != nil || missing.ObservationsComplete || missing.Eligible || missing.Checks["verifier"] != statusUnverified {
 		t.Fatal(missing, err)
 	}
 	rec := record{Format: "k8labs.scheduler-runtime-observation/v1", Identity: id, Checks: map[string]observation{}}
 	for _, name := range checks {
-		rec.Checks[name] = observation{Status: "pass", EvidenceSHA256: hash}
+		rec.Checks[name] = observation{Status: passLabel, EvidenceSHA256: hash}
 	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
@@ -50,7 +50,7 @@ func TestOfflineEvidence(t *testing.T) {
 	delete(rec.Checks, "detach")
 	raw, _ = json.Marshal(rec)
 	got, err = evaluate(raw, id)
-	if err != nil || got.ObservationsComplete || got.Checks["detach"] != "unverified" {
+	if err != nil || got.ObservationsComplete || got.Checks["detach"] != statusUnverified {
 		t.Fatal(got, err)
 	}
 	rec.Checks["detach"] = observation{Status: "fail", EvidenceSHA256: hash}
@@ -72,7 +72,7 @@ func TestEvidenceFiles(t *testing.T) {
 	rec := record{Format: "k8labs.scheduler-runtime-observation/v1", Identity: id, Checks: map[string]observation{}}
 	dir := t.TempDir()
 	for _, name := range checks {
-		rec.Checks[name] = observation{Status: "pass", EvidenceSHA256: digest}
+		rec.Checks[name] = observation{Status: passLabel, EvidenceSHA256: digest}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("evidence"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +91,7 @@ func TestEvidenceFiles(t *testing.T) {
 	if err = os.Remove(filepath.Join(dir, "detach")); err != nil {
 		t.Fatal(err)
 	}
-	if err = verifyFiles(raw, dir, &r); err != nil || r.ObservationsComplete || r.Checks["detach"] != "unverified" {
+	if err = verifyFiles(raw, dir, &r); err != nil || r.ObservationsComplete || r.Checks["detach"] != statusUnverified {
 		t.Fatal(r, err)
 	}
 	if err = os.WriteFile(filepath.Join(dir, "detach"), []byte("changed"), 0600); err != nil {

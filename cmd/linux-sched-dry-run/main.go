@@ -29,7 +29,7 @@ func check() error {
 		return fmt.Errorf("null data produced no verdicts")
 	}
 	for _, v := range null.Verdicts {
-		if v.Decision == "regression" || v.Decision == "improvement" {
+		if v.Decision == regressionLabel || v.Decision == "improvement" {
 			return fmt.Errorf("null data produced an effect")
 		}
 	}
@@ -44,10 +44,10 @@ func check() error {
 	}
 	seen := map[string]bool{}
 	for _, v := range injected.Verdicts {
-		if v.Decision != "regression" && v.Decision != "improvement" {
+		if v.Decision != regressionLabel && v.Decision != "improvement" {
 			continue
 		}
-		if v.Decision != "regression" || v.Scheduler != "scx_mavd" || (v.Contrast != "performance_interaction" && v.Contrast != "throttling") {
+		if v.Decision != regressionLabel || v.Scheduler != "scx_mavd" || (v.Contrast != "performance_interaction" && v.Contrast != "throttling") {
 			return fmt.Errorf("unexpected injected result")
 		}
 		seen[v.Workload+"/"+v.Contrast] = true

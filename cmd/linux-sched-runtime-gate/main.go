@@ -109,7 +109,7 @@ func rejectDuplicateKeys(data []byte) error {
 func evaluate(data []byte, want identity) (result, error) {
 	r := result{Checks: map[string]string{}, Scope: "offline-unverified", Eligible: false}
 	for _, name := range checks {
-		r.Checks[name] = "unverified"
+		r.Checks[name] = statusUnverified
 	}
 	if !validIdentity(want) {
 		return r, fmt.Errorf("invalid expected identity")
@@ -137,14 +137,14 @@ func evaluate(data []byte, want identity) (result, error) {
 		if _, ok := r.Checks[key]; !ok {
 			return r, fmt.Errorf("unknown check %s", key)
 		}
-		if (entry.Status != "pass" && entry.Status != "fail") || !digest(entry.EvidenceSHA256) {
+		if (entry.Status != passLabel && entry.Status != "fail") || !digest(entry.EvidenceSHA256) {
 			return r, fmt.Errorf("invalid check %s", key)
 		}
 		r.Checks[key] = entry.Status
 	}
 	r.ObservationsComplete = true
 	for _, name := range checks {
-		if r.Checks[name] != "pass" {
+		if r.Checks[name] != passLabel {
 			r.ObservationsComplete = false
 		}
 	}
@@ -161,12 +161,12 @@ func verifyFiles(data []byte, dir string, r *result) error {
 	}
 	for name, obs := range rec.Checks {
 		if dir == "" {
-			r.Checks[name] = "unverified"
+			r.Checks[name] = statusUnverified
 			continue
 		}
 		data, err := evidencefile.Read(filepath.Join(dir, name), 4<<20)
 		if os.IsNotExist(err) {
-			r.Checks[name] = "unverified"
+			r.Checks[name] = statusUnverified
 			continue
 		}
 		if err != nil {
@@ -179,7 +179,7 @@ func verifyFiles(data []byte, dir string, r *result) error {
 	}
 	r.ObservationsComplete = true
 	for _, name := range checks {
-		if r.Checks[name] != "pass" {
+		if r.Checks[name] != passLabel {
 			r.ObservationsComplete = false
 		}
 	}
