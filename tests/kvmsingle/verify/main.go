@@ -212,58 +212,20 @@ func verify(dir string) error {
 	if len(entries) != len(expected) {
 		return fail("unexpected or incomplete evidence directory")
 	}
-	for _, x := range entries {
-		if !expected[x.Name()] || x.Type()&os.ModeSymlink != 0 {
-			return fail("unexpected evidence path")
-		}
-	}
-	for _, p := range []string{leastLabel, mostLabel} {
-		children, e := readDir(root, p)
-		if e != nil || len(children) != 4 {
-			return fail("invalid profile directory")
-		}
-		allowed := map[string]bool{"observations.json": true, "pods-intent.json": true, "pods-journal.json": true, "ready.json": true}
-		for _, x := range children {
-			if !allowed[x.Name()] || !x.Type().IsRegular() {
-				return fail("invalid profile path")
-			}
-		}
+	if err := validateEvidenceLayout(root, entries, expected); err != nil {
+		return err
 	}
 	sums, e := read(root, "SHA256SUMS", 65536)
 	if e != nil {
 		return e
 	}
 	hashes := map[string]string{}
-	sc := bufio.NewScanner(bytes.NewReader(sums))
-	for sc.Scan() {
-		line := sc.Text()
-		if len(line) < 67 || line[64:66] != "  " || !hex64.MatchString(line[:64]) {
-			return fail("invalid checksum line")
-		}
-		name := line[66:]
-		if hashes[name] != "" {
-			return fail("duplicate checksum")
-		}
-		hashes[name] = line[:64]
-	}
-	if sc.Err() != nil || len(hashes) != len(artifactPaths()) {
-		return fail("invalid checksum manifest")
+	if err := parseChecksumManifest(sums, hashes); err != nil {
+		return err
 	}
 	files := map[string][]byte{}
-	for _, p := range artifactPaths() {
-		raw, e := read(root, p, 1<<20)
-		if e != nil {
-			return fmt.Errorf("%s: %w", p, e)
-		}
-		sum := sha256.Sum256(raw)
-		if hashes[p] != hex.EncodeToString(sum[:]) {
-			return fmt.Errorf("checksum mismatch: %s", p)
-		}
-		var anyJSON any
-		if e = decode(raw, &anyJSON); e != nil {
-			return fmt.Errorf("%s: %w", p, e)
-		}
-		files[p] = raw
+	if err := readVerifiedArtifacts(root, hashes, files); err != nil {
+		return err
 	}
 	markers, e := read(root, "markers.log", 65536)
 	if e != nil {
@@ -273,16 +235,8 @@ func verify(dir string) error {
 	if e != nil {
 		return e
 	}
-	meta := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(resultText)), "\n") {
-		k, v, ok := strings.Cut(line, "=")
-		if !ok || meta[k] != "" {
-			return fail("invalid result metadata")
-		}
-		meta[k] = v
-	}
-	if len(meta) != 4 || meta["mode"] != "cluster" || meta["status"] != "0" || meta["base_sha256"] != "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f" || !hex64.MatchString(meta["test_sha256"]) {
-		return fail("unsuccessful run metadata")
+	if err := validateResultMetadata(resultText); err != nil {
+		return err
 	}
 	pass := map[string]bool{}
 	passOrder := []string{}
@@ -304,16 +258,9 @@ func verify(dir string) error {
 			passOrder = append(passOrder, fields[1])
 			continue
 		}
-		if fields[0] != "SINGLE-INFO" {
-			return fail("unknown marker")
-		}
-		pairs := map[string]string{}
-		for _, f := range fields[1:] {
-			k, v, ok := strings.Cut(f, "=")
-			if !ok || v == "" || pairs[k] != "" {
-				return fail("invalid identity marker")
-			}
-			pairs[k] = v
+		pairs, err := parseInfoMarker(fields)
+		if err != nil {
+			return err
 		}
 		switch {
 		case pairs["boot"] != "":
@@ -372,6 +319,59 @@ func verify(dir string) error {
 		return fail("incomplete result")
 	}
 	workers := []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"}
+	if err := validateWorkerBindings(markerNodes, boot, nsUID, clusterUID, cpUID, &b); err != nil {
+		return err
+	}
+	cpu, e := qual.SelectCPU(b.Capacity)
+	if e != nil {
+		return fail("invalid capacity")
+	}
+	if err := validateNodeCapacity(&b, workers, cpu); err != nil {
+		return err
+	}
+	allUIDs := map[string]bool{}
+	for _, profile := range []string{leastLabel, mostLabel} {
+		if e = verifyProfile(profile, files, b, workers, allUIDs); e != nil {
+			return fmt.Errorf("%s: %w", profile, e)
+		}
+	}
+	return nil
+}
+
+func validateNodeCapacity(b *binding, workers []string, cpu int64) error {
+	if cpu != b.CPU {
+		return fail("invalid capacity")
+	}
+	names := []string{}
+	for _, s := range b.Capacity {
+		names = append(names, s.Worker)
+	}
+	if !eqSet(names, workers) {
+		return fail("capacity worker mismatch")
+	}
+	return nil
+}
+
+func readVerifiedArtifacts(root *os.Root, hashes map[string]string, files map[string][]byte) error {
+	for _, p := range artifactPaths() {
+		raw, e := read(root, p, 1<<20)
+		if e != nil {
+			return fmt.Errorf("%s: %w", p, e)
+		}
+		sum := sha256.Sum256(raw)
+		if hashes[p] != hex.EncodeToString(sum[:]) {
+			return fmt.Errorf("checksum mismatch: %s", p)
+		}
+		var anyJSON any
+		if e = decode(raw, &anyJSON); e != nil {
+			return fmt.Errorf("%s: %w", p, e)
+		}
+		files[p] = raw
+	}
+	return nil
+}
+
+func validateWorkerBindings(markerNodes map[string]string, boot, nsUID, clusterUID, cpUID string, b *binding) error {
 	if len(b.Workers) != 3 || len(b.Boots) != 3 {
 		return fail("invalid worker binding")
 	}
@@ -382,22 +382,75 @@ func verify(dir string) error {
 		}
 		seen[string(w.UID)] = true
 	}
-	cpu, e := qual.SelectCPU(b.Capacity)
-	if e != nil || cpu != b.CPU {
-		return fail("invalid capacity")
+	return nil
+}
+
+func parseInfoMarker(fields []string) (map[string]string, error) {
+	if fields[0] != "SINGLE-INFO" {
+		return nil, fail("unknown marker")
 	}
-	names := []string{}
-	for _, s := range b.Capacity {
-		names = append(names, s.Worker)
-	}
-	if !eqSet(names, workers) {
-		return fail("capacity worker mismatch")
-	}
-	allUIDs := map[string]bool{}
-	for _, profile := range []string{leastLabel, mostLabel} {
-		if e = verifyProfile(profile, files, b, workers, allUIDs); e != nil {
-			return fmt.Errorf("%s: %w", profile, e)
+	pairs := map[string]string{}
+	for _, f := range fields[1:] {
+		k, v, ok := strings.Cut(f, "=")
+		if !ok || v == "" || pairs[k] != "" {
+			return nil, fail("invalid identity marker")
 		}
+		pairs[k] = v
+	}
+	return pairs, nil
+}
+
+func parseChecksumManifest(sums []byte, hashes map[string]string) error {
+	sc := bufio.NewScanner(bytes.NewReader(sums))
+	for sc.Scan() {
+		line := sc.Text()
+		if len(line) < 67 || line[64:66] != "  " || !hex64.MatchString(line[:64]) {
+			return fail("invalid checksum line")
+		}
+		name := line[66:]
+		if hashes[name] != "" {
+			return fail("duplicate checksum")
+		}
+		hashes[name] = line[:64]
+	}
+	if sc.Err() != nil || len(hashes) != len(artifactPaths()) {
+		return fail("invalid checksum manifest")
+	}
+	return nil
+}
+
+func validateEvidenceLayout(root *os.Root, entries []os.DirEntry, expected map[string]bool) error {
+	for _, x := range entries {
+		if !expected[x.Name()] || x.Type()&os.ModeSymlink != 0 {
+			return fail("unexpected evidence path")
+		}
+	}
+	for _, p := range []string{leastLabel, mostLabel} {
+		children, e := readDir(root, p)
+		if e != nil || len(children) != 4 {
+			return fail("invalid profile directory")
+		}
+		allowed := map[string]bool{"observations.json": true, "pods-intent.json": true, "pods-journal.json": true, "ready.json": true}
+		for _, x := range children {
+			if !allowed[x.Name()] || !x.Type().IsRegular() {
+				return fail("invalid profile path")
+			}
+		}
+	}
+	return nil
+}
+
+func validateResultMetadata(resultText []byte) error {
+	meta := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(resultText)), "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || meta[k] != "" {
+			return fail("invalid result metadata")
+		}
+		meta[k] = v
+	}
+	if len(meta) != 4 || meta["mode"] != "cluster" || meta["status"] != "0" || meta["base_sha256"] != "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f" || !hex64.MatchString(meta["test_sha256"]) {
+		return fail("unsuccessful run metadata")
 	}
 	return nil
 }
@@ -431,6 +484,73 @@ func verifyProfile(profile string, files map[string][]byte, b binding, workers [
 		}
 		allUIDs[uid] = true
 	}
+	return verifyProfileObservations(&b, workers, &j, &observations, readiness)
+}
+
+func verifyProfileObservations(b *binding, workers []string, j *journal, observations *observed, readiness map[string]ready) error {
+	if err := validateObservedPlacement(workers, j, observations); err != nil {
+		return err
+	}
+	var first map[string]placement.Pod
+	for _, snap := range observations.Snapshots {
+		if len(snap.Pods) != 15 {
+			return fail("unexpected snapshot population")
+		}
+		counts := map[string]int{}
+		current := map[string]placement.Pod{}
+		if err := validateSnapshotPods(j, readiness, snap, counts, current); err != nil {
+			return err
+		}
+		for _, w := range workers {
+			if counts[w] != 4 {
+				return fail("worker distribution mismatch")
+			}
+		}
+		if first == nil {
+			first = current
+		} else {
+			if err := validatePodContinuity(first, current); err != nil {
+				return err
+			}
+		}
+	}
+	return validateReadyImages(b, j, readiness)
+}
+
+func validatePodContinuity(first, current map[string]placement.Pod) error {
+	for name, p := range current {
+		old := first[name]
+		if old.Metadata.Creation != p.Metadata.Creation || old.Spec.Node != p.Spec.Node || scheduledTime(old) != scheduledTime(p) {
+			return fail("contradictory observation")
+		}
+	}
+	return nil
+}
+
+func validateSnapshotPods(j *journal, readiness map[string]ready, snap placement.Observation, counts map[string]int, current map[string]placement.Pod) error {
+	for _, p := range snap.Pods {
+		name := p.Metadata.Name
+		if j.Created[name] != p.Metadata.UID || current[name].Metadata.UID != "" {
+			return fail("snapshot identity mismatch")
+		}
+		current[name] = p
+		if p.Spec.Node != "" {
+			r, ok := readiness[name]
+			if !ok || r.UID != p.Metadata.UID || r.Node != p.Spec.Node {
+				return fail("ready identity mismatch")
+			}
+			counts[p.Spec.Node]++
+		} else if _, ok := readiness[name]; ok {
+			return fail("unbound pod reported ready")
+		}
+	}
+	if len(counts) != 3 {
+		return fail("worker distribution mismatch")
+	}
+	return nil
+}
+
+func validateObservedPlacement(workers []string, j *journal, observations *observed) error {
 	if len(observations.Snapshots) < 2 || len(observations.Snapshots) > 1000 || observations.Snapshots[0].At < 0 {
 		return fail("invalid observations")
 	}
@@ -442,48 +562,10 @@ func verifyProfile(profile string, files map[string][]byte, b binding, workers [
 	if observedResult.Bound != 12 || observedResult.Rejected != 3 || observations.Result.Simulated || !reflect.DeepEqual(observedResult, observations.Result) {
 		return fail("stored placement result differs from observations")
 	}
-	var first map[string]placement.Pod
-	for _, snap := range observations.Snapshots {
-		if len(snap.Pods) != 15 {
-			return fail("unexpected snapshot population")
-		}
-		counts := map[string]int{}
-		current := map[string]placement.Pod{}
-		for _, p := range snap.Pods {
-			name := p.Metadata.Name
-			if j.Created[name] != p.Metadata.UID || current[name].Metadata.UID != "" {
-				return fail("snapshot identity mismatch")
-			}
-			current[name] = p
-			if p.Spec.Node != "" {
-				r, ok := readiness[name]
-				if !ok || r.UID != p.Metadata.UID || r.Node != p.Spec.Node {
-					return fail("ready identity mismatch")
-				}
-				counts[p.Spec.Node]++
-			} else if _, ok := readiness[name]; ok {
-				return fail("unbound pod reported ready")
-			}
-		}
-		if len(counts) != 3 {
-			return fail("worker distribution mismatch")
-		}
-		for _, w := range workers {
-			if counts[w] != 4 {
-				return fail("worker distribution mismatch")
-			}
-		}
-		if first == nil {
-			first = current
-		} else {
-			for name, p := range current {
-				old := first[name]
-				if old.Metadata.Creation != p.Metadata.Creation || old.Spec.Node != p.Spec.Node || scheduledTime(old) != scheduledTime(p) {
-					return fail("contradictory observation")
-				}
-			}
-		}
-	}
+	return nil
+}
+
+func validateReadyImages(b *binding, j *journal, readiness map[string]ready) error {
 	for name, r := range readiness {
 		if j.Created[name] != r.UID || !r.Ready || r.Phase != "Running" || r.Image != b.Image {
 			return fail("invalid ready record")

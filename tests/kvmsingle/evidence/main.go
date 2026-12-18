@@ -61,28 +61,9 @@ func extract(serial io.Reader, dir string) (result error) {
 	s := bufio.NewScanner(bytes.NewReader(all))
 	s.Buffer(make([]byte, 4096), 2<<20)
 	files := map[string][]byte{}
-	deleted, exported := false, false
-	for s.Scan() {
-		line := strings.TrimSuffix(s.Text(), "\r")
-		if line == "SINGLE-PASS cluster-deleted" {
-			deleted = true
-		}
-		if line == "SINGLE-PASS artifact-export" {
-			exported = true
-		}
-		if !strings.HasPrefix(line, "SINGLE-ARTIFACT ") {
-			continue
-		}
-		if !deleted {
-			return errors.New("artifact before verified cleanup")
-		}
-		parts := strings.SplitN(line, " ", 4)
-		if len(parts) != 4 || !allowed[parts[1]] || files[parts[1]] != nil {
-			return errors.New("invalid artifact name")
-		}
-		if err := decodeExportedArtifact(files, parts); err != nil {
-			return err
-		}
+	deleted, exported, err := readExportRecords(allowed, s, files)
+	if err != nil {
+		return err
 	}
 	if err := validateExportSet(s, files, deleted, exported); err != nil {
 		return err
@@ -142,6 +123,33 @@ func extract(serial io.Reader, dir string) (result error) {
 		return closeErr
 	}
 	return nil
+}
+
+func readExportRecords(allowed map[string]bool, s *bufio.Scanner, files map[string][]byte) (clusterDeleted, exportComplete bool, resultErr error) {
+	deleted, exported := false, false
+	for s.Scan() {
+		line := strings.TrimSuffix(s.Text(), "\r")
+		if line == "SINGLE-PASS cluster-deleted" {
+			deleted = true
+		}
+		if line == "SINGLE-PASS artifact-export" {
+			exported = true
+		}
+		if !strings.HasPrefix(line, "SINGLE-ARTIFACT ") {
+			continue
+		}
+		if !deleted {
+			return false, false, errors.New("artifact before verified cleanup")
+		}
+		parts := strings.SplitN(line, " ", 4)
+		if len(parts) != 4 || !allowed[parts[1]] || files[parts[1]] != nil {
+			return false, false, errors.New("invalid artifact name")
+		}
+		if err := decodeExportedArtifact(files, parts); err != nil {
+			return false, false, err
+		}
+	}
+	return deleted, exported, nil
 }
 
 func validateExportSet(s *bufio.Scanner, files map[string][]byte, deleted, exported bool) error {
