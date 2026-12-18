@@ -499,18 +499,12 @@ budget can prevent.
 
 ## 7.8 Cost model
 
-`calculate-tco.py` joins the Phase 4 throttling measurements to a cluster
-cost shape (10 nodes, 8 vCPU, $2,803.20/month each).
-
-The model reports a "wasted capacity" figure of about $2,755/month per
-throttled scenario. Read it as an upper bound, not a saving: it assumes
-every throttled microsecond would otherwise have done full-price useful
-work. The model itself says so in its `model_limits` field.
-
-No revenue figure is attached. `PHASE7_BASELINE_RPS` and
-`PHASE7_REVENUE_PER_REQUEST` were not supplied, so `throughput_cost_per_month`
-is 0 in every row. Any dollar-per-lost-request claim requires the operator to
-supply their own numbers and re-run the script.
+The historical cost model used a fixed cluster price and treated a zero
+throttled-period count as evidence of an unlimited quota. That inference is not
+valid. The replacement requires an explicit reference run and cost inputs;
+its throttled-period cost index is illustrative and is not measured waste,
+a bound on waste, or a saving. Optional request revenue inputs remain modeled
+assumptions, not observed revenue.
 
 ---
 
@@ -556,7 +550,7 @@ cd 7.4-live-bpf          && python3 trace-scheduler.py
 cd 7.5-cgroup-deep-dive  && python3 analyze-cgroup-v2.py
 cd 7.6-kernel-comparison && python3 test-kernel-comparison.py --reps 2 --duration 8
 cd 7.7-incidents         && python3 test-incidents.py
-cd 7.8-cost-analysis     && python3 calculate-tco.py
+# See REAL_WORLD_PLAYBOOK.md for the required cost model inputs.
 ```
 
 Every topic except 7.8 needs cluster access and reaches the node through a

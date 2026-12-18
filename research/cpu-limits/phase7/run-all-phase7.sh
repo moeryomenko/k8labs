@@ -110,7 +110,7 @@ run_experiment \
 run_experiment \
     "7.8" \
     "cost / TCO model" \
-    "cd '$SCRIPT_DIR/7.8-cost-analysis' && python3 calculate-tco.py" \
+    "bash '$SCRIPT_DIR/7.8-cost-analysis/calculate-tco.sh'" \
     "<1 minute"
 
 run_experiment \
