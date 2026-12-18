@@ -48,14 +48,16 @@ func main() {
 		os.Exit(1)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-	defer cancel()
-	err = guestupgrade.Build(ctx, raw, cachePath, repoPath, outputPath, *version, func(ctx context.Context, script, repo, source, name string) error {
-		cmd := exec.CommandContext(ctx, "sh", script, "sysext", source, name)
-		cmd.Dir = repo
-		cmd.Stdout = os.Stderr
-		cmd.Stderr = os.Stderr
-		return cmd.Run()
-	})
+	err = func() error {
+		defer cancel()
+		return guestupgrade.Build(ctx, raw, cachePath, repoPath, outputPath, *version, func(ctx context.Context, script, repo, source, name string) error {
+			cmd := exec.CommandContext(ctx, "sh", script, "sysext", source, name)
+			cmd.Dir = repo
+			cmd.Stdout = os.Stderr
+			cmd.Stderr = os.Stderr
+			return cmd.Run()
+		})
+	}()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
