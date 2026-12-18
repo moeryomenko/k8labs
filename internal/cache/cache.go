@@ -90,12 +90,16 @@ func (i Inventory) Directory(root string) string { return filepath.Join(root, "l
 // VerifyArtifacts checks all locked files and returns every detected problem.
 // OCI layouts and generation metadata need separate verification before this
 // inventory can be considered a complete cache.
-func (i Inventory) VerifyArtifacts(root string) []string {
+func (i Inventory) VerifyArtifacts(root string) (problems []string) {
 	outer, err := os.OpenRoot(root)
 	if err != nil {
 		return []string{err.Error()}
 	}
-	defer outer.Close()
+	defer func() {
+		if e := outer.Close(); e != nil {
+			problems = append(problems, e.Error())
+		}
+	}()
 	if err := rejectLinks(outer, filepath.Join("locks", i.Digest)); err != nil {
 		return []string{err.Error()}
 	}
@@ -103,8 +107,11 @@ func (i Inventory) VerifyArtifacts(root string) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	defer r.Close()
-	var problems []string
+	defer func() {
+		if e := r.Close(); e != nil {
+			problems = append(problems, e.Error())
+		}
+	}()
 	for _, a := range i.Artifacts {
 		if err := requireRegular(r, a.CachePath); err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", a.ID, err))

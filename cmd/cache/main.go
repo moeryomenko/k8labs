@@ -350,7 +350,7 @@ func run() int {
 			fmt.Println("removed", filepath.Join(*root, "locks", id))
 		}
 	}
-	normal := *check || !(*write || *prune || *populateUpgrade || *checkUpgrade)
+	normal := *check || (!*write && !*prune && !*populateUpgrade && !*checkUpgrade)
 	if normal {
 		problems := inv.Verify(*root)
 		if len(problems) > 0 {

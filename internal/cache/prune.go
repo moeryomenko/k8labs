@@ -39,7 +39,7 @@ func PruneContext(ctx context.Context, root, active string, dry bool) ([]string,
 	}
 	defer r.Close()
 	lease, err := lockStore(ctx, root, !dry)
-	if err != nil && !(dry && os.IsNotExist(err)) {
+	if err != nil && (!dry || !os.IsNotExist(err)) {
 		return nil, err
 	}
 	if lease != nil {

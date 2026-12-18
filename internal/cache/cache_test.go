@@ -280,7 +280,11 @@ func TestMetadataReadRejectsOversizeRatherThanTruncating(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	if _, err = readFile(root, "large.json"); err == nil {
 		t.Fatal("oversized metadata accepted")
 	}
