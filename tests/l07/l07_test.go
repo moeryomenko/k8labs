@@ -38,9 +38,11 @@ func (a socketAdapter) rpc(ctx context.Context, action, key string) (message, er
 	if e != nil {
 		return out, e
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	if deadline, ok := ctx.Deadline(); ok {
-		c.SetDeadline(deadline)
+		if e = c.SetDeadline(deadline); e != nil {
+			return out, e
+		}
 	}
 	if e = json.NewEncoder(c).Encode(message{Action: action, Key: key}); e != nil {
 		return out, e
@@ -123,7 +125,7 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	var mu sync.Mutex
 	applies := 0
 	var keys []string
@@ -136,8 +138,11 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 				return
 			}
 			func() {
-				defer c.Close()
-				c.SetDeadline(time.Now().Add(5 * time.Second))
+				defer func() { _ = c.Close() }()
+				if e := c.SetDeadline(time.Now().Add(5 * time.Second)); e != nil {
+					serverErr <- e
+					return
+				}
 				var m message
 				if e := json.NewDecoder(c).Decode(&m); e != nil {
 					serverErr <- e
@@ -164,7 +169,9 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 					if _, e = f.WriteString(m.Key); e == nil {
 						e = f.Sync()
 					}
-					f.Close()
+					if closeErr := f.Close(); e == nil {
+						e = closeErr
+					}
 					if e != nil {
 						serverErr <- e
 						return
@@ -172,7 +179,9 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 					dir, e := os.Open(root)
 					if e == nil {
 						e = dir.Sync()
-						dir.Close()
+						if closeErr := dir.Close(); e == nil {
+							e = closeErr
+						}
 					}
 					if e != nil {
 						serverErr <- e
@@ -194,7 +203,9 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 					dir, e := os.Open(root)
 					if e == nil {
 						e = dir.Sync()
-						dir.Close()
+						if closeErr := dir.Close(); e == nil {
+							e = closeErr
+						}
 					}
 					if e != nil {
 						m.Error = e.Error()
