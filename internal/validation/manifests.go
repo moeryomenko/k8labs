@@ -38,7 +38,7 @@ func ParseManifests(paths []string) ([]Object, error) {
 				break
 			}
 			if err != nil {
-				f.Close()
+				_ = f.Close()
 				return nil, fmt.Errorf("%s document %d: %w", p, doc, err)
 			}
 			if len(node.Content) == 0 || node.Content[0].Tag == "!!null" {
@@ -46,16 +46,16 @@ func ParseManifests(paths []string) ([]Object, error) {
 			}
 			var obj Object
 			if err = node.Decode(&obj); err != nil {
-				f.Close()
+				_ = f.Close()
 				return nil, fmt.Errorf("%s document %d: %w", p, doc, err)
 			}
 			if strings.TrimSpace(obj.APIVersion) == "" || strings.TrimSpace(obj.Kind) == "" || strings.TrimSpace(obj.Metadata.Name) == "" {
-				f.Close()
+				_ = f.Close()
 				return nil, fmt.Errorf("%s document %d: missing apiVersion, kind or metadata.name", p, doc)
 			}
 			key := obj.Kind + "/" + obj.Metadata.Namespace + "/" + obj.Metadata.Name
 			if seen[key] {
-				f.Close()
+				_ = f.Close()
 				return nil, fmt.Errorf("%s document %d: duplicate object %s", p, doc, key)
 			}
 			seen[key] = true
@@ -87,7 +87,7 @@ func CheckReferences(paths []string) error {
 				break
 			}
 			if err != nil {
-				f.Close()
+				_ = f.Close()
 				return err
 			}
 			if len(raw) == 0 {
@@ -98,12 +98,12 @@ func CheckReferences(paths []string) error {
 			name, _ := meta["name"].(string)
 			ns, _ := meta["namespace"].(string)
 			if kind == "" || name == "" {
-				f.Close()
+				_ = f.Close()
 				return fmt.Errorf("missing object identity")
 			}
 			api, _ := raw["apiVersion"].(string)
 			if api == "" {
-				f.Close()
+				_ = f.Close()
 				return fmt.Errorf("missing apiVersion")
 			}
 			known[ref{kind, name, ns}] = api

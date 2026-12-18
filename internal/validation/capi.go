@@ -59,7 +59,7 @@ func loadSourcedObjects(paths []string) ([]sourcedObject, error) {
 				break
 			}
 			if err != nil {
-				f.Close()
+				_ = f.Close()
 				return nil, err
 			}
 			if len(m) > 0 {
@@ -123,12 +123,12 @@ func CheckSelectedManifestTopology(paths []string, expected string) error {
 		className, _ := lookup(cluster, "spec", "topology", "classRef", "name").(string)
 		class := classes[className]
 		if class == nil {
-			return fmt.Errorf("Cluster %s references undeclared ClusterClass %s", name, className)
+			return fmt.Errorf("cluster %s references undeclared ClusterClass %s", name, className)
 		}
 		clusterNS, hasClusterNS := lookup(cluster, "metadata", "namespace").(string)
 		classNS, hasClassNS := lookup(class, "metadata", "namespace").(string)
 		if hasClusterNS != hasClassNS || clusterNS != classNS {
-			return fmt.Errorf("Cluster %s and ClusterClass %s namespaces differ", name, className)
+			return fmt.Errorf("cluster %s and ClusterClass %s namespaces differ", name, className)
 		}
 		label, _ := lookup(cluster, "metadata", "labels", "cluster.x-k8s.io/cluster-name").(string)
 		if label != name {
@@ -223,7 +223,7 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 		}
 	}
 	if cluster == nil {
-		return fmt.Errorf("Cluster %s not found", name)
+		return fmt.Errorf("cluster %s not found", name)
 	}
 	ns, _ := lookup(cluster, "metadata", "namespace").(string)
 	if ns != "" && ns != cl.Namespace {
@@ -307,7 +307,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		}
 	}
 	if cluster == nil {
-		return fmt.Errorf("Cluster %s not found", name)
+		return fmt.Errorf("cluster %s not found", name)
 	}
 	className, _ := lookup(cluster, "spec", "topology", "classRef", "name").(string)
 	class := byKind["ClusterClass"][cl.Namespace+"/"+className]
