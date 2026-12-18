@@ -43,8 +43,8 @@ func (f *fakeEnv) Fence(context.Context) error { f.fenced = true; return nil }
 func makeSession(t *testing.T) (Session, *fakeEnv) {
 	t.Helper()
 	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: "node", Generation: 1}
-	f := &fakeEnv{owner: owner, boot: "boot", values: map[Resource]json.RawMessage{{Kind: Mode}: json.RawMessage(`"tasks"`), {Kind: CPUMask}: json.RawMessage(`"0-3"`), {Kind: Cgroup, Name: "owned"}: json.RawMessage(`"absent"`), {Kind: Cgroup, Name: "other"}: json.RawMessage(`"present"`), {Kind: HostAffinity}: json.RawMessage(`"0-3"`), {Kind: Governor}: json.RawMessage(`{"loaded":true,"interval_ms":100,"high_threshold":80,"low_threshold":20}`)}}
-	return Session{Store: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Env: f, Owner: owner, BootID: "boot"}, f
+	f := &fakeEnv{owner: owner, boot: bootLabel, values: map[Resource]json.RawMessage{{Kind: Mode}: json.RawMessage(`"tasks"`), {Kind: CPUMask}: json.RawMessage(`"0-3"`), {Kind: Cgroup, Name: statusOwned}: json.RawMessage(`"absent"`), {Kind: Cgroup, Name: "other"}: json.RawMessage(`"present"`), {Kind: HostAffinity}: json.RawMessage(`"0-3"`), {Kind: Governor}: json.RawMessage(`{"loaded":true,"interval_ms":100,"high_threshold":80,"low_threshold":20}`)}}
+	return Session{Store: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Env: f, Owner: owner, BootID: bootLabel}, f
 }
 func TestS04InterruptedRestoresActualModeAndOwnedGroup(t *testing.T) {
 	s, f := makeSession(t)
@@ -55,7 +55,7 @@ func TestS04InterruptedRestoresActualModeAndOwnedGroup(t *testing.T) {
 	if err := s.Apply(ctx, "mask", Resource{Kind: CPUMask}, json.RawMessage(`"0-1"`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Apply(ctx, "group", Resource{Kind: Cgroup, Name: "owned"}, json.RawMessage(`"present"`)); err != nil {
+	if err := s.Apply(ctx, "group", Resource{Kind: Cgroup, Name: statusOwned}, json.RawMessage(`"present"`)); err != nil {
 		t.Fatal(err)
 	}
 	cancel()
@@ -64,7 +64,7 @@ func TestS04InterruptedRestoresActualModeAndOwnedGroup(t *testing.T) {
 	if err := s.Restore(cleanup); err != nil {
 		t.Fatal(err)
 	}
-	if !f.fenced || string(f.values[Resource{Kind: Mode}]) != `"tasks"` || string(f.values[Resource{Kind: CPUMask}]) != `"0-3"` || string(f.values[Resource{Kind: Cgroup, Name: "owned"}]) != `"absent"` || string(f.values[Resource{Kind: Cgroup, Name: "other"}]) != `"present"` {
+	if !f.fenced || string(f.values[Resource{Kind: Mode}]) != `"tasks"` || string(f.values[Resource{Kind: CPUMask}]) != `"0-3"` || string(f.values[Resource{Kind: Cgroup, Name: statusOwned}]) != `"absent"` || string(f.values[Resource{Kind: Cgroup, Name: "other"}]) != `"present"` {
 		t.Fatalf("unexpected restored state %v", f.values)
 	}
 	tail := strings.Join(f.writes[len(f.writes)-3:], ",")

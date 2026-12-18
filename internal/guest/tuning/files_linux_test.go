@@ -31,8 +31,8 @@ func TestFileAdapterRestoresTemporaryBaseline(t *testing.T) {
 	}
 	defer func() { _ = root.Close() }()
 	owner := ownership.Identity{Installation: "lab", Network: "n", ClusterUID: "c", OwnerUID: "node", Generation: 1}
-	files := Files{Root: root, ModePath: "sched/cgroup_mode", MaskPath: "cpus", ExpectedOwner: owner, ExpectedBoot: "boot", Owner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Boot: func(context.Context) (string, error) { return "boot", nil }, FenceWork: func(context.Context) error { return nil }}
-	s := Session{Store: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Env: files, Owner: owner, BootID: "boot"}
+	files := Files{Root: root, ModePath: "sched/cgroup_mode", MaskPath: "cpus", ExpectedOwner: owner, ExpectedBoot: bootLabel, Owner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Boot: func(context.Context) (string, error) { return bootLabel, nil }, FenceWork: func(context.Context) error { return nil }}
+	s := Session{Store: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Env: files, Owner: owner, BootID: bootLabel}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err = s.Apply(ctx, "mode", Resource{Kind: Mode}, json.RawMessage(`"smp"`)); err != nil {

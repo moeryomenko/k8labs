@@ -79,7 +79,7 @@ type preconditions struct {
 }
 
 var groupName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
-var cpuList = regexp.MustCompile(`^[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$`)
+var cpuList = regexp.MustCompile(`^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$`)
 
 func valid(r Resource, v json.RawMessage) error {
 	if !json.Valid(v) {
@@ -114,25 +114,12 @@ func valid(r Resource, v json.RawMessage) error {
 			return errors.New("invalid cgroup state")
 		}
 	case CgroupConfig:
-		var x GroupConfig
-		d := json.NewDecoder(bytes.NewReader(v))
-		d.DisallowUnknownFields()
-		if d.Decode(&x) != nil || x.Weight < 1 || x.Weight > 10000 || (x.CPUSet != "" && !validCPUList(x.CPUSet)) {
-			return errors.New("invalid cgroup configuration")
+		parts, partsErr := validateGroupConfig(v)
+		if partsErr != nil {
+			return partsErr
 		}
-		parts := strings.Fields(x.CPUMax)
-		if len(parts) != 2 || strings.Join(parts, " ") != x.CPUMax {
-			return errors.New("invalid cpu.max")
-		}
-		period, e := strconv.ParseUint(parts[1], 10, 64)
-		if e != nil || period < 1000 || period > 1000000 {
-			return errors.New("invalid cpu.max period")
-		}
-		if parts[0] != "max" {
-			quota, e := strconv.ParseUint(parts[0], 10, 64)
-			if e != nil || quota < 1000 {
-				return errors.New("invalid cpu.max quota")
-			}
+		if err := validateCPUPeriod(parts); err != nil {
+			return err
 		}
 	case Governor:
 		var x GovernorConfig
@@ -141,6 +128,34 @@ func valid(r Resource, v json.RawMessage) error {
 		}
 	default:
 		return errors.New("unknown tuning resource")
+	}
+	return nil
+}
+
+func validateGroupConfig(v json.RawMessage) ([]string, error) {
+	var x GroupConfig
+	d := json.NewDecoder(bytes.NewReader(v))
+	d.DisallowUnknownFields()
+	if d.Decode(&x) != nil || x.Weight < 1 || x.Weight > 10000 || (x.CPUSet != "" && !validCPUList(x.CPUSet)) {
+		return nil, errors.New("invalid cgroup configuration")
+	}
+	parts := strings.Fields(x.CPUMax)
+	if len(parts) != 2 || strings.Join(parts, " ") != x.CPUMax {
+		return nil, errors.New("invalid cpu.max")
+	}
+	return parts, nil
+}
+
+func validateCPUPeriod(parts []string) error {
+	period, e := strconv.ParseUint(parts[1], 10, 64)
+	if e != nil || period < 1000 || period > 1000000 {
+		return errors.New("invalid cpu.max period")
+	}
+	if parts[0] != "max" {
+		quota, e := strconv.ParseUint(parts[0], 10, 64)
+		if e != nil || quota < 1000 {
+			return errors.New("invalid cpu.max quota")
+		}
 	}
 	return nil
 }
@@ -174,13 +189,13 @@ func (s Session) checked(ctx context.Context, r Resource) (Observed, error) {
 	if err != nil {
 		return o, err
 	}
-	if err = s.Owner.Match(o.Owner); err != nil {
+	if err := s.Owner.Match(o.Owner); err != nil {
 		return o, err
 	}
 	if o.BootID != s.BootID {
 		return o, errors.New("boot identity changed")
 	}
-	if err = valid(r, o.Value); err != nil {
+	if err := valid(r, o.Value); err != nil {
 		return o, err
 	}
 	return o, nil
@@ -223,20 +238,22 @@ func (s Session) Apply(ctx context.Context, key string, r Resource, desired json
 	if dirty {
 		return errors.New("journal is dirty")
 	}
-	for _, record := range records {
-		if record.Key == key {
-			if err = json.Unmarshal(record.Before, &prior); err != nil {
-				return err
-			}
-			var p preconditions
-			if err = json.Unmarshal(record.Preconditions, &p); err != nil {
-				return err
-			}
-			if prior.Resource != r || prior.BootID != s.BootID || p.BootID != s.BootID || !equal(p.Desired, desired) {
-				return errors.New("operation key changed")
-			}
-			break
+	for i := range records {
+		record := &records[i]
+		if record.Key != key {
+			continue
 		}
+		if err := json.Unmarshal(record.Before, &prior); err != nil {
+			return err
+		}
+		var p preconditions
+		if err := json.Unmarshal(record.Preconditions, &p); err != nil {
+			return err
+		}
+		if prior.Resource != r || prior.BootID != s.BootID || p.BootID != s.BootID || !equal(p.Desired, desired) {
+			return errors.New("operation key changed")
+		}
+		break
 	}
 	beforeJSON, err := json.Marshal(prior)
 	if err != nil {
@@ -260,7 +277,7 @@ func (s Session) Apply(ctx context.Context, key string, r Resource, desired json
 		if !equal(v.Value, prior.Value) {
 			return nil, errors.New("tuning precondition changed")
 		}
-		if e = s.Env.Write(ctx, r, v.Value, desired, op); e != nil {
+		if e := s.Env.Write(ctx, r, v.Value, desired, op); e != nil {
 			return nil, e
 		}
 		return json.RawMessage(`{"applied":true}`), nil
@@ -289,7 +306,7 @@ func (r recovery) Fence(ctx context.Context) error {
 	}
 	return r.s.Env.Fence(ctx)
 }
-func (r recovery) Inspect(ctx context.Context, record ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (r recovery) Inspect(ctx context.Context, record ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	var b before
 	if err := json.Unmarshal(record.Before, &b); err != nil {
 		return ownership.Identity{}, false, nil, err

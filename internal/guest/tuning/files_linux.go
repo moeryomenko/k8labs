@@ -89,6 +89,11 @@ func (f Files) Inspect(ctx context.Context, r Resource) (Observed, error) {
 	if err := ctx.Err(); err != nil {
 		return o, err
 	}
+	return inspectFile(f, ctx, r)
+}
+
+func inspectFile(f Files, ctx context.Context, r Resource) (Observed, error) {
+	var o Observed
 	p, err := f.path(r)
 	if err != nil {
 		return o, err
@@ -101,7 +106,7 @@ func (f Files) Inspect(ctx context.Context, r Resource) (Observed, error) {
 	if err != nil {
 		return o, err
 	}
-	if err = f.ExpectedOwner.Match(o.Owner); err != nil {
+	if err := f.ExpectedOwner.Match(o.Owner); err != nil {
 		return o, err
 	}
 	if f.ExpectedBoot == "" || o.BootID != f.ExpectedBoot {
@@ -125,7 +130,7 @@ func (f Files) Write(ctx context.Context, r Resource, expected, desired json.Raw
 	if err != nil {
 		return err
 	}
-	if err = valid(r, desired); err != nil {
+	if err := valid(r, desired); err != nil {
 		return err
 	}
 	current, err := f.Inspect(ctx, r)
@@ -136,10 +141,10 @@ func (f Files) Write(ctx context.Context, r Resource, expected, desired json.Raw
 		return errors.New("tuning value changed")
 	}
 	var value string
-	if err = json.Unmarshal(desired, &value); err != nil {
+	if err := json.Unmarshal(desired, &value); err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	info, err := f.Root.Lstat(p)
@@ -154,6 +159,10 @@ func (f Files) Write(ctx context.Context, r Resource, expected, desired json.Raw
 		return err
 	}
 	_, err = file.WriteString(value + "\n")
+	return verifyWrittenTuning(f, ctx, r, desired, err, file)
+}
+
+func verifyWrittenTuning(f Files, ctx context.Context, r Resource, desired json.RawMessage, err error, file *os.File) error {
 	closeErr := file.Close()
 	if err != nil {
 		return err
