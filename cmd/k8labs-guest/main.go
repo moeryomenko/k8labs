@@ -50,7 +50,7 @@ func runConfigured(ctx context.Context, in io.Reader, out io.Writer, boot func(c
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	var req guest.Request
-	if err = dec.Decode(&req); err != nil {
+	if err := dec.Decode(&req); err != nil {
 		return err
 	}
 	var extra any
