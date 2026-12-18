@@ -26,14 +26,14 @@ func TestInstallParsing(t *testing.T) {
 }
 func TestMissingAndUnsafe(t *testing.T) {
 	root := t.TempDir()
-	p := filepath.Join(root, "packer/scripts/01-configure-system.sh")
-	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+	p := filepath.Join(root, "packer", "scripts", "01-configure-system.sh")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte("dnf install -y bpftrace\n"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("dnf install -y bpftrace\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "research/linux-sched/telemetry"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "research", "linux-sched", "telemetry"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(check(root), "\n")
