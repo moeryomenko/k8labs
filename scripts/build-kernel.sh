@@ -9,11 +9,11 @@ echo "==> Fedora image: registry.fedoraproject.org/fedora@sha256:10667e171df877c
 echo "==> Mock buildroot: fedora-44-x86_64"
 
 # 1. Validate harness and Git LFS availability.
-python3 scripts/kernel_build_harness.py --check
-python3 scripts/kernel_build_harness.py --ensure-lfs
+go run ./cmd/kernel-build-harness --check
+go run ./cmd/kernel-build-harness --ensure-lfs
 
 # 2. Derive deterministic NVR from pinned source + config fragment.
-NVR=$(python3 scripts/kernel_build_harness.py --derive-nvr)
+NVR=$(go run ./cmd/kernel-build-harness --derive-nvr)
 echo "==> Derived NVR: ${NVR}"
 
 # 3. Build payload twice in the digest-pinned Podman image with Mock.
@@ -21,7 +21,7 @@ echo "==> Derived NVR: ${NVR}"
 echo "==> Two clean payload builds required before release."
 
 # 4. Track only the four runtime RPMs in Git LFS; fail if LFS unavailable.
-python3 scripts/kernel_build_harness.py --write-gitattributes
+go run ./cmd/kernel-build-harness --write-gitattributes
 
 # 5. Operator-approved HSM-signed release is performed outside this script.
 
