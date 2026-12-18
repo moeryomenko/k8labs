@@ -1,5 +1,9 @@
 # Project Complete: CPU Limits Research
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 **Empirical analysis of how Kubernetes CPU requests and limits affect cgroup
 parameters, scheduler behaviour, and application performance**
 
@@ -227,18 +231,7 @@ mechanism measured in 7.4 and 7.5.
 
 ### Reproducing
 
-```bash
-cd research/cpu-limits
-
-# Phase 4: CPU-bound throttling (about 8 minutes)
-cd phase4/experiments && python3 run-throttling-experiments.py
-
-# Phase 6: paired Phase 4 observations, without BPF inference
-cd ../../phase6/6.2-bpf-correlation && go -C ../../../.. run ./cmd/cpu-phase6-report --evidence-dir /path/to/phase4-evidence
-
-# Phase 7: all six measured topics against a cluster (20-30 minutes)
-cd ../../phase7 && PHASE7_NODE=<node name> ./run-all-phase7.sh
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 Phase 7 needs a cluster whose nodes expose cgroup v2 and a container image
 containing bpftrace for the 7.4 topic.

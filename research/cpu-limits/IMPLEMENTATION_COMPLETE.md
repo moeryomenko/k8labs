@@ -1,5 +1,9 @@
 # CPU Requests/Limits Research - Implementation Complete
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 **Date:** 2026-10-26  
 **Status:** Phase 1 and 2 complete; Phase 3 superseded by Phase 7.4
 
@@ -111,28 +115,16 @@ Error: container create failed: mknodat `/dev/loop0`: Permission denied
 
 1. **SSH into Kubernetes node (guest VM)**
 2. **Install bpftrace:**
-   ```bash
-   sudo apt install -y bpftrace linux-tools-generic
-   ```
+   Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 3. **Copy systemd service:**
-   ```bash
-   sudo cp research/cpu-limits/phase3/bpf-tracer.service /etc/systemd/system/
-   sudo cp research/cpu-limits/phase3/bpf-tracer-daemon.py /usr/local/bin/
-   sudo chmod +x /usr/local/bin/bpf-tracer-daemon.py
-   ```
+   Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 4. **Start service:**
-   ```bash
-   sudo systemctl daemon-reload
-   sudo systemctl enable bpf-tracer
-   sudo systemctl start bpf-tracer
-   ```
+   Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 5. **Trigger via annotation:**
-   ```bash
-   kubectl annotate pod <pod-name> bpf-trace=enabled
-   ```
+   Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 **What BPF Tracing Would Add:**
 - Scheduler latency (runqlat) - time tasks wait in run queue
@@ -167,10 +159,7 @@ Read `research/cpu-limits/GUIDE.md` sections:
 - "Resource Quotas" - Namespace-level enforcement
 
 ### To Re-Run Experiments
-```bash
-cd research/cpu-limits/phase2
-python3 run-experiments.py 2>&1 | tee experiment-run.log
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ### To Regenerate Guide
 ```bash

@@ -1,5 +1,9 @@
 # Phase 4 Extension - Complete Summary
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 **Date:** 2026-10-26  
 **Status:** ✅ Phase 4a Running | ⏸️ Phase 4b-4d Ready
 
@@ -69,12 +73,7 @@
 - ClusterWideCPUThrottling (>5% cluster-wide)
 
 **Deploy:**
-```bash
-cd phase4
-./deploy-prometheus.sh
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
-# Open http://localhost:3000 and import grafana-dashboard-throttling.json
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 **Status:** ⏸️ Ready to deploy (optional, requires Helm)
 
@@ -95,27 +94,10 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 - **sched_switch** - Context switches between tasks
 
 **Deployment:**
-```bash
-# SSH into each Kubernetes node
-ssh root@<node-ip>
-
-# Install BPF tools
-sudo apt install -y bpftrace bcc-tools linux-tools-generic
-
-# Deploy systemd service
-sudo cp phase3/bpf-tracer-daemon.py /usr/local/bin/
-sudo cp phase3/bpf-tracer.service /etc/systemd/system/
-sudo chmod +x /usr/local/bin/bpf-tracer-daemon.py
-sudo systemctl enable --now bpf-tracer
-
-# Enable tracing for specific pods
-kubectl annotate pod <pod-name> bpf-trace=enabled
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 **Analysis:**
-```bash
-python3 phase3/analyze-bpf.py
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 **Status:** ⏸️ Infrastructure ready, blocked on SSH to guest VMs
 
@@ -150,15 +132,7 @@ cd scx && make && sudo make install
 ```
 
 **Run Comparison:**
-```bash
-# For each scheduler:
-sudo scx_rusty &
-python3 run-throttling-experiments.py --scheduler=scx_rusty
-sudo pkill scx_rusty
-
-# Compare results
-python3 analyze-scheduler-comparison.py
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 **Status:** ⏸️ Framework ready, conditional on kernel 6.12+ with CONFIG_SCHED_CLASS_EXT
 
@@ -316,49 +290,10 @@ cat THROTTLING_ANALYSIS.md
 ```
 
 ### Full Stack (With Monitoring)
-```bash
-cd research/cpu-limits/phase4
-
-# Deploy Prometheus + Grafana
-./deploy-prometheus.sh
-
-# Wait for stack to be ready
-kubectl wait --for=condition=ready pod -l app.kubernetes.io/name=prometheus -n monitoring --timeout=300s
-
-# Access Grafana
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
-
-# Open browser: http://localhost:3000 (admin/prom-operator)
-# Import dashboard: monitoring/grafana-dashboard-throttling.json
-
-# Re-run experiments to see live monitoring
-python3 run-throttling-experiments.py
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ### With BPF Tracing (Node SSH Required)
-```bash
-# 1. Deploy BPF tracer on each Kubernetes node
-for node in $(kubectl get nodes -o jsonpath='{.items[*].metadata.name}'); do
-  ssh root@$node <<'EOF'
-    sudo cp research/cpu-limits/phase3/bpf-tracer-daemon.py /usr/local/bin/
-    sudo cp research/cpu-limits/phase3/bpf-tracer.service /etc/systemd/system/
-    sudo chmod +x /usr/local/bin/bpf-tracer-daemon.py
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now bpf-tracer
-EOF
-done
-
-# 2. Enable tracing for experiments
-for pod in $(kubectl get pods -o name | grep throttle); do
-  kubectl annotate $pod bpf-trace=enabled
-done
-
-# 3. Run experiments
-python3 run-throttling-experiments.py
-
-# 4. Analyze BPF traces
-python3 ../phase3/analyze-bpf.py
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ---
 

@@ -1,5 +1,9 @@
 # CPU requests and limits design
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 ## Objective
 
 Measure how Kubernetes CPU requests and limits map to cgroup-v2 CPU settings,

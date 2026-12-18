@@ -1,5 +1,9 @@
 # Kubernetes CPU Requests/Limits Research: Complete Analysis
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 **Research Objective:** Provide comprehensive analysis of how Kubernetes CPU requests and limits affect cgroup params and scheduler behavior on running containers.
 
 **Target Audiences:**
@@ -115,13 +119,7 @@ research/cpu-limits/phase3/
 ```
 
 **Deployment Method:**
-```bash
-# Deploy via SSH to cluster nodes
-for node in $(kubectl get nodes -o name); do
-  NODE_IP=$(kubectl get $node -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
-  ssh root@$NODE_IP "bash -s" < phase3/deploy-bpf-tracer.sh
-done
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 **Key Deliverables:**
 - Systemd service for continuous BPF tracing
@@ -272,11 +270,7 @@ topk(10,
 ```
 
 **Deployment:**
-```bash
-cd research/cpu-limits/phase4
-./deploy-prometheus.sh
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ### Grafana Dashboards
 
@@ -516,28 +510,7 @@ research/cpu-limits/
 
 ### Run Complete Research Pipeline
 
-```bash
-# Phase 1: Baseline
-cd research/cpu-limits/phase1
-python3 run-experiments.py
-
-# Phase 2: QoS Classes
-cd ../phase2
-python3 run-experiments.py
-
-# Phase 3: Deploy BPF Tracer
-cd ../phase3
-./deploy-bpf-tracer.sh
-
-# Phase 4: Throttling Analysis
-cd ../phase4
-python3 run-throttling-experiments.py
-go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
-
-# Deploy Monitoring
-./deploy-prometheus.sh
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ### View Results
 

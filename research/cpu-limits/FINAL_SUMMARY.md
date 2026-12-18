@@ -1,5 +1,9 @@
 # Kubernetes CPU Limits Research: Final Summary
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 **Status:** Phases 1-6 complete; Phase 7 complete  
 **Date:** October 27, 2026  
 **Total Duration:** Phases 1-7 (4 weeks)

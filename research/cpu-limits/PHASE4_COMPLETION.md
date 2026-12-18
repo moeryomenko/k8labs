@@ -1,5 +1,9 @@
 # Kubernetes CPU Research: Phase 4 Completion Summary
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 ## What Was Accomplished
 
 Phase 4 of the Kubernetes CPU requests/limits research is now complete. This phase intentionally triggered CPU throttling to demonstrate its performance impact, completing the research project's goal of providing comprehensive analysis for developers and administrators.
@@ -183,32 +187,10 @@ cat research/cpu-limits/phase4/THROTTLING_ANALYSIS.md
 ```
 
 ### For Administrators
-```bash
-# Read complete research summary
-cat research/cpu-limits/RESEARCH_COMPLETE.md
-
-# Deploy monitoring
-cd research/cpu-limits/phase4
-./monitoring/deploy-prometheus.sh
-
-# Access Grafana
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
-# Login: admin/prom-operator
-# Import: monitoring/grafana-dashboard-throttling.json
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ### To Reproduce
-```bash
-# Run all phases
-cd research/cpu-limits
-
-# Phase 2: QoS comparison
-cd phase2 && python3 run-experiments.py
-
-# Phase 4: Throttling analysis
-cd ../phase4 && python3 run-throttling-experiments.py
-go -C ../../.. run ./cmd/cpu-phase4-report > THROTTLING_ANALYSIS.md
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ## Research Conclusions
 
