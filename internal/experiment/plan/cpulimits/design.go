@@ -28,23 +28,23 @@ func Cells() []Cell {
 	}{{"cpu-bound", 2000, 500}, {"io-bound", 1000, 250}, {"memory-bound", 1000, 500}, {"hybrid", 1000, 500}}
 	result := make([]Cell, 0, 36)
 	for _, condition := range []string{"solo", "contention"} {
-		policies := []string{"fit", "best-effort", "request-low", "burstable-low"}
+		policies := []string{fitLabel, "best-effort", valueRequestLow, workloadBurstableLow}
 		if condition == "contention" {
-			policies = []string{"fit", "request-low", "request-high", "guaranteed-low", "burstable-low"}
+			policies = []string{fitLabel, valueRequestLow, "request-high", "guaranteed-low", workloadBurstableLow}
 		}
 		for _, w := range workloads {
 			for _, policy := range policies {
 				c := Cell{ID: condition + "-" + w.name + "-" + policy, Workload: w.name, Policy: policy, Condition: condition}
 				switch policy {
-				case "fit":
+				case fitLabel:
 					c.Request, c.Limit = new(w.fit), new(w.fit)
-				case "request-low":
+				case valueRequestLow:
 					c.Request = new(100)
 				case "request-high":
 					c.Request = new(w.fit)
 				case "guaranteed-low":
 					c.Request, c.Limit = new(w.low), new(w.low)
-				case "burstable-low":
+				case workloadBurstableLow:
 					c.Request, c.Limit = new(100), new(w.low)
 				}
 				result = append(result, c)
