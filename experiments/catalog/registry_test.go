@@ -32,7 +32,7 @@ func TestRejectInvalidProtocolMetadata(t *testing.T) {
 	}
 	p = QuotaHTTP()
 	p.ID = "test/orphan"
-	p.Observers = []dsl.Observer{{Name: "pod-watch", Required: true}}
+	p.Observers = []dsl.Observer{{Name: podWatchLabel, Required: true}}
 	p.RequiredEvidence = []dsl.EvidenceRequirement{{Name: "metric", Observer: "missing"}}
 	if r.Register(p) == nil {
 		t.Fatal("unknown observer accepted")
