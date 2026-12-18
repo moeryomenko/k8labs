@@ -172,7 +172,7 @@ func matches(name, binary, layout string) bool {
 			return false
 		}
 	}
-	if layout == "cri-o" {
+	if layout == criOLabel {
 		return strings.HasSuffix(name, "/bin/"+binary)
 	}
 	return name == "kubernetes/server/bin/"+binary || name == "server/bin/"+binary || name == "bin/"+binary
@@ -327,7 +327,7 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		ids := map[string]string{"kubelet": s.Kubelet, "kubernetes-cp": s.Control, "cri-o": s.CRI}
+		ids := map[string]string{kubeletName: s.Kubelet, controlPlaneName: s.Control, criOLabel: s.CRI}
 		stageDir := filepath.Join(work, s.Kubernetes)
 		if err = os.Mkdir(stageDir, 0700); err != nil {
 			return err
@@ -362,7 +362,7 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 		if err = copyFile(ctx, filepath.Join(inputs, "kubelet"), kubelet, 0755, items[s.Kubelet].SHA); err != nil {
 			return err
 		}
-		for _, name := range []string{"kubernetes-cp", "cri-o"} {
+		for _, name := range []string{controlPlaneName, criOLabel} {
 			if err = extract(ctx, filepath.Join(inputs, name), filepath.Join(stageDir, "sources", name, "usr/bin"), name); err != nil {
 				return err
 			}

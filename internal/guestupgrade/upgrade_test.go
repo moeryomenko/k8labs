@@ -175,7 +175,7 @@ func TestUnsafeArchiveMemberDoesNotEscape(t *testing.T) {
 	if err := os.WriteFile(p, archive(t, files), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := extract(context.Background(), p, filepath.Join(root, "out"), "cri-o"); err != nil {
+	if err := extract(context.Background(), p, filepath.Join(root, "out"), criOLabel); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "bin/crio")); !os.IsNotExist(err) {
@@ -245,7 +245,7 @@ func TestDuplicateArchiveMembersFail(t *testing.T) {
 	if err := os.WriteFile(p, b.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := extract(context.Background(), p, filepath.Join(dir, "out"), "cri-o"); err == nil {
+	if err := extract(context.Background(), p, filepath.Join(dir, "out"), criOLabel); err == nil {
 		t.Fatal("accepted duplicate archive binary")
 	}
 }

@@ -182,13 +182,13 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	}
 	switch r.Method {
 	case Inspect:
-		for _, name := range []string{"restored", "complete", "started"} {
+		for _, name := range []string{"restored", "complete", statusStarted} {
 			ok, e := present(filepath.Join(dir, name))
 			if e != nil {
 				return "", e
 			}
 			if ok {
-				if name == "started" && !rec.Manifest.Expires.After(s.Now()) {
+				if name == statusStarted && !rec.Manifest.Expires.After(s.Now()) {
 					return "invalid", nil
 				}
 				return name, nil
@@ -220,7 +220,7 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 		if err = s.Launch(token); err != nil {
 			return "", err
 		}
-		return "started", nil
+		return statusStarted, nil
 	case Collect:
 		if err = ensureRegular(filepath.Join(dir, "complete")); err != nil {
 			return "", err

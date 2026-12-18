@@ -18,7 +18,7 @@ func TestIdentityAndDeadline(t *testing.T) {
 	original := r.Identity
 	transport := fake(func(context.Context, Request) (Response, error) {
 		calls++
-		return Response{Version: Version, Identity: original, State: "started"}, nil
+		return Response{Version: Version, Identity: original, State: statusStarted}, nil
 	})
 	if _, err := Call(ctx, transport, r, now); err != nil || calls != 1 {
 		t.Fatal(err)
