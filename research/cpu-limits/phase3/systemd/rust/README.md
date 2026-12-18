@@ -1,5 +1,8 @@
 # k8s-bpf-tracer: Rust Implementation
 
+> Historical prototype only. This tracer includes an invalid tracepoint and
+> is not qualified for production or as a current experiment evidence source.
+
 High-performance systemd service for collecting CPU throttle events and cgroup metrics from Kubernetes containers using BPF tracing.
 
 ## Architecture

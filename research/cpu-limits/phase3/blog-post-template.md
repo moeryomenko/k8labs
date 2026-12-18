@@ -229,7 +229,7 @@ kubectl apply -f research/cpu-limits/observers/
 python3 research/cpu-limits/phase2/run-experiments.py
 
 # Phase 3: Analyze results
-python3 research/cpu-limits/phase2/analyze-results.py
+go run ./cmd/cpu-phase2-report
 ```
 
 ## References

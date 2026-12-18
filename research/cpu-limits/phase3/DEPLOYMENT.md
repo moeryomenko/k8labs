@@ -1,13 +1,17 @@
 # Phase 3: BPF Trace Collection — Deployment Guide
 
+> Historical document: neither deployment path is qualified for the current
+> experiment. The Rust systemd prototype includes an invalid tracepoint; do
+> not treat its instructions or metrics as a production deployment or evidence.
+
 ## Overview
 
 This phase deploys BPF trace collectors on Kubernetes nodes to capture low-level scheduler events (context switches, throttling, wakeups, migrations) correlated with pod/container metrics.
 
 **Two approaches available:**
 
-1. **DaemonSet** (recommended for production clusters)
-2. **Systemd service** (recommended for single-node lab clusters)
+1. **DaemonSet** (historical, unqualified)
+2. **Systemd service** (historical, unqualified)
 
 ---
 

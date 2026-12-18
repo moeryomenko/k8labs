@@ -74,28 +74,11 @@ python3 research/cpu-limits/phase3/collect-guest-bpf.py
 # 4. SCP commands to retrieve results
 ```
 
-### Approach 3: Systemd Service (Implemented - Rust)
+### Approach 3: Historical systemd prototype
 
-**Status**: ✅ **Recommended approach for production**
-
-High-performance systemd service written in Rust that runs on each node (outside containers):
-1. Runs on bare guest kernel (no container runtime limitations)
-2. Automatically discovers pods via cgroup filesystem
-3. Collects BPF traces and cgroup metrics
-4. Exposes Prometheus metrics on HTTP endpoint (port 9101)
-5. Low overhead (~10MB RSS, <1% CPU)
-
-**Implementation**: `systemd/rust/`
-
-**Quick Start**:
-```bash
-cd systemd/rust
-./build.sh
-sudo ./install-rust.sh
-curl http://localhost:9101/metrics
-```
-
-See [systemd/rust/README.md](systemd/rust/README.md) for full documentation.
+The source under `systemd/rust/` is a historical prototype. Its probes have
+not been qualified for the current experiment and include an invalid
+tracepoint. It is not a production deployment or an accepted evidence source.
 
 ## BPF Trace Scripts
 
@@ -259,3 +242,36 @@ Example tools:
 - No Python/bpftrace needed on nodes
 
 This would enable a single binary to be deployed as a DaemonSet (if privileged containers can be fixed) or as a systemd service.
+
+## Offline Phase 2 comparison charts
+
+From the repository root, render labeled SVG charts into a fresh directory:
+
+```bash
+go run ./cmd/cpu-phase3-charts --evidence-dir /path/to/phase2-evidence --output-dir /tmp/cpu-phase3-charts
+```
+
+The charts use successful run throughput and CPU-time observations and
+paired cgroup period counters. Missing observations are labeled as not
+measured. They are descriptive and do not establish causal effects.
+
+For a descriptive comparison with optional historical BPF records, use a
+separate fresh output directory:
+
+```bash
+go run ./cmd/cpu-phase3-correlation --evidence-dir /path/to/phase2-evidence --bpf-dir /path/to/bpf-records --output-dir /tmp/cpu-phase3-comparison
+```
+
+Omit `--bpf-dir` when no records are available. The comparison does not verify
+BPF identity continuity, collection coverage or lost events and does not
+establish correlation or causality.
+
+Historical text traces can be summarized without assuming that their reported
+event counts agree with parsed rows:
+
+```bash
+go run ./cmd/cpu-phase3-traces --trace-dir /path/to/trace-files --output-dir /tmp/cpu-phase3-traces --compare
+```
+
+The summary does not automatically join traces to cgroup data: matching
+workload names and file modification times do not establish a shared run.

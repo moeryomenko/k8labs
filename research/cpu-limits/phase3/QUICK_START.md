@@ -8,7 +8,7 @@ Three approaches for collecting BPF traces from Kubernetes guest VMs. Choose bas
 |----------|--------|------------|-------------|----------|
 | 1. Privileged DaemonSet | ❌ Blocked | Full | High | (Blocked by rootless crun) |
 | 2. Manual SSH | ✅ Working | Manual | High | One-off experiments |
-| 3. Systemd Service (Rust) | ✅ **Recommended** | Full | Highest | Production, continuous monitoring |
+| 3. Systemd prototype (Rust) | Unqualified historical prototype; invalid probe | — | — | Not a production deployment |
 
 ---
 
@@ -37,52 +37,10 @@ Three approaches for collecting BPF traces from Kubernetes guest VMs. Choose bas
 
 ---
 
-## Approach 3: Systemd Service (Production)
+## Approach 3: Historical systemd prototype
 
-**Use when**: You want continuous monitoring with Prometheus integration.
-
-### Installation (5 minutes)
-
-```bash
-# On your local machine
-cd research/cpu-limits/phase3/systemd/rust
-
-# Build
-./build.sh
-
-# Deploy to all nodes
-for node in 192.168.124.2 192.168.124.3 192.168.124.4; do
-  scp target/release/k8s-bpf-tracer fedora@$node:/tmp/
-  scp install-rust.sh fedora@$node:/tmp/
-  ssh fedora@$node "cd /tmp && sudo ./install-rust.sh"
-done
-```
-
-### Verify
-
-```bash
-# Check service on a node
-ssh fedora@192.168.124.2 "systemctl status k8s-bpf-tracer"
-
-# Check metrics
-curl http://192.168.124.2:9101/metrics | grep throttle
-```
-
-### Prometheus Integration
-
-Add to Prometheus config:
-```yaml
-scrape_configs:
-  - job_name: 'k8s-bpf-tracer'
-    static_configs:
-      - targets: ['192.168.124.2:9101', '192.168.124.3:9101', '192.168.124.4:9101']
-    scrape_interval: 10s
-```
-
-**Pros**: Fully automated, Prometheus integration, low overhead  
-**Cons**: Requires Rust build, one-time setup
-
-📖 Full guide: [systemd/rust/README.md](systemd/rust/README.md)
+The Rust source is retained as historical material. It includes an invalid
+tracepoint and is not qualified for production or as an evidence source.
 
 ---
 
@@ -110,7 +68,7 @@ After collecting traces, analyze them:
 
 ```bash
 # Approach 2: Analyze manual traces
-python3 research/cpu-limits/phase3/analyze-bpf-traces.py --compare
+go run ./cmd/cpu-phase3-traces --trace-dir /path/to/trace-files --output-dir /tmp/cpu-phase3-traces --compare
 
 # Approach 3: Query Prometheus
 # Throttle ratio by pod

@@ -1,5 +1,9 @@
 # Phase 3 Implementation: Complete
 
+> Historical status: the systemd Rust prototype described below is
+> unqualified for the current experiment and includes an invalid tracepoint.
+> Its historical build and installation claims are not production qualification.
+
 ## What Was Built
 
 ### 1. DaemonSet Approach (Production)
@@ -206,4 +210,4 @@ Choose based on your environment:
 - **Multi-node cluster** → DaemonSet
 - **Single-node lab** → Systemd service
 
-Follow `DEPLOYMENT.md` for step-by-step instructions.
+Follow `DEPLOYMENT.md` for historical context, subject to its qualification notice.
