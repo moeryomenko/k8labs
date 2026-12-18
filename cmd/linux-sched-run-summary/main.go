@@ -58,18 +58,8 @@ func run(args []string) error {
 	if *out == "" || r.Protocol == "" || r.Phase == "" || r.Scenario == "" || r.First < 1 || r.Last < r.First || r.Completed < 0 || r.Completed > r.Requested || !capSet || r.Elapsed < 0 || r.Duration <= 0 || r.Warmup < 0 || f.NArg() != 0 {
 		return fmt.Errorf("invalid run summary")
 	}
-	r.BlockSeconds = []int{}
-	if *seconds != "" {
-		for _, s := range strings.Split(*seconds, ",") {
-			n, err := strconv.Atoi(s)
-			if err != nil || n < 0 {
-				return fmt.Errorf("invalid block seconds")
-			}
-			r.BlockSeconds = append(r.BlockSeconds, n)
-		}
-	}
-	if len(r.BlockSeconds) != r.Completed {
-		return fmt.Errorf("block durations do not match completed count")
+	if err := parseBlockDurations(&r, *seconds); err != nil {
+		return err
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
@@ -80,6 +70,23 @@ func run(args []string) error {
 		return err
 	}
 	return evidencefile.Publish(*out, data, "")
+}
+
+func parseBlockDurations(r *record, seconds string) error {
+	r.BlockSeconds = []int{}
+	if seconds != "" {
+		for _, s := range strings.Split(seconds, ",") {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 0 {
+				return fmt.Errorf("invalid block seconds")
+			}
+			r.BlockSeconds = append(r.BlockSeconds, n)
+		}
+	}
+	if len(r.BlockSeconds) != r.Completed {
+		return fmt.Errorf("block durations do not match completed count")
+	}
+	return nil
 }
 func main() {
 	if err := run(os.Args[1:]); err != nil {

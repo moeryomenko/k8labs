@@ -138,41 +138,10 @@ func build(data []byte) (map[string]any, error) {
 		s := scenario{Scenario: k.workload, Metric: k.metric, Descriptive: k.workload == "mixed-http-ffmpeg", Balance: 3, Contrasts: []contrast{}}
 		maxUpper := 0
 		for _, arm := range arms {
-			ids := []string{}
-			for b := range g[arm] {
-				if _, ok := control[b]; ok {
-					ids = append(ids, b)
-				}
-			}
-			sort.Strings(ids)
-			if len(ids) < 3 {
-				return nil, fmt.Errorf("%s: fewer than three paired blocks", arm)
-			}
-			logs := make([]float64, 0, len(ids))
-			for _, id := range ids {
-				x := math.Log(g[arm][id] / control[id])
-				if lower(k.metric, k.direction) {
-					x = -x
-				}
-				logs = append(logs, x)
-			}
-			sd, upper, err := sizing.Spread(logs)
+			n, u, err := estimateArmSampleSize(k, g, control, &s, arm)
 			if err != nil {
 				return nil, err
 			}
-			effect := .05
-			if k.metric == fieldLatencyP99Ms {
-				effect = .2
-			}
-			n, err := sizing.Required(sd, effect, .005, .8)
-			if err != nil {
-				return nil, err
-			}
-			u, err := sizing.Required(upper, effect, .005, .8)
-			if err != nil {
-				return nil, err
-			}
-			s.Contrasts = append(s.Contrasts, contrast{Scheduler: arm, Paired: len(ids), Effect: effect, SD: math.RoundToEven(sd*1e6) / 1e6, Required: n, Upper: math.RoundToEven(upper*1e6) / 1e6, RequiredUpper: u})
 			if n > s.Raw {
 				s.Raw = n
 			}
@@ -190,6 +159,45 @@ func build(data []byte) (map[string]any, error) {
 		list = append(list, s)
 	}
 	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "practical_effect_by_metric": map[string]float64{fieldLatencyP99Ms: .2}, "power": .8, "alpha": .05, "primary_contrasts": 10, "alpha_per_contrast": .005, "min_blocks": 5, "balance_multiple": 3, "scenarios": list}, nil
+}
+
+func estimateArmSampleSize(k key, g map[string]map[string]float64, control map[string]float64, s *scenario, arm string) (required, upperRequired int, resultErr error) {
+	ids := []string{}
+	for b := range g[arm] {
+		if _, ok := control[b]; ok {
+			ids = append(ids, b)
+		}
+	}
+	sort.Strings(ids)
+	if len(ids) < 3 {
+		return 0, 0, fmt.Errorf("%s: fewer than three paired blocks", arm)
+	}
+	logs := make([]float64, 0, len(ids))
+	for _, id := range ids {
+		x := math.Log(g[arm][id] / control[id])
+		if lower(k.metric, k.direction) {
+			x = -x
+		}
+		logs = append(logs, x)
+	}
+	sd, upper, err := sizing.Spread(logs)
+	if err != nil {
+		return 0, 0, err
+	}
+	effect := .05
+	if k.metric == fieldLatencyP99Ms {
+		effect = .2
+	}
+	n, err := sizing.Required(sd, effect, .005, .8)
+	if err != nil {
+		return 0, 0, err
+	}
+	u, err := sizing.Required(upper, effect, .005, .8)
+	if err != nil {
+		return 0, 0, err
+	}
+	s.Contrasts = append(s.Contrasts, contrast{Scheduler: arm, Paired: len(ids), Effect: effect, SD: math.RoundToEven(sd*1e6) / 1e6, Required: n, Upper: math.RoundToEven(upper*1e6) / 1e6, RequiredUpper: u})
+	return n, u, nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-sample-size", flag.ContinueOnError)
