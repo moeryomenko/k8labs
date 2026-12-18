@@ -11,7 +11,7 @@ of the research tooling remains ongoing.
 | `scripts/cache.py` | `go run ./cmd/cache` | Checks, populates or prunes the selected cache. Network population invokes HTTPS downloads and `skopeo`; `OFFLINE=1` forbids it. Metadata is written only after inputs verify, and pruning rejects unverified or unknown generations. |
 | `scripts/offline.py` | `go run ./cmd/offline` | Checks the selected cache when `OFFLINE=1`; network-operation mode fails closed. |
 | `scripts/normalize_manifest.py` | `go run ./cmd/normalize-manifest SOURCE DESTINATION` | Reads the source and writes normalized YAML. |
-| `scripts/run_bundle.py` | `go run ./cmd/run-bundle` | Creates a run directory. `--probe` runs `make versions-check`; environment values outside a small non-secret allowlist are redacted. |
+| `scripts/run_bundle.py` | `go run ./cmd/run-bundle` | Creates a run directory. From the repository root, `--probe` runs `go run ./cmd/lock --lock <lock>` to validate the selected lock and record its digest; environment values outside a small non-secret allowlist are redacted. |
 | `scripts/edk2_esl.py` | `go run ./cmd/edk2-esl` | Writes the requested EFI signature list and optional C header. |
 | `scripts/edk2_wire_enroll.py` | `go run ./cmd/edk2-wire-enroll` | Writes an EDK2 checkout after checking both anchors; refuses to replace an existing non-identical driver tree. |
 | `scripts/kernel_source_gate.py` | `go run ./cmd/kernel-source-gate` | Reads the local pin and optional source tree; no network access. Invalid pins and unreadable Git HEAD fail. |

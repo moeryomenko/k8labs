@@ -96,7 +96,8 @@ func run(root, id, lock string, probe bool) error {
 	}
 	record := map[string]any{"schema_version": 1, "run_id": id, "lock_sha256": digest, "offline": os.Getenv("OFFLINE") == "1", "started_at": now(), "commands": []any{}, "probes": []any{}, "status": "created"}
 	if probe {
-		cmd := exec.Command("make", "versions-check")
+		argv := []string{"go", "run", "./cmd/lock", "--lock", lock}
+		cmd := exec.Command(argv[0], argv[1:]...)
 		var stdout, stderr tail
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
@@ -109,7 +110,7 @@ func run(root, id, lock string, probe bool) error {
 				return err
 			}
 		}
-		record["commands"] = []any{map[string]any{"argv": []string{"make", "versions-check"}, "returncode": code, "stdout": string(stdout.data), "stderr": string(stderr.data), "timestamp": now()}}
+		record["commands"] = []any{map[string]any{"argv": argv, "returncode": code, "stdout": string(stdout.data), "stderr": string(stderr.data), "timestamp": now()}}
 		state := "PASS"
 		if code != 0 {
 			state = "FAIL"

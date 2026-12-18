@@ -58,3 +58,39 @@ func TestTailKeepsLastBytes(t *testing.T) {
 		t.Fatal("invalid bounded tail")
 	}
 }
+
+func TestProbeRecordsArgumentsAndFailure(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 7\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	lock, err := filepath.Abs("../../versions.lock.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := run(dir, "probe", lock, true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "probe", "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Commands []struct {
+			Argv       []string `json:"argv"`
+			Returncode int      `json:"returncode"`
+			Stdout     string   `json:"stdout"`
+		} `json:"commands"`
+		Probes []struct {
+			Status string `json:"status"`
+		} `json:"probes"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Commands) != 1 || strings.Join(got.Commands[0].Argv, "|") != "go|run|./cmd/lock|--lock|"+lock || got.Commands[0].Returncode != 7 || got.Commands[0].Stdout != "run\n./cmd/lock\n--lock\n"+lock+"\n" || len(got.Probes) != 1 || got.Probes[0].Status != "FAIL" {
+		t.Fatalf("bad probe: %s", raw)
+	}
+}
