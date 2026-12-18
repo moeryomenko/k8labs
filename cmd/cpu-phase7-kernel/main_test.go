@@ -47,7 +47,7 @@ func TestRejectInvalidAndUnqualifiedInputs(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "rows")
 	for _, data := range []string{"", `{"run_id":"x"}` + "\n", `{"run_id":"x","run_id":"y"}` + "\n", strings.Repeat("a", 1<<20+1)} {
-		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := run([]string{inputFlag, path}, &bytes.Buffer{}); err == nil {

@@ -235,7 +235,7 @@ func run(ctx context.Context, args []string, out io.Writer, client *http.Client)
 	closed := false
 	if output != "" {
 		var err error
-		dst, err = os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		dst, err = os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return err
 		}

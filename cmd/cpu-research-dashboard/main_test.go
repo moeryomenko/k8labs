@@ -13,7 +13,7 @@ func TestDashboardPairedDataAndMissing(t *testing.T) {
 	a := `{"experiment_id":"run<1>","workload_type":"cpu","qos_class":"best","workload_exit_code":0,"workload_logs":"cpu 11854 120.02 453.95 0.14 98.76 26.10","baseline_cgroup":{"cpu_stat":"usage_usec 10\nthrottled_usec 20\nnr_periods 10\nnr_throttled 1"},"final_cgroup":{"cpu_stat":"usage_usec 30\nthrottled_usec 30\nnr_periods 30\nnr_throttled 6"}}`
 	b := `{"experiment_id":"run2","workload_type":"cpu","test_config":{"name":"heavy","limit":"500m"},"workload_exit_code":1}`
 	for p, data := range map[string]string{filepath.Join(p2, "a.json"): a, filepath.Join(p4, "b.json"): b} {
-		if err := os.WriteFile(p, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,7 +33,7 @@ func TestDashboardPairedDataAndMissing(t *testing.T) {
 func TestDashboardRejectsPartialSnapshotsWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"experiment_id":"run","workload_type":"cpu","test_config":{"name":"heavy","limit":"500m"},"baseline_cgroup":{"nr_periods":1}}`
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

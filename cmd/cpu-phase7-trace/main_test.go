@@ -16,14 +16,14 @@ func TestOfflineModesAndNoArgs(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "aggregate.txt")
 	raw := `{"duration_ms":1000,"wakeups":3,"switches_in":3,"switches_out":2,"waits_measured":2,"waits_without_wakeup":1,"wait_total_us":11,"wait_mean_us":5.5,"wait_max_us":8}`
-	if err := os.WriteFile(p, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run([]string{"aggregate", "--input", p}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte("UNQUALIFIED")) {
 		t.Fatalf("aggregate %s %v", out.String(), err)
 	}
 	csv := filepath.Join(dir, "events.csv")
-	if err := os.WriteFile(csv, []byte("timestamp,event,cpu,pid,comm,prev_state,next_pid,next_comm,runtime_ns,cgroup_id\n100,sched_wakeup,0,77,waker,,123,worker,,1\n160,sched_switch,0,77,waker,0,123,worker,,1\n"), 0600); err != nil {
+	if err := os.WriteFile(csv, []byte("timestamp,event,cpu,pid,comm,prev_state,next_pid,next_comm,runtime_ns,cgroup_id\n100,sched_wakeup,0,77,waker,,123,worker,,1\n160,sched_switch,0,77,waker,0,123,worker,,1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()

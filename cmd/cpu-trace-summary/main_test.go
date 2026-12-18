@@ -15,7 +15,7 @@ func TestCommandWritesSelectedTraceAndSummary(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "trace.csv")
 	raw := "timestamp,event,pid,next_pid\n100,sched_wakeup,77,123\n160,sched_switch,77,123\n200,sched_wakeup,77,999\n"
-	if err := os.WriteFile(input, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(input, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	outdir := filepath.Join(dir, "result")
@@ -61,7 +61,7 @@ func TestCommandWritesSelectedTraceAndSummary(t *testing.T) {
 func TestCommandRejectsMalformedWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "bad.csv")
-	if err := os.WriteFile(input, []byte("event,ts_ns,pid\nsched_switch,bad,1\n"), 0600); err != nil {
+	if err := os.WriteFile(input, []byte("event,ts_ns,pid\nsched_switch,bad,1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "result")

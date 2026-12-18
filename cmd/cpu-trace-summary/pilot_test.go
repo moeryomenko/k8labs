@@ -16,20 +16,20 @@ func pilotFixture(t *testing.T) (string, string, string, string) {
 	root := t.TempDir()
 	cell := cpulimits.Cells()[0].ID
 	base := filepath.Join(root, "cells", "block-001", cell)
-	if err := os.MkdirAll(filepath.Join(base, "trace", "raw"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(base, "trace", "raw"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	status := `{"status":"complete","pod_uid":"pod-uid","started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:00Z","error":null,"teardown":"complete"}`
-	if err := os.WriteFile(filepath.Join(base, "status.json"), []byte(status), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(base, "status.json"), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	trace := "protocol,run_id,block_id,cell_id,timestamp,event,pid,next_pid\ncpu-limits-v1,run-1,1," + cell + ",100,sched_wakeup,77,123\ncpu-limits-v1,run-1,1," + cell + ",160,sched_switch,77,123\n"
-	if err := os.WriteFile(filepath.Join(base, "trace", "raw", "sched-trace.csv"), []byte(trace), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(base, "trace", "raw", "sched-trace.csv"), []byte(trace), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bindings := filepath.Join(t.TempDir(), "bindings.json")
 	data := `{"cells":[{"run_id":"run-1","block":"block-001","cell_id":"` + cell + `","pod_uid":"pod-uid","pids":[123]}]}`
-	if err := os.WriteFile(bindings, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(bindings, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return root, bindings, base, cell
@@ -63,7 +63,7 @@ func TestPilotRejectsCrossRunAndDuplicateBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(trace, []byte(strings.ReplaceAll(string(raw), "run-1", "run-2")), 0600); err != nil {
+	if err = os.WriteFile(trace, []byte(strings.ReplaceAll(string(raw), "run-1", "run-2")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dest := filepath.Join(t.TempDir(), "out")
@@ -74,7 +74,7 @@ func TestPilotRejectsCrossRunAndDuplicateBindings(t *testing.T) {
 	if _, err = os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatal("partial output published")
 	}
-	if err = os.WriteFile(bindings, []byte(`{"cells":[],"cells":[]}`), 0600); err != nil {
+	if err = os.WriteFile(bindings, []byte(`{"cells":[],"cells":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = pilot(root, bindings, dest, &out); err == nil {
@@ -99,7 +99,7 @@ func TestPilotRejectsUncleanStatusAndSymlinkTrace(t *testing.T) {
 				} else {
 					s = strings.Replace(s, `"pod_uid":"pod-uid"`, `"pod_uid":"other"`, 1)
 				}
-				if err = os.WriteFile(statusPath, []byte(s), 0600); err != nil {
+				if err = os.WriteFile(statusPath, []byte(s), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case "linked-trace":

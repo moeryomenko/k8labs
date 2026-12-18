@@ -10,11 +10,11 @@ import (
 func fixture(t *testing.T) string {
 	t.Helper()
 	d := t.TempDir()
-	if err := os.Mkdir(filepath.Join(d, "group"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(d, "group"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{"cgroup.controllers": "cpu memory\n", "cgroup.subtree_control": "cpu\n", "group/cpu.max": "50000 100000\n", "group/cpu.weight": "100\n", "group/cpu.stat": "usage_usec 10\nuser_usec 5\nsystem_usec 5\n", "group/cpu.pressure": "some avg10=1.00 avg60=2.00 avg300=3.00 total=40\n"} {
-		if err := os.WriteFile(filepath.Join(d, name), []byte(text), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(d, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestRejectInvalidAndSymlink(t *testing.T) {
 	if _, err := inspect(root, "link"); err == nil {
 		t.Fatal("accepted link")
 	}
-	if err := os.WriteFile(filepath.Join(root, "group", "cpu.max"), []byte("bogus 100000"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "group", "cpu.max"), []byte("bogus 100000"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := inspect(root, "group"); err == nil {
@@ -71,7 +71,7 @@ func TestDirectorySubstitutionFails(t *testing.T) {
 		if err := os.Rename(filepath.Join(root, "group"), filepath.Join(root, "old")); err != nil {
 			return err
 		}
-		return os.Mkdir(filepath.Join(root, "group"), 0700)
+		return os.Mkdir(filepath.Join(root, "group"), 0o700)
 	})
 	if err == nil {
 		t.Fatal("group substitution accepted")
@@ -86,7 +86,7 @@ func TestDirectorySubstitutionFails(t *testing.T) {
 		if err := os.Rename(root, filepath.Join(base, "old-root")); err != nil {
 			return err
 		}
-		return os.Mkdir(root, 0700)
+		return os.Mkdir(root, 0o700)
 	})
 	if err == nil {
 		t.Fatal("root substitution accepted")

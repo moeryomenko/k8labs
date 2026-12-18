@@ -12,7 +12,7 @@ import (
 func TestWrapperFreshOutput(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"experiment_id":"reference","test_config":{"name":"no-throttle","limit":"4000m"},"workload_exit_code":0,"baseline_cgroup":{"nr_periods":10,"nr_throttled":1},"final_cgroup":{"nr_periods":30,"nr_throttled":1},"performance":{"bogo_ops_per_sec_real":100}}`
-	if err := os.WriteFile(filepath.Join(dir, "cpu-bound-no-throttle-1.json"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "cpu-bound-no-throttle-1.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "cost.json")
