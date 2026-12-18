@@ -127,33 +127,7 @@ func throttleReport(dir string, out io.Writer) error {
 	}
 	var b strings.Builder
 	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
-	for i := range rows {
-		r := &rows[i]
-		fmt.Fprintf(&b, "\nExperiment: %s\nType: %s, QoS: %s, Duration: %.1fs\n", r.Name, r.Workload, r.QoS, r.Duration)
-		if r.Qualification != "" {
-			fmt.Fprintf(&b, "Input qualification: %s\n", r.Qualification)
-		}
-		if r.Count < 2 {
-			fmt.Fprintln(&b, "Cgroup samples: insufficient for deltas")
-			continue
-		}
-		fmt.Fprintf(&b, "Samples: %d\nThrottle events: %d\nThrottled time: %.1fms\n", r.Count, r.Events, float64(r.Usec)/1000)
-		if r.CPUWeight != nil {
-			fmt.Fprintf(&b, "cpu.weight: %d\n", *r.CPUWeight)
-		}
-		if r.CPUMax != "" {
-			fmt.Fprintf(&b, "cpu.max: %s\n", r.CPUMax)
-		}
-		if r.Periods == 0 {
-			fmt.Fprintln(&b, "Throttle ratio: unavailable (no periods)")
-		} else {
-			fmt.Fprintf(&b, "Throttle ratio: %.1f%% of observed periods\n", 100*float64(r.Events)/float64(r.Periods))
-		}
-		fmt.Fprintln(&b, "Throttling Evolution:")
-		for _, interval := range r.Intervals {
-			fmt.Fprintf(&b, "  %s: %d events, %.1fms, %.2f events/s\n", interval.At, interval.Events, float64(interval.Usec)/1000, float64(interval.Events)/interval.Seconds)
-		}
-	}
+	writeThrottleRows(rows, &b)
 	fmt.Fprintln(&b, "\nQoS Class Comparison")
 	for i := range rows {
 		r := &rows[i]
@@ -168,6 +142,36 @@ func throttleReport(dir string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return e
+}
+
+func writeThrottleRows(rows []throttleResult, b *strings.Builder) {
+	for i := range rows {
+		r := &rows[i]
+		fmt.Fprintf(b, "\nExperiment: %s\nType: %s, QoS: %s, Duration: %.1fs\n", r.Name, r.Workload, r.QoS, r.Duration)
+		if r.Qualification != "" {
+			fmt.Fprintf(b, "Input qualification: %s\n", r.Qualification)
+		}
+		if r.Count < 2 {
+			fmt.Fprintln(b, "Cgroup samples: insufficient for deltas")
+			continue
+		}
+		fmt.Fprintf(b, "Samples: %d\nThrottle events: %d\nThrottled time: %.1fms\n", r.Count, r.Events, float64(r.Usec)/1000)
+		if r.CPUWeight != nil {
+			fmt.Fprintf(b, "cpu.weight: %d\n", *r.CPUWeight)
+		}
+		if r.CPUMax != "" {
+			fmt.Fprintf(b, "cpu.max: %s\n", r.CPUMax)
+		}
+		if r.Periods == 0 {
+			fmt.Fprintln(b, "Throttle ratio: unavailable (no periods)")
+		} else {
+			fmt.Fprintf(b, "Throttle ratio: %.1f%% of observed periods\n", 100*float64(r.Events)/float64(r.Periods))
+		}
+		fmt.Fprintln(b, "Throttling Evolution:")
+		for _, interval := range r.Intervals {
+			fmt.Fprintf(b, "  %s: %d events, %.1fms, %.2f events/s\n", interval.At, interval.Events, float64(interval.Usec)/1000, float64(interval.Events)/interval.Seconds)
+		}
+	}
 }
 
 func loadThrottleResults(dir string) ([]throttleResult, error) {

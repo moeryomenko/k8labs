@@ -159,12 +159,8 @@ func quickReport(path string, out io.Writer) error {
 	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
 	for i := range rows {
 		row := &rows[i]
-		if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
-			return errors.New("missing or invalid experiment identity or duration")
-		}
-		fmt.Fprintf(&b, "\nExperiment: %s\n  QoS Class: %s\n  Workload Type: %s\n  Duration: %.1fs\n", row.Name, row.QoS, row.Workload, row.Duration)
-		if row.Qualification != "" {
-			fmt.Fprintf(&b, "  Input qualification: %s\n", row.Qualification)
+		if err := writeQuickIdentity(&b, row); err != nil {
+			return err
 		}
 		baseline, final, e := snapshots(row.Baseline, row.Final, []string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField})
 		if e != nil {
@@ -174,34 +170,8 @@ func quickReport(path string, out io.Writer) error {
 			fmt.Fprintln(&b, "  Cgroup data: unavailable")
 			continue
 		}
-		before, e := parseCPUStat(baseline.CPUStat)
-		if e != nil {
-			return e
-		}
-		after, e := parseCPUStat(final.CPUStat)
-		if e != nil {
-			return e
-		}
-		delta := map[string]uint64{}
-		if err := collectQuickDeltas(before, after, delta); err != nil {
+		if err := writeCounterDeltas(&b, row, baseline, final); err != nil {
 			return err
-		}
-		used := float64(delta["usage_usec"]) / 1e6
-		throttled := float64(delta[throttledUsecField]) / 1e6
-		fmt.Fprintf(&b, "  CPU Used: %.1fs (%.2fx vCPU equivalent)\n  Throttled: %.1fs\n", used, used/row.Duration, throttled)
-		if delta[fieldNrPeriods] == 0 {
-			fmt.Fprintln(&b, "  Throttle ratio: unavailable (no periods)")
-		} else {
-			fmt.Fprintf(&b, "  Throttle Events: %d/%d periods (%.1f%%)\n", delta[nrThrottledField], delta[fieldNrPeriods], 100*float64(delta[nrThrottledField])/float64(delta[fieldNrPeriods]))
-		}
-		quota, period, e := parseCPUMax(final.CPUMax)
-		if e != nil {
-			return e
-		}
-		if quota == nil {
-			fmt.Fprintln(&b, "  CPU Limit: unlimited")
-		} else {
-			fmt.Fprintf(&b, "  CPU Limit: %.1f cores\n", float64(*quota)/float64(period))
 		}
 		fmt.Fprintf(&b, "  Samples: %d\n", len(row.Samples))
 	}
@@ -210,6 +180,50 @@ func quickReport(path string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return e
+}
+
+func writeQuickIdentity(b *strings.Builder, row *quickExperiment) error {
+	if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
+		return errors.New("missing or invalid experiment identity or duration")
+	}
+	fmt.Fprintf(b, "\nExperiment: %s\n  QoS Class: %s\n  Workload Type: %s\n  Duration: %.1fs\n", row.Name, row.QoS, row.Workload, row.Duration)
+	if row.Qualification != "" {
+		fmt.Fprintf(b, "  Input qualification: %s\n", row.Qualification)
+	}
+	return nil
+}
+
+func writeCounterDeltas(b *strings.Builder, row *quickExperiment, baseline, final *cgroup) error {
+	before, e := parseCPUStat(baseline.CPUStat)
+	if e != nil {
+		return e
+	}
+	after, e := parseCPUStat(final.CPUStat)
+	if e != nil {
+		return e
+	}
+	delta := map[string]uint64{}
+	if err := collectQuickDeltas(before, after, delta); err != nil {
+		return err
+	}
+	used := float64(delta["usage_usec"]) / 1e6
+	throttled := float64(delta[throttledUsecField]) / 1e6
+	fmt.Fprintf(b, "  CPU Used: %.1fs (%.2fx vCPU equivalent)\n  Throttled: %.1fs\n", used, used/row.Duration, throttled)
+	if delta[fieldNrPeriods] == 0 {
+		fmt.Fprintln(b, "  Throttle ratio: unavailable (no periods)")
+	} else {
+		fmt.Fprintf(b, "  Throttle Events: %d/%d periods (%.1f%%)\n", delta[nrThrottledField], delta[fieldNrPeriods], 100*float64(delta[nrThrottledField])/float64(delta[fieldNrPeriods]))
+	}
+	quota, period, e := parseCPUMax(final.CPUMax)
+	if e != nil {
+		return e
+	}
+	if quota == nil {
+		fmt.Fprintln(b, "  CPU Limit: unlimited")
+	} else {
+		fmt.Fprintf(b, "  CPU Limit: %.1f cores\n", float64(*quota)/float64(period))
+	}
+	return nil
 }
 
 func collectQuickDeltas(before, after, delta map[string]uint64) error {

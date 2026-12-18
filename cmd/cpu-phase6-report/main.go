@@ -82,35 +82,42 @@ func load(dir string) (report, error) {
 		if (len(r.Before) == 0) != (len(r.After) == 0) {
 			return zero, errors.New("one-sided cgroup snapshots")
 		}
-		if len(r.Before) > 0 {
-			v.Counters = map[string]uint64{}
-			for _, key := range []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"} {
-				a, aok := r.Before[key]
-				z, zok := r.After[key]
-				if !aok || !zok || z < a {
-					return zero, fmt.Errorf("missing or reset %s", key)
-				}
-				v.Counters[key] = z - a
-			}
-			if v.Counters["nr_throttled"] > v.Counters["nr_periods"] {
-				return zero, errors.New("invalid period counts")
-			}
-			if v.Counters["nr_periods"] > 0 {
-				delta, e := cgroupstats.Delta(r.Before, r.After)
-				if e != nil {
-					return zero, e
-				}
-				ratio, ok := delta["throttled_period_ratio"].(float64)
-				if !ok {
-					return zero, errors.New("invalid ratio")
-				}
-				v.Ratio = &ratio
-			}
+		if err := addCounterDeltas(&r, &v); err != nil {
+			return zero, err
 		}
 		rows = append(rows, v)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return report{Kind: "paired_phase4_observations", Qualification: "BPF events, scheduler behavior, causality and collection completeness are not established by these records. The configured limit is not runtime quota readback. Missing values are null.", Runs: rows}, nil
+}
+
+func addCounterDeltas(r *evidence, v *observation) error {
+	if len(r.Before) > 0 {
+		v.Counters = map[string]uint64{}
+		for _, key := range []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"} {
+			a, aok := r.Before[key]
+			z, zok := r.After[key]
+			if !aok || !zok || z < a {
+				return fmt.Errorf("missing or reset %s", key)
+			}
+			v.Counters[key] = z - a
+		}
+		if v.Counters["nr_throttled"] > v.Counters["nr_periods"] {
+			return errors.New("invalid period counts")
+		}
+		if v.Counters["nr_periods"] > 0 {
+			delta, e := cgroupstats.Delta(r.Before, r.After)
+			if e != nil {
+				return e
+			}
+			ratio, ok := delta["throttled_period_ratio"].(float64)
+			if !ok {
+				return errors.New("invalid ratio")
+			}
+			v.Ratio = &ratio
+		}
+	}
+	return nil
 }
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase6-report", flag.ContinueOnError)

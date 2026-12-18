@@ -55,11 +55,8 @@ func report(dir string, out io.Writer) error {
 		if e = json.Unmarshal(raw, &r); e != nil {
 			return fmt.Errorf("%s: %w", p, e)
 		}
-		if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Config.Request == "" {
-			return errors.New("missing experiment identity or configuration")
-		}
-		if seen[r.ID] {
-			return errors.New("duplicate experiment identity")
+		if err := validateRun(seen, &r); err != nil {
+			return err
 		}
 		seen[r.ID] = true
 		rows = append(rows, r)
@@ -71,35 +68,9 @@ func report(dir string, out io.Writer) error {
 	var b strings.Builder
 	b.WriteString("# Phase 4 CPU throttling: historical evidence\n\nThese observations describe the recorded runs. A throttled period does not by itself quantify lost CPU time or prove a causal throughput change. Missing snapshots and performance values are unavailable.\n\n| run | configuration | CPU request | CPU limit | exit | duration (s) | bogo ops/s | throttled periods | throttled time (s) | CPU use (s) |\n|---|---|---|---|---:|---:|---:|---:|---:|---:|\n")
 	for _, r := range rows {
-		exit, duration, rate, periods, throttled, usage := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
-		if r.Exit != nil {
-			exit = fmt.Sprint(*r.Exit)
+		if err := writeRunRow(&b, r); err != nil {
+			return err
 		}
-		if r.Duration != nil {
-			if *r.Duration <= 0 {
-				return errors.New("invalid duration")
-			}
-			duration = fmt.Sprintf("%.1f", *r.Duration)
-		}
-		if r.Performance != nil && r.Performance.Rate != nil {
-			if *r.Performance.Rate < 0 {
-				return errors.New("invalid throughput")
-			}
-			rate = fmt.Sprintf("%.2f", *r.Performance.Rate)
-		}
-		if (len(r.Before) == 0) != (len(r.After) == 0) {
-			return errors.New("one-sided cgroup snapshots")
-		}
-		if len(r.Before) > 0 {
-			d := map[string]uint64{}
-			if err := collectCounterDeltas(r, d); err != nil {
-				return err
-			}
-			periods = fmt.Sprintf("%d/%d", d["nr_throttled"], d["nr_periods"])
-			throttled = fmt.Sprintf("%.3f", float64(d["throttled_usec"])/1e6)
-			usage = fmt.Sprintf("%.3f", float64(d["usage_usec"])/1e6)
-		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", md(r.ID), md(r.Config.Name), md(r.Config.Request), md(r.Config.Limit), exit, duration, rate, periods, throttled, usage)
 	}
 	b.WriteString("\n## Interpretation and limitations\n\nCompare matched runs with the same workload, measurement window and environment. Check exit status before interpreting performance. `cpu.stat` counters are cumulative, so only paired before/after deltas are reported. A zero-period interval cannot establish whether a quota existed. Counter resets and incomplete pairs invalidate a delta; the report does not substitute zero. The configured limit is reported as an input, not a verified runtime readback.\n")
 	n, e := io.WriteString(out, b.String())
@@ -107,6 +78,49 @@ func report(dir string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return e
+}
+
+func validateRun(seen map[string]bool, r *evidence) error {
+	if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Config.Request == "" {
+		return errors.New("missing experiment identity or configuration")
+	}
+	if seen[r.ID] {
+		return errors.New("duplicate experiment identity")
+	}
+	return nil
+}
+
+func writeRunRow(b *strings.Builder, r evidence) error {
+	exit, duration, rate, periods, throttled, usage := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
+	if r.Exit != nil {
+		exit = fmt.Sprint(*r.Exit)
+	}
+	if r.Duration != nil {
+		if *r.Duration <= 0 {
+			return errors.New("invalid duration")
+		}
+		duration = fmt.Sprintf("%.1f", *r.Duration)
+	}
+	if r.Performance != nil && r.Performance.Rate != nil {
+		if *r.Performance.Rate < 0 {
+			return errors.New("invalid throughput")
+		}
+		rate = fmt.Sprintf("%.2f", *r.Performance.Rate)
+	}
+	if (len(r.Before) == 0) != (len(r.After) == 0) {
+		return errors.New("one-sided cgroup snapshots")
+	}
+	if len(r.Before) > 0 {
+		d := map[string]uint64{}
+		if err := collectCounterDeltas(r, d); err != nil {
+			return err
+		}
+		periods = fmt.Sprintf("%d/%d", d["nr_throttled"], d["nr_periods"])
+		throttled = fmt.Sprintf("%.3f", float64(d["throttled_usec"])/1e6)
+		usage = fmt.Sprintf("%.3f", float64(d["usage_usec"])/1e6)
+	}
+	fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", md(r.ID), md(r.Config.Name), md(r.Config.Request), md(r.Config.Limit), exit, duration, rate, periods, throttled, usage)
+	return nil
 }
 
 func collectCounterDeltas(r evidence, d map[string]uint64) error {
