@@ -33,18 +33,18 @@ type family struct {
 
 // Analyze computes synthetic complete-pair summaries with planned-family Holm correction.
 func Analyze(cells []Cell) ([]Contrast, error) {
-	return analyze(cells, "confirmatory", true)
+	return analyze(cells, phaseConfirmatory, true)
 }
 
 // AnalyzeUnqualifiedPilot calculates descriptive intervals without decisions.
 // It does not authenticate evidence or authorize any subsequent execution.
 func AnalyzeUnqualifiedPilot(cells []Cell) ([]Contrast, error) {
-	return analyze(cells, "pilot", false)
+	return analyze(cells, modePilot, false)
 }
 
 // AnalyzeUnqualifiedPhase produces descriptive intervals without decisions.
 func AnalyzeUnqualifiedPhase(cells []Cell, phase string) ([]Contrast, error) {
-	if phase != "pilot" && phase != "confirmatory" {
+	if phase != modePilot && phase != phaseConfirmatory {
 		return nil, errors.New("unsupported phase")
 	}
 	return analyze(cells, phase, false)
@@ -54,7 +54,7 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	if err := validateEvidenceCells(cells, phase, synthetic); err != nil {
 		return nil, err
 	}
-	families := []family{{"limit_effect", "fit", "burstable-low", "solo", 0.05, 4}, {"request_weight", "request-high", "request-low", "contention", 0.05, 4}, {"guaranteed_vs_burstable", "burstable-low", "guaranteed-low", "contention", 0.05, 4}, {"throttle_gap", "fit", "burstable-low", "solo", 0.1, 8}}
+	families := []family{{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4}, {"request_weight", "request-high", "request-low", valueContention, 0.05, 4}, {"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4}, {valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8}}
 	workloads := map[string]bool{}
 	seen := map[string]bool{}
 	for _, c := range cells {
@@ -77,7 +77,7 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	for _, f := range families {
 		start := len(out)
 		for _, workload := range names {
-			c := Contrast{Family: f.name, Workload: workload, Metric: "throughput", Control: f.control, Treatment: f.treatment, Condition: f.condition, Margin: f.margin, PlannedFamilySize: f.size, PairedBlocks: []string{}, MissingBlocks: []string{}, Decision: "incomplete"}
+			c := Contrast{Family: f.name, Workload: workload, Metric: throughputMetric, Control: f.control, Treatment: f.treatment, Condition: f.condition, Margin: f.margin, PlannedFamilySize: f.size, PairedBlocks: []string{}, MissingBlocks: []string{}, Decision: "incomplete"}
 			ctrl := map[string]*float64{}
 			treat := map[string]*float64{}
 			lower := false
@@ -90,12 +90,12 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 					continue
 				}
 				value := cell.Throughput
-				metric := "throughput"
-				if f.name == "throttle_gap" {
-					metric = "throttled_period_ratio"
+				metric := throughputMetric
+				if f.name == valueThrottleGap {
+					metric = throttledPeriodRatioMetric
 					value = cell.ThrottledRatio
-				} else if (workload == "io-bound" || workload == "hybrid") && cell.Latency != nil {
-					metric = "latency_p99_ms"
+				} else if (workload == valueIoBound || workload == hybridMode) && cell.Latency != nil {
+					metric = latencyP99Metric
 					value = cell.Latency
 					lower = true
 				}
@@ -168,7 +168,7 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 					c.Decision = "inconclusive"
 				} else {
 					c.Decision = "unqualified descriptive"
-					if phase == "pilot" {
+					if phase == modePilot {
 						c.Decision = "pilot descriptive"
 					}
 				}

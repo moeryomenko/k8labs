@@ -79,11 +79,11 @@ func completePilotBlocks(cells []Cell) bool {
 }
 
 func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
-	if err := validateEvidenceCells(cells, "pilot", synthetic); err != nil {
+	if err := validateEvidenceCells(cells, modePilot, synthetic); err != nil {
 		return SizingResult{}, err
 	}
-	families := []family{{"limit_effect", "fit", "burstable-low", "solo", 0.05, 4}, {"request_weight", "request-high", "request-low", "contention", 0.05, 4}, {"guaranteed_vs_burstable", "burstable-low", "guaranteed-low", "contention", 0.05, 4}, {"throttle_gap", "fit", "burstable-low", "solo", 0.1, 8}}
-	result := SizingResult{Protocol: "cpu-limits-v1", Phase: "pilot", Status: "PASS", Power: .9, SDUpperConfidence: .95, Cap: 6}
+	families := []family{{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4}, {"request_weight", "request-high", "request-low", valueContention, 0.05, 4}, {"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4}, {valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8}}
+	result := SizingResult{Protocol: cpuLimitsSchema, Phase: modePilot, Status: "PASS", Power: .9, SDUpperConfidence: .95, Cap: 6}
 	if !completePilotBlocks(cells) {
 		result.Status = "FAIL"
 	}
@@ -111,12 +111,12 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 					continue
 				}
 				v := c.Throughput
-				metric := "throughput"
-				if f.name == "throttle_gap" {
-					metric = "throttled_period_ratio"
+				metric := throughputMetric
+				if f.name == valueThrottleGap {
+					metric = throttledPeriodRatioMetric
 					v = c.ThrottledRatio
-				} else if (name == "io-bound" || name == "hybrid") && c.Latency != nil {
-					metric = "latency_p99_ms"
+				} else if (name == valueIoBound || name == hybridMode) && c.Latency != nil {
+					metric = latencyP99Metric
 					v = c.Latency
 					lower = true
 				}
@@ -189,7 +189,7 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 				required = max(int(math.Ceil(estimate)), 3)
 			}
 			capped := min(required, 6)
-			entry.Status = "complete"
+			entry.Status = statusComplete
 			entry.SDUpper = &upper
 			entry.RequiredBlocks = &required
 			entry.ConfirmatoryBlocks = &capped

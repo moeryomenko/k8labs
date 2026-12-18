@@ -12,36 +12,36 @@ import (
 func ExportSummary(cells []Cell, contrasts []Contrast) map[string]any {
 	rows := make([]any, 0, len(cells))
 	for _, c := range cells {
-		metrics := map[string]any{"synthetic": true}
+		metrics := map[string]any{syntheticField: true}
 		for k, v := range c.Metrics {
 			metrics[k] = v
 		}
-		params := map[string]any{"synthetic": true}
+		params := map[string]any{syntheticField: true}
 		for k, v := range c.CgroupParameters {
 			params[k] = v
 		}
-		rows = append(rows, map[string]any{"block_id": c.BlockID, "cell_id": c.CellID, "workload": c.Workload, "policy": c.Policy, "condition": c.Condition, "cpu_usage_seconds": c.CPUUsage, "quota_utilization": c.QuotaUtilization, "throttled_period_ratio": c.ThrottledRatio, "throttled_time_seconds": c.ThrottledTime, "psi_some_seconds": c.PSISome, "psi_full_seconds": c.PSIFull, "throughput": c.Throughput, "latency_p99_ms": c.Latency, "metrics": metrics, "cgroup_parameters": params, "synthetic": true})
+		rows = append(rows, map[string]any{blockIDField: c.BlockID, valueCellId: c.CellID, valueWorkload: c.Workload, valuePolicy: c.Policy, valueCondition: c.Condition, "cpu_usage_seconds": c.CPUUsage, "quota_utilization": c.QuotaUtilization, throttledPeriodRatioMetric: c.ThrottledRatio, "throttled_time_seconds": c.ThrottledTime, "psi_some_seconds": c.PSISome, "psi_full_seconds": c.PSIFull, throughputMetric: c.Throughput, latencyP99Metric: c.Latency, "metrics": metrics, "cgroup_parameters": params, syntheticField: true})
 	}
 	results := make([]any, 0, len(contrasts))
 	for _, c := range contrasts {
 		b, _ := json.Marshal(c)
 		m := map[string]any{}
 		_ = json.Unmarshal(b, &m)
-		m["synthetic"] = true
+		m[syntheticField] = true
 		if c.Estimate != nil {
 			m["oriented"] = true
 		}
 		results = append(results, m)
 	}
-	return map[string]any{"protocol": "cpu-limits-v1", "phase": "confirmatory", "cells": rows, "contrasts": results, "incomplete_cells": []any{}, "synthetic": true}
+	return map[string]any{valueProtocol: cpuLimitsSchema, fieldPhase: phaseConfirmatory, "cells": rows, "contrasts": results, "incomplete_cells": []any{}, syntheticField: true}
 }
 func ExportSizing(s SizingResult) map[string]any {
 	b, _ := json.Marshal(s)
 	m := map[string]any{}
 	_ = json.Unmarshal(b, &m)
-	m["synthetic"] = true
+	m[syntheticField] = true
 	for _, raw := range m["scenarios"].([]any) {
-		raw.(map[string]any)["synthetic"] = true
+		raw.(map[string]any)[syntheticField] = true
 	}
 	return m
 }
@@ -58,11 +58,11 @@ func WriteUnqualifiedSummaryCSV(w io.Writer, cells []Cell) error {
 
 func writeSummaryCSV(w io.Writer, cells []Cell, synthetic bool) error {
 	writer := csv.NewWriter(w)
-	label := "synthetic"
+	label := syntheticField
 	if !synthetic {
 		label = "qualification"
 	}
-	if err := writer.Write([]string{"block_id", "cell_id", "workload", "policy", "condition", "cpu_usage_seconds", "quota_utilization", "throttled_period_ratio", "throttled_time_seconds", "psi_some_seconds", "psi_full_seconds", "throughput", "latency_p99_ms", "cgroup_parameters", label}); err != nil {
+	if err := writer.Write([]string{blockIDField, valueCellId, valueWorkload, valuePolicy, valueCondition, "cpu_usage_seconds", "quota_utilization", throttledPeriodRatioMetric, "throttled_time_seconds", "psi_some_seconds", "psi_full_seconds", throughputMetric, latencyP99Metric, "cgroup_parameters", label}); err != nil {
 		return err
 	}
 	number := func(v *float64) string {
@@ -74,7 +74,7 @@ func writeSummaryCSV(w io.Writer, cells []Cell, synthetic bool) error {
 	for _, c := range cells {
 		params := map[string]any{}
 		if synthetic {
-			params["synthetic"] = true
+			params[syntheticField] = true
 		}
 		for k, v := range c.CgroupParameters {
 			params[k] = v

@@ -24,14 +24,14 @@ type CgroupMapping struct {
 
 // MapCgroups joins one phase by run, block and cell; unknown or mixed rows fail.
 func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]CgroupMapping, error) {
-	if phase != "pilot" && phase != "confirmatory" {
+	if phase != modePilot && phase != phaseConfirmatory {
 		return nil, errors.New("unsupported phase")
 	}
-	b, err := read(blocks, []string{"protocol", "run_id", "block_id", "cell_id", "phase", "status", "workload", "policy", "condition"}, synthetic)
+	b, err := read(blocks, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, fieldPhase, "status", valueWorkload, valuePolicy, valueCondition}, synthetic)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := read(cgroups, []string{"protocol", "run_id", "block_id", "cell_id", "level", "window", "key", "value"}, synthetic)
+	rows, err := read(cgroups, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField}, synthetic)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +44,7 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 	for _, r := range b {
 		k := rowKey(r)
 		d, ok := known[k.cell]
-		if !ok || k.run == "" || k.block == "" || r["phase"] != phase || r["status"] != "complete" || d.Workload != r["workload"] || d.Policy != r["policy"] || d.Condition != r["condition"] {
+		if !ok || k.run == "" || k.block == "" || r[fieldPhase] != phase || r["status"] != statusComplete || d.Workload != r[valueWorkload] || d.Policy != r[valuePolicy] || d.Condition != r[valueCondition] {
 			return nil, errors.New("invalid mapping cell")
 		}
 		if _, ok := cells[k]; ok {
@@ -68,20 +68,20 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 		if !ok {
 			return nil, errors.New("cgroup references unknown cell")
 		}
-		if p, ok := r["phase"]; ok && p != phase {
+		if p, ok := r[fieldPhase]; ok && p != phase {
 			return nil, errors.New("mixed phase")
 		}
 		if r["window"] != "end" || (r["level"] != "pod_slice" && r["level"] != "container_scope" && r["level"] != "container_leaf") {
 			continue
 		}
-		if r["key"] != "cpu.weight" && r["key"] != "cpu.max.quota" && r["key"] != "cpu.max.period" {
+		if r["key"] != valueCpuWeight && r["key"] != valueCpuMaxQuota && r["key"] != cpuMaxPeriodField {
 			continue
 		}
-		if r["value"] == "" {
+		if r[valueField] == "" {
 			return nil, errors.New("empty cgroup parameter")
 		}
-		if r["value"] != "max" || r["key"] != "cpu.max.quota" {
-			if _, err := numeric(r["value"]); err != nil {
+		if r[valueField] != "max" || r["key"] != valueCpuMaxQuota {
+			if _, err := numeric(r[valueField]); err != nil {
 				return nil, err
 			}
 		}
@@ -94,7 +94,7 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 		if groups[g][field] == nil {
 			groups[g][field] = map[string]bool{}
 		}
-		groups[g][field][r["value"]] = true
+		groups[g][field][r[valueField]] = true
 	}
 	ordered := make([]group, 0, len(groups))
 	for g := range groups {

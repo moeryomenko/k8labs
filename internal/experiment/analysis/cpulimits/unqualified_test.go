@@ -14,7 +14,7 @@ import (
 func TestUnqualifiedPilotSizing(t *testing.T) {
 	dir := "../../../../testdata/migration/reference/synthetic/cpu-limits/pilot"
 	var files [3]string
-	for i, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for i, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
@@ -25,7 +25,7 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 		}
 		idx := -1
 		for j, h := range records[0] {
-			if h == "synthetic" {
+			if h == syntheticField {
 				idx = j
 			}
 		}
@@ -71,7 +71,7 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 	mixed := append([]Cell(nil), cells...)
 	changed := false
 	for i := range mixed {
-		if mixed[i].Workload == "io-bound" && mixed[i].Condition == "solo" && mixed[i].Policy == "fit" && mixed[i].Latency != nil {
+		if mixed[i].Workload == valueIoBound && mixed[i].Condition == modeSolo && mixed[i].Policy == fitLabel && mixed[i].Latency != nil {
 			mixed[i].Latency = nil
 			changed = true
 			break
@@ -88,11 +88,11 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 	}
 	extreme := append([]Cell(nil), cells...)
 	for i := range extreme {
-		if extreme[i].Workload == "cpu-bound" && extreme[i].Condition == "solo" {
-			if extreme[i].Policy == "fit" {
+		if extreme[i].Workload == "cpu-bound" && extreme[i].Condition == modeSolo {
+			if extreme[i].Policy == fitLabel {
 				extreme[i].Throughput = new(math.SmallestNonzeroFloat64)
 			}
-			if extreme[i].Policy == "burstable-low" {
+			if extreme[i].Policy == burstableLowProfile {
 				extreme[i].Throughput = new(math.MaxFloat64)
 			}
 		}

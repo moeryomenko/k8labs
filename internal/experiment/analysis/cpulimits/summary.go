@@ -6,14 +6,14 @@ import (
 )
 
 func summarize(c *Cell) error {
-	metrics := map[string][]string{"cpu-bound": {"bogo_ops_per_second", "ops_per_second", "throughput"}, "io-bound": {"requests_per_second", "throughput"}, "memory-bound": {"bogo_ops_per_second", "ops_per_second", "throughput"}, "hybrid": {"frames_per_second", "throughput"}}
+	metrics := map[string][]string{"cpu-bound": {"bogo_ops_per_second", "ops_per_second", throughputMetric}, valueIoBound: {"requests_per_second", throughputMetric}, "memory-bound": {"bogo_ops_per_second", "ops_per_second", throughputMetric}, hybridMode: {"frames_per_second", throughputMetric}}
 	for _, name := range metrics[c.Workload] {
 		if v, ok := c.Metrics[name]; ok {
 			c.Throughput = new(v)
 			break
 		}
 	}
-	for _, name := range []string{"latency_p99_ms", "p99_latency_ms"} {
+	for _, name := range []string{latencyP99Metric, "p99_latency_ms"} {
 		if v, ok := c.Metrics[name]; ok {
 			c.Latency = new(v)
 			break
@@ -33,8 +33,8 @@ func summarize(c *Cell) error {
 		c.ThrottledRatio = new(throttled / periods)
 	}
 	usage, uok := c.CgroupDeltas["cpu.stat.usage_usec"]
-	quota, qerr := strconv.ParseFloat(c.CgroupParameters["cpu.max.quota"], 64)
-	_, periodOK := c.CgroupParameters["cpu.max.period"]
+	quota, qerr := strconv.ParseFloat(c.CgroupParameters[valueCpuMaxQuota], 64)
+	_, periodOK := c.CgroupParameters[cpuMaxPeriodField]
 	if uok && pok && periodOK && qerr == nil && quota > 0 && periods > 0 {
 		c.QuotaUtilization = new(usage / (quota * periods))
 	}

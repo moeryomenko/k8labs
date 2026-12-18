@@ -76,7 +76,7 @@ func read(r io.Reader, required []string, synthetic bool) ([]map[string]string, 
 	}
 	return result, nil
 }
-func rowKey(r map[string]string) key { return key{r["run_id"], r["block_id"], r["cell_id"]} }
+func rowKey(r map[string]string) key { return key{r[fieldRunId], r[blockIDField], r[valueCellId]} }
 func numeric(s string) (float64, error) {
 	v, e := strconv.ParseFloat(s, 64)
 	if e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
@@ -87,7 +87,7 @@ func numeric(s string) (float64, error) {
 
 // Join refuses missing, duplicated, foreign or non-synthetic evidence.
 func Join(blocks, metrics, cgroups io.Reader) ([]Cell, error) {
-	return JoinPhase(blocks, metrics, cgroups, "confirmatory")
+	return JoinPhase(blocks, metrics, cgroups, phaseConfirmatory)
 }
 
 func JoinPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error) {
@@ -97,7 +97,7 @@ func JoinPhase(blocks, metrics, cgroups io.Reader, phase string) ([]Cell, error)
 // JoinUnqualifiedPilot reads historical pilot evidence for descriptive analysis.
 // It does not authenticate provenance or authorize confirmatory execution.
 func JoinUnqualifiedPilot(blocks, metrics, cgroups io.Reader) ([]Cell, error) {
-	return joinPhase(blocks, metrics, cgroups, "pilot", false)
+	return joinPhase(blocks, metrics, cgroups, modePilot, false)
 }
 
 // JoinUnqualifiedPhase reads historical rows without authenticating provenance.
@@ -106,24 +106,24 @@ func JoinUnqualifiedPhase(blocks, metrics, cgroups io.Reader, phase string) ([]C
 }
 
 func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool) ([]Cell, error) {
-	if phase != "pilot" && phase != "confirmatory" {
+	if phase != modePilot && phase != phaseConfirmatory {
 		return nil, errors.New("unsupported phase")
 	}
-	b, e := read(blocks, []string{"protocol", "run_id", "block_id", "cell_id", "phase", "status", "workload", "policy", "condition"}, synthetic)
+	b, e := read(blocks, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, fieldPhase, "status", valueWorkload, valuePolicy, valueCondition}, synthetic)
 	if e != nil {
 		return nil, e
 	}
-	m, e := read(metrics, []string{"protocol", "run_id", "block_id", "cell_id", "metric", "timestamp", "value"}, synthetic)
+	m, e := read(metrics, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "metric", "timestamp", valueField}, synthetic)
 	if e != nil {
 		return nil, e
 	}
-	c, e := read(cgroups, []string{"protocol", "run_id", "block_id", "cell_id", "level", "window", "key", "value"}, synthetic)
+	c, e := read(cgroups, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField}, synthetic)
 	if e != nil {
 		return nil, e
 	}
 	for _, rows := range [][]map[string]string{m, c} {
 		for _, row := range rows {
-			if sourcePhase, present := row["phase"]; present && sourcePhase != phase {
+			if sourcePhase, present := row[fieldPhase]; present && sourcePhase != phase {
 				return nil, errors.New("evidence phase does not match analysis")
 			}
 		}
@@ -131,10 +131,10 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 	cells := map[key]*Cell{}
 	for _, r := range b {
 		k := rowKey(r)
-		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r["phase"] != phase || r["status"] != "complete" {
+		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r[fieldPhase] != phase || r["status"] != statusComplete {
 			return nil, errors.New("invalid, duplicate or incomplete cell")
 		}
-		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r["workload"], Policy: r["policy"], Condition: r["condition"], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: synthetic}
+		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r[valueWorkload], Policy: r[valuePolicy], Condition: r[valueCondition], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: synthetic}
 	}
 	times := map[key]map[string]string{}
 	for _, r := range m {
@@ -143,7 +143,7 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 		if cell == nil || r["metric"] == "" {
 			return nil, errors.New("metric references unknown cell")
 		}
-		v, e := numeric(r["value"])
+		v, e := numeric(r[valueField])
 		if e != nil {
 			return nil, e
 		}
@@ -184,13 +184,13 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 		}
 		values := map[string]map[string]float64{}
 		for _, r := range selected {
-			if (r["key"] == "cpu.weight" || r["key"] == "cpu.max.quota" || r["key"] == "cpu.max.period") && (r["window"] == "start" || r["window"] == "end") {
-				cell.CgroupParameters[r["key"]] = r["value"]
+			if (r["key"] == valueCpuWeight || r["key"] == valueCpuMaxQuota || r["key"] == cpuMaxPeriodField) && (r["window"] == "start" || r["window"] == "end") {
+				cell.CgroupParameters[r["key"]] = r[valueField]
 			}
-			if r["key"] == "cpu.max.quota" && r["value"] == "max" {
+			if r["key"] == valueCpuMaxQuota && r[valueField] == "max" {
 				continue
 			}
-			v, e := numeric(r["value"])
+			v, e := numeric(r[valueField])
 			if e != nil {
 				return nil, e
 			}
@@ -210,7 +210,7 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 			start, haveStart := w["start"]
 			end, haveEnd := w["end"]
 			if haveStart && haveEnd {
-				if end < start && name != "cpu.weight" && name != "cpu.max.quota" && name != "cpu.max.period" {
+				if end < start && name != valueCpuWeight && name != valueCpuMaxQuota && name != cpuMaxPeriodField {
 					return nil, errors.New("counter reset")
 				}
 				if end >= start {

@@ -16,7 +16,7 @@ import (
 func TestSyntheticCampaignJoins108Cells(t *testing.T) {
 	dir := "../../../../testdata/migration/reference/synthetic/cpu-limits/confirmatory"
 	readers := make([]*os.File, 0, 3)
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 		f, e := os.Open(filepath.Join(dir, name))
 		if e != nil {
 			t.Fatal(e)
@@ -96,7 +96,7 @@ func TestSyntheticCampaignJoins108Cells(t *testing.T) {
 func TestPilotSampleSizeFixture(t *testing.T) {
 	dir := "../../../../testdata/migration/reference/synthetic/cpu-limits/pilot"
 	readers := make([]*os.File, 0, 3)
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 		f, e := os.Open(filepath.Join(dir, name))
 		if e != nil {
 			t.Fatal(e)
@@ -104,7 +104,7 @@ func TestPilotSampleSizeFixture(t *testing.T) {
 		defer func() { _ = f.Close() }()
 		readers = append(readers, f)
 	}
-	cells, e := JoinPhase(readers[0], readers[1], readers[2], "pilot")
+	cells, e := JoinPhase(readers[0], readers[1], readers[2], modePilot)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -137,7 +137,7 @@ func TestPilotSampleSizeFixture(t *testing.T) {
 func TestS07PhaseUnknownCellAndMissingPair(t *testing.T) {
 	dir := "../../../../testdata/migration/reference/synthetic/cpu-limits/confirmatory"
 	readers := make([]*os.File, 0, 3)
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+	for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 		f, e := os.Open(filepath.Join(dir, name))
 		if e != nil {
 			t.Fatal(e)
@@ -214,10 +214,10 @@ func compareJSON(t *testing.T, path string, got, want any) {
 }
 func TestSyntheticCompatibilityExports(t *testing.T) {
 	base := "../../../../testdata/migration/reference/synthetic/cpu-limits"
-	for _, phase := range []string{"pilot", "confirmatory"} {
+	for _, phase := range []string{modePilot, phaseConfirmatory} {
 		t.Run(phase, func(t *testing.T) {
 			fs := []*os.File{}
-			for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
+			for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
 				f, e := os.Open(filepath.Join(base, phase, name))
 				if e != nil {
 					t.Fatal(e)
@@ -231,7 +231,7 @@ func TestSyntheticCompatibilityExports(t *testing.T) {
 			}
 			var actual map[string]any
 			file := "sample-size.json"
-			if phase == "pilot" {
+			if phase == modePilot {
 				s, e := SampleSizes(cells)
 				if e != nil {
 					t.Fatal(e)
@@ -269,8 +269,8 @@ func TestSyntheticCompatibilityExports(t *testing.T) {
 func TestCSVCompatibilityExport(t *testing.T) {
 	base := "../../../../testdata/migration/reference/synthetic/cpu-limits"
 	files := []*os.File{}
-	for _, name := range []string{"blocks.csv", "metrics.csv", "cgroups.csv"} {
-		f, e := os.Open(filepath.Join(base, "confirmatory", name))
+	for _, name := range []string{blocksFile, valueMetricsCsv, valueCgroupsCsv} {
+		f, e := os.Open(filepath.Join(base, phaseConfirmatory, name))
 		if e != nil {
 			t.Fatal(e)
 		}

@@ -10,7 +10,7 @@ func TestMappingCgroupParametersAndIdentity(t *testing.T) {
 	header := "protocol,run_id,block_id,cell_id,level,window,key,value\n"
 	cgroups := header + "cpu-limits-v1,r,b,solo-cpu-bound-fit,container_leaf,end,cpu.weight,100\n" + "cpu-limits-v1,r,b,solo-cpu-bound-fit,container_leaf,end,cpu.max.quota,100000\n" + "cpu-limits-v1,r,b,solo-cpu-bound-fit,container_leaf,end,cpu.max.period,100000\n"
 	run := func(b, c string) ([]CgroupMapping, error) {
-		return MapCgroups(strings.NewReader(b), strings.NewReader(c), "pilot", false)
+		return MapCgroups(strings.NewReader(b), strings.NewReader(c), modePilot, false)
 	}
 	rows, err := run(blocks, cgroups)
 	if err != nil {
