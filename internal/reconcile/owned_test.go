@@ -16,7 +16,7 @@ func TestOwnedEffectLostReplyAndOwnerChange(t *testing.T) {
 	current := id
 	applied := false
 	writes := 0
-	e := OwnedEffect{Journal: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Record: ownership.Record{Key: "stable-key", Action: "apply", Owner: id, Before: json.RawMessage(`{ "value": 0 }`), Preconditions: json.RawMessage(`{ "generation": 1 }`)}, Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+	e := OwnedEffect{Journal: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Record: ownership.Record{Key: "stable-key", Action: commandApply, Owner: id, Before: json.RawMessage(`{ "value": 0 }`), Preconditions: json.RawMessage(`{ "generation": 1 }`)}, Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
 		return current, applied, json.RawMessage(`{"value":1}`), nil
 	}, Apply: func(_ context.Context, key string) (json.RawMessage, error) {
 		writes++
@@ -72,7 +72,7 @@ func (restoredAdapter) Restore(context.Context, ownership.Record, string) error 
 func TestRestoredIntentCannotReplay(t *testing.T) {
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}
-	old := ownership.Record{Key: "old", Action: "apply", Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}
+	old := ownership.Record{Key: "old", Action: commandApply, Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}
 	if err := store.Begin(old); err != nil {
 		t.Fatal(err)
 	}

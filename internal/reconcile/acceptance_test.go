@@ -18,10 +18,10 @@ func TestR01WaitPreventsDownstreamWrite(t *testing.T) {
 	writes, waits := 0, 0
 	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
 		if waits == 0 {
-			return Observation{Selected: "api"}, nil
+			return Observation{Selected: apiLabel}, nil
 		}
 		return Observation{Done: true}, nil
-	}, Wait: func(context.Context, time.Duration) error { waits++; return nil }, Actions: []Action{{ID: "api", Run: func(context.Context, *LabOperation) (Result, error) { return Result{RequeueAfter: time.Second}, nil }}, {ID: "capi", Run: func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, nil }}}}
+	}, Wait: func(context.Context, time.Duration) error { waits++; return nil }, Actions: []Action{{ID: apiLabel, Run: func(context.Context, *LabOperation) (Result, error) { return Result{RequeueAfter: time.Second}, nil }}, {ID: capiLabel, Run: func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, nil }}}}
 	if err := d.Run(ctx, Up, "plan"); err != nil || writes != 0 || waits != 1 {
 		t.Fatalf("err=%v writes=%d waits=%d", err, writes, waits)
 	}
@@ -72,9 +72,9 @@ func TestR07ExplicitDown(t *testing.T) {
 		if g != Down {
 			return Observation{}, errors.New("wrong goal")
 		}
-		return Observation{Done: stopped, Selected: "stop", Facts: map[string]string{"authorized": "true", "snapshot": "verified"}}, nil
+		return Observation{Done: stopped, Selected: "stop", Facts: map[string]string{"authorized": trueText, "snapshot": "verified"}}, nil
 	}, Actions: []Action{{ID: "stop", Run: func(_ context.Context, op *LabOperation) (Result, error) {
-		if op.DeletionTimestamp != nil || op.Facts["authorized"] != "true" || op.Facts["snapshot"] != "verified" {
+		if op.DeletionTimestamp != nil || op.Facts["authorized"] != trueText || op.Facts["snapshot"] != "verified" {
 			return Result{}, errors.New("unsafe down")
 		}
 		stopped = true
@@ -91,10 +91,10 @@ func TestR09CancelWaitAndFailedRecoveryStaysDirty(t *testing.T) {
 	dir := t.TempDir()
 	s := ownership.Store{Path: filepath.Join(dir, "journal")}
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	if err := s.Begin(ownership.Record{Key: "op", Action: "apply", Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}); err != nil {
+	if err := s.Begin(ownership.Record{Key: "op", Action: commandApply, Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
-	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "wait"}, nil }, Actions: []Action{{ID: "wait", Run: func(context.Context, *LabOperation) (Result, error) {
+	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: commandWait}, nil }, Actions: []Action{{ID: commandWait, Run: func(context.Context, *LabOperation) (Result, error) {
 		cancel()
 		return Result{RequeueAfter: time.Second}, nil
 	}}}}
@@ -126,7 +126,7 @@ func TestR06InterruptedMeasurementRestoresWithoutRedispatch(t *testing.T) {
 	dir := t.TempDir()
 	s := ownership.Store{Path: filepath.Join(dir, "journal")}
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	r := ownership.Record{Key: "fixture", Action: "treatment", Owner: id, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{}`)}
+	r := ownership.Record{Key: fixtureLabel, Action: "treatment", Owner: id, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{}`)}
 	if err := s.Begin(r); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func (f *fixtureRecovery) Restore(context.Context, ownership.Record, string) err
 }
 
 func TestR07RejectsUnauthorizedOrWrongSnapshot(t *testing.T) {
-	for _, tc := range []struct{ authorization, scope string }{{"false", "full"}, {"true", "management"}} {
+	for _, tc := range []struct{ authorization, scope string }{{"false", "full"}, {trueText, "management"}} {
 		t.Run(tc.authorization+tc.scope, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -176,7 +176,7 @@ func TestR07RejectsUnauthorizedOrWrongSnapshot(t *testing.T) {
 			d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
 				return Observation{Selected: "down", Facts: map[string]string{"authorized": tc.authorization, "scope": tc.scope}}, nil
 			}, Actions: []Action{{ID: "down", Run: func(_ context.Context, op *LabOperation) (Result, error) {
-				if op.Facts["authorized"] != "true" || op.Facts["scope"] != "full" {
+				if op.Facts["authorized"] != trueText || op.Facts["scope"] != "full" {
 					return Result{}, errors.New("down blocked")
 				}
 				writes++
@@ -198,13 +198,13 @@ func TestR05ManagementReadinessBeforeProvider(t *testing.T) {
 		case 0:
 			return Observation{Selected: "kind"}, nil
 		case 1:
-			return Observation{Selected: "api"}, nil
+			return Observation{Selected: apiLabel}, nil
 		case 2:
-			return Observation{Selected: "capi"}, nil
+			return Observation{Selected: capiLabel}, nil
 		default:
 			return Observation{Done: true}, nil
 		}
-	}, Wait: func(context.Context, time.Duration) error { waits++; phase = 2; return nil }, Actions: []Action{{ID: "kind", Run: func(context.Context, *LabOperation) (Result, error) { phase = 1; return Result{}, nil }}, {ID: "api", Run: func(context.Context, *LabOperation) (Result, error) { return Result{RequeueAfter: time.Second}, nil }}, {ID: "capi", Run: func(context.Context, *LabOperation) (Result, error) {
+	}, Wait: func(context.Context, time.Duration) error { waits++; phase = 2; return nil }, Actions: []Action{{ID: "kind", Run: func(context.Context, *LabOperation) (Result, error) { phase = 1; return Result{}, nil }}, {ID: apiLabel, Run: func(context.Context, *LabOperation) (Result, error) { return Result{RequeueAfter: time.Second}, nil }}, {ID: capiLabel, Run: func(context.Context, *LabOperation) (Result, error) {
 		if waits != 1 {
 			return Result{}, errors.New("API not ready")
 		}

@@ -93,7 +93,7 @@ func (s Store) read() (journal, error) {
 			if !j.Dirty || len(r.CleanupObserved) != 0 {
 				return j, errors.New("invalid cleanup intent")
 			}
-		case "verified":
+		case statusVerified:
 			if !json.Valid(r.CleanupObserved) {
 				return j, errors.New("invalid cleanup verification")
 			}
@@ -135,7 +135,7 @@ func (s Store) Begin(r Record) error {
 		return e
 	}
 	for _, old := range j.Records {
-		if old.State != Verified && old.Cleanup != "verified" {
+		if old.State != Verified && old.Cleanup != statusVerified {
 			return errors.New("unresolved journal operation")
 		}
 		if old.Key == r.Key {

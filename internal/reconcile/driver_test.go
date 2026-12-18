@@ -15,19 +15,19 @@ func TestGuardAndObservation(t *testing.T) {
 	d := Driver{Lock: func(context.Context) (func(), error) { return func() {}, nil }, Observe: func(context.Context, Goal) (Observation, error) {
 		switch state {
 		case 0:
-			return Observation{Selected: "wait"}, nil
+			return Observation{Selected: commandWait}, nil
 		case 1:
 			return Observation{Selected: "apply"}, nil
 		default:
 			return Observation{Done: true}, nil
 		}
 	}, Actions: []Action{
-		{ID: "wait", Run: func(_ context.Context, op *LabOperation) (Result, error) {
+		{ID: commandWait, Run: func(_ context.Context, op *LabOperation) (Result, error) {
 			state = 1
-			op.Selected = "apply"
+			op.Selected = commandApply
 			return Result{}, nil
 		}},
-		{ID: "apply", Run: func(context.Context, *LabOperation) (Result, error) { writes++; state = 2; return Result{}, nil }},
+		{ID: commandApply, Run: func(context.Context, *LabOperation) (Result, error) { writes++; state = 2; return Result{}, nil }},
 	}}
 	if err := d.Run(ctx, Up, "digest"); err != nil || writes != 1 {
 		t.Fatalf("err=%v writes=%d", err, writes)

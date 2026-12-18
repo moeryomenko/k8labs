@@ -40,7 +40,7 @@ func (s Store) Recover(ctx context.Context, a RecoveryAdapter) error {
 	}
 	for i := len(j.Records) - 1; i >= 0; i-- {
 		r := j.Records[i]
-		if r.Cleanup == "verified" {
+		if r.Cleanup == statusVerified {
 			continue
 		}
 		if err = ctx.Err(); err != nil {
@@ -78,7 +78,7 @@ func (s Store) Recover(ctx context.Context, a RecoveryAdapter) error {
 		if !done || !json.Valid(observed) {
 			return errors.New("restoration was not verified")
 		}
-		j.Records[i].Cleanup = "verified"
+		j.Records[i].Cleanup = statusVerified
 		j.Records[i].CleanupObserved = observed
 		if err = s.write(j); err != nil {
 			return err
