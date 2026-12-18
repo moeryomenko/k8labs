@@ -15,7 +15,7 @@ import (
 	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
-func publicationFixture(t *testing.T) (PublicationRequest, string) {
+func publicationFixture(t *testing.T) (request PublicationRequest, root string) {
 	t.Helper()
 	base := t.TempDir()
 	store := filepath.Join(base, "store")

@@ -19,20 +19,17 @@ import (
 // fresh fence. The journal must be dedicated to this operation. The inventory
 // callback must verify every nonempty target under the fenced generation.
 func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return fmt.Errorf("recovery requires deadline")
-	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.Fence == nil || p.VerifyInventory == nil {
-		return fmt.Errorf("missing recovery inputs")
+	if err := validateCurrentRecoveryRequest(ctx, p); err != nil {
+		return err
 	}
 	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
 		return fmt.Errorf("invalid cluster")
 	}
-	real, err := filepath.EvalSymlinks(p.Store)
+	realValue, err := filepath.EvalSymlinks(p.Store)
 	if err != nil {
 		return err
 	}
-	if real != filepath.Clean(p.Store) {
+	if realValue != filepath.Clean(p.Store) {
 		return fmt.Errorf("snapshot store contains symlink")
 	}
 	root, err := os.OpenRoot(p.Store)
@@ -49,6 +46,20 @@ func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
 			return fmt.Errorf("invalid store directory")
 		}
 	}
+	return recoverCurrentPointer(ctx, p, root)
+}
+
+func validateCurrentRecoveryRequest(ctx context.Context, p CurrentRequest) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return fmt.Errorf("recovery requires deadline")
+	}
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.Fence == nil || p.VerifyInventory == nil {
+		return fmt.Errorf("missing recovery inputs")
+	}
+	return nil
+}
+
+func recoverCurrentPointer(ctx context.Context, p CurrentRequest, root *os.Root) error {
 	release, err := ownership.Acquire(ctx, p.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: p.Owner.Installation}, {Level: ownership.Cluster, Name: p.Owner.ClusterUID}})
 	if err != nil {
 		return err
@@ -58,7 +69,7 @@ func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if err != nil {
 		return err
 	}
-	if err = p.Owner.Match(actual); err != nil {
+	if err := p.Owner.Match(actual); err != nil {
 		return err
 	}
 	store := ownership.Store{Path: p.JournalPath}
@@ -94,7 +105,7 @@ func (a *currentRecovery) read() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = validCurrentTarget(target); err != nil {
+	if err := validCurrentTarget(target); err != nil {
 		return "", err
 	}
 	return target, nil
@@ -120,12 +131,12 @@ func currentBefore(r ownership.Record) (string, error) {
 	}
 	return b.Current, validCurrentTarget(b.Current)
 }
-func (a *currentRecovery) Inspect(ctx context.Context, r ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (a *currentRecovery) Inspect(ctx context.Context, r ownership.Record) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
 	owner, err := a.request.ObserveOwner(ctx)
 	if err != nil {
 		return owner, false, nil, err
 	}
-	if err = r.Owner.Match(owner); err != nil {
+	if err := r.Owner.Match(owner); err != nil {
 		return owner, false, nil, err
 	}
 	before, err := currentBefore(r)
@@ -141,7 +152,7 @@ func (a *currentRecovery) Inspect(ctx context.Context, r ownership.Record) (owne
 		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 			return owner, false, nil, fmt.Errorf("prior snapshot is not a real directory")
 		}
-		if e = a.request.VerifyInventory(ctx, id); e != nil {
+		if e := a.request.VerifyInventory(ctx, id); e != nil {
 			return owner, false, nil, e
 		}
 	}
@@ -167,27 +178,31 @@ func (a *currentRecovery) Restore(ctx context.Context, r ownership.Record, _ str
 		return err
 	}
 	var pre struct{ Target, Plan string }
-	if err = json.Unmarshal(r.Preconditions, &pre); err != nil {
+	if err := json.Unmarshal(r.Preconditions, &pre); err != nil {
 		return err
 	}
 	if now != "snapshots/"+pre.Target {
 		return fmt.Errorf("current changed since recorded operation")
 	}
 	name := filepath.Join(a.request.Cluster, "current")
+	return restorePointer(a, before, name)
+}
+
+func restorePointer(a *currentRecovery, before, name string) error {
 	if before == "" {
-		if err = a.root.Remove(name); err != nil {
+		if err := a.root.Remove(name); err != nil {
 			return err
 		}
 	} else {
 		var nonce [16]byte
-		if _, err = rand.Read(nonce[:]); err != nil {
+		if _, err := rand.Read(nonce[:]); err != nil {
 			return err
 		}
 		tmp := filepath.Join(a.request.Cluster, ".current-recovery-"+hex.EncodeToString(nonce[:]))
-		if err = a.root.Symlink(before, tmp); err != nil {
+		if err := a.root.Symlink(before, tmp); err != nil {
 			return err
 		}
-		if err = a.root.Rename(tmp, name); err != nil {
+		if err := a.root.Rename(tmp, name); err != nil {
 			return errors.Join(err, a.root.Remove(tmp))
 		}
 	}

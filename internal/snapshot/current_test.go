@@ -15,7 +15,7 @@ import (
 func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 	root := t.TempDir()
 	id := fixtureSnapshotID
-	if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
@@ -71,7 +71,7 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 	root := t.TempDir()
 	id := fixtureSnapshotID
-	if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
@@ -98,7 +98,7 @@ func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 	root := t.TempDir()
 	id := fixtureSnapshotID
-	if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	lease := filepath.Join(root, "leases")
@@ -124,7 +124,7 @@ func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 	root := t.TempDir()
 	oldID, newID := fixtureSnapshotID, "2026-10-15T12-00-01Z"
 	for _, id := range []string{oldID, newID} {
-		if err := os.MkdirAll(filepath.Join(root, "lab", "snapshots", id), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}

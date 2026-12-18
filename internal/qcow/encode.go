@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 )
 
 const (
@@ -54,11 +55,17 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 	if ctx == nil || raw == nil || dst == nil {
 		return errors.New("context, reader and writer are required")
 	}
+	if rawSize <= 0 {
+		return errors.New("raw size must be positive, sector-aligned and at most 64 GiB")
+	}
 	g, err := layout(rawSize)
 	if err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
+	if g.l1 > math.MaxUint32 || g.refTableClusters > math.MaxUint32 {
+		return errors.New("qcow2 metadata exceeds header limits")
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	refTable := uint64(1)
@@ -79,23 +86,8 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 	put32(56, uint32(g.refTableClusters))
 	put32(96, 4)
 	put32(100, 104)
-	write := func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		n, e := dst.Write(block)
-		if n < 0 || n > len(block) {
-			return errors.New("invalid writer count")
-		}
-		if e != nil {
-			return e
-		}
-		if n != len(block) {
-			return io.ErrShortWrite
-		}
-		return nil
-	}
-	if err = write(); err != nil {
+	write := func() error { return writeQCOWCluster(ctx, dst, block) }
+	if err := write(); err != nil {
 		return err
 	}
 	for c := uint64(0); c < g.refTableClusters; c++ {
@@ -107,7 +99,7 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			}
 			binary.BigEndian.PutUint64(block[j*8:], (refStart+index)*clusterSize)
 		}
-		if err = write(); err != nil {
+		if err := write(); err != nil {
 			return err
 		}
 	}
@@ -119,7 +111,7 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			}
 			binary.BigEndian.PutUint16(block[j*2:], 1)
 		}
-		if err = write(); err != nil {
+		if err := write(); err != nil {
 			return err
 		}
 	}
@@ -132,7 +124,7 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			}
 			binary.BigEndian.PutUint64(block[j*8:], (l2Start+index)*clusterSize|copied)
 		}
-		if err = write(); err != nil {
+		if err := write(); err != nil {
 			return err
 		}
 	}
@@ -145,7 +137,7 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			}
 			binary.BigEndian.PutUint64(block[j*8:], (dataStart+index)*clusterSize|copied)
 		}
-		if err = write(); err != nil {
+		if err := write(); err != nil {
 			return err
 		}
 	}
@@ -159,7 +151,7 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 		if err = readExactly(ctx, raw, block[:int(n)]); err != nil {
 			return fmt.Errorf("raw input: %w", err)
 		}
-		if err = write(); err != nil {
+		if err := write(); err != nil {
 			return err
 		}
 		remaining -= n
@@ -174,6 +166,23 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			return io.ErrNoProgress
 		}
 		return e
+	}
+	return nil
+}
+
+func writeQCOWCluster(ctx context.Context, dst io.Writer, block []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	n, e := dst.Write(block)
+	if n < 0 || n > len(block) {
+		return errors.New("invalid writer count")
+	}
+	if e != nil {
+		return e
+	}
+	if n != len(block) {
+		return io.ErrShortWrite
 	}
 	return nil
 }

@@ -76,36 +76,13 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if err != nil {
 		return err
 	}
-	if err = p.Owner.Match(actual); err != nil {
+	if err := p.Owner.Match(actual); err != nil {
 		return err
 	}
-	if err = p.Fence(ctx); err != nil {
+	if err := p.Fence(ctx); err != nil {
 		return err
 	}
-	read := func() (string, error) {
-		name := filepath.Join(p.Cluster, "current")
-		st, e := root.Lstat(name)
-		if os.IsNotExist(e) {
-			return "", nil
-		}
-		if e != nil {
-			return "", e
-		}
-		if st.Mode()&os.ModeSymlink == 0 {
-			return "", fmt.Errorf("current is not a symlink")
-		}
-		v, e := root.Readlink(name)
-		if e != nil {
-			return "", e
-		}
-		if !strings.HasPrefix(v, "snapshots/") || filepath.Clean(v) != v || strings.Count(v, "/") != 1 {
-			return "", fmt.Errorf("invalid current target")
-		}
-		if _, e = time.Parse("2006-01-02T15-04-05Z", strings.TrimPrefix(v, "snapshots/")); e != nil {
-			return "", fmt.Errorf("invalid current target")
-		}
-		return v, nil
-	}
+	read := func() (string, error) { return readCurrentPointer(p, root) }
 	before, err := read()
 	if err != nil {
 		return err
@@ -118,12 +95,13 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if dirty {
 		return fmt.Errorf("current journal is dirty")
 	}
-	for _, r := range records {
+	for i := range records {
+		r := &records[i]
 		if r.Key == p.OperationKey {
 			var b struct {
 				Current string `json:"current"`
 			}
-			if err = json.Unmarshal(r.Before, &b); err != nil {
+			if err := json.Unmarshal(r.Before, &b); err != nil {
 				return err
 			}
 			before = b.Current
@@ -139,10 +117,10 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		if e != nil {
 			return owner, false, nil, e
 		}
-		if e = p.Owner.Match(owner); e != nil {
+		if e := p.Owner.Match(owner); e != nil {
 			return owner, false, nil, e
 		}
-		if e = p.VerifyInventory(ctx, p.ID); e != nil {
+		if e := p.VerifyInventory(ctx, p.ID); e != nil {
 			return owner, false, nil, e
 		}
 		current, e := read()
@@ -170,7 +148,7 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 			return nil, e
 		}
 		tmp := filepath.Join(p.Cluster, ".current-"+hex.EncodeToString(nonce[:]))
-		if e = root.Symlink(target, tmp); e != nil {
+		if e := root.Symlink(target, tmp); e != nil {
 			return nil, e
 		}
 		if e = root.Rename(tmp, filepath.Join(p.Cluster, "current")); e != nil {
@@ -196,4 +174,29 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		}
 	}
 	return fmt.Errorf("current switch was not verified")
+}
+
+func readCurrentPointer(p CurrentRequest, root *os.Root) (string, error) {
+	name := filepath.Join(p.Cluster, "current")
+	st, e := root.Lstat(name)
+	if os.IsNotExist(e) {
+		return "", nil
+	}
+	if e != nil {
+		return "", e
+	}
+	if st.Mode()&os.ModeSymlink == 0 {
+		return "", fmt.Errorf("current is not a symlink")
+	}
+	v, e := root.Readlink(name)
+	if e != nil {
+		return "", e
+	}
+	if !strings.HasPrefix(v, "snapshots/") || filepath.Clean(v) != v || strings.Count(v, "/") != 1 {
+		return "", fmt.Errorf("invalid current target")
+	}
+	if _, e = time.Parse("2006-01-02T15-04-05Z", strings.TrimPrefix(v, "snapshots/")); e != nil {
+		return "", fmt.Errorf("invalid current target")
+	}
+	return v, nil
 }

@@ -29,11 +29,8 @@ type RetentionRequest struct {
 // PlanRetention inspects a fenced isolated store and returns candidates only;
 // it never deletes or changes current. No live source is wired to this API.
 func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, result error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return nil, fmt.Errorf("retention requires deadline")
-	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || p.Keep < 1 || p.ObserveOwner == nil || p.Fence == nil || p.ObservePinned == nil {
-		return nil, fmt.Errorf("missing retention inputs")
+	if err := validateRetentionRequest(ctx, p); err != nil {
+		return nil, err
 	}
 	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
 		return nil, fmt.Errorf("invalid cluster")
@@ -68,10 +65,10 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 	if err != nil {
 		return nil, err
 	}
-	if err = p.Owner.Match(actual); err != nil {
+	if err := p.Owner.Match(actual); err != nil {
 		return nil, err
 	}
-	if err = p.Fence(ctx); err != nil {
+	if err := p.Fence(ctx); err != nil {
 		return nil, err
 	}
 	pins, err := p.ObservePinned(ctx)
@@ -92,7 +89,7 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		if e != nil {
 			return nil, e
 		}
-		if e = validCurrentTarget(target); e != nil {
+		if e := validCurrentTarget(target); e != nil {
 			return nil, e
 		}
 		current = filepath.Base(target)
@@ -172,7 +169,7 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id || journal.Cluster != p.Cluster || journal.Phase != statusComplete {
 			return nil, errors.Join(fmt.Errorf("snapshot journal incomplete"), e, snap.Close())
 		}
-		if e = snap.Close(); e != nil {
+		if e := snap.Close(); e != nil {
 			return nil, e
 		}
 		var dependencies []struct {
@@ -181,7 +178,7 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 			Snapshot string `json:"snapshot"`
 		}
 		if len(metadata.Dependencies) > 0 && string(metadata.Dependencies) != "null" {
-			if e = decode(metadata.Dependencies, &dependencies); e != nil {
+			if e := decode(metadata.Dependencies, &dependencies); e != nil {
 				return nil, e
 			}
 		}
@@ -195,6 +192,10 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		snapshots = append(snapshots, item)
 		delete(pinned, id)
 	}
+	return validateRetentionReferences(p, pinned, current, snapshots)
+}
+
+func validateRetentionReferences(p RetentionRequest, pinned map[string]bool, current string, snapshots []lab.Snapshot) ([]string, error) {
 	if len(pinned) != 0 {
 		return nil, fmt.Errorf("inventory references unknown snapshot")
 	}
@@ -208,4 +209,14 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		}
 	}
 	return lab.Retain(snapshots, p.Keep, true)
+}
+
+func validateRetentionRequest(ctx context.Context, p RetentionRequest) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return fmt.Errorf("retention requires deadline")
+	}
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || p.Keep < 1 || p.ObserveOwner == nil || p.Fence == nil || p.ObservePinned == nil {
+		return fmt.Errorf("missing retention inputs")
+	}
+	return nil
 }

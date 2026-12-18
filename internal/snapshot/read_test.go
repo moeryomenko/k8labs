@@ -12,7 +12,7 @@ import (
 func TestVerifyFiles(t *testing.T) {
 	dir := t.TempDir()
 	b := []byte("snapshot")
-	if err := os.WriteFile(filepath.Join(dir, "data"), b, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, dataLabel), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
@@ -52,7 +52,7 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	}
 	payload := []byte("content")
 	sum := sha256.Sum256(payload)
-	if err := os.WriteFile(filepath.Join(dir, "file"), payload, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, fileKey), payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m := Metadata{SchemaVersion: 2, ID: "s", Cluster: "c", Status: statusComplete, KindCluster: fieldKind, ToolVersion: "test", Paths: Paths{Etcd: fileKey, KindConfig: fileKey, CAPIState: fileKey, Journal: fileKey}, Etcd: []byte(`{"file":"file","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: []byte(`{"name":"kind","node":"node","config_file":"file","config_sha256":"x"}`), Files: []File{{Name: fileKey, Size: uint64(len(payload)), SHA256: fmt.Sprintf("%x", sum)}}}

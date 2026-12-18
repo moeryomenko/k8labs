@@ -93,131 +93,9 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		return err
 	}
 	defer func() { result = errors.Join(result, dest.Close()) }()
-	verify := func(r *os.Root) error {
-		f, err := r.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-		if err != nil {
-			return err
-		}
-		stat, err := f.Stat()
-		if err != nil {
-			return errors.Join(err, f.Close())
-		}
-		if !stat.Mode().IsRegular() {
-			return errors.Join(fmt.Errorf("metadata is not a regular file"), f.Close())
-		}
-		b, err := io.ReadAll(io.LimitReader(f, (4<<20)+1))
-		err = errors.Join(err, f.Close())
-		if err != nil {
-			return err
-		}
-		if len(b) > 4<<20 {
-			return fmt.Errorf("snapshot metadata exceeds limit")
-		}
-		sum := sha256.Sum256(b)
-		if hex.EncodeToString(sum[:]) != p.MetadataSHA256 {
-			return fmt.Errorf("metadata digest mismatch")
-		}
-		var m Metadata
-		if err = decode(b, &m); err != nil {
-			return err
-		}
-		if m.SchemaVersion != 2 || m.ID != p.ID || m.Cluster != p.Cluster || m.Status != statusComplete {
-			return fmt.Errorf("snapshot identity or status mismatch")
-		}
-		if err = validateNested(m); err != nil {
-			return err
-		}
-		if err = p.VerifyInventory(ctx, m); err != nil {
-			return fmt.Errorf("snapshot inventory: %w", err)
-		}
-		if err = verifyRoot(r, m); err != nil {
-			return err
-		}
-		if err = checkPublishedFiles(r, m); err != nil {
-			return err
-		}
-		jfile, err := r.OpenFile(m.Paths.Journal, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-		if err != nil {
-			return err
-		}
-		jb, err := io.ReadAll(io.LimitReader(jfile, (4<<20)+1))
-		err = errors.Join(err, jfile.Close())
-		if err != nil {
-			return err
-		}
-		if len(jb) > 4<<20 {
-			return fmt.Errorf("snapshot journal exceeds limit")
-		}
-		var j Journal
-		if err = decode(jb, &j); err != nil {
-			return err
-		}
-		if j.SchemaVersion != 1 || j.Cluster != p.Cluster || j.Snapshot != p.ID || j.Phase != statusComplete {
-			return fmt.Errorf("snapshot journal incomplete")
-		}
-		return nil
-	}
+	verify := func(r *os.Root) error { return verifyStagedSnapshot(ctx, p, r) }
 	inspect := func(ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error) {
-		owner, err := p.ObserveOwner(ctx)
-		if err != nil {
-			return owner, false, nil, err
-		}
-		if err = p.Owner.Match(owner); err != nil {
-			return owner, false, nil, err
-		}
-		if info, e := dest.Lstat(p.ID); e == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
-			return owner, false, nil, fmt.Errorf("published path is not a real directory")
-		} else if e != nil && !os.IsNotExist(e) {
-			return owner, false, nil, e
-		}
-		if info, e := stage.Lstat(p.ID); e == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
-			return owner, false, nil, fmt.Errorf("staging path is not a real directory")
-		} else if e != nil && !os.IsNotExist(e) {
-			return owner, false, nil, e
-		}
-		published, err := dest.OpenRoot(p.ID)
-		if err == nil {
-			defer func() { result = errors.Join(result, published.Close()) }()
-			if err = verify(published); err != nil {
-				return owner, false, nil, err
-			}
-			if candidate, e := stage.OpenRoot(p.ID); e == nil {
-				return owner, false, nil, errors.Join(fmt.Errorf("ambiguous staging and published paths"), candidate.Close())
-			} else if !os.IsNotExist(e) {
-				return owner, false, nil, e
-			}
-			if !p.DryRun {
-				a, e := stage.Open(".")
-				if e != nil {
-					return owner, false, nil, e
-				}
-				e = errors.Join(a.Sync(), a.Close())
-				if e != nil {
-					return owner, false, nil, e
-				}
-				b, e := dest.Open(".")
-				if e != nil {
-					return owner, false, nil, e
-				}
-				e = errors.Join(b.Sync(), b.Close())
-				if e != nil {
-					return owner, false, nil, e
-				}
-			}
-			return owner, true, json.RawMessage(`{"published":true}`), nil
-		}
-		if !os.IsNotExist(err) {
-			return owner, false, nil, err
-		}
-		candidate, err := stage.OpenRoot(p.ID)
-		if err != nil {
-			return owner, false, nil, err
-		}
-		defer func() { result = errors.Join(result, candidate.Close()) }()
-		if err = verify(candidate); err != nil {
-			return owner, false, nil, err
-		}
-		return owner, false, json.RawMessage(`{"staged":true}`), nil
+		return inspectPublication(p, stage, dest, verify, ctx)
 	}
 	if p.DryRun {
 		_, _, _, err = inspect(ctx)
@@ -232,10 +110,10 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 	if err != nil {
 		return err
 	}
-	if err = p.Owner.Match(owner); err != nil {
+	if err := p.Owner.Match(owner); err != nil {
 		return err
 	}
-	if err = p.Fence(ctx); err != nil {
+	if err := p.Fence(ctx); err != nil {
 		return err
 	}
 	records, dirty, err := (ownership.Store{Path: p.JournalPath}).Read()
@@ -246,7 +124,8 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		return fmt.Errorf("publication journal is dirty")
 	}
 	known := false
-	for _, record := range records {
+	for i := range records {
+		record := &records[i]
 		if record.Key == p.OperationKey {
 			known = true
 		}
@@ -283,7 +162,7 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		if err = syncSnapshot(candidate); err != nil {
 			return nil, errors.Join(err, candidate.Close())
 		}
-		if err = candidate.Close(); err != nil {
+		if err := candidate.Close(); err != nil {
 			return nil, err
 		}
 		sf, err := stage.Open(".")
@@ -296,22 +175,22 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 			return nil, err
 		}
 		defer func() { result = errors.Join(result, df.Close()) }()
-		if err = unix.Renameat2(int(sf.Fd()), p.ID, int(df.Fd()), p.ID, unix.RENAME_NOREPLACE); err != nil {
+		if err := unix.Renameat2(int(sf.Fd()), p.ID, int(df.Fd()), p.ID, unix.RENAME_NOREPLACE); err != nil {
 			return nil, err
 		}
 		if fault != nil {
-			if err = fault("renamed"); err != nil {
+			if err := fault("renamed"); err != nil {
 				return nil, err
 			}
 		}
-		if err = sf.Sync(); err != nil {
+		if err := sf.Sync(); err != nil {
 			return nil, err
 		}
-		if err = df.Sync(); err != nil {
+		if err := df.Sync(); err != nil {
 			return nil, err
 		}
 		if fault != nil {
-			if err = fault("synced"); err != nil {
+			if err := fault("synced"); err != nil {
 				return nil, err
 			}
 		}
@@ -329,6 +208,145 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 	}
 	if !done {
 		return fmt.Errorf("publication not verified")
+	}
+	return nil
+}
+
+func inspectPublication(p PublicationRequest, stage, dest *os.Root, verify func(r *os.Root) error, ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error) {
+	owner, err := p.ObserveOwner(ctx)
+	if err != nil {
+		return owner, false, nil, err
+	}
+	if err := p.Owner.Match(owner); err != nil {
+		return owner, false, nil, err
+	}
+	if info, e := dest.Lstat(p.ID); e == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+		return owner, false, nil, fmt.Errorf("published path is not a real directory")
+	} else if e != nil && !os.IsNotExist(e) {
+		return owner, false, nil, e
+	}
+	if info, e := stage.Lstat(p.ID); e == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+		return owner, false, nil, fmt.Errorf("staging path is not a real directory")
+	} else if e != nil && !os.IsNotExist(e) {
+		return owner, false, nil, e
+	}
+	published, err := dest.OpenRoot(p.ID)
+	if err == nil {
+		defer func() { result = errors.Join(result, published.Close()) }()
+		if err := verify(published); err != nil {
+			return owner, false, nil, err
+		}
+		if candidate, e := stage.OpenRoot(p.ID); e == nil {
+			return owner, false, nil, errors.Join(fmt.Errorf("ambiguous staging and published paths"), candidate.Close())
+		} else if !os.IsNotExist(e) {
+			return owner, false, nil, e
+		}
+		if err := syncPublicationDirectories(p.DryRun, stage, dest); err != nil {
+			return owner, false, nil, err
+		}
+		return owner, true, json.RawMessage(`{"published":true}`), nil
+	}
+	if !os.IsNotExist(err) {
+		return owner, false, nil, err
+	}
+	candidate, err := stage.OpenRoot(p.ID)
+	if err != nil {
+		return owner, false, nil, err
+	}
+	defer func() { result = errors.Join(result, candidate.Close()) }()
+	if err := verify(candidate); err != nil {
+		return owner, false, nil, err
+	}
+	return owner, false, json.RawMessage(`{"staged":true}`), nil
+}
+
+func syncPublicationDirectories(dryRun bool, stage, dest *os.Root) error {
+	if !dryRun {
+		a, e := stage.Open(".")
+		if e != nil {
+			return e
+		}
+		e = errors.Join(a.Sync(), a.Close())
+		if e != nil {
+			return e
+		}
+		b, e := dest.Open(".")
+		if e != nil {
+			return e
+		}
+		e = errors.Join(b.Sync(), b.Close())
+		if e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func verifyStagedSnapshot(ctx context.Context, p PublicationRequest, r *os.Root) error {
+	f, err := r.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	stat, err := f.Stat()
+	if err != nil {
+		return errors.Join(err, f.Close())
+	}
+	if !stat.Mode().IsRegular() {
+		return errors.Join(fmt.Errorf("metadata is not a regular file"), f.Close())
+	}
+	b, err := io.ReadAll(io.LimitReader(f, (4<<20)+1))
+	err = errors.Join(err, f.Close())
+	if err != nil {
+		return err
+	}
+	if len(b) > 4<<20 {
+		return fmt.Errorf("snapshot metadata exceeds limit")
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != p.MetadataSHA256 {
+		return fmt.Errorf("metadata digest mismatch")
+	}
+	var m Metadata
+	if err := decode(b, &m); err != nil {
+		return err
+	}
+	if m.SchemaVersion != 2 || m.ID != p.ID || m.Cluster != p.Cluster || m.Status != statusComplete {
+		return fmt.Errorf("snapshot identity or status mismatch")
+	}
+	if err := validateNested(m); err != nil {
+		return err
+	}
+	if err = p.VerifyInventory(ctx, m); err != nil {
+		return fmt.Errorf("snapshot inventory: %w", err)
+	}
+	if err := verifyRoot(r, m); err != nil {
+		return err
+	}
+	if err := checkPublishedFiles(r, m); err != nil {
+		return err
+	}
+	jfile, err := r.OpenFile(m.Paths.Journal, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	return verifyStagedJournal(p, jfile)
+}
+
+func verifyStagedJournal(p PublicationRequest, jfile *os.File) error {
+	jb, err := io.ReadAll(io.LimitReader(jfile, (4<<20)+1))
+	err = errors.Join(err, jfile.Close())
+	if err != nil {
+		return err
+	}
+	if len(jb) > 4<<20 {
+		return fmt.Errorf("snapshot journal exceeds limit")
+	}
+	var j Journal
+	if err := decode(jb, &j); err != nil {
+		return err
+	}
+	if j.SchemaVersion != 1 || j.Cluster != p.Cluster || j.Snapshot != p.ID || j.Phase != statusComplete {
+		return fmt.Errorf("snapshot journal incomplete")
 	}
 	return nil
 }
@@ -387,18 +405,25 @@ func syncSnapshot(root *os.Root) error {
 	}
 	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
 	for _, d := range dirs {
-		f, err := root.Open(d)
-		if err != nil {
+		if err := syncDirectory(root, d); err != nil {
 			return err
 		}
-		err = f.Sync()
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
+	}
+	return nil
+}
+
+func syncDirectory(root *os.Root, d string) error {
+	f, err := root.Open(d)
+	if err != nil {
+		return err
+	}
+	err = f.Sync()
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
 	}
 	return nil
 }
