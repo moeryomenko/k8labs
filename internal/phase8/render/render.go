@@ -11,20 +11,14 @@ import (
 	"strings"
 )
 
-var fields = map[string]*regexp.Regexp{
-	"CELL":                regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`),
-	"MIX":                 regexp.MustCompile(`^(read-heavy|write-heavy|balanced|cpu-heavy)$`),
-	"CPU_ITERATIONS":      regexp.MustCompile(`^[1-9][0-9]{2,7}$`),
-	"POSTGRES_POOL_SIZE":  regexp.MustCompile(`^[1-9][0-9]?$`),
-	"REDIS_POOL_SIZE":     regexp.MustCompile(`^[1-9][0-9]?$`),
-	"TRACE_SAMPLE_RATIO":  regexp.MustCompile(`^(0(\.\d+)?|1(\.0+)?)$`),
-	"CPU_REQUEST":         regexp.MustCompile(`^[1-9][0-9]{1,4}m$`),
-	"CPU_LIMIT":           regexp.MustCompile(`^[1-9][0-9]{1,4}m$`),
-	"SIDECAR_CPU_REQUEST": regexp.MustCompile(`^[1-9][0-9]{1,4}m$`),
-	"SIDECAR_CPU_LIMIT":   regexp.MustCompile(`^[1-9][0-9]{1,4}m$`),
-}
+var cellPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+var mixPattern = regexp.MustCompile(`^(read-heavy|write-heavy|balanced|cpu-heavy)$`)
+var iterationsPattern = regexp.MustCompile(`^[1-9]\d{2,7}$`)
+var poolSizePattern = regexp.MustCompile(`^[1-9]\d?$`)
+var sampleRatioPattern = regexp.MustCompile(`^(0(\.\d+)?|1(\.0+)?)$`)
+var millicoresPattern = regexp.MustCompile(`^[1-9]\d{1,4}m$`)
 var placeholder = regexp.MustCompile(`\{\{([A-Z_]+)\}\}`)
-var quantity = regexp.MustCompile(`^[1-9][0-9]*$`)
+var quantity = regexp.MustCompile(`^[1-9]\d*$`)
 
 // Millicores accepts canonical whole-core or millicore quantities, with overflow checks.
 func Millicores(value string) (int64, error) {
@@ -45,9 +39,23 @@ func Millicores(value string) (int64, error) {
 
 // Render requires every declared value and rejects unexpected values or template placeholders.
 func Render(template []byte, values map[string]string) ([]byte, error) {
+	fields := map[string]*regexp.Regexp{
+		"CELL": cellPattern, "MIX": mixPattern, "CPU_ITERATIONS": iterationsPattern,
+		"POSTGRES_POOL_SIZE": poolSizePattern, "REDIS_POOL_SIZE": poolSizePattern,
+		"TRACE_SAMPLE_RATIO": sampleRatioPattern,
+		"CPU_REQUEST":        millicoresPattern, "CPU_LIMIT": millicoresPattern,
+		"SIDECAR_CPU_REQUEST": millicoresPattern, "SIDECAR_CPU_LIMIT": millicoresPattern,
+	}
 	if len(template) == 0 || len(template) > 1<<20 {
 		return nil, errors.New("invalid template size")
 	}
+	if err := validateTemplateValues(values, fields); err != nil {
+		return nil, err
+	}
+	return renderWorkloadTemplate(template, values)
+}
+
+func validateTemplateValues(values map[string]string, fields map[string]*regexp.Regexp) error {
 	var unknown, missing []string
 	for key := range values {
 		if fields[key] == nil {
@@ -62,10 +70,10 @@ func Render(template []byte, values map[string]string) ([]byte, error) {
 	sort.Strings(unknown)
 	sort.Strings(missing)
 	if len(unknown) != 0 {
-		return nil, fmt.Errorf("unknown placeholder(s): %s", strings.Join(unknown, ", "))
+		return fmt.Errorf("unknown placeholder(s): %s", strings.Join(unknown, ", "))
 	}
 	if len(missing) != 0 {
-		return nil, fmt.Errorf("missing placeholder(s): %s", strings.Join(missing, ", "))
+		return fmt.Errorf("missing placeholder(s): %s", strings.Join(missing, ", "))
 	}
 	keys := make([]string, 0, len(fields))
 	for key := range fields {
@@ -74,9 +82,13 @@ func Render(template []byte, values map[string]string) ([]byte, error) {
 	sort.Strings(keys)
 	for _, key := range keys {
 		if !fields[key].MatchString(values[key]) {
-			return nil, fmt.Errorf("placeholder %s has invalid value %q", key, values[key])
+			return fmt.Errorf("placeholder %s has invalid value %q", key, values[key])
 		}
 	}
+	return nil
+}
+
+func renderWorkloadTemplate(template []byte, values map[string]string) ([]byte, error) {
 	for _, pair := range [][2]string{{"CPU_REQUEST", "CPU_LIMIT"}, {"SIDECAR_CPU_REQUEST", "SIDECAR_CPU_LIMIT"}} {
 		request, err := Millicores(values[pair[0]])
 		if err != nil {
