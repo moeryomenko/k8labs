@@ -10,7 +10,9 @@ import (
 	"github.com/moeryomenko/k8labs/internal/cli"
 )
 
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := cli.Execute(ctx, cli.New(os.Stdout, os.Stderr), os.Args[1:]); err != nil {
@@ -20,6 +22,7 @@ func main() {
 		} else {
 			fmt.Fprintln(os.Stderr, err)
 		}
-		os.Exit(code)
+		return code
 	}
+	return 0
 }

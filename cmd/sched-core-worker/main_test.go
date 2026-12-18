@@ -19,7 +19,7 @@ func TestLocalSimulationAndNoReplay(t *testing.T) {
 		t.Skip("gcc unavailable")
 	}
 	dir := t.TempDir()
-	if err = os.Chmod(dir, 0700); err != nil {
+	if err = os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(dir, "cpu")

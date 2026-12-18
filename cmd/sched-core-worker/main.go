@@ -28,7 +28,7 @@ func (s *simulation) Inspect(_ context.Context, r tuning.Resource) (tuning.Obser
 	if !ok {
 		return tuning.Observed{}, errors.New("unknown simulated resource")
 	}
-	return tuning.Observed{Owner: s.owner, BootID: "simulation", Value: v}, nil
+	return tuning.Observed{Owner: s.owner, BootID: modeSimulation, Value: v}, nil
 }
 func (s *simulation) Write(_ context.Context, r tuning.Resource, old, next json.RawMessage, _ string) error {
 	if string(s.values[r]) != string(old) {
@@ -44,20 +44,20 @@ func (s *simulation) Fence(context.Context) error {
 	return nil
 }
 func (s *simulation) Attach(_ context.Context, group string, pid int) error {
-	if group != "owned" || pid <= 0 {
+	if group != statusOwned || pid <= 0 {
 		return errors.New("invalid simulated attachment")
 	}
 	return nil
 }
 func run(ctx context.Context, root, binary, digest, id string, duration float64, out io.Writer) error {
-	owner := ownership.Identity{Installation: "simulation", Network: "none", ClusterUID: "local", OwnerUID: "worker", Generation: 1}
-	env := &simulation{owner: owner, values: map[tuning.Resource]json.RawMessage{{Kind: tuning.Mode}: json.RawMessage(`"tasks"`), {Kind: tuning.Cgroup, Name: "owned"}: json.RawMessage(`"absent"`)}}
+	owner := ownership.Identity{Installation: modeSimulation, Network: "none", ClusterUID: "local", OwnerUID: "worker", Generation: 1}
+	env := &simulation{owner: owner, values: map[tuning.Resource]json.RawMessage{{Kind: tuning.Mode}: json.RawMessage(`"tasks"`), {Kind: tuning.Cgroup, Name: statusOwned}: json.RawMessage(`"absent"`)}}
 	backend, err := worker.NewLocalBackend(root, map[string]worker.ApprovedWorkload{binary: {Kind: "cpu", SHA256: digest}}, env)
 	if err != nil {
 		return err
 	}
 	env.backend = backend
-	cell := worker.Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(root, "journal.json")}, Env: env, Owner: owner, BootID: "simulation"}, LeaseDir: root, MarkerDir: root, Node: "local", RunID: "simulation", ID: id, Mode: "smp", Group: "owned", CleanupTimeout: 5 * time.Second}
+	cell := worker.Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(root, "journal.json")}, Env: env, Owner: owner, BootID: modeSimulation}, LeaseDir: root, MarkerDir: root, Node: "local", RunID: modeSimulation, ID: id, Mode: "smp", Group: statusOwned, CleanupTimeout: 5 * time.Second}
 	w := worker.Workload{Kind: "cpu", Binary: binary, Output: filepath.Join(root, id+"-output.json"), LoadBarrier: filepath.Join(root, id+"-load"), ProbeBarrier: filepath.Join(root, id+"-probe"), Threads: 1, Duration: duration, CPUs: 1}
 	rows, runErr := (worker.Batch{Cell: cell, Backend: backend, Workloads: []worker.Workload{w}}).Run(ctx)
 	closeErr := backend.Close()
@@ -70,7 +70,9 @@ func run(ctx context.Context, root, binary, digest, id string, duration float64,
 	}
 	return json.NewEncoder(out).Encode(map[string]any{"scope": "local-process-simulation", "synthetic": true, "campaign_eligible": false, "cgroup_attached": false, "rows": rows})
 }
-func main() {
+func main() { os.Exit(mainExit()) }
+
+func mainExit() int {
 	sim := flag.Bool("simulate", false, "run a local, non-cgroup simulation")
 	root := flag.String("dir", "", "private temporary directory")
 	binary := flag.String("binary", "", "reviewed CPU workload path")
@@ -80,12 +82,13 @@ func main() {
 	flag.Parse()
 	if !*sim || *root == "" || *binary == "" || *digest == "" || *id == "" {
 		fmt.Fprintln(os.Stderr, "only --simulate with explicit dir, binary, sha256 and id is available")
-		os.Exit(2)
+		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := run(ctx, *root, *binary, *digest, *id, *duration, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
