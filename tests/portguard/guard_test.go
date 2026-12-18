@@ -36,20 +36,20 @@ func TestForbiddenAndAllowedExamples(t *testing.T) {
 		{"shebang", "bin/tool", "#!/usr/bin/env python3\n", 0o755, true},
 		{"shell", "script.sh", "#!/bin/sh\npython3 -m pytest\n", 0o755, true},
 		{"heredoc", "script.sh", "python3 <<EOF\nEOF\n", 0o600, true},
-		{"script path", "task.sh", "./scripts/old.py --x\n", 0600, true},
+		{"script path", taskShFile, "./scripts/old.py --x\n", 0o600, true},
 		{"yaml", "task.yml", "run: |\n  python3 -m pytest\n", 0o600, true},
 		{"docker", "Dockerfile", "RUN cargo build --release\n", 0o600, true},
-		{"go exec", "main.go", `package main; import "os/exec"; func x(){ exec.Command("python3", "-V") }`, 0600, true},
-		{"go shell", "main.go", `package main; import "os/exec"; func x(){ exec.Command("sh", "-c", "python3 -m pytest") }`, 0600, true},
-		{"go variable", "main.go", `package main; import "os/exec"; func x(){ p := "python" + "3"; exec.Command(p, "-V") }`, 0600, true},
+		{"go exec", mainGoFile, `package main; import "os/exec"; func x(){ exec.Command("python3", "-V") }`, 0o600, true},
+		{"go shell", mainGoFile, `package main; import "os/exec"; func x(){ exec.Command("sh", "-c", "python3 -m pytest") }`, 0o600, true},
+		{"go variable", mainGoFile, `package main; import "os/exec"; func x(){ p := "python" + "3"; exec.Command(p, "-V") }`, 0o600, true},
 		{"mise", "mise.toml", "[tools]\nuv = \"1.0\"\n", 0o600, true},
-		{"package dependency", "build.sh", "dnf install -y \\\n  python3 python3-bcc gcc\n", 0600, false},
-		{"package then execute", "build.sh", "dnf install python3 && python3 -m pytest\n", 0600, true},
+		{"package dependency", buildShFile, "dnf install -y \\\n  python3 python3-bcc gcc\n", 0o600, false},
+		{"package then execute", buildShFile, "dnf install python3 && python3 -m pytest\n", 0o600, true},
 		{"historical prose", "old.md", "Historical file: `old.py`; hash abcdef.\n", 0o600, false},
 		{"historical filename tree", "old.md", "```text\nphase2/old.py\n```\n", 0o600, false},
-		{"comment", "build.sh", "# python3 -m pytest was retired\n", 0600, false},
-		{"go ordinary string", "main.go", `package main; var note = "historical python3 -m pytest"`, 0600, false},
-		{"external bcc", "build.sh", "dnf install python3-bcc\n", 0600, false},
+		{"comment", buildShFile, "# python3 -m pytest was retired\n", 0o600, false},
+		{"go ordinary string", mainGoFile, `package main; var note = "historical python3 -m pytest"`, 0o600, false},
+		{"external bcc", buildShFile, "dnf install python3-bcc\n", 0o600, false},
 		{"scheduler name", "doc.md", "The scx_rusty scheduler was measured.\n", 0o600, false},
 	}
 	for _, tt := range tests {
@@ -67,12 +67,12 @@ func TestForbiddenAndAllowedExamples(t *testing.T) {
 
 func TestCompilersAndEmbeddedScripts(t *testing.T) {
 	for _, tt := range []struct{ path, body string }{
-		{"task.sh", "pytest tests\n"},
-		{"task.sh", "ruff check .\n"},
-		{"task.sh", "rustup install stable\n"},
+		{taskShFile, "pytest tests\n"},
+		{taskShFile, "ruff check .\n"},
+		{taskShFile, "rustup install stable\n"},
 		{"task.pkr.hcl", "command: cargo build\n"},
-		{"main.go", `package main; import "os/exec"; func x(){ exec.Command("rustc", "main.rs") }`},
-		{"main.go", "package main\nvar script = `#!/bin/sh\npython3 -m x\n`\n"},
+		{mainGoFile, `package main; import "os/exec"; func x(){ exec.Command("rustc", "main.rs") }`},
+		{mainGoFile, "package main\nvar script = `#!/bin/sh\npython3 -m x\n`\n"},
 	} {
 		got, err := checkFile(tt.path, 0o600, []byte(tt.body))
 		if err != nil || len(got) == 0 {

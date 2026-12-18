@@ -20,7 +20,7 @@ import (
 	"strings"
 )
 
-const toolNames = `(?:python(?:[23](?:\.[0-9]+)?)?|pypy[23]?|pip[23]?|pipx|pytest|ruff|tox|nox|mypy|poetry|pdm|uv|cargo|rustc|rustup)`
+const toolNames = `(?:python(?:[23](?:\.\d+)?)?|pypy[23]?|pip[23]?|pipx|pytest|ruff|tox|nox|mypy|poetry|pdm|uv|cargo|rustc|rustup)`
 
 var executable = regexp.MustCompile(`(?i)^` + toolNames + `$`)
 var command = regexp.MustCompile(`(?i)(?:^|[;&|]|\$\(|\x60|\b(?:exec|sudo|nohup|time|command|then|do|run|cmd|entrypoint)\s+|:\s*)(?:\s*[-\["' ]*)?(?:env\s+(?:-S\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)*|sudo\s+|exec\s+|command\s+|nohup\s+|time\s+)*(?:/[^\s"']*/)?` + toolNames + `(?:$|[\s"'\]);|&])`)
@@ -29,7 +29,7 @@ var shebang = regexp.MustCompile(`(?i)^\s*#![^\n]*(?:python|pypy|cargo|rustc)(?:
 var packageAssignment = regexp.MustCompile(`(?i)^\s*(?:python(?:_version)?|requires-python|uv|rustc|cargo)\s*=`)
 var segments = regexp.MustCompile(`(?:&&|\|\||;|\|)`)
 var packageInvocation = regexp.MustCompile(`(?i)\b(?:python[23]?|pypy[23]?|cargo|rustc|uv)\s+(?:-m|-c|run|test|build|sync)\b`)
-var versionMetadata = regexp.MustCompile(`(?i)^\s*python:\s*["']?python\s+[0-9]+(?:\.[0-9]+)*["']?\s*$`)
+var versionMetadata = regexp.MustCompile(`(?i)^\s*python:\s*["']?python\s+\d+(?:\.\d+)*["']?\s*$`)
 
 func excluded(path string) bool {
 	switch filepath.ToSlash(path) {
