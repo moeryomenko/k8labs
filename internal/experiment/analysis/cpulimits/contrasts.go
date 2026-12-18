@@ -125,7 +125,7 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 				if *a <= 0 || *z <= 0 {
 					return nil, errors.New("nonpositive paired value")
 				}
-				v := math.Log(*z / *a)
+				v := math.Log(*z) - math.Log(*a)
 				if lower {
 					v = -v
 				}
@@ -145,6 +145,9 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 				se := math.Sqrt(variance / float64(len(logs)-1) / float64(len(logs)))
 				half := studentQuantile(.975, len(logs)-1) * se
 				est, low, high := math.Exp(mean), math.Exp(mean-half), math.Exp(mean+half)
+				if est <= 0 || low <= 0 || high <= 0 || math.IsInf(est, 0) || math.IsInf(low, 0) || math.IsInf(high, 0) || math.IsNaN(est) || math.IsNaN(low) || math.IsNaN(high) {
+					return nil, errors.New("nonfinite contrast interval")
+				}
 				c.Estimate, c.CILow, c.CIHigh = &est, &low, &high
 				p := 1.0
 				if se == 0 && mean != 0 {

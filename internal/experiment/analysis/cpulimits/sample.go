@@ -54,20 +54,28 @@ func SizeUnqualifiedPilot(cells []Cell) (UnqualifiedSizing, error) {
 	if err != nil {
 		return UnqualifiedSizing{}, err
 	}
-	blocks := make(map[string]int)
-	for _, cell := range cells {
-		blocks[cell.BlockID]++
-	}
-	complete := len(blocks) >= 3
-	for _, count := range blocks {
-		complete = complete && count == len(design.Cells())
-	}
-	if result.Status == "PASS" && len(result.Scenarios) == 16 && complete {
+	if result.Status == "PASS" && len(result.Scenarios) == 16 && completePilotBlocks(cells) {
 		result.Status = "COMPLETE"
 	} else {
 		result.Status = "INCOMPLETE"
 	}
 	return UnqualifiedSizing{Status: "UNQUALIFIED", Admissible: false, Estimate: result}, nil
+}
+
+func completePilotBlocks(cells []Cell) bool {
+	blocks := make(map[string]int)
+	for _, cell := range cells {
+		blocks[cell.BlockID]++
+	}
+	if len(blocks) < 3 {
+		return false
+	}
+	for _, count := range blocks {
+		if count != len(design.Cells()) {
+			return false
+		}
+	}
+	return true
 }
 
 func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
@@ -76,6 +84,9 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 	}
 	families := []family{{"limit_effect", "fit", "burstable-low", "solo", 0.05, 4}, {"request_weight", "request-high", "request-low", "contention", 0.05, 4}, {"guaranteed_vs_burstable", "burstable-low", "guaranteed-low", "contention", 0.05, 4}, {"throttle_gap", "fit", "burstable-low", "solo", 0.1, 8}}
 	result := SizingResult{Protocol: "cpu-limits-v1", Phase: "pilot", Status: "PASS", Power: .9, SDUpperConfidence: .95, Cap: 6}
+	if !completePilotBlocks(cells) {
+		result.Status = "FAIL"
+	}
 	namesSet := map[string]bool{}
 	for _, c := range cells {
 		namesSet[c.Workload] = true
@@ -143,7 +154,7 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 					entry.MissingBlocks = append(entry.MissingBlocks, b)
 					continue
 				}
-				v := math.Log(z / a)
+				v := math.Log(z) - math.Log(a)
 				if lower {
 					v = -v
 				}
@@ -173,7 +184,7 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 			if upper > 0 {
 				estimate := math.Pow((normalQuantile(1-.05/float64(f.size))+normalQuantile(.9))*upper/math.Log1p(f.margin), 2)
 				if estimate > float64(math.MaxInt) {
-					return result, errors.New("sample size overflow")
+					return SizingResult{}, errors.New("sample size overflow")
 				}
 				required = max(int(math.Ceil(estimate)), 3)
 			}

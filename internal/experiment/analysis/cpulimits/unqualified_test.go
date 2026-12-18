@@ -3,6 +3,7 @@ package cpulimits
 import (
 	"bytes"
 	"encoding/csv"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,12 +86,36 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 	if _, err := SizeUnqualifiedPilot(mixed); err == nil {
 		t.Fatal("mixed latency and throughput in sizing")
 	}
+	extreme := append([]Cell(nil), cells...)
+	for i := range extreme {
+		if extreme[i].Workload == "cpu-bound" && extreme[i].Condition == "solo" {
+			if extreme[i].Policy == "fit" {
+				extreme[i].Throughput = new(math.SmallestNonzeroFloat64)
+			}
+			if extreme[i].Policy == "burstable-low" {
+				extreme[i].Throughput = new(math.MaxFloat64)
+			}
+		}
+	}
+	if _, err := AnalyzeUnqualifiedPilot(extreme); err == nil {
+		t.Fatal("nonfinite interval accepted")
+	}
+	if sizing, err := SizeUnqualifiedPilot(extreme); err != nil || sizing.Status != "UNQUALIFIED" {
+		t.Fatalf("stable log sizing: %+v %v", sizing, err)
+	}
 	if _, err := SampleSizes(cells); err == nil {
 		t.Fatal("unqualified rows reached synthetic sizing")
 	}
 	partial, err := SizeUnqualifiedPilot(cells[1:])
 	if err != nil || partial.Estimate.Status != "INCOMPLETE" || partial.Admissible {
 		t.Fatalf("partial block reported complete: %+v, %v", partial, err)
+	}
+	syntheticPartial := append([]Cell(nil), cells[1:]...)
+	for i := range syntheticPartial {
+		syntheticPartial[i].Synthetic = true
+	}
+	if result, err := SampleSizes(syntheticPartial); err != nil || result.Status != "FAIL" {
+		t.Fatalf("partial synthetic block reported PASS: %+v, %v", result, err)
 	}
 	for _, bad := range []struct{ name, b, m, c string }{
 		{"wrong phase", strings.Replace(files[0], ",pilot,", ",confirmatory,", 1), files[1], files[2]},
