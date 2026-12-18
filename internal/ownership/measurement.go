@@ -22,10 +22,10 @@ func StartMeasurement(path string, descriptor json.RawMessage) error {
 	if _, err = f.Write(descriptor); err != nil {
 		return err
 	}
-	if err = f.Sync(); err != nil {
+	if err := f.Sync(); err != nil {
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
 	dir, err := os.Open(filepath.Dir(path))

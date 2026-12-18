@@ -63,7 +63,7 @@ func TestCanceledBeforeEffect(t *testing.T) {
 type restoredAdapter struct{}
 
 func (restoredAdapter) Fence(context.Context) error { return nil }
-func (restoredAdapter) Inspect(_ context.Context, r ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (restoredAdapter) Inspect(_ context.Context, r ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, true, json.RawMessage(`{}`), nil
 }
 func (restoredAdapter) Restore(context.Context, ownership.Record, string) error {

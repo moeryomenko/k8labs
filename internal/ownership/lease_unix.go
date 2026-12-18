@@ -62,11 +62,13 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 		return nil, fmt.Errorf("empty lease scope")
 	}
 	lease := &Lease{}
+	var previous Scope
 	for i, s := range scopes {
-		if s.Level < Host || s.Level > Run || s.Name == "" || i > 0 && (scopes[i-1].Level > s.Level || scopes[i-1].Level == s.Level && scopes[i-1].Name >= s.Name) {
+		if s.Level < Host || s.Level > Run || s.Name == "" || i > 0 && (previous.Level > s.Level || previous.Level == s.Level && previous.Name >= s.Name) {
 			lease.Release()
 			return nil, fmt.Errorf("invalid lock order")
 		}
+		previous = s
 		hash := sha256.Sum256([]byte(s.Name))
 		path := filepath.Join(dir, fmt.Sprintf("%d-%x.lock", s.Level, hash))
 		fd, e := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0o600)

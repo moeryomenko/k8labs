@@ -29,13 +29,17 @@ func (s Store) Recover(ctx context.Context, a RecoveryAdapter) error {
 		return err
 	}
 	j.Dirty = true
-	if err = s.write(j); err != nil {
+	if err := s.write(j); err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
+	return recoverJournalRecords(s, ctx, a, j)
+}
+
+func recoverJournalRecords(s Store, ctx context.Context, a RecoveryAdapter, j journal) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err = a.Fence(ctx); err != nil {
+	if err := a.Fence(ctx); err != nil {
 		return err
 	}
 	for i := len(j.Records) - 1; i >= 0; i-- {
@@ -43,47 +47,55 @@ func (s Store) Recover(ctx context.Context, a RecoveryAdapter) error {
 		if r.Cleanup == statusVerified {
 			continue
 		}
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if r.Cleanup == "" {
 			j.Records[i].Cleanup = "intent"
-			if err = s.write(j); err != nil {
+			if err := s.write(j); err != nil {
 				return err
 			}
 			r = j.Records[i]
 		}
-		actual, done, observed, e := a.Inspect(ctx, r)
-		if e != nil {
-			return e
-		}
-		if e = r.Owner.Match(actual); e != nil {
-			return e
-		}
-		if !done {
-			if err = ctx.Err(); err != nil {
-				return err
-			}
-			if err = a.Restore(ctx, r, "restore/"+r.Key); err != nil {
-				return err
-			}
-			actual, done, observed, e = a.Inspect(ctx, r)
-			if e != nil {
-				return e
-			}
-			if e = r.Owner.Match(actual); e != nil {
-				return e
-			}
-		}
-		if !done || !json.Valid(observed) {
-			return errors.New("restoration was not verified")
+		observed, observedErr := inspectRecoveryRecord(ctx, a, r)
+		if observedErr != nil {
+			return observedErr
 		}
 		j.Records[i].Cleanup = statusVerified
 		j.Records[i].CleanupObserved = observed
-		if err = s.write(j); err != nil {
+		if err := s.write(j); err != nil {
 			return err
 		}
 	}
 	j.Dirty = false
 	return s.write(j)
+}
+
+func inspectRecoveryRecord(ctx context.Context, a RecoveryAdapter, r Record) (json.RawMessage, error) {
+	actual, done, observed, e := a.Inspect(ctx, r)
+	if e != nil {
+		return nil, e
+	}
+	if e := r.Owner.Match(actual); e != nil {
+		return nil, e
+	}
+	if !done {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err := a.Restore(ctx, r, "restore/"+r.Key); err != nil {
+			return nil, err
+		}
+		actual, done, observed, e = a.Inspect(ctx, r)
+		if e != nil {
+			return nil, e
+		}
+		if e := r.Owner.Match(actual); e != nil {
+			return nil, e
+		}
+	}
+	if !done || !json.Valid(observed) {
+		return nil, errors.New("restoration was not verified")
+	}
+	return observed, nil
 }

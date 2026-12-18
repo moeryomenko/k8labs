@@ -17,7 +17,7 @@ func TestGuardAndObservation(t *testing.T) {
 		case 0:
 			return Observation{Selected: commandWait}, nil
 		case 1:
-			return Observation{Selected: "apply"}, nil
+			return Observation{Selected: commandApply}, nil
 		default:
 			return Observation{Done: true}, nil
 		}
@@ -66,7 +66,10 @@ func TestTransientRetryReobservesAndIsBounded(t *testing.T) {
 	defer cancel()
 	transient := errors.New("temporary")
 	reads, writes, waits := 0, 0, 0
-	d := Driver{Lock: func(context.Context) (func(), error) { return func() {}, nil }, Observe: func(context.Context, Goal) (Observation, error) { reads++; return Observation{Selected: "apply"}, nil }, Actions: []Action{{ID: "apply", RetrySafe: true, Run: func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, transient }}}, Retry: func(err error) bool { return errors.Is(err, transient) }, MaxRetries: 2, RetryDelay: time.Millisecond, Wait: func(context.Context, time.Duration) error { waits++; return nil }}
+	d := Driver{Lock: func(context.Context) (func(), error) { return func() {}, nil }, Observe: func(context.Context, Goal) (Observation, error) {
+		reads++
+		return Observation{Selected: commandApply}, nil
+	}, Actions: []Action{{ID: commandApply, RetrySafe: true, Run: func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, transient }}}, Retry: func(err error) bool { return errors.Is(err, transient) }, MaxRetries: 2, RetryDelay: time.Millisecond, Wait: func(context.Context, time.Duration) error { waits++; return nil }}
 	if err := d.Run(ctx, Up, "digest"); !errors.Is(err, transient) || reads != 3 || writes != 3 || waits != 2 {
 		t.Fatalf("err=%v reads=%d writes=%d waits=%d", err, reads, writes, waits)
 	}

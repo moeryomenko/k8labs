@@ -31,31 +31,40 @@ func (e OwnedEffect) Step(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if dirty {
-		return false, errors.New("journal is dirty")
-	}
-	var found *ownership.Record
-	for _, r := range records {
-		if r.Key == e.Record.Key {
-			rr := r
-			found = &rr
-		} else if r.State != ownership.Verified && r.Cleanup != "verified" {
-			return false, errors.New("another operation is unresolved")
-		}
-	}
-	if found != nil && found.Cleanup != "" {
-		return false, errors.New("operation is being or has been restored")
-	}
-	if found != nil && (found.Action != e.Record.Action || found.Owner != e.Record.Owner || !equalJSON(found.Before, e.Record.Before) || !equalJSON(found.Preconditions, e.Record.Preconditions)) {
-		return false, errors.New("operation key reused with different intent")
+	found, foundErr := findExistingIntent(e, records, dirty)
+	if foundErr != nil {
+		return false, foundErr
 	}
 	actual, done, observed, err := e.Inspect(ctx)
 	if err != nil {
 		return false, err
 	}
-	if err = e.Record.Owner.Match(actual); err != nil {
+	if err := e.Record.Owner.Match(actual); err != nil {
 		return false, err
 	}
+	return reconcileObservedEffect(e, ctx, found, done, observed)
+}
+
+func findExistingIntent(e OwnedEffect, records []ownership.Record, dirty bool) (*ownership.Record, error) {
+	if dirty {
+		return nil, errors.New("journal is dirty")
+	}
+	var found *ownership.Record
+	for i := range records {
+		r := &records[i]
+		if r.Key == e.Record.Key {
+			found = r
+		} else if r.State != ownership.Verified && r.Cleanup != "verified" {
+			return nil, errors.New("another operation is unresolved")
+		}
+	}
+	if err := validateExistingIntent(e, found); err != nil {
+		return nil, err
+	}
+	return found, nil
+}
+
+func reconcileObservedEffect(e OwnedEffect, ctx context.Context, found *ownership.Record, done bool, observed json.RawMessage) (bool, error) {
 	if found != nil && found.State == ownership.Verified {
 		if !done {
 			return false, errors.New("verified postcondition drifted")
@@ -67,15 +76,29 @@ func (e OwnedEffect) Step(ctx context.Context) (bool, error) {
 			return false, errors.New("missing observed postcondition")
 		}
 		if found.State == ownership.Intent {
-			if err = e.Journal.Advance(found.Key, ownership.Acknowledged, json.RawMessage(`{"source":"observation"}`)); err != nil {
+			if err := e.Journal.Advance(found.Key, ownership.Acknowledged, json.RawMessage(`{"source":"observation"}`)); err != nil {
 				return false, err
 			}
 		}
-		if err = e.Journal.Advance(found.Key, ownership.Verified, observed); err != nil {
+		if err := e.Journal.Advance(found.Key, ownership.Verified, observed); err != nil {
 			return false, err
 		}
 		return true, nil
 	}
+	return applyOwnedOperation(e, ctx, found, done)
+}
+
+func validateExistingIntent(e OwnedEffect, found *ownership.Record) error {
+	if found != nil && found.Cleanup != "" {
+		return errors.New("operation is being or has been restored")
+	}
+	if found != nil && (found.Action != e.Record.Action || found.Owner != e.Record.Owner || !equalJSON(found.Before, e.Record.Before) || !equalJSON(found.Preconditions, e.Record.Preconditions)) {
+		return errors.New("operation key reused with different intent")
+	}
+	return nil
+}
+
+func applyOwnedOperation(e OwnedEffect, ctx context.Context, found *ownership.Record, done bool) (bool, error) {
 	if found != nil && found.State == ownership.Acknowledged {
 		return false, errors.New("acknowledged effect not yet observed")
 	}
@@ -83,7 +106,7 @@ func (e OwnedEffect) Step(ctx context.Context) (bool, error) {
 		if done {
 			return true, nil
 		}
-		if err = e.Journal.Begin(e.Record); err != nil {
+		if err := e.Journal.Begin(e.Record); err != nil {
 			return false, err
 		}
 	}
@@ -97,7 +120,7 @@ func (e OwnedEffect) Step(ctx context.Context) (bool, error) {
 	if !json.Valid(reply) {
 		return false, fmt.Errorf("invalid acknowledgment")
 	}
-	if err = e.Journal.Advance(e.Record.Key, ownership.Acknowledged, reply); err != nil {
+	if err := e.Journal.Advance(e.Record.Key, ownership.Acknowledged, reply); err != nil {
 		return false, err
 	}
 	return false, nil

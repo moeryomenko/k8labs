@@ -115,7 +115,7 @@ func TestR09CancelWaitAndFailedRecoveryStaysDirty(t *testing.T) {
 type failingRecovery struct{}
 
 func (failingRecovery) Fence(context.Context) error { return nil }
-func (failingRecovery) Inspect(_ context.Context, r ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (failingRecovery) Inspect(_ context.Context, r ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, false, json.RawMessage(`{}`), nil
 }
 func (failingRecovery) Restore(context.Context, ownership.Record, string) error {
@@ -159,7 +159,7 @@ func TestR06InterruptedMeasurementRestoresWithoutRedispatch(t *testing.T) {
 type fixtureRecovery struct{ restored bool }
 
 func (*fixtureRecovery) Fence(context.Context) error { return nil }
-func (f *fixtureRecovery) Inspect(_ context.Context, r ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (f *fixtureRecovery) Inspect(_ context.Context, r ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, f.restored, json.RawMessage(`{"profile":"baseline"}`), nil
 }
 func (f *fixtureRecovery) Restore(context.Context, ownership.Record, string) error {

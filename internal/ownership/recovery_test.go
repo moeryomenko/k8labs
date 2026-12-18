@@ -18,7 +18,7 @@ type fakeRecovery struct {
 }
 
 func (f *fakeRecovery) Fence(context.Context) error { f.fenced = true; return nil }
-func (f *fakeRecovery) Inspect(_ context.Context, r Record) (Identity, bool, json.RawMessage, error) {
+func (f *fakeRecovery) Inspect(_ context.Context, r Record) (owner Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, f.states[r.Key], json.RawMessage(`{"restored":true}`), nil
 }
 func (f *fakeRecovery) Restore(_ context.Context, r Record, key string) error {

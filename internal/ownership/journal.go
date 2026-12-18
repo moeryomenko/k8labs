@@ -72,14 +72,15 @@ func (s Store) read() (journal, error) {
 	if e != nil {
 		return j, e
 	}
-	if e = json.Unmarshal(b, &j); e != nil {
+	if e := json.Unmarshal(b, &j); e != nil {
 		return j, e
 	}
 	if j.Version != 1 {
 		return j, errors.New("unsupported journal version")
 	}
 	seen := map[string]bool{}
-	for _, r := range j.Records {
+	for i := range j.Records {
+		r := &j.Records[i]
 		if r.Key == "" || seen[r.Key] || r.Action == "" || r.Owner.Validate() != nil || !json.Valid(r.Before) || !json.Valid(r.Preconditions) {
 			return j, errors.New("invalid journal record")
 		}
@@ -128,13 +129,11 @@ func (s Store) Begin(r Record) error {
 	if j.Dirty {
 		return errors.New("journal is dirty")
 	}
-	if r.Key == "" || r.Action == "" || len(r.Before) == 0 || len(r.Preconditions) == 0 || !json.Valid(r.Before) || !json.Valid(r.Preconditions) {
-		return errors.New("incomplete intent")
+	if err := validateIntent(r); err != nil {
+		return err
 	}
-	if e = r.Owner.Validate(); e != nil {
-		return e
-	}
-	for _, old := range j.Records {
+	for i := range j.Records {
+		old := &j.Records[i]
 		if old.State != Verified && old.Cleanup != statusVerified {
 			return errors.New("unresolved journal operation")
 		}
@@ -150,20 +149,28 @@ func (s Store) Begin(r Record) error {
 	j.Records = append(j.Records, r)
 	return s.write(j)
 }
+
+func validateIntent(r Record) error {
+	if r.Key == "" || r.Action == "" || len(r.Before) == 0 || len(r.Preconditions) == 0 || !json.Valid(r.Before) || !json.Valid(r.Preconditions) {
+		return errors.New("incomplete intent")
+	}
+	if e := r.Owner.Validate(); e != nil {
+		return e
+	}
+	return nil
+}
 func (s Store) Advance(key string, state State, result json.RawMessage) error {
 	j, e := s.read()
 	if e != nil {
 		return e
 	}
-	for n, r := range j.Records {
+	for n := range j.Records {
+		r := &j.Records[n]
 		if r.Key != key {
 			continue
 		}
-		if r.Cleanup != "" {
-			return errors.New("cannot advance restored operation")
-		}
-		if (r.State != Intent || state != Acknowledged) && (r.State != Acknowledged || state != Verified) {
-			return errors.New("invalid journal transition")
+		if err := validateTransition(state, r); err != nil {
+			return err
 		}
 		if len(result) == 0 || !json.Valid(result) {
 			return errors.New("missing result")
@@ -177,6 +184,16 @@ func (s Store) Advance(key string, state State, result json.RawMessage) error {
 		return s.write(j)
 	}
 	return errors.New("operation not found")
+}
+
+func validateTransition(state State, r *Record) error {
+	if r.Cleanup != "" {
+		return errors.New("cannot advance restored operation")
+	}
+	if (r.State != Intent || state != Acknowledged) && (r.State != Acknowledged || state != Verified) {
+		return errors.New("invalid journal transition")
+	}
+	return nil
 }
 func (s Store) SetDirty(dirty bool) error {
 	j, e := s.read()
@@ -201,19 +218,19 @@ func (s Store) write(j journal) (err error) {
 	}
 	name := f.Name()
 	defer func() { _ = f.Close(); _ = os.Remove(name) }()
-	if err = f.Chmod(0600); err != nil {
+	if err := f.Chmod(0o600); err != nil {
 		return err
 	}
 	if _, err = f.Write(b); err != nil {
 		return err
 	}
-	if err = f.Sync(); err != nil {
+	if err := f.Sync(); err != nil {
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(name, s.Path); err != nil {
+	if err := os.Rename(name, s.Path); err != nil {
 		return err
 	}
 	d, err := os.Open(dir)
