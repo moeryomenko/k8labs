@@ -28,7 +28,7 @@ spec:
         - |
           set -e
           echo "Installing BPF tools..."
-          dnf install -y bpftrace bcc-tools procps-ng iproute util-linux python3 2>&1 | tail -20
+          dnf install -y bpftrace bcc-tools procps-ng iproute util-linux 2>&1 | tail -20
           
           echo ""
           echo "BPF Collector ready"
