@@ -41,7 +41,7 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 	}
 	p := Plan{Format: "k8labs.cpu-incident-plan/v1", Scope: "offline preview; live operations are not qualified", Request: "100m", Limited: "120m"}
 	seen := map[string]bool{}
-	ramp := []Window{{"ramp", 300, 6}, {"ramp", 600, 6}, {"ramp", 900, 6}, {"ramp", 1200, 8}, {"ramp", 1600, 8}, {"ramp", 2200, 8}, {"ramp", 3000, 8}}
+	ramp := []Window{{rampLabel, 300, 6}, {rampLabel, 600, 6}, {rampLabel, 900, 6}, {rampLabel, 1200, 8}, {rampLabel, 1600, 8}, {rampLabel, 2200, 8}, {rampLabel, 3000, 8}}
 	for _, name := range names {
 		if seen[name] {
 			return Plan{}, fmt.Errorf("duplicate scenario %q", name)
@@ -49,14 +49,14 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 		seen[name] = true
 		var s Scenario
 		switch name {
-		case "spike":
-			s = Scenario{Name: name, Arms: []string{"unlimited", "limited"}, Windows: []Window{{"baseline", 800, 8}, {"spike", 3000, 15}, {"recovery", 800, 10}}}
-		case "ramp":
-			s = Scenario{Name: name, Arms: []string{"unlimited", "limited", "hpa"}, Windows: append([]Window(nil), ramp...), HPA: &HPA{1, 6, 60, "100m", "120m"}}
-		case "eviction":
-			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{"baseline", 1000, 10}, {"outage", 1000, 15}, {"recovery", 1000, 20}}}
-		case "drain":
-			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{"baseline", 1000, 10}, {"during-recovery", 1000, 25}}}
+		case spikeLabel:
+			s = Scenario{Name: name, Arms: []string{modeUnlimited, modeLimited}, Windows: []Window{{baselineLabel, 800, 8}, {spikeLabel, 3000, 15}, {"recovery", 800, 10}}}
+		case rampLabel:
+			s = Scenario{Name: name, Arms: []string{modeUnlimited, modeLimited, hpaLabel}, Windows: append([]Window(nil), ramp...), HPA: &HPA{1, 6, 60, "100m", "120m"}}
+		case evictionLabel:
+			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{baselineLabel, 1000, 10}, {valueOutage, 1000, 15}, {"recovery", 1000, 20}}}
+		case commandDrain:
+			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{baselineLabel, 1000, 10}, {"during-recovery", 1000, 25}}}
 			if pdb {
 				v := 2
 				s.PDBMinimum = &v

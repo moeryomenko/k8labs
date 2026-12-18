@@ -9,7 +9,7 @@ import (
 )
 
 func TestHistoricalPlans(t *testing.T) {
-	for name, count := range map[string]int{"phase4": 4, "phase5-nginx": 3, "phase5-stress": 3, "phase6-nginx": 4} {
+	for name, count := range map[string]int{"phase4": 4, workloadPhase5Nginx: 3, "phase5-stress": 3, "phase6-nginx": 4} {
 		p, err := PlanWorkloads(name)
 		if err != nil || len(p.Workloads) != count || p.Scope == "" {
 			t.Fatalf("%s: %+v %v", name, p, err)
@@ -21,7 +21,7 @@ func TestHistoricalPlans(t *testing.T) {
 }
 
 func TestHistoricalManifests(t *testing.T) {
-	for _, kind := range []string{"phase4", "phase5-nginx", "phase5-stress", "phase6-nginx"} {
+	for _, kind := range []string{"phase4", workloadPhase5Nginx, "phase5-stress", "phase6-nginx"} {
 		p, err := PlanWorkloads(kind)
 		if err != nil {
 			t.Fatal(err)
@@ -36,7 +36,7 @@ func TestHistoricalManifests(t *testing.T) {
 			if err = dec.Decode(&doc); err != nil || doc["kind"] != "Pod" || !strings.Contains(text, w.Request) || !strings.Contains(text, w.Limit) {
 				t.Fatalf("%s: %v", w.Name, err)
 			}
-			if kind == "phase5-nginx" {
+			if kind == workloadPhase5Nginx {
 				if err = dec.Decode(&doc); err != nil || doc["kind"] != "Service" {
 					t.Fatalf("missing service: %v", err)
 				}

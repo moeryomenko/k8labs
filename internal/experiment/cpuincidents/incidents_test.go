@@ -7,14 +7,14 @@ import (
 )
 
 func TestPlansPreserveScenarios(t *testing.T) {
-	p, err := BuildPlan([]string{"spike", "ramp", "eviction", "drain"}, true)
+	p, err := BuildPlan([]string{spikeLabel, rampLabel, evictionLabel, commandDrain}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(p.Scenarios) != 4 || p.Scenarios[0].Windows[1].Rate != 3000 || len(p.Scenarios[1].Windows) != 7 || p.Scenarios[1].HPA.TargetPercent != 60 || *p.Scenarios[3].PDBMinimum != 2 {
 		t.Fatalf("%+v", p)
 	}
-	if _, err = BuildPlan([]string{"drain", "drain"}, false); err == nil {
+	if _, err = BuildPlan([]string{commandDrain, commandDrain}, false); err == nil {
 		t.Fatal("accepted duplicate")
 	}
 	if _, err = BuildPlan([]string{"unknown"}, false); err == nil {
@@ -23,7 +23,7 @@ func TestPlansPreserveScenarios(t *testing.T) {
 }
 func TestSyntheticSimulationAndPDB(t *testing.T) {
 	a := Assumptions{UnlimitedCapacityRPS: 4000, LimitedCapacityRPS: 1200, ReplicaCapacityRPS: 400, RecoverySeconds: 10, HPAReplicas: []int{1, 1, 1, 2, 2, 3, 3}}
-	p, _ := BuildPlan([]string{"spike", "ramp", "eviction", "drain"}, false)
+	p, _ := BuildPlan([]string{spikeLabel, rampLabel, evictionLabel, commandDrain}, false)
 	result, err := Simulate(p, a)
 	if err != nil || !result.Synthetic {
 		t.Fatal(result, err)
@@ -36,7 +36,7 @@ func TestSyntheticSimulationAndPDB(t *testing.T) {
 	if drain.ServedRequests != 15000 {
 		t.Fatalf("drain: %+v", drain)
 	}
-	p, _ = BuildPlan([]string{"drain"}, true)
+	p, _ = BuildPlan([]string{commandDrain}, true)
 	withPDB, err := Simulate(p, a)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestSyntheticSimulationAndPDB(t *testing.T) {
 	if withPDB.Scenarios[0].Arms[0].Windows[1].ServedRequests != 23000 {
 		t.Fatalf("%+v", withPDB)
 	}
-	p, _ = BuildPlan([]string{"ramp"}, false)
+	p, _ = BuildPlan([]string{rampLabel}, false)
 	a.HPAReplicas = nil
 	if _, err = Simulate(p, a); err == nil {
 		t.Fatal("accepted missing HPA assumptions")
@@ -55,10 +55,10 @@ func TestSyntheticSimulationAndPDB(t *testing.T) {
 	}
 }
 func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
-	load := map[string]any{"offered_rps": 1000, "achieved_rps": 900, "p99_ms": 10, "dispatched": 100, "completed": 95, "errors": 5}
-	windows := []any{map[string]any{"phase": "baseline", "load": load, "ready_endpoints": 3}, map[string]any{"phase": "outage", "load": load, "ready_endpoints": 2}, map[string]any{"phase": "recovery", "load": load, "ready_endpoints": 3}}
-	scenario := map[string]any{"scenario": "eviction", "status": "ok", "recovered_to_3_ready": true, "windows": windows}
-	data, err := json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
+	load := map[string]any{fieldOfferedRps: 1000, "achieved_rps": 900, "p99_ms": 10, "dispatched": 100, "completed": 95, "errors": 5}
+	windows := []any{map[string]any{fieldPhase: baselineLabel, loadLabel: load, valueReadyEndpoints: 3}, map[string]any{fieldPhase: valueOutage, loadLabel: load, valueReadyEndpoints: 2}, map[string]any{fieldPhase: "recovery", loadLabel: load, valueReadyEndpoints: 3}}
+	scenario := map[string]any{"scenario": evictionLabel, commandStatus: "ok", "recovered_to_3_ready": true, "windows": windows}
+	data, err := json.Marshal(map[string]any{valueTest: valueIncidents, valueTopic: version77, valueScenarios: []any{scenario}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,8 +66,8 @@ func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 	if err != nil || !r.Scenarios[0].Complete || *r.Scenarios[0].Arms[0].Windows[0].ErrorRate != .05 {
 		t.Fatalf("%+v %v", r, err)
 	}
-	windows[1] = map[string]any{"phase": "outage", "load": nil, "error": "lost observer"}
-	data, _ = json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
+	windows[1] = map[string]any{fieldPhase: valueOutage, loadLabel: nil, "error": "lost observer"}
+	data, _ = json.Marshal(map[string]any{valueTest: valueIncidents, valueTopic: version77, valueScenarios: []any{scenario}})
 	r, err = Replay(data)
 	if err != nil || r.Scenarios[0].Complete || r.Scenarios[0].Arms[0].Windows[1].MissingReason != "lost observer" {
 		t.Fatalf("%+v %v", r, err)
@@ -78,9 +78,9 @@ func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 	if _, err = Replay([]byte(strings.Replace(string(data), `"dispatched":100`, `"dispatched":1`, 1))); err == nil {
 		t.Fatal("accepted impossible request counts")
 	}
-	windows[1] = map[string]any{"phase": "outage", "load": load, "ready_endpoints": 2}
+	windows[1] = map[string]any{fieldPhase: valueOutage, loadLabel: load, valueReadyEndpoints: 2}
 	load["completed"] = 90
-	data, _ = json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
+	data, _ = json.Marshal(map[string]any{valueTest: valueIncidents, valueTopic: version77, valueScenarios: []any{scenario}})
 	r, err = Replay(data)
 	if err != nil || r.Scenarios[0].Complete {
 		t.Fatalf("accepted unaccounted requests: %+v %v", r, err)
@@ -88,7 +88,7 @@ func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 	load["completed"] = 0
 	load["dispatched"] = 0
 	load["errors"] = 0
-	data, _ = json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
+	data, _ = json.Marshal(map[string]any{valueTest: valueIncidents, valueTopic: version77, valueScenarios: []any{scenario}})
 	r, err = Replay(data)
 	if err != nil || r.Scenarios[0].Complete {
 		t.Fatalf("accepted zero dispatched: %+v %v", r, err)
@@ -96,7 +96,7 @@ func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 	load["dispatched"] = 100
 	load["completed"] = 101
 	delete(load, "p99_ms")
-	data, _ = json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
+	data, _ = json.Marshal(map[string]any{valueTest: valueIncidents, valueTopic: version77, valueScenarios: []any{scenario}})
 	if _, err = Replay(data); err == nil {
 		t.Fatal("ignored impossible counts when latency missing")
 	}
@@ -110,10 +110,10 @@ func TestRampReplayFindsKneeAndPreservesHPASkip(t *testing.T) {
 		if i >= 3 {
 			achieved = float64(rate) * .8
 		}
-		steps = append(steps, map[string]any{"offered_rps": rate, "duration_s": 6, "load": map[string]any{"offered_rps": rate, "achieved_rps": achieved, "p99_ms": 10, "dispatched": 100, "completed": 100, "errors": 0}})
+		steps = append(steps, map[string]any{fieldOfferedRps: rate, "duration_s": 6, loadLabel: map[string]any{fieldOfferedRps: rate, "achieved_rps": achieved, "p99_ms": 10, "dispatched": 100, "completed": 100, "errors": 0}})
 	}
-	scenario := map[string]any{"scenario": "ramp", "status": "ok", "arms": []any{map[string]any{"arm": "limited", "status": "ok", "steps": steps}, map[string]any{"arm": "unlimited", "status": "ok", "steps": steps}}, "hpa": map[string]any{"status": "skipped", "reason": "metrics unavailable"}}
-	data, err := json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
+	scenario := map[string]any{"scenario": rampLabel, commandStatus: "ok", "arms": []any{map[string]any{"arm": modeLimited, commandStatus: "ok", "steps": steps}, map[string]any{"arm": modeUnlimited, commandStatus: "ok", "steps": steps}}, hpaLabel: map[string]any{commandStatus: valueSkipped, "reason": "metrics unavailable"}}
+	data, err := json.Marshal(map[string]any{valueTest: valueIncidents, valueTopic: version77, valueScenarios: []any{scenario}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestRampReplayFindsKneeAndPreservesHPASkip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := report.Scenarios[0]
-	if got.Complete || got.HPAStatus == nil || *got.HPAStatus != "skipped" || got.Arms[0].KneeRPS == nil || *got.Arms[0].KneeRPS != 1200 {
+	if got.Complete || got.HPAStatus == nil || *got.HPAStatus != valueSkipped || got.Arms[0].KneeRPS == nil || *got.Arms[0].KneeRPS != 1200 {
 		t.Fatalf("%+v", got)
 	}
 }

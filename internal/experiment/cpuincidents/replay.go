@@ -148,13 +148,13 @@ func Replay(raw []byte) (ReplayReport, error) {
 	if err := json.Unmarshal(raw, &input); err != nil {
 		return ReplayReport{}, err
 	}
-	if input.Test != "incidents" || input.Topic != "7.7" || len(input.Scenarios) == 0 || len(input.Scenarios) > 4 {
+	if input.Test != valueIncidents || input.Topic != version77 || len(input.Scenarios) == 0 || len(input.Scenarios) > 4 {
 		return ReplayReport{}, errors.New("invalid incident evidence")
 	}
 	out := ReplayReport{Format: "k8labs.cpu-incident-replay/v1", Scope: "offline supplied historical observations; provenance and collection completeness are unverified", Error: input.Error}
 	seen := map[string]bool{}
 	for _, s := range input.Scenarios {
-		if seen[s.Scenario] || (s.Status != "ok" && s.Status != "failed" && s.Status != "skipped") {
+		if seen[s.Scenario] || (s.Status != "ok" && s.Status != statusFailed && s.Status != valueSkipped) {
 			return ReplayReport{}, errors.New("duplicate scenario or invalid status")
 		}
 		seen[s.Scenario] = true
@@ -169,21 +169,21 @@ func Replay(raw []byte) (ReplayReport, error) {
 		}
 		var arms []historicalArm
 		switch s.Scenario {
-		case "spike", "ramp":
+		case spikeLabel, rampLabel:
 			arms = append(arms, s.Arms...)
-			if s.Scenario == "ramp" && s.HPA != nil {
-				if s.HPA.Status != "ok" && s.HPA.Status != "failed" && s.HPA.Status != "skipped" {
+			if s.Scenario == rampLabel && s.HPA != nil {
+				if s.HPA.Status != "ok" && s.HPA.Status != statusFailed && s.HPA.Status != valueSkipped {
 					return ReplayReport{}, errors.New("invalid HPA status")
 				}
 				item.HPAStatus = &s.HPA.Status
 				item.HPAError = s.HPA.Error
 				item.HPAReason = s.HPA.Reason
 				if s.HPA.Status == "ok" {
-					arms = append(arms, historicalArm{Arm: "hpa", Status: "ok", Steps: s.HPA.Timeline})
+					arms = append(arms, historicalArm{Arm: hpaLabel, Status: "ok", Steps: s.HPA.Timeline})
 				}
 			}
-		case "eviction", "drain":
-			arms = []historicalArm{{Arm: "service", Status: s.Status, Windows: s.Windows}}
+		case evictionLabel, commandDrain:
+			arms = []historicalArm{{Arm: serviceLabel, Status: s.Status, Windows: s.Windows}}
 		default:
 			return ReplayReport{}, fmt.Errorf("unknown incident %q", s.Scenario)
 		}
@@ -194,19 +194,19 @@ func Replay(raw []byte) (ReplayReport, error) {
 		expectedPlan, _ := BuildPlan([]string{s.Scenario}, false)
 		expectedWindows := expectedPlan.Scenarios[0].Windows
 		for _, arm := range arms {
-			if arm.Arm == "" || armNames[arm.Arm] || (arm.Status != "ok" && arm.Status != "failed" && arm.Status != "skipped") || ((s.Scenario == "spike" || s.Scenario == "ramp") && arm.Arm != "limited" && arm.Arm != "unlimited" && (s.Scenario != "ramp" || arm.Arm != "hpa")) {
+			if arm.Arm == "" || armNames[arm.Arm] || (arm.Status != "ok" && arm.Status != statusFailed && arm.Status != valueSkipped) || ((s.Scenario == spikeLabel || s.Scenario == rampLabel) && arm.Arm != modeLimited && arm.Arm != modeUnlimited && (s.Scenario != rampLabel || arm.Arm != hpaLabel)) {
 				return ReplayReport{}, errors.New("invalid incident arm")
 			}
 			armNames[arm.Arm] = true
 			windows := arm.Windows
-			if s.Scenario == "ramp" {
+			if s.Scenario == rampLabel {
 				windows = arm.Steps
 			}
 			expected := 3
-			if s.Scenario == "ramp" {
+			if s.Scenario == rampLabel {
 				expected = 7
 			}
-			if s.Scenario == "drain" {
+			if s.Scenario == commandDrain {
 				expected = 2
 			}
 			a := ReplayArm{Name: arm.Arm, Status: arm.Status, Error: arm.Error, Reason: arm.Reason}
@@ -216,18 +216,18 @@ func Replay(raw []byte) (ReplayReport, error) {
 			for index, w := range windows {
 				rw := ReplayWindow{Phase: w.Phase, OfferedRPS: w.Offered, DurationSeconds: w.Duration, ReadyEndpoints: w.ReadyEndpoints, CPU: w.CPU, Deployment: w.Deployment, HPA: w.HPA, ElapsedSinceKill: w.ElapsedSinceKill, ElapsedSinceCordon: w.ElapsedSinceCordon}
 				if w.Status != nil {
-					if *w.Status != "ok" && *w.Status != "failed" {
+					if *w.Status != "ok" && *w.Status != statusFailed {
 						return ReplayReport{}, errors.New("invalid window status")
 					}
-					if *w.Status == "failed" {
+					if *w.Status == statusFailed {
 						item.Complete = false
 						rw.MissingReason = "measurement marked failed"
 					}
 				}
-				if s.Scenario == "eviction" && w.ReadyEndpoints == nil {
+				if s.Scenario == evictionLabel && w.ReadyEndpoints == nil {
 					item.Complete = false
 				}
-				if arm.Arm == "hpa" && (w.ReadyEndpoints == nil || len(w.HPA) == 0 || string(w.HPA) == "null" || len(w.Deployment) == 0 || string(w.Deployment) == "null") {
+				if arm.Arm == hpaLabel && (w.ReadyEndpoints == nil || len(w.HPA) == 0 || string(w.HPA) == "null" || len(w.Deployment) == 0 || string(w.Deployment) == "null") {
 					item.Complete = false
 				}
 				if w.ReadyEndpoints != nil && *w.ReadyEndpoints < 0 {
@@ -260,7 +260,7 @@ func Replay(raw []byte) (ReplayReport, error) {
 				if rw.OfferedRPS == nil {
 					rw.OfferedRPS = l.Offered
 				}
-				if index >= len(expectedWindows) || rw.OfferedRPS == nil || *rw.OfferedRPS != float64(expectedWindows[index].Rate) || (s.Scenario != "ramp" && w.Phase != expectedWindows[index].Phase) {
+				if index >= len(expectedWindows) || rw.OfferedRPS == nil || *rw.OfferedRPS != float64(expectedWindows[index].Rate) || (s.Scenario != rampLabel && w.Phase != expectedWindows[index].Phase) {
 					item.Complete = false
 				}
 				rw.AchievedRPS = l.Achieved
@@ -295,7 +295,7 @@ func Replay(raw []byte) (ReplayReport, error) {
 						v := float64(*l.Errors) / float64(*l.Dispatched)
 						rw.ErrorRate = &v
 					}
-					if s.Scenario == "ramp" && a.KneeRPS == nil && rw.MissingReason == "" && *l.Dispatched > 0 && *rw.OfferedRPS > 0 && *rw.AchievedRPS < .95**rw.OfferedRPS {
+					if s.Scenario == rampLabel && a.KneeRPS == nil && rw.MissingReason == "" && *l.Dispatched > 0 && *rw.OfferedRPS > 0 && *rw.AchievedRPS < .95**rw.OfferedRPS {
 						v := *rw.OfferedRPS
 						a.KneeRPS = &v
 					}
@@ -304,18 +304,18 @@ func Replay(raw []byte) (ReplayReport, error) {
 			}
 			item.Arms = append(item.Arms, a)
 		}
-		if s.Scenario == "spike" || s.Scenario == "ramp" {
-			if !armNames["limited"] || !armNames["unlimited"] {
+		if s.Scenario == spikeLabel || s.Scenario == rampLabel {
+			if !armNames[modeLimited] || !armNames[modeUnlimited] {
 				item.Complete = false
 			}
 		}
-		if s.Scenario == "ramp" && (s.HPA == nil || s.HPA.Status != "ok") {
+		if s.Scenario == rampLabel && (s.HPA == nil || s.HPA.Status != "ok") {
 			item.Complete = false
 		}
-		if s.Scenario == "eviction" && (s.Recovered == nil || !*s.Recovered) {
+		if s.Scenario == evictionLabel && (s.Recovered == nil || !*s.Recovered) {
 			item.Complete = false
 		}
-		if s.Scenario == "drain" && (s.Recovered == nil || !*s.Recovered || s.DrainRC == nil || *s.DrainRC != 0 || s.CordonRC == nil || *s.CordonRC != 0 || s.UncordonRC == nil || *s.UncordonRC != 0) {
+		if s.Scenario == commandDrain && (s.Recovered == nil || !*s.Recovered || s.DrainRC == nil || *s.DrainRC != 0 || s.CordonRC == nil || *s.CordonRC != 0 || s.UncordonRC == nil || *s.UncordonRC != 0) {
 			item.Complete = false
 		}
 		out.Scenarios = append(out.Scenarios, item)

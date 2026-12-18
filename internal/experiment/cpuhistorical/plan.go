@@ -57,19 +57,19 @@ func PlanWorkloads(kind string) (Plan, error) {
 	var workloads []Workload
 	switch kind {
 	case "phase4":
-		for _, v := range []struct{ name, request, limit string }{{"heavy", "100m", "500m"}, {"moderate", "500m", "1500m"}, {"light", "1000m", "3000m"}, {"no", "2000m", "4000m"}} {
+		for _, v := range []struct{ name, request, limit string }{{valueHeavy, tenthCPU, halfCPU}, {"moderate", halfCPU, "1500m"}, {valueLight, oneCPU, value3000m}, {"no", value2000m, value4000m}} {
 			workloads = append(workloads, Workload{Name: "cpu-bound-" + v.name + "-throttle", Kind: "stress-ng-ackermann", Request: v.request, Limit: v.limit, Workers: 4, DurationSeconds: 120, Image: "polinux/stress-ng:latest"})
 		}
-	case "phase5-nginx", "phase5-stress":
-		for _, v := range []struct{ name, request, limit string }{{"no", "2000m", "4000m"}, {"light", "1000m", "3000m"}, {"heavy", "100m", "500m"}} {
-			if kind == "phase5-nginx" {
+	case workloadPhase5Nginx, "phase5-stress":
+		for _, v := range []struct{ name, request, limit string }{{"no", value2000m, value4000m}, {valueLight, oneCPU, value3000m}, {valueHeavy, tenthCPU, halfCPU}} {
+			if kind == workloadPhase5Nginx {
 				workloads = append(workloads, Workload{Name: "nginx-" + v.name + "-throttle", Kind: "nginx-wrk", Request: v.request, Limit: v.limit, DurationSeconds: 120, Image: "nginx:alpine"})
 			} else {
 				workloads = append(workloads, Workload{Name: "latency-" + v.name + "-throttle", Kind: "stress-ng-ackermann", Request: v.request, Limit: v.limit, Workers: 2, DurationSeconds: 60, Image: "polinux/stress-ng"})
 			}
 		}
 	case "phase6-nginx":
-		for _, v := range []struct{ name, request, limit string }{{"baseline", "2000m", "4000m"}, {"light", "1000m", "3000m"}, {"moderate", "500m", "2000m"}, {"heavy", "100m", "500m"}} {
+		for _, v := range []struct{ name, request, limit string }{{"baseline", value2000m, value4000m}, {valueLight, oneCPU, value3000m}, {"moderate", halfCPU, value2000m}, {valueHeavy, tenthCPU, halfCPU}} {
 			workloads = append(workloads, Workload{Name: "nginx-" + v.name, Kind: "nginx-wrk", Request: v.request, Limit: v.limit, DurationSeconds: 60, Image: "nginx:1.25-alpine"})
 		}
 	default:
@@ -98,7 +98,7 @@ func RenderManifest(kind, name string) (string, error) {
 	if kind == "phase6-nginx" {
 		return fmt.Sprintf("apiVersion: v1\nkind: Pod\nmetadata:\n  name: %s\n  labels:\n    app: nginx\n    config: %s\nspec:\n  containers:\n  - name: nginx\n    image: %s\n    ports:\n    - containerPort: 80\n    resources:\n      requests:\n        cpu: %q\n        memory: 256Mi\n      limits:\n        cpu: %q\n        memory: 512Mi\n", w.Name, strings.TrimPrefix(w.Name, "nginx-"), w.Image, w.Request, w.Limit), nil
 	}
-	if kind == "phase5-nginx" {
+	if kind == workloadPhase5Nginx {
 		return fmt.Sprintf("apiVersion: v1\nkind: Pod\nmetadata:\n  name: %s\n  labels:\n    app: nginx-latency-test\n    test-type: %s\nspec:\n  containers:\n  - name: nginx\n    image: %s\n    ports:\n    - containerPort: 80\n    resources:\n      requests:\n        cpu: %q\n      limits:\n        cpu: %q\n    volumeMounts:\n    - name: nginx-config\n      mountPath: /etc/nginx/nginx.conf\n      subPath: nginx.conf\n  volumes:\n  - name: nginx-config\n    configMap:\n      name: nginx-latency-config\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: %s-svc\nspec:\n  selector:\n    test-type: %s\n  ports:\n  - port: 80\n    targetPort: 80\n  type: ClusterIP\n", w.Name, w.Name, w.Image, w.Request, w.Limit, w.Name, w.Name), nil
 	}
 	if kind == "phase4" {

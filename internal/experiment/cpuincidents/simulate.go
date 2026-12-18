@@ -47,7 +47,7 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 	pdb := false
 	for _, scenario := range plan.Scenarios {
 		names = append(names, scenario.Name)
-		if scenario.Name == "drain" && scenario.PDBMinimum != nil {
+		if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
 			pdb = true
 		}
 	}
@@ -65,7 +65,7 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 		item := SimulatedScenario{Name: scenario.Name}
 		arms := scenario.Arms
 		if len(arms) == 0 {
-			arms = []string{"service"}
+			arms = []string{serviceLabel}
 		}
 		for _, arm := range arms {
 			result := SimulatedArm{Name: arm}
@@ -74,24 +74,24 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 				capacity := 0.0
 				served := -1.0
 				switch arm {
-				case "unlimited":
+				case modeUnlimited:
 					capacity = a.UnlimitedCapacityRPS
-				case "limited":
+				case modeLimited:
 					capacity = a.LimitedCapacityRPS
-				case "hpa":
+				case hpaLabel:
 					if len(a.HPAReplicas) != len(scenario.Windows) || a.HPAReplicas[i] < 1 || a.HPAReplicas[i] > 6 {
 						return Simulation{}, errors.New("explicit HPA replica count 1..6 required for every ramp window")
 					}
 					capacity = float64(a.HPAReplicas[i]) * a.ReplicaCapacityRPS
-				case "service":
+				case serviceLabel:
 					capacity = 3 * a.ReplicaCapacityRPS
-					if w.Phase != "baseline" {
+					if w.Phase != baselineLabel {
 						remaining := math.Max(0, math.Min(float64(w.DurationSeconds), a.RecoverySeconds-elapsedAfterEvent))
 						available := 2.0
-						if scenario.Name == "drain" && scenario.PDBMinimum == nil {
+						if scenario.Name == commandDrain && scenario.PDBMinimum == nil {
 							available = 0
 						}
-						if scenario.Name == "drain" && scenario.PDBMinimum != nil {
+						if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
 							available = float64(*scenario.PDBMinimum)
 						}
 						capacity = (remaining*available + (float64(w.DurationSeconds)-remaining)*3) / float64(w.DurationSeconds) * a.ReplicaCapacityRPS
