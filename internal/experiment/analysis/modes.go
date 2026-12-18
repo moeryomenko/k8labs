@@ -47,11 +47,11 @@ func ModeShares(rows []ModeRow) ([]ModeShare, error) {
 		if r.Scenario == "" || r.Group == "" || r.Repetition < 1 || r.UsageUS < 0 || (r.Mode != "up" && r.Mode != "smp" && r.Mode != "concur" && r.Mode != "max" && r.Mode != "tasks") || (r.Kind != "group" && r.Kind != "parent" && r.Kind != "child") {
 			return nil, errors.New("invalid mode row")
 		}
-		if r.Kind == "child" && r.Parent == "" {
+		if r.Kind == childLabel && r.Parent == "" {
 			return nil, errors.New("child missing parent")
 		}
 		parent := ""
-		if r.Kind == "child" {
+		if r.Kind == childLabel {
 			parent = r.Parent
 		}
 		k := group{r.Scenario, r.Mode, r.Kind, parent, r.Repetition}

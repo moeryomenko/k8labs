@@ -139,7 +139,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 	}
 	groups := map[groupKey]map[string]map[string]map[string]float64{}
 	for _, r := range rows {
-		if r.Phase != "" && r.Phase != "confirmatory" {
+		if r.Phase != "" && r.Phase != modeConfirmatory {
 			return FactorialResult{}, errors.New("non-confirmatory factorial observation")
 		}
 		if r.Synthetic != nil && !*r.Synthetic {
@@ -152,7 +152,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				return FactorialResult{}, errors.New("unknown scheduler arm")
 			}
 		}
-		if (r.Policy != "unlimited" && r.Policy != "limited" && (!historical || r.Policy != "")) || (r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
+		if (r.Policy != modeUnlimited && r.Policy != modeLimited && (!historical || r.Policy != "")) || (r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
 			return FactorialResult{}, errors.New("unsupported policy or direction")
 		}
 		value, e := strconv.ParseFloat(r.Value, 64)
@@ -234,23 +234,23 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				effect                   float64
 			}{}
 			if throttle {
-				policy := "limited"
+				policy := modeLimited
 				if historical && !allPolicies[policy] {
 					policy = ""
-					if allPolicies["unlimited"] {
-						policy = "unlimited"
+					if allPolicies[modeUnlimited] {
+						policy = modeUnlimited
 					}
 				}
 				modes = append(modes, struct {
 					policy, contrast, family string
 					effect                   float64
-				}{policy, "throttling", "throttling", 0.1})
+				}{policy, fieldThrottling, fieldThrottling, 0.1})
 			} else {
-				if !historical || (control["unlimited"] != nil && policies["unlimited"] != nil) {
+				if !historical || (control[modeUnlimited] != nil && policies[modeUnlimited] != nil) {
 					modes = append(modes, struct {
 						policy, contrast, family string
 						effect                   float64
-					}{"unlimited", "performance", "scheduler_unlimited", 0.05})
+					}{modeUnlimited, "performance", schedulerUnlimitedLabel, 0.05})
 				} else if len(allPolicies) <= 1 {
 					names := []string{}
 					for name := range policies {
@@ -261,21 +261,21 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 						modes = append(modes, struct {
 							policy, contrast, family string
 							effect                   float64
-						}{name, "performance", "scheduler_unlimited", .05})
+						}{name, "performance", schedulerUnlimitedLabel, .05})
 					}
 				}
-				if capable && (!historical || (control["limited"] != nil && control["unlimited"] != nil && policies["limited"] != nil && policies["unlimited"] != nil)) {
+				if capable && (!historical || (control[modeLimited] != nil && control[modeUnlimited] != nil && policies[modeLimited] != nil && policies[modeUnlimited] != nil)) {
 					modes = append(modes, struct {
 						policy, contrast, family string
 						effect                   float64
-					}{"", "performance_interaction", "quota_interaction", 0.05})
+					}{"", performanceInteractionLabel, "quota_interaction", 0.05})
 				}
 			}
 			for _, mode := range modes {
 				names := []string{}
 				policy := mode.policy
-				if mode.contrast == "performance_interaction" {
-					policy = "unlimited"
+				if mode.contrast == performanceInteractionLabel {
+					policy = modeUnlimited
 				}
 				for name := range control[policy] {
 					names = append(names, name)
@@ -283,11 +283,11 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				sort.Strings(names)
 				logs := []float64{}
 				for _, name := range names {
-					if mode.contrast == "performance_interaction" {
-						cu, cok := control["unlimited"][name]
-						cl, lok := control["limited"][name]
-						au, aok := policies["unlimited"][name]
-						al, bok := policies["limited"][name]
+					if mode.contrast == performanceInteractionLabel {
+						cu, cok := control[modeUnlimited][name]
+						cl, lok := control[modeLimited][name]
+						au, aok := policies[modeUnlimited][name]
+						al, bok := policies[modeLimited][name]
 						if !cok || !lok || !aok || !bok {
 							continue
 						}
@@ -344,7 +344,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				bootHigh := math.Exp(resamples[9749])
 				bandLow := math.Log(1 - mode.effect)
 				bandHigh := math.Log(1 + mode.effect)
-				c := comparison{Workload: k.workload, Metric: k.metric, Scheduler: arm, Policy: mode.policy, Contrast: mode.contrast, Family: mode.family, Blocks: n, Ratio: math.Exp(mean), CILow: math.Exp(mean - half), CIHigh: math.Exp(mean + half), BootstrapLow: bootLow, BootstrapHigh: bootHigh, Decision: "inconclusive", Effect: mode.effect, Descriptive: false, mean: mean, se: se, df: n - 1}
+				c := comparison{Workload: k.workload, Metric: k.metric, Scheduler: arm, Policy: mode.policy, Contrast: mode.contrast, Family: mode.family, Blocks: n, Ratio: math.Exp(mean), CILow: math.Exp(mean - half), CIHigh: math.Exp(mean + half), BootstrapLow: bootLow, BootstrapHigh: bootHigh, Decision: statusInconclusive, Effect: mode.effect, Descriptive: false, mean: mean, se: se, df: n - 1}
 				if required[[2]string{k.workload, k.metric}] > n {
 					c.Decision = "incomplete"
 					result.Verdicts = append(result.Verdicts, c.FactorialVerdict)
@@ -352,13 +352,13 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				}
 				c.scores = [3]float64{score(mean, se), score(mean-bandLow, se), score(mean-bandHigh, se)}
 				if c.Descriptive {
-					c.Decision = "descriptive"
+					c.Decision = modeDescriptive
 				}
 				cs = append(cs, c)
 			}
 		}
 	}
-	sizes := map[string]int{"scheduler_unlimited": 25, "quota_interaction": 10, "throttling": 20}
+	sizes := map[string]int{schedulerUnlimitedLabel: 25, "quota_interaction": 10, fieldThrottling: 20}
 	for family, size := range sizes {
 		indices := []int{}
 		for i, c := range cs {
@@ -389,8 +389,8 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 					break
 				}
 				if equiv {
-					if c.Decision == "inconclusive" {
-						c.Decision = "equivalent"
+					if c.Decision == statusInconclusive {
+						c.Decision = equivalentLabel
 					}
 				} else if c.mean >= math.Log(1+c.Effect) {
 					c.Decision = "improvement"

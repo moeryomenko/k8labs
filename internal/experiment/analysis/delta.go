@@ -72,7 +72,7 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 			return DeltaResult{}, errors.New("governor contrast requires steal")
 		}
 		control, treatment = "custom-nogov", "custom-gov"
-	} else if s.Contrast != "kernel" || s.Scenario == "steal" {
+	} else if s.Contrast != kernelLabel || s.Scenario == "steal" {
 		return DeltaResult{}, errors.New("invalid scenario contrast")
 	}
 	type key struct{ block, arm string }
@@ -121,15 +121,15 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 			continue
 		}
 		av, zv := median(a), median(z)
-		if (av <= 0 || zv <= 0) && s.Expected != "descriptive" {
+		if (av <= 0 || zv <= 0) && s.Expected != modeDescriptive {
 			result.Missing = append(result.Missing, b)
 			continue
 		}
 		result.Pairs = append(result.Pairs, DeltaPair{b, av, zv})
 	}
 	if len(result.Pairs) == 0 {
-		if s.Expected == "descriptive" {
-			result.Status = "descriptive"
+		if s.Expected == modeDescriptive {
+			result.Status = modeDescriptive
 		}
 		return result, nil
 	}
@@ -147,10 +147,10 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 	}
 	result.ControlMedian = new(median(a))
 	result.TreatmentMedian = new(median(z))
-	result.Decision = "inconclusive"
-	if s.Expected == "descriptive" {
-		result.Decision = "descriptive"
-		result.Status = "descriptive"
+	result.Decision = statusInconclusive
+	if s.Expected == modeDescriptive {
+		result.Decision = modeDescriptive
+		result.Status = modeDescriptive
 	}
 	if loggable {
 		mean := 0.0
@@ -178,21 +178,21 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		result.OrientedRatio = new(oriented)
 		result.CILow = new(lo)
 		result.CIHigh = new(hi)
-		if s.Expected != "descriptive" && len(result.Pairs) >= 3 {
+		if s.Expected != modeDescriptive && len(result.Pairs) >= 3 {
 			switch {
-			case s.Direction == "equivalent" && orientedLo >= .95 && orientedHi <= 1.05:
-				result.Decision = "equivalent"
-			case s.Direction == "equivalent" && (orientedLo > 1.05 || orientedHi < .95):
+			case s.Direction == equivalentLabel && orientedLo >= .95 && orientedHi <= 1.05:
+				result.Decision = equivalentLabel
+			case s.Direction == equivalentLabel && (orientedLo > 1.05 || orientedHi < .95):
 				result.Decision = "different"
-			case s.Direction != "equivalent" && orientedLo > 1 && oriented > 1.05:
+			case s.Direction != equivalentLabel && orientedLo > 1 && oriented > 1.05:
 				result.Decision = "improved"
-			case s.Direction != "equivalent" && orientedHi < 1 && oriented < .95:
+			case s.Direction != equivalentLabel && orientedHi < 1 && oriented < .95:
 				result.Decision = "regressed"
-			case s.Direction != "equivalent" && orientedLo >= .95 && orientedHi <= 1.05:
-				result.Decision = "equivalent"
+			case s.Direction != equivalentLabel && orientedLo >= .95 && orientedHi <= 1.05:
+				result.Decision = equivalentLabel
 			}
-			if result.Decision != "inconclusive" {
-				expected := map[string]string{"improve": "improved", "regress": "regressed", "equivalent": "equivalent"}[s.Expected]
+			if result.Decision != statusInconclusive {
+				expected := map[string]string{"improve": "improved", "regress": "regressed", equivalentLabel: equivalentLabel}[s.Expected]
 				if result.Decision == expected {
 					result.Status = "PASS"
 				} else {

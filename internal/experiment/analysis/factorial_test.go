@@ -86,7 +86,7 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 }
 
 func TestFactorialRejectsUnknownArm(t *testing.T) {
-	_, err := AnalyzeFactorial([]FactorialRow{{Block: "b1", Workload: "http", Metric: "throughput", Scheduler: "unknown", Policy: "unlimited", Direction: "higher-is-better", Value: "1"}})
+	_, err := AnalyzeFactorial([]FactorialRow{{Block: "b1", Workload: "http", Metric: "throughput", Scheduler: "unknown", Policy: modeUnlimited, Direction: "higher-is-better", Value: "1"}})
 	if err == nil {
 		t.Fatal("unknown scheduler accepted")
 	}

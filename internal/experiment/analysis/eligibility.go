@@ -90,7 +90,7 @@ func checkPayload(raw []byte) error {
 			}
 		}
 		if field == "phase" {
-			if v, ok := token.(string); !ok || v != "confirmatory" {
+			if v, ok := token.(string); !ok || v != modeConfirmatory {
 				return 0, errors.New("non-confirmatory payload provenance")
 			}
 		}
@@ -174,7 +174,7 @@ func ValidateConfirmatoryEvidence(input ConfirmatoryEvidence) error {
 	if err := decodeStrict(input.Design, &design); err != nil {
 		return err
 	}
-	if design.Format != "k8labs.confirmatory-design/v1" || design.Phase != "confirmatory" || design.BlockID != input.BlockID || len(design.Cells) == 0 {
+	if design.Format != "k8labs.confirmatory-design/v1" || design.Phase != modeConfirmatory || design.BlockID != input.BlockID || len(design.Cells) == 0 {
 		return errors.New("invalid confirmatory design")
 	}
 	allowed := map[string]bool{"workload": true, "observer": true, "cgroup": true, "pod-condition": true}
@@ -198,7 +198,7 @@ func ValidateConfirmatoryEvidence(input ConfirmatoryEvidence) error {
 		if r.RunID != input.RunID || r.BlockID != input.BlockID || r.AttemptID != input.AttemptID || r.CellID == "" {
 			return errors.New("foreign or mixed attempt evidence")
 		}
-		if r.Phase != "confirmatory" || r.Synthetic == nil || *r.Synthetic || r.Status != "complete" || !allowed[r.Source] {
+		if r.Phase != modeConfirmatory || r.Synthetic == nil || *r.Synthetic || r.Status != "complete" || !allowed[r.Source] {
 			return errors.New("evidence is incomplete, synthetic, non-confirmatory or has unknown provenance")
 		}
 		key := r.CellID + "\x00" + r.Source

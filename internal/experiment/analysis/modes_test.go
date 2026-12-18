@@ -8,7 +8,7 @@ import (
 func TestModesNestedSharesDoNotDoubleCount(t *testing.T) {
 	rows := []ModeRow{}
 	for _, mode := range []string{"smp", "max"} {
-		rows = append(rows, ModeRow{Scenario: "qos_nested", Mode: mode, Repetition: 1, Group: "guaranteed", Kind: "parent", UsageUS: 100}, ModeRow{Scenario: "qos_nested", Mode: mode, Repetition: 1, Group: "burstable", Kind: "parent", UsageUS: 300}, ModeRow{Scenario: "qos_nested", Mode: mode, Repetition: 1, Group: "a", Kind: "child", Parent: "burstable", UsageUS: 100}, ModeRow{Scenario: "qos_nested", Mode: mode, Repetition: 1, Group: "b", Kind: "child", Parent: "burstable", UsageUS: 200})
+		rows = append(rows, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: "guaranteed", Kind: "parent", UsageUS: 100}, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: modeBurstable, Kind: "parent", UsageUS: 300}, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: "a", Kind: childLabel, Parent: modeBurstable, UsageUS: 100}, ModeRow{Scenario: valueQosNested, Mode: mode, Repetition: 1, Group: "b", Kind: childLabel, Parent: modeBurstable, UsageUS: 200})
 	}
 	result, e := ModeShares(rows)
 	if e != nil {

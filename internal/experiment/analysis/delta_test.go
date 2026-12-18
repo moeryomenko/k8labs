@@ -11,10 +11,10 @@ func TestDeltaMediansPairedBootstrapAndStealContrast(t *testing.T) {
 	rows := []DeltaRow{}
 	for _, block := range []string{"b1", "b2", "b3"} {
 		for rep := 1; rep <= 3; rep++ {
-			rows = append(rows, DeltaRow{Block: block, Arm: "stock", Scenario: "wakeup", Group: "probe", Repetition: rep, Metrics: map[string]float64{"latency": 100}}, DeltaRow{Block: block, Arm: "custom", Scenario: "wakeup", Group: "probe", Repetition: rep, Metrics: map[string]float64{"latency": 80}})
+			rows = append(rows, DeltaRow{Block: block, Arm: "stock", Scenario: workloadWakeup, Group: valueProbe, Repetition: rep, Metrics: map[string]float64{fieldLatency: 100}}, DeltaRow{Block: block, Arm: "custom", Scenario: workloadWakeup, Group: valueProbe, Repetition: rep, Metrics: map[string]float64{fieldLatency: 80}})
 		}
 	}
-	spec := DeltaSpec{Scenario: "wakeup", Group: "probe", Metric: "latency", Contrast: "kernel", Direction: "lower", Expected: "improve"}
+	spec := DeltaSpec{Scenario: workloadWakeup, Group: valueProbe, Metric: fieldLatency, Contrast: kernelLabel, Direction: "lower", Expected: "improve"}
 	r, e := AnalyzeDelta(rows, spec, 20261024)
 	if e != nil {
 		t.Fatal(e)
@@ -22,7 +22,7 @@ func TestDeltaMediansPairedBootstrapAndStealContrast(t *testing.T) {
 	if len(r.Pairs) != 3 || r.Decision != "improved" || r.Status != "PASS" || r.Ratio == nil || math.Abs(*r.Ratio-.8) > 1e-12 || r.OrientedRatio == nil || math.Abs(*r.OrientedRatio-1.25) > 1e-12 || r.AttributionVerified {
 		t.Fatalf("%+v", r)
 	}
-	if _, e = AnalyzeDelta(rows, DeltaSpec{Scenario: "steal", Group: "probe", Metric: "latency", Contrast: "kernel", Direction: "lower", Expected: "improve"}, 1); e == nil {
+	if _, e = AnalyzeDelta(rows, DeltaSpec{Scenario: "steal", Group: valueProbe, Metric: fieldLatency, Contrast: kernelLabel, Direction: "lower", Expected: "improve"}, 1); e == nil {
 		t.Fatal("wrong steal contrast accepted")
 	}
 	rows = append(rows, rows[0])
@@ -80,15 +80,15 @@ func TestDeltaBlockFloorAndEquivalenceBand(t *testing.T) {
 		var rows []DeltaRow
 		for i, v := range values {
 			block := string(rune('a' + i))
-			rows = append(rows, DeltaRow{Block: block, Arm: "stock", Scenario: "quota", Group: "limited", Repetition: 1, Metrics: map[string]float64{"cpu": 100}}, DeltaRow{Block: block, Arm: "custom", Scenario: "quota", Group: "limited", Repetition: 1, Metrics: map[string]float64{"cpu": v}})
+			rows = append(rows, DeltaRow{Block: block, Arm: "stock", Scenario: modeQuota, Group: modeLimited, Repetition: 1, Metrics: map[string]float64{fieldCpu: 100}}, DeltaRow{Block: block, Arm: "custom", Scenario: modeQuota, Group: modeLimited, Repetition: 1, Metrics: map[string]float64{fieldCpu: v}})
 		}
 		return rows
 	}
-	spec := DeltaSpec{Scenario: "quota", Group: "limited", Metric: "cpu", Contrast: "kernel", Direction: "equivalent", Expected: "equivalent"}
+	spec := DeltaSpec{Scenario: modeQuota, Group: modeLimited, Metric: fieldCpu, Contrast: kernelLabel, Direction: equivalentLabel, Expected: equivalentLabel}
 	for _, tc := range []struct {
 		values           []float64
 		decision, status string
-	}{{[]float64{100, 100}, "inconclusive", "INCONCLUSIVE"}, {[]float64{100, 100, 100}, "equivalent", "PASS"}, {[]float64{110, 110, 110}, "different", "FAIL"}} {
+	}{{[]float64{100, 100}, statusInconclusive, "INCONCLUSIVE"}, {[]float64{100, 100, 100}, equivalentLabel, "PASS"}, {[]float64{110, 110, 110}, "different", "FAIL"}} {
 		r, err := AnalyzeDeltaWithResamples(makeRows(tc.values), spec, 7, 500)
 		if err != nil || r.Decision != tc.decision || r.Status != tc.status {
 			t.Fatalf("result %+v, %v", r, err)
