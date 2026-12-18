@@ -33,7 +33,9 @@ func TestPlanAndApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := planPrune(r, 2)
-	r.Close()
+	if closeErr := r.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
 	if err != nil || len(p.scenarios) != 3 || len(p.files) != 6 || p.kept == 0 {
 		t.Fatal(p, err)
 	}
@@ -81,7 +83,11 @@ func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	p, err := planPrune(r, 0)
 	if err != nil || len(p.files) != 2 {
 		t.Fatal(p, err)

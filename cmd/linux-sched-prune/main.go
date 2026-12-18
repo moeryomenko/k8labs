@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -23,12 +24,12 @@ type plan struct {
 	scenarios       []string
 }
 
-func dirs(root *os.Root, path string) ([]fs.DirEntry, error) {
+func dirs(root *os.Root, path string) (entries []fs.DirEntry, result error) {
 	f, err := root.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { result = errors.Join(result, f.Close()) }()
 	return f.ReadDir(-1)
 }
 func blocks(root *os.Root, path string) ([]string, error) {
@@ -148,12 +149,12 @@ func planPrune(root *os.Root, keep int) (plan, error) {
 
 // removeCandidate pins the parent directory and refuses files whose identity
 // changed after planning. Callers must avoid concurrent writers to this tree.
-func removeCandidate(root *os.Root, c candidate) error {
+func removeCandidate(root *os.Root, c candidate) (result error) {
 	parent, err := root.OpenRoot(filepath.Dir(c.path))
 	if err != nil {
 		return err
 	}
-	defer parent.Close()
+	defer func() { result = errors.Join(result, parent.Close()) }()
 	info, err := parent.Lstat(filepath.Base(c.path))
 	if err != nil {
 		return err
@@ -173,7 +174,7 @@ func human(n int64) string {
 	}
 	return ""
 }
-func run(args []string, out io.Writer) error {
+func run(args []string, out io.Writer) (result error) {
 	f := flag.NewFlagSet("linux-sched-prune", flag.ContinueOnError)
 	path := f.String("data-root", "", "")
 	keep := f.Int("keep-blocks", 5, "")
@@ -195,7 +196,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { result = errors.Join(result, root.Close()) }()
 	opened, err := root.Stat(".")
 	if err != nil {
 		return err
