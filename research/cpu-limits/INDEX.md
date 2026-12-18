@@ -1,5 +1,9 @@
 # Kubernetes CPU Research - Complete Index
 
+> Historical record: measurements and conclusions below describe the original
+> campaign. Live execution is currently gated; see [README.md](README.md)
+> for supported offline commands. Historical tool references are not current.
+
 **Project:** k8labs CPU Limits Research  
 **Duration:** October 1-26, 2026 (4 weeks)  
 **Status:** ✅ COMPLETE
@@ -22,19 +26,7 @@ This document is your map to 7100+ lines of research code and documentation.
 
 ### Want to Run Experiments?
 
-```bash
-# Phase 2: QoS comparison
-cd phase2
-python3 run-experiments.py
-
-# Phase 4: Throttling impact
-cd phase4
-python3 run-throttling-experiments.py
-
-# Phase 5: Latency and BPF
-cd phase5
-./run-phase5.sh
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ---
 
@@ -304,7 +296,7 @@ phase6/
 1. **Read:** `FINAL_SUMMARY.md` (complete overview)
 2. **Read:** `phase4/THROTTLING_ANALYSIS.md` (key experiments)
 3. **Review:** `phase*/evidence/*.json` (raw data)
-4. **Reproduce:** Run `phase*/run-*.py` scripts
+4. **Inspect:** Use the offline commands in [README.md](README.md); live execution is gated.
 
 ---
 
@@ -358,16 +350,7 @@ phase6/
 4. All `phase*/evidence/*.json` files
 
 **Reproduce:**
-```bash
-# Phase 2
-cd phase2 && python3 run-experiments.py
-
-# Phase 4
-cd phase4 && python3 run-throttling-experiments.py
-
-# Phase 5
-cd phase5 && ./run-phase5.sh
-```
+Historical live execution is unavailable. See [README.md](README.md) for supported offline commands.
 
 ---
 
@@ -518,7 +501,7 @@ https://github.com/<your-org>/k8labs/tree/main/research/cpu-limits
 
 ### "Can I reuse this methodology?"
 
-Yes! All scripts are in `phase*/run-*.py`. Modify workloads in `phase*/workloads/*.yaml`.
+The recorded scripts are historical. See [README.md](README.md) for available offline tools; live execution is gated.
 
 ### "Where's the raw data?"
 
@@ -545,7 +528,7 @@ Yes! All scripts are in `phase*/run-*.py`. Modify workloads in `phase*/workloads
 ### For Researchers
 1. Read `FINAL_SUMMARY.md` for methodology
 2. Review `phase*/evidence/*.json` for raw data
-3. Reproduce experiments with `phase*/run-*.py`
+3. Inspect existing evidence using the offline commands in [README.md](README.md).
 4. Extend with your own workloads
 
 ---
