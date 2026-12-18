@@ -128,8 +128,8 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 		if err := json.Unmarshal(line, &fields); err != nil {
 			return Result{}, err
 		}
-		for _, key := range []string{"scenario", "mode", "group", "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", "cpus"} {
-			if v, ok := fields[key]; !ok || string(v) == "null" {
+		for _, key := range []string{"scenario", "mode", fieldGroup, "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", fieldCpus} {
+			if v, ok := fields[key]; !ok || string(v) == nullText {
 				return Result{}, fmt.Errorf("missing row %s", key)
 			}
 		}

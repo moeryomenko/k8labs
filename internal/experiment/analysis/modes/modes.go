@@ -134,8 +134,8 @@ func Parse(raw, metaRaw []byte) ([]Row, Meta, error) {
 	if err := json.Unmarshal(metaRaw, &metaFields); err != nil {
 		return nil, meta, err
 	}
-	for _, key := range []string{"run_id", "node", "kernel", "cpus", "reps", "modes", "scenarios", "rows", "duration_s", "warmup_s"} {
-		if value, ok := metaFields[key]; !ok || string(value) == "null" {
+	for _, key := range []string{"run_id", "node", "kernel", fieldCpus, "reps", "modes", "scenarios", "rows", "duration_s", "warmup_s"} {
+		if value, ok := metaFields[key]; !ok || string(value) == nullText {
 			return nil, meta, fmt.Errorf("missing metadata %s", key)
 		}
 	}
@@ -154,8 +154,8 @@ func Parse(raw, metaRaw []byte) ([]Row, Meta, error) {
 		if err := json.Unmarshal(s.Bytes(), &fields); err != nil {
 			return nil, meta, err
 		}
-		for _, key := range []string{"scenario", "mode", "group", "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", "cpus"} {
-			if value, ok := fields[key]; !ok || string(value) == "null" {
+		for _, key := range []string{"scenario", "mode", fieldGroup, "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", fieldCpus} {
+			if value, ok := fields[key]; !ok || string(value) == nullText {
 				return nil, meta, fmt.Errorf("missing row %s", key)
 			}
 		}
@@ -241,7 +241,7 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 				known = true
 			}
 		}
-		if row.Scenario == "qos_nested" && row.Kind == "child" && row.Parent == "qos-burstable" && row.Weight == 100 && row.Threads == 2 && (row.Group == "qos-burstable-pod-a" || row.Group == "qos-burstable-pod-b") {
+		if row.Scenario == valueQosNested && row.Kind == "child" && row.Parent == qosBurstableLabel && row.Weight == 100 && row.Threads == 2 && (row.Group == qosBurstablePodALabel || row.Group == valueQosBurstablePodB) {
 			known = true
 		}
 		if !known {
@@ -287,7 +287,7 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 			for _, u := range units {
 				multiplier := 1
 				switch mode {
-				case "concur":
+				case modeConcur:
 					multiplier = min(u.threads, meta.CPUs)
 				case "max":
 					multiplier = meta.CPUs
@@ -320,10 +320,10 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 				tm, ts := meanSD(throughput)
 				pm, ps := meanSD(perThread)
 				s := Share{Scenario: scenario, Mode: mode, Group: u.name, Kind: u.kind, Weight: u.weight, Threads: u.threads, ShareMeanPct: rounded(mean*100, 3), ShareSDPct: rounded(sd*100, 3), ShareN: len(values), PerTaskMeanPct: rounded(mean*100/float64(u.threads), 3), PerTaskSDPct: rounded(sd*100/float64(u.threads), 3), IterationsPerS: rounded(tm, 1), IterationsPerSSD: rounded(ts, 1), IterationsPerThreadS: rounded(pm, 1), IterationsPerThreadSSD: rounded(ps, 1)}
-				if scenario == "quota" && u.name == "limited" {
+				if scenario == modeQuota && u.name == modeLimited {
 					s.CPUMax = "50000 100000"
 				}
-				if scenario != "quota" && scenario != "latency" {
+				if scenario != modeQuota && scenario != fieldLatency {
 					expected := effective[u.name] / total
 					s.ExpectedPct = new(rounded(expected*100, 3))
 					s.DeltaPP = new(rounded((mean-expected)*100, 3))
@@ -336,7 +336,7 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 				result.Shares = append(result.Shares, s)
 				var expectedShare, expectedTask *float64
 				note := "quota-capped; no mode expectation"
-				if scenario != "quota" && scenario != "latency" {
+				if scenario != modeQuota && scenario != fieldLatency {
 					expected := effective[u.name] / total * 100
 					expectedShare = &expected
 					task := expected / float64(u.threads)
@@ -359,23 +359,23 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 				switches = append(switches, float64(row.ContextSwitches)/row.Elapsed)
 			}
 			result.Metrics = append(result.Metrics, metric(scenario, mode, "", "scenario", "", 0, 0, "", "ctxt_per_s", switches, "context switches/s", nil, "whole-node counter during the measurement window"))
-			if scenario == "qos_nested" {
+			if scenario == valueQosNested {
 				var qos []float64
 				for rep := 1; rep <= meta.Reps; rep++ {
-					base := shares[key{scenario, mode, "qos-guaranteed", rep}]
+					base := shares[key{scenario, mode, valueQosGuaranteed, rep}]
 					if base > 0 {
-						qos = append(qos, shares[key{scenario, mode, "qos-burstable", rep}]/base)
+						qos = append(qos, shares[key{scenario, mode, qosBurstableLabel, rep}]/base)
 					}
 				}
 				if len(qos) > 0 {
-					expected := effective["qos-burstable"] / effective["qos-guaranteed"]
+					expected := effective[qosBurstableLabel] / effective[valueQosGuaranteed]
 					result.Metrics = append(result.Metrics, metric(scenario, mode, "qos-burstable/qos-guaranteed", "scenario", "", 0, 0, "", "qos_ratio", qos, "ratio", &expected, "QoS-class CPU ratio"))
 				}
-				for _, child := range []string{"qos-burstable-pod-a", "qos-burstable-pod-b"} {
+				for _, child := range []string{qosBurstablePodALabel, valueQosBurstablePodB} {
 					var values, machine []float64
 					for rep := 1; rep <= meta.Reps; rep++ {
-						a, okA := index[key{scenario, mode, "qos-burstable-pod-a", rep}]
-						b, okB := index[key{scenario, mode, "qos-burstable-pod-b", rep}]
+						a, okA := index[key{scenario, mode, qosBurstablePodALabel, rep}]
+						b, okB := index[key{scenario, mode, valueQosBurstablePodB, rep}]
 						if !okA || !okB || a.Usage > math.MaxInt64-b.Usage || a.Usage+b.Usage <= 0 {
 							return Result{}, errors.New("missing or empty QoS pod data")
 						}
@@ -385,20 +385,20 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 						}
 						fraction := float64(n) / float64(a.Usage+b.Usage)
 						values = append(values, fraction*100)
-						parentTotal := index[key{scenario, mode, "qos-burstable", rep}].Usage + index[key{scenario, mode, "qos-guaranteed", rep}].Usage
+						parentTotal := index[key{scenario, mode, qosBurstableLabel, rep}].Usage + index[key{scenario, mode, valueQosGuaranteed, rep}].Usage
 						machine = append(machine, float64(n)/float64(parentTotal)*100)
 					}
 					mean, sd := meanSD(values)
 					mm, ms := meanSD(machine)
-					result.Pods = append(result.Pods, PodShare{Scenario: scenario, Mode: mode, Parent: "qos-burstable", Child: child, Weight: 100, Threads: 2, MeanPct: rounded(mean, 3), SDPct: rounded(sd, 3), MachinePct: rounded(mm, 3), MachineSDPct: rounded(ms, 3), N: len(values)})
+					result.Pods = append(result.Pods, PodShare{Scenario: scenario, Mode: mode, Parent: qosBurstableLabel, Child: child, Weight: 100, Threads: 2, MeanPct: rounded(mean, 3), SDPct: rounded(sd, 3), MachinePct: rounded(mm, 3), MachineSDPct: rounded(ms, 3), N: len(values)})
 					expected := 50.0
-					result.Metrics = append(result.Metrics, metric(scenario, mode, child, "child", "qos-burstable", 100, 2, "", "pod_share_within_parent_pct", values, "percent", &expected, "equal pod weights and thread counts"))
+					result.Metrics = append(result.Metrics, metric(scenario, mode, child, "child", qosBurstableLabel, 100, 2, "", "pod_share_within_parent_pct", values, "percent", &expected, "equal pod weights and thread counts"))
 				}
 			}
-			if scenario == "quota" {
+			if scenario == modeQuota {
 				var usage, wall, periods []float64
 				for rep := 1; rep <= meta.Reps; rep++ {
-					row := index[key{scenario, mode, "limited", rep}]
+					row := index[key{scenario, mode, modeLimited, rep}]
 					if row.Usage > 0 {
 						usage = append(usage, float64(row.ThrottledUS)/float64(row.Usage)*100)
 					}
@@ -412,11 +412,11 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 					values     []float64
 				}{{"throttled_usage_pct", "throttled_usec / usage_usec", usage}, {"throttled_wall_pct", "throttled_usec / wall time", wall}, {"throttled_periods_pct", "nr_throttled / nr_periods", periods}} {
 					if len(v.values) > 0 {
-						result.Metrics = append(result.Metrics, metric(scenario, mode, "limited", "group", "", 100, 2, "50000 100000", v.name, v.values, "percent", nil, v.note))
+						result.Metrics = append(result.Metrics, metric(scenario, mode, modeLimited, fieldGroup, "", 100, 2, "50000 100000", v.name, v.values, "percent", nil, v.note))
 					}
 				}
 			}
-			if scenario == "latency" {
+			if scenario == fieldLatency {
 				for _, field := range []struct {
 					name string
 					get  func(Row) *float64
@@ -432,7 +432,7 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 						}
 					}
 					if len(values) > 0 {
-						result.Metrics = append(result.Metrics, metric(scenario, mode, "probe", "group", "", 100, 1, "", field.name, values, "microseconds", nil, "1 ms timer"))
+						result.Metrics = append(result.Metrics, metric(scenario, mode, "probe", fieldGroup, "", 100, 1, "", field.name, values, "microseconds", nil, "1 ms timer"))
 					}
 				}
 			}

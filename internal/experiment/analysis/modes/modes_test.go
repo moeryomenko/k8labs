@@ -10,9 +10,9 @@ import (
 )
 
 func TestPairedByRepetitionAndMissingRows(t *testing.T) {
-	meta := Meta{CPUs: 2, Reps: 2, Modes: []string{"smp", "concur"}, Scenarios: []string{"weighted_threads"}}
+	meta := Meta{CPUs: 2, Reps: 2, Modes: []string{"smp", modeConcur}, Scenarios: []string{"weighted_threads"}}
 	var rows []Row
-	values := map[string][][]int64{"smp": {{60, 30, 10}, {40, 40, 20}}, "concur": {{40, 40, 20}, {20, 40, 40}}}
+	values := map[string][][]int64{"smp": {{60, 30, 10}, {40, 40, 20}}, modeConcur: {{40, 40, 20}, {20, 40, 40}}}
 	for _, mode := range meta.Modes {
 		for rep := 1; rep <= 2; rep++ {
 			for i, u := range scenarios["weighted_threads"] {
@@ -27,7 +27,7 @@ func TestPairedByRepetitionAndMissingRows(t *testing.T) {
 	}
 	var ratio *float64
 	for _, share := range result.Shares {
-		if share.Mode == "concur" && share.Group == "w400-t1" {
+		if share.Mode == modeConcur && share.Group == "w400-t1" {
 			ratio = share.RelativeToSMP
 		}
 	}
