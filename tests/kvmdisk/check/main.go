@@ -17,6 +17,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "expected image path")
 		os.Exit(2)
 	}
+	// #nosec G703 -- The caller selects the exact image to validate.
 	f, e := os.Open(os.Args[1])
 	if e != nil {
 		fail(e)
