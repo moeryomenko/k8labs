@@ -89,59 +89,60 @@ func valuesFrom(r io.Reader) (map[string]string, error) {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// Diagnostics are best effort; the return status still reports failure.
 	flags := flag.NewFlagSet("cpu-limits-phase8-render", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	valuesPath := flags.String("values", "", "JSON values file or - for stdin")
 	output := flags.String("output", "", "new output file; defaults to stdout")
 	templatePath := flags.String("template", "research/cpu-limits/phase8/manifests/workload-template.yaml", "workload template")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *valuesPath == "" {
-		fmt.Fprintln(stderr, "--values is required")
+		_, _ = fmt.Fprintln(stderr, "--values is required")
 		return 2
 	}
-	var reader io.Reader = stdin
+	reader := stdin
 	if *valuesPath != "-" {
 		raw, err := readFile(*valuesPath)
 		if err != nil {
-			fmt.Fprintln(stderr, err)
+			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
 		reader = strings.NewReader(string(raw))
 	}
 	values, err := valuesFrom(reader)
 	if err != nil {
-		fmt.Fprintln(stderr, "invalid values:", err)
+		_, _ = fmt.Fprintln(stderr, "invalid values:", err)
 		return 2
 	}
 	template, err := readFile(*templatePath)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	data, err := render.Render(template, values)
 	if err != nil {
-		fmt.Fprintln(stderr, "cannot render cell:", err)
+		_, _ = fmt.Fprintln(stderr, "cannot render cell:", err)
 		return 1
 	}
 	if *output == "" {
 		if _, err := stdout.Write(data); err != nil {
-			fmt.Fprintln(stderr, err)
+			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
 		return 0
 	}
 	f, err := os.OpenFile(*output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	_, writeErr := f.Write(data)
 	closeErr := f.Close()
 	if writeErr != nil {
-		fmt.Fprintln(stderr, writeErr)
+		_, _ = fmt.Fprintln(stderr, writeErr)
 		return 1
 	}
 	if closeErr != nil {
-		fmt.Fprintln(stderr, closeErr)
+		_, _ = fmt.Fprintln(stderr, closeErr)
 		return 1
 	}
 	return 0
