@@ -16,12 +16,17 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/cancelio"
 )
 
 const KernelNVR = "kernel-7.3.0-65.fc46"
 const CertFingerprint = "81b6f09f7be0746ca177e07fdc1503d44803dcf6e701b85c7777ba7f3dc017a4"
 
-var Schedulers = []string{"eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis"}
+// Schedulers returns the schedulers included in the validation report.
+func Schedulers() []string {
+	return []string{"eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis"}
+}
 
 type Artifacts struct {
 	Firmware        string `json:"firmware"`
@@ -47,7 +52,7 @@ func Preflight(root string, kvmExists, hypervisorExists bool) Report {
 	a.FirmwarePresent = regular(a.Firmware)
 	a.UKIPresent = regular(a.UKI)
 	a.QCOW2Present = regular(a.QCOW2)
-	r := Report{Status: "PASS", Errors: []string{}, EnvironmentOK: kvmExists && hypervisorExists, Artifacts: a, Kernel: KernelNVR, Fingerprint: CertFingerprint, Schedulers: append([]string(nil), Schedulers...)}
+	r := Report{Status: "PASS", Errors: []string{}, EnvironmentOK: kvmExists && hypervisorExists, Artifacts: a, Kernel: KernelNVR, Fingerprint: CertFingerprint, Schedulers: Schedulers()}
 	if !kvmExists {
 		r.Errors = append(r.Errors, "KVM device missing: /dev/kvm")
 	}
@@ -87,22 +92,14 @@ type Inputs struct {
 	Fence                                   Fence
 }
 
-type contextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r contextReader) Read(b []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.reader.Read(b)
-}
-
 func openInput(ctx context.Context, path, expected string) (*os.File, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(expected) != 64 || strings.ToLower(expected) != expected {
 		return nil, errors.New("invalid pinned input")
 	}
+	return openPinnedInput(ctx, path, expected)
+}
+
+func openPinnedInput(ctx context.Context, path, expected string) (*os.File, error) {
 	if _, err := hex.DecodeString(expected); err != nil {
 		return nil, err
 	}
@@ -121,8 +118,13 @@ func openInput(ctx context.Context, path, expected string) (*os.File, error) {
 		_ = f.Close()
 		return nil, errors.New("input must be a bounded, single-link regular file")
 	}
+	return verifyPinnedInput(ctx, path, expected, f, info)
+}
+
+func verifyPinnedInput(ctx context.Context, path, expected string, f *os.File, info os.FileInfo) (*os.File, error) {
+	var err error
 	h := sha256.New()
-	if _, err = io.Copy(h, contextReader{ctx: ctx, reader: f}); err != nil || hex.EncodeToString(h.Sum(nil)) != expected {
+	if _, err = io.Copy(h, cancelio.Reader(ctx, f)); err != nil || hex.EncodeToString(h.Sum(nil)) != expected {
 		_ = f.Close()
 		return nil, errors.New("pinned input digest mismatch")
 	}
@@ -143,20 +145,8 @@ func openInput(ctx context.Context, path, expected string) (*os.File, error) {
 // A zero process exit alone never constitutes boot evidence.
 func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessResult, cleanupResult error) {
 	var zero ProcessResult
-	if _, ok := ctx.Deadline(); !ok {
-		return zero, errors.New("overall deadline required")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := validateQualificationInputs(ctx, in, run); err != nil {
 		return zero, err
-	}
-	if in.Fence == nil || run == nil {
-		return zero, errors.New("qualified fence and runner required")
-	}
-	if err := in.Fence.Check(ctx); err != nil {
-		return zero, err
-	}
-	if !filepath.IsAbs(in.TempRoot) || filepath.Clean(in.TempRoot) != in.TempRoot {
-		return zero, errors.New("invalid temporary root")
 	}
 	resolved, err := filepath.EvalSymlinks(in.TempRoot)
 	if err != nil || resolved != in.TempRoot {
@@ -209,27 +199,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 	}
 	defer func() { cleanupResult = errors.Join(cleanupResult, os.RemoveAll(workspace)) }()
 	copyInput := func(source *os.File, name, expected string, mode os.FileMode) (string, error) {
-		path := filepath.Join(workspace, name)
-		dst, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
-		if e != nil {
-			return "", e
-		}
-		h := sha256.New()
-		_, e = io.Copy(io.MultiWriter(dst, h), contextReader{ctx: ctx, reader: source})
-		if e == nil {
-			e = dst.Sync()
-		}
-		closeErr := dst.Close()
-		if e == nil {
-			e = closeErr
-		}
-		if e != nil {
-			return "", e
-		}
-		if hex.EncodeToString(h.Sum(nil)) != expected {
-			return "", errors.New("pinned input changed while copied")
-		}
-		return path, nil
+		return stageQualifiedInput(ctx, workspace, source, name, expected, mode)
 	}
 	binaryCopy, err := copyInput(binary, "cloud-hypervisor", in.BinarySHA256, 0o700)
 	if err != nil {
@@ -243,7 +213,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 	if err != nil {
 		return zero, err
 	}
-	if err = in.Fence.Check(ctx); err != nil {
+	if err := in.Fence.Check(ctx); err != nil {
 		return zero, err
 	}
 	var nonce [16]byte
@@ -258,6 +228,34 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 	if err != nil {
 		return result, err
 	}
+	return validateQualifiedResult(token, bounded, result)
+}
+
+func stageQualifiedInput(ctx context.Context, workspace string, source *os.File, name, expected string, mode os.FileMode) (string, error) {
+	path := filepath.Join(workspace, name)
+	dst, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if e != nil {
+		return "", e
+	}
+	h := sha256.New()
+	_, e = io.Copy(io.MultiWriter(dst, h), cancelio.Reader(ctx, source))
+	if e == nil {
+		e = dst.Sync()
+	}
+	closeErr := dst.Close()
+	if e == nil {
+		e = closeErr
+	}
+	if e != nil {
+		return "", e
+	}
+	if hex.EncodeToString(h.Sum(nil)) != expected {
+		return "", errors.New("pinned input changed while copied")
+	}
+	return path, nil
+}
+
+func validateQualifiedResult(token string, bounded context.Context, result ProcessResult) (ProcessResult, error) {
 	if bounded.Err() != nil {
 		return result, bounded.Err()
 	}
@@ -278,4 +276,23 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 		return result, errors.New("missing serial boot witness")
 	}
 	return result, nil
+}
+
+func validateQualificationInputs(ctx context.Context, in Inputs, run Runner) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("overall deadline required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if in.Fence == nil || run == nil {
+		return errors.New("qualified fence and runner required")
+	}
+	if err := in.Fence.Check(ctx); err != nil {
+		return err
+	}
+	if !filepath.IsAbs(in.TempRoot) || filepath.Clean(in.TempRoot) != in.TempRoot {
+		return errors.New("invalid temporary root")
+	}
+	return nil
 }
