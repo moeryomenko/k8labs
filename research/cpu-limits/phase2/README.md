@@ -1,5 +1,25 @@
 # CPU Limits Research — Phase 2: Empirical Validation
 
+Plan the six historical manifests from the repository root with
+`go run ./cmd/cpu-phase2-plan`. Select a subset by repeating
+`--workload NAME`. The plan records the manifest digest, resource settings,
+image and command. It does not create workloads. The historical manifests use
+mutable image tags, and live execution remains unavailable until pinned images,
+ownership and verified cleanup are supplied. Offline evidence reports use
+`go run ./cmd/cpu-phase2-report`.
+
+For offline replay, `go run ./cmd/cpu-phase2-plan replay --workload NAME
+--fixture INPUT.json --output-dir NEW_DIR` validates the selected manifest and
+publishes `evidence.json` only after the fixture's identities, timestamps,
+counters and simulated cleanup pass. The fixture contains `qualification:
+"fixture-only"`, a `request`, ordered `snapshots`, and `completion`; see
+`cmd/cpu-phase2-plan/replay_test.go` for the concrete shape. The output is
+always unqualified. To select retries without dispatch, use
+`go run ./cmd/cpu-phase2-plan retry --evidence FILE.json` with one or more
+`--evidence` flags. It considers the newest record for each workload and
+selects failed, unknown-exit, or insufficient-sample records. Neither command
+establishes live ownership or starts a workload.
+
 **Objective**: Demonstrate how Kubernetes CPU requests and limits affect cgroup parameters, scheduler behavior, and application performance through controlled experiments.
 
 **Date**: October 26, 2026  

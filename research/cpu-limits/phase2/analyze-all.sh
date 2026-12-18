@@ -14,8 +14,7 @@ echo "Found ${evidence_count} evidence files"
 echo
 
 if [[ "${evidence_count}" -eq 0 ]]; then
-  echo "❌ No evidence files found. Run experiments first:"
-  echo "   python3 run-experiments.py"
+  echo "❌ No evidence files found. Supply captured evidence before analysis."
   exit 1
 fi
 

@@ -225,8 +225,8 @@ To run the experiments yourself:
 # Phase 1: Deploy observer infrastructure
 kubectl apply -f research/cpu-limits/observers/
 
-# Phase 2: Run experiments
-python3 research/cpu-limits/phase2/run-experiments.py
+# Phase 2: Inspect the offline workload plan (live dispatch is unqualified)
+go run ./cmd/cpu-phase2-plan
 
 # Phase 3: Analyze results
 go run ./cmd/cpu-phase2-report
