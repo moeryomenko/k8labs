@@ -59,7 +59,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		data[item.name] = b
 	}
 	var old Attempt
-	if err = parseStrictJSON(data["attempt.json"], &old); err != nil {
+	if err := parseStrictJSON(data[attemptJsonFile], &old); err != nil {
 		return "", err
 	}
 	if old.RunID != runID || old.BlockID != blockID || old.AttemptID != reserved.OriginalAttemptID || old.DesignDigest != reserved.DesignDigest || old.BindingDigest != reserved.BindingDigest {
@@ -69,7 +69,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		return "", errors.New("original attempt is not cleanly closed")
 	}
 	var design replacementDesign
-	if err = parseJSON(data["design.json"], &design); err != nil {
+	if err := parseJSON(data[valueDesignJson], &design); err != nil {
 		return "", err
 	}
 	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil || design.Replacement.Rule != "whole-block-once" || design.Replacement.MaxReplacements != 1 {
@@ -92,13 +92,13 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if !found || !reflect.DeepEqual(ordered, reserved.OrderedCells) {
 		return "", errors.New("reservation order differs from frozen design")
 	}
-	if err = Validate(old, reserved.OrderedCells); err != nil {
+	if err := Validate(old, reserved.OrderedCells); err != nil {
 		return "", err
 	}
 	dest := "attempt-" + reserved.ReplacementAttemptID
 	stage := ".replacement-stage-" + reserved.ReplacementAttemptID
 	next := Attempt{Format: attemptSchemaV1, RunID: dest, BlockID: blockID, AttemptID: reserved.ReplacementAttemptID, DesignDigest: reserved.DesignDigest, BindingDigest: reserved.BindingDigest, State: statusReserved, Cells: []Cell{}}
-	if err = Validate(next, reserved.OrderedCells); err != nil {
+	if err := Validate(next, reserved.OrderedCells); err != nil {
 		return "", err
 	}
 	attemptBytes, err := json.Marshal(next)
@@ -165,7 +165,7 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		} else if !os.IsNotExist(e) {
 			return "", e
 		}
-		if err = verifyDir(dest, true); err != nil {
+		if err := verifyDir(dest, true); err != nil {
 			return "", err
 		}
 		return filepath.Join(rootPath, dest), nil
@@ -175,11 +175,11 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err = root.Mkdir(stage, 0o700); err != nil && !os.IsExist(err) {
 		return "", err
 	}
-	if err = verifyDir(stage, false); err != nil {
+	if err := verifyDir(stage, false); err != nil {
 		return "", err
 	}
 	if fault != nil {
-		if err = fault("stage"); err != nil {
+		if err := fault("stage"); err != nil {
 			return "", err
 		}
 	}
@@ -216,12 +216,12 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 			return "", e
 		}
 		if fault != nil {
-			if e = fault(name); e != nil {
+			if e := fault(name); e != nil {
 				return "", e
 			}
 		}
 	}
-	if err = verifyDir(stage, true); err != nil {
+	if err := verifyDir(stage, true); err != nil {
 		return "", err
 	}
 	d, err := s.Open(".")
@@ -237,18 +237,18 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		return "", err
 	}
 	defer func() { _ = parent.Close() }()
-	if err = unix.Renameat2(int(parent.Fd()), stage, int(parent.Fd()), dest, unix.RENAME_NOREPLACE); err != nil {
+	if err := unix.Renameat2(int(parent.Fd()), stage, int(parent.Fd()), dest, unix.RENAME_NOREPLACE); err != nil {
 		return "", err
 	}
-	if err = parent.Sync(); err != nil {
+	if err := parent.Sync(); err != nil {
 		return "", err
 	}
 	if fault != nil {
-		if err = fault("renamed"); err != nil {
+		if err := fault("renamed"); err != nil {
 			return "", err
 		}
 	}
-	if err = verifyDir(dest, true); err != nil {
+	if err := verifyDir(dest, true); err != nil {
 		return "", err
 	}
 	return filepath.Join(rootPath, dest), nil

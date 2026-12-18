@@ -50,7 +50,7 @@ func (b testBaseline) ObserveRestored(context.Context) (binding.Binding, ownersh
 type testRecovery struct{ owner ownership.Identity }
 
 func (r testRecovery) Fence(context.Context) error { return nil }
-func (r testRecovery) Inspect(context.Context, ownership.Record) (ownership.Identity, bool, json.RawMessage, error) {
+func (r testRecovery) Inspect(context.Context, ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	return r.owner, true, json.RawMessage(`{"restored":true}`), nil
 }
 func (r testRecovery) Restore(context.Context, ownership.Record, string) error { return nil }

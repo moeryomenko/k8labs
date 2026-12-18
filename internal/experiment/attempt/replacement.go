@@ -91,34 +91,7 @@ func rejectDuplicateKeys(data []byte) error {
 		if !ok {
 			return nil
 		}
-		switch delim {
-		case '{':
-			seen := map[string]bool{}
-			for decoder.More() {
-				keyToken, e := decoder.Token()
-				if e != nil {
-					return e
-				}
-				key, ok := keyToken.(string)
-				if !ok || seen[key] {
-					return errors.New("duplicate JSON field")
-				}
-				seen[key] = true
-				if e = read(depth + 1); e != nil {
-					return e
-				}
-			}
-		case '[':
-			for decoder.More() {
-				if e := read(depth + 1); e != nil {
-					return e
-				}
-			}
-		default:
-			return errors.New("invalid JSON structure")
-		}
-		_, err = decoder.Token()
-		return err
+		return readJSONContainer(decoder, read, depth, delim)
 	}
 	if err := read(0); err != nil {
 		return err
@@ -127,6 +100,37 @@ func rejectDuplicateKeys(data []byte) error {
 		return errors.New("trailing JSON")
 	}
 	return nil
+}
+
+func readJSONContainer(decoder *json.Decoder, read func(int) error, depth int, delim json.Delim) error {
+	switch delim {
+	case '{':
+		seen := map[string]bool{}
+		for decoder.More() {
+			keyToken, e := decoder.Token()
+			if e != nil {
+				return e
+			}
+			key, ok := keyToken.(string)
+			if !ok || seen[key] {
+				return errors.New("duplicate JSON field")
+			}
+			seen[key] = true
+			if e := read(depth + 1); e != nil {
+				return e
+			}
+		}
+	case '[':
+		for decoder.More() {
+			if e := read(depth + 1); e != nil {
+				return e
+			}
+		}
+	default:
+		return errors.New("invalid JSON structure")
+	}
+	_, err := decoder.Token()
+	return err
 }
 func parseJSON(data []byte, target any) error {
 	if err := rejectDuplicateKeys(data); err != nil {
@@ -188,7 +192,7 @@ func ReadReservation(rootPath, runID, blockID string) (Reservation, error) {
 	if err != nil {
 		return r, err
 	}
-	if err = parseStrictJSON(data, &r); err != nil {
+	if err := parseStrictJSON(data, &r); err != nil {
 		return Reservation{}, err
 	}
 	if r.Format != "k8labs.replacement-reservation/v1" || r.RunID != runID || r.BlockID != blockID || r.OriginalAttemptID == "" || r.ReplacementAttemptID == "" || r.ReplacementAttemptID == r.OriginalAttemptID || !digest(r.DesignDigest) || !digest(r.BindingDigest) || !digest(r.OriginalAttemptDigest) || !digest(r.OriginalJournalDigest) || len(r.OrderedCells) == 0 {
@@ -293,7 +297,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return result, err
 	}
 	var original Attempt
-	if err = parseStrictJSON(attemptRaw, &original); err != nil {
+	if err := parseStrictJSON(attemptRaw, &original); err != nil {
 		return result, err
 	}
 	if original.RunID != name {
@@ -307,7 +311,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return result, errors.New("frozen design digest mismatch")
 	}
 	var design replacementDesign
-	if err = parseJSON(designRaw, &design); err != nil {
+	if err := parseJSON(designRaw, &design); err != nil {
 		return result, err
 	}
 	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil || design.Replacement.Rule != "whole-block-once" || design.Replacement.MaxReplacements != 1 {
@@ -330,7 +334,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if !found {
 		return result, errors.New("block missing from frozen design")
 	}
-	if err = Validate(original, cells); err != nil {
+	if err := Validate(original, cells); err != nil {
 		return result, err
 	}
 	if original.AttemptID != "1" || (original.State != statusInterrupted && original.State != valueInvalid) || !original.CleanupVerified {
@@ -341,7 +345,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return result, err
 	}
 	var frozen binding.Binding
-	if err = parseStrictJSON(bindingRaw, &frozen); err != nil {
+	if err := parseStrictJSON(bindingRaw, &frozen); err != nil {
 		return result, err
 	}
 	canonical, bindingDigest, err := binding.Freeze(frozen)
@@ -363,7 +367,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err != nil {
 		return result, err
 	}
-	if err = binding.Check(frozen, observed); err != nil {
+	if err := binding.Check(frozen, observed); err != nil {
 		return result, err
 	}
 	expected := map[string]bool{}
@@ -371,7 +375,8 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		expected[id] = true
 	}
 	restored := map[string]bool{}
-	for _, record := range records {
+	for i := range records {
+		record := &records[i]
 		if !expected[record.Key] || record.Action != "simulated-profile" || record.Cleanup != "verified" || record.Owner.Match(owner) != nil {
 			return result, errors.New("fixture cleanup not verified for original block")
 		}
@@ -405,7 +410,7 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 		return Reservation{}, err
 	}
 	encoded = append(encoded, '\n')
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return Reservation{}, err
 	}
 	file, err := root.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)

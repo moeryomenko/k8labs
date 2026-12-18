@@ -35,13 +35,8 @@ func digest(s string) bool {
 
 // Validate refuses cells from other attempts or unplanned/missing identities.
 func Validate(a Attempt, planned []string) error {
-	if a.Format != attemptSchemaV1 || a.RunID == "" || a.BlockID == "" || a.AttemptID == "" || !digest(a.DesignDigest) || !digest(a.BindingDigest) {
-		return errors.New("invalid attempt identity")
-	}
-	switch a.State {
-	case statusReserved, "started", statusInterrupted, valueInvalid, "dirty", statusComplete:
-	default:
-		return errors.New("invalid attempt state")
+	if err := validateAttemptIdentityAndState(a); err != nil {
+		return err
 	}
 	expected := map[string]bool{}
 	for _, id := range planned {
@@ -56,23 +51,46 @@ func Validate(a Attempt, planned []string) error {
 	if a.State == statusReserved && (len(a.Cells) != 0 || a.CleanupVerified) {
 		return errors.New("reserved attempt contains execution evidence")
 	}
+	return validateAttemptCells(a, expected)
+}
+
+func validateAttemptIdentityAndState(a Attempt) error {
+	if a.Format != attemptSchemaV1 || a.RunID == "" || a.BlockID == "" || a.AttemptID == "" || !digest(a.DesignDigest) || !digest(a.BindingDigest) {
+		return errors.New("invalid attempt identity")
+	}
+	switch a.State {
+	case statusReserved, "started", statusInterrupted, valueInvalid, "dirty", statusComplete:
+	default:
+		return errors.New("invalid attempt state")
+	}
+	return nil
+}
+
+func validateAttemptCells(a Attempt, expected map[string]bool) error {
 	seen := map[string]bool{}
 	for _, cell := range a.Cells {
 		if !expected[cell.ID] || seen[cell.ID] || cell.AttemptID != a.AttemptID {
 			return errors.New("unplanned, duplicate or mixed-attempt cell")
 		}
 		seen[cell.ID] = true
-		switch cell.State {
-		case "started", "interrupted", "invalid", "complete":
-		default:
-			return fmt.Errorf("invalid cell state %q", cell.State)
-		}
-		if a.State == "complete" && cell.State != "complete" {
-			return errors.New("complete block contains incomplete cell")
+		if err := validateAttemptCellState(a, cell); err != nil {
+			return err
 		}
 	}
 	if a.State == statusComplete && (!a.CleanupVerified || len(seen) != len(expected)) {
 		return errors.New("complete block lacks cells or verified cleanup")
+	}
+	return nil
+}
+
+func validateAttemptCellState(a Attempt, cell Cell) error {
+	switch cell.State {
+	case "started", statusInterrupted, valueInvalid, statusComplete:
+	default:
+		return fmt.Errorf("invalid cell state %q", cell.State)
+	}
+	if a.State == statusComplete && cell.State != statusComplete {
+		return errors.New("complete block contains incomplete cell")
 	}
 	return nil
 }
