@@ -42,7 +42,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 		return out.String(), stderr.String(), err
 	}
 	argsFor := func(paths []string) []string {
-		return []string{"experiment", "analyze", "--blocks", paths[0], "--metrics", paths[1], "--cgroups", paths[2], "--phase", "confirmatory"}
+		return []string{commandExperiment, "analyze", "--blocks", paths[0], "--metrics", paths[1], "--cgroups", paths[2], phaseFlag, modeConfirmatory}
 	}
 	if out, stderr, e := invoke(argsFor(originals)...); e != nil || !strings.Contains(out, `"synthetic":true`) {
 		t.Fatalf("synthetic baseline: %v %s %s", e, out, stderr)
@@ -53,11 +53,11 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 		column, value string
 		add           bool
 	}{
-		{"pilot block", 0, "phase", "pilot", false},
-		{"non-synthetic metric", 1, "synthetic", "false", false},
-		{"non-synthetic cgroup", 2, "synthetic", "false", false},
-		{"pilot metric", 1, "phase", "pilot", true},
-		{"pilot cgroup", 2, "phase", "pilot", true},
+		{"pilot block", 0, fieldPhase, modePilot, false},
+		{"non-synthetic metric", 1, modeSynthetic, "false", false},
+		{"non-synthetic cgroup", 2, modeSynthetic, "false", false},
+		{"pilot metric", 1, fieldPhase, modePilot, true},
+		{"pilot cgroup", 2, fieldPhase, modePilot, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, e := os.Open(originals[tc.file])
@@ -81,9 +81,9 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 					t.Fatal("fixture unexpectedly has phase column")
 				}
 				for i := range rows {
-					value := "confirmatory"
+					value := modeConfirmatory
 					if i == 0 {
-						value = "phase"
+						value = fieldPhase
 					}
 					rows[i] = append(rows[i], value)
 				}
@@ -122,7 +122,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 	for _, tc := range []struct {
 		name, key string
 		value     any
-	}{{"pilot factorial row", "phase", "pilot"}, {"non-synthetic factorial row", "synthetic", false}, {"null phase", "phase", nil}, {"null provenance", "synthetic", nil}} {
+	}{{"pilot factorial row", fieldPhase, modePilot}, {"non-synthetic factorial row", modeSynthetic, false}, {"null phase", fieldPhase, nil}, {"null provenance", modeSynthetic, nil}} {
 		t.Run(tc.name, func(t *testing.T) {
 			var doc map[string]any
 			if err := json.Unmarshal(raw, &doc); err != nil {
@@ -138,13 +138,13 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 			if err = os.WriteFile(p, encoded, 0600); err != nil {
 				t.Fatal(err)
 			}
-			out, _, e := invoke("experiment", "analyze", "--fixture", p)
+			out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, p)
 			if e == nil || out != "" {
 				t.Fatalf("contamination produced result: %v %q", e, out)
 			}
 		})
 	}
-	if out, _, e := invoke("experiment", "analyze", "--fixture", fixture, "--phase", "pilot"); e == nil || out != "" {
+	if out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, fixture, phaseFlag, modePilot); e == nil || out != "" {
 		t.Fatalf("ignored pilot phase: %v %q", e, out)
 	}
 }
@@ -168,7 +168,7 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 	input := analysis.ConfirmatoryEvidence{Format: "k8labs.confirmatory-evidence/v1", Design: design, DesignSHA256: fmt.Sprintf("%x", designSum), BindingSHA256: strings.Repeat("a", 64), RunID: "r1", BlockID: "b001", AttemptID: "a1"}
 	for _, cell := range []string{"p01", "p02"} {
 		for _, source := range []string{"workload", "observer"} {
-			input.Records = append(input.Records, analysis.ConfirmatoryRecord{RunID: "r1", BlockID: "b001", AttemptID: "a1", CellID: cell, Phase: "confirmatory", Source: source, Synthetic: &no, Status: "complete", Payload: payload, SHA256: fmt.Sprintf("%x", payloadSum)})
+			input.Records = append(input.Records, analysis.ConfirmatoryRecord{RunID: "r1", BlockID: "b001", AttemptID: "a1", CellID: cell, Phase: modeConfirmatory, Source: source, Synthetic: &no, Status: "complete", Payload: payload, SHA256: fmt.Sprintf("%x", payloadSum)})
 		}
 	}
 	invoke := func(v analysis.ConfirmatoryEvidence) (string, error) {
@@ -181,7 +181,7 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 		if e = os.WriteFile(file, data, 0600); e != nil {
 			t.Fatal(e)
 		}
-		cmd := exec.Command(binary, "experiment", "validate-analysis-eligibility", "--evidence", file)
+		cmd := exec.Command(binary, commandExperiment, "validate-analysis-eligibility", "--evidence", file)
 		cmd.Dir = tmp
 		var stdout bytes.Buffer
 		cmd.Stdout = &stdout
@@ -204,7 +204,7 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 		name   string
 		mutate func(*analysis.ConfirmatoryEvidence)
 	}{
-		{"pilot row", func(v *analysis.ConfirmatoryEvidence) { v.Records[1].Phase = "pilot" }},
+		{"pilot row", func(v *analysis.ConfirmatoryEvidence) { v.Records[1].Phase = modePilot }},
 		{"missing phase", func(v *analysis.ConfirmatoryEvidence) { v.Records[1].Phase = "" }},
 		{"synthetic row", func(v *analysis.ConfirmatoryEvidence) { v.Records[1].Synthetic = &yes }},
 		{"missing synthetic", func(v *analysis.ConfirmatoryEvidence) { v.Records[1].Synthetic = nil }},

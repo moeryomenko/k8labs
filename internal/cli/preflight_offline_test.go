@@ -7,7 +7,7 @@ import (
 )
 
 func TestOfflinePreflightRefusesBeforePlanOrKubeconfigReads(t *testing.T) {
-	for _, args := range [][]string{{"--offline", "experiment", "preflight"}, {"--offline", "experiment", "preflight", "--plan", "/not-present", "--kubeconfig", "/not-present", "--context", "c", "--cluster-uid", "u", "--worker", "a=1", "--worker", "b=2", "--worker", "c=3"}} {
+	for _, args := range [][]string{{"--offline", commandExperiment, commandPreflight}, {"--offline", commandExperiment, commandPreflight, planFlag, "/not-present", "--kubeconfig", "/not-present", "--context", "c", "--cluster-uid", "u", workerFlag, "a=1", workerFlag, "b=2", workerFlag, "c=3"}} {
 		var out, stderr bytes.Buffer
 		root := New(&out, &stderr)
 		root.SetArgs(args)

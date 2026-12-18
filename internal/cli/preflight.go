@@ -20,7 +20,7 @@ import (
 func registerPreflight(experiment *cobra.Command) {
 	var kubePath, kubeContext, clusterUID, preflightPlan string
 	var workerRefs []string
-	pre := &cobra.Command{Use: "preflight", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+	pre := &cobra.Command{Use: commandPreflight, Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		offline, _ := c.Flags().GetBool("offline")
 		if offline {
 			return fmt.Errorf("experiment preflight requires live observation; --offline prevents it")
@@ -53,9 +53,9 @@ func registerPreflight(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"status": "incomplete", "read_only": true, "slots": slots, "unresolved": []string{"scheduler feasibility and concurrent drift", "scheduler profile and ownership", "binding and freeze admission"}})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{commandStatus: "incomplete", fieldReadOnly: true, "slots": slots, "unresolved": []string{"scheduler feasibility and concurrent drift", "scheduler profile and ownership", "binding and freeze admission"}})
 	}}
-	pre.Flags().StringVar(&preflightPlan, "plan", "", "smoke design")
+	pre.Flags().StringVar(&preflightPlan, planCommand, "", "smoke design")
 	pre.Flags().StringVar(&kubePath, "kubeconfig", "", "absolute workload kubeconfig")
 	pre.Flags().StringVar(&kubeContext, "context", "", "explicit workload context")
 	pre.Flags().StringVar(&clusterUID, "cluster-uid", "", "expected kube-system UID")

@@ -38,7 +38,7 @@ func registerAnalysisEligibility(experiment *cobra.Command) {
 		if err = analysis.ValidateConfirmatoryEvidence(input); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"valid": true, "promotion_performed": false, "live_admission_qualified": false})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "promotion_performed": false, "live_admission_qualified": false})
 	}}
 	cmd.Flags().StringVar(&evidencePath, "evidence", "", "frozen-design evidence envelope")
 	experiment.AddCommand(cmd)

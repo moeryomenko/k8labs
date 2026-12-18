@@ -18,7 +18,7 @@ func registerAnalysis(experiment *cobra.Command) {
 	var deltaSeed uint32
 	analyze := &cobra.Command{Use: "analyze", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		if deltaPath != "" {
-			if c.Flags().Changed("phase") {
+			if c.Flags().Changed(fieldPhase) {
 				return UsageError{fmt.Errorf("--phase applies only to CPU CSV evidence")}
 			}
 			if analysisFixture != "" || analysisBlocks != "" || analysisMetrics != "" || analysisCgroups != "" {
@@ -43,7 +43,7 @@ func registerAnalysis(experiment *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "result": result})
+			return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, "result": result})
 		}
 		if analysisBlocks != "" || analysisMetrics != "" || analysisCgroups != "" {
 			if analysisFixture != "" || analysisBlocks == "" || analysisMetrics == "" || analysisCgroups == "" {
@@ -68,16 +68,16 @@ func registerAnalysis(experiment *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			if analysisFormat != "json" && analysisFormat != "csv" {
+			if analysisFormat != jsonFormat && analysisFormat != csvFormat {
 				return UsageError{fmt.Errorf("unsupported format")}
 			}
-			if analysisFormat == "csv" {
-				if analysisPhase != "confirmatory" {
+			if analysisFormat == csvFormat {
+				if analysisPhase != modeConfirmatory {
 					return UsageError{fmt.Errorf("CSV requires confirmatory phase")}
 				}
 				return cpuanalysis.WriteSummaryCSV(c.OutOrStdout(), cells)
 			}
-			if analysisPhase == "pilot" {
+			if analysisPhase == modePilot {
 				sizing, err := cpuanalysis.SampleSizes(cells)
 				if err != nil {
 					return err
@@ -93,7 +93,7 @@ func registerAnalysis(experiment *cobra.Command) {
 		if analysisFixture == "" {
 			return UsageError{fmt.Errorf("--fixture or CPU CSV inputs required")}
 		}
-		if c.Flags().Changed("phase") {
+		if c.Flags().Changed(fieldPhase) {
 			return UsageError{fmt.Errorf("--phase applies only to CPU CSV evidence")}
 		}
 		b, err := os.ReadFile(analysisFixture)
@@ -121,8 +121,8 @@ func registerAnalysis(experiment *cobra.Command) {
 	}}
 	analyze.Flags().StringVar(&deltaPath, "delta", "", "synthetic delta input JSON")
 	analyze.Flags().Uint32Var(&deltaSeed, "seed", 20261024, "delta bootstrap seed")
-	analyze.Flags().StringVar(&analysisFormat, "format", "json", "CPU summary output format")
-	analyze.Flags().StringVar(&analysisPhase, "phase", "confirmatory", "CPU evidence phase")
+	analyze.Flags().StringVar(&analysisFormat, "format", jsonFormat, "CPU summary output format")
+	analyze.Flags().StringVar(&analysisPhase, fieldPhase, modeConfirmatory, "CPU evidence phase")
 	analyze.Flags().StringVar(&analysisFixture, "fixture", "", "synthetic factorial fixture")
 	analyze.Flags().StringVar(&analysisBlocks, "blocks", "", "synthetic CPU block CSV")
 	analyze.Flags().StringVar(&analysisMetrics, "metrics", "", "synthetic CPU metrics CSV")

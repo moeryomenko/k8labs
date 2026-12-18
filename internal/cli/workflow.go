@@ -24,7 +24,7 @@ func registerWorkflow(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "path": path})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, pathKey: path})
 	}}
 	factorial.Flags().StringVar(&factorialSuite, "suite", "", "compiled suite")
 	factorial.Flags().StringVar(&factorialFixture, "fixture", "", "synthetic factorial observations")
@@ -59,7 +59,7 @@ func registerWorkflow(experiment *cobra.Command) {
 	runCmd.Flags().StringVar(&runSizing, "sample-size", "", "CPU sample-size freeze")
 	runCmd.Flags().BoolVar(&runSimulation, "simulate", false, "run a synthetic block")
 	runCmd.Flags().StringVar(&runSuite, "suite", "", "compiled suite path")
-	runCmd.Flags().StringVar(&runPlan, "plan", "", "design path")
+	runCmd.Flags().StringVar(&runPlan, planCommand, "", "design path")
 	runCmd.Flags().StringVar(&runFixture, "fixture", "", "synthetic fixture path")
 	runCmd.Flags().StringVar(&runOut, "out", "", "output directory")
 	experiment.AddCommand(runCmd)
@@ -93,7 +93,7 @@ func registerWorkflow(experiment *cobra.Command) {
 		if err = evidence.WriteNewBytes(plotOut, svg); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "path": plotOut})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, pathKey: plotOut})
 	}}
 	plotCmd.Flags().StringVar(&plotFixture, "fixture", "", "synthetic factorial fixture")
 	plotCmd.Flags().StringVar(&plotOut, "out", "", "new SVG path")
@@ -125,13 +125,13 @@ func registerWorkflow(experiment *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"read_only": true, "inspection": status, "recovery_executed": false})
+			return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{fieldReadOnly: true, commandInspection: status, "recovery_executed": false})
 		}
 		status, err := run.RecoverSimulation(c.Context(), recoverDir)
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "inspection": status, "recovery_executed": true})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, commandInspection: status, "recovery_executed": true})
 	}}
 	recoverCmd.Flags().StringVar(&recoverDir, "dir", "", "simulation attempt directory")
 	recoverCmd.Flags().BoolVar(&recoverInspect, "inspect", false, "inspect without recovery writes")
@@ -146,7 +146,7 @@ func registerWorkflow(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"read_only": true, "inspection": status, "resume_eligible": false, "reason": "replacement policy and fencing are not qualified"})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{fieldReadOnly: true, commandInspection: status, "resume_eligible": false, "reason": "replacement policy and fencing are not qualified"})
 	}}
 	resume.Flags().StringVar(&resumeDir, "dir", "", "simulation attempt directory")
 	resume.Flags().BoolVar(&resumeInspect, "inspect", false, "inspect eligibility without dispatch")
@@ -162,7 +162,7 @@ func registerWorkflow(experiment *cobra.Command) {
 		return run.Simulate(c.Context(), suitePath, simPlan, simFixture, simOut)
 	}}
 	sim.Flags().StringVar(&suitePath, "suite", "", "compiled suite path")
-	sim.Flags().StringVar(&simPlan, "plan", "", "design path")
+	sim.Flags().StringVar(&simPlan, planCommand, "", "design path")
 	sim.Flags().StringVar(&simFixture, "fixture", "", "synthetic observation")
 	sim.Flags().StringVar(&simOut, "out", "", "fresh output directory")
 	experiment.AddCommand(sim)

@@ -60,7 +60,7 @@ func New(out, errOut io.Writer) *cobra.Command {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return UsageError{err} })
 	root.SetOut(out)
 	root.SetErr(errOut)
-	experiment := &cobra.Command{Use: "experiment"}
+	experiment := &cobra.Command{Use: commandExperiment}
 	experiment.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
 		dry, err := c.Root().PersistentFlags().GetBool("dry-run")
 		if err != nil {
@@ -88,8 +88,8 @@ func New(out, errOut io.Writer) *cobra.Command {
 	if root.PersistentFlags().Lookup("dry-run") == nil {
 		root.PersistentFlags().Bool("dry-run", false, "preview without mutation")
 	}
-	if root.PersistentFlags().Lookup("cluster") == nil {
-		root.PersistentFlags().String("cluster", "", "select cluster")
+	if root.PersistentFlags().Lookup(commandCluster) == nil {
+		root.PersistentFlags().String(commandCluster, "", "select cluster")
 	}
 	hostcli.RegisterWithTiming(root, compat.Timing)
 	guardGroups(root)
@@ -157,7 +157,7 @@ func validatePlan(path string) error {
 	if e != nil {
 		return e
 	}
-	expected, e := plan.Compile("kube-sched/capacity", "smoke", seedValue, lock)
+	expected, e := plan.Compile(capacityCaseID, modeSmoke, seedValue, lock)
 	if e != nil {
 		return e
 	}

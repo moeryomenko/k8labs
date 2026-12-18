@@ -48,7 +48,7 @@ func registerInspection(experiment *cobra.Command) {
 		if err := freeze.ValidateCPUSize(size); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"valid": true, "synthetic": size.Synthetic, "live_execution_qualified": false})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, modeSynthetic: size.Synthetic, fieldLiveExecutionQualified: false})
 	}}
 	validateCPU.Flags().StringVar(&cpuPolicyPath, "cpu-policies", "", "CPU policy freeze")
 	validateCPU.Flags().StringVar(&cpuSizePath, "sample-size", "", "pilot sample-size freeze")
@@ -63,9 +63,9 @@ func registerInspection(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"valid": true, "case": caseID, "phase": phase})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "case": caseID, fieldPhase: phase})
 	}}
-	validate.Flags().StringVar(&validationPath, "plan", "", "design path")
+	validate.Flags().StringVar(&validationPath, planCommand, "", "design path")
 	experiment.AddCommand(validate)
 	var attemptPath, inspectPlan, inspectBinding string
 	inspect := &cobra.Command{Use: "inspect", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
@@ -116,11 +116,11 @@ func registerInspection(experiment *cobra.Command) {
 		if !bytes.Equal(canonicalBinding, bindingBytes) || saved.DesignDigest != planHash || bindingHash != a.BindingDigest {
 			return fmt.Errorf("binding identity mismatch")
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"identity_consistent": true, "attempt": a, "read_only": true, "live_identity_verified": false, "evidence_complete_verified": false})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"identity_consistent": true, "attempt": a, fieldReadOnly: true, "live_identity_verified": false, "evidence_complete_verified": false})
 	}}
 	inspect.Flags().StringVar(&attemptPath, "attempt", "", "attempt manifest")
 	inspect.Flags().StringVar(&inspectBinding, "binding", "", "binding manifest")
-	inspect.Flags().StringVar(&inspectPlan, "plan", "", "design path")
+	inspect.Flags().StringVar(&inspectPlan, planCommand, "", "design path")
 	experiment.AddCommand(inspect)
 }
 
@@ -142,12 +142,12 @@ func validateAnyPlan(path string) (string, string, error) {
 		return "", "", fmt.Errorf("trailing plan data")
 	}
 	caseID, caseOK := got["case"].(string)
-	phase, phaseOK := got["phase"].(string)
+	phase, phaseOK := got[fieldPhase].(string)
 	if !caseOK || !phaseOK {
 		return "", "", fmt.Errorf("invalid case or phase")
 	}
 	var expected []byte
-	if caseID == "cpu-limits/phase8" {
+	if caseID == phase8CaseID {
 		var input phase8.Plan
 		if err = json.Unmarshal(data, &input); err != nil {
 			return "", "", err

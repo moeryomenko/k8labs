@@ -33,7 +33,7 @@ func TestLegacyDryRunJSONSuccessIsAlwaysJSON(t *testing.T) {
 	if err = os.WriteFile(cfg, []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cases := [][]string{{"cluster", "list"}, {"cluster", "status"}, {"cluster", "adopt", "foreign"}, {"cluster", "up"}, {"cluster", "down"}, {"cluster", "shutdown"}, {"cluster", "kubeconfig"}, {"snapshot", "list"}, {"snapshot", "verify"}, {"snapshot", "restore"}, {"snapshot", "delete", "2026-10-15T12-00-00Z"}, {"snapshot", "prune"}, {"cache", "verify"}, {"cache", "populate"}, {"cache", "prune"}, {"image", "list"}, {"image", "status"}, {"image", "build"}, {"agent", "status"}, {"agent", "health"}, {"agent", "logs"}, {"agent", "install"}, {"agent", "start"}, {"network", "status"}, {"network", "setup"}, {"network", "teardown"}, {"validate"}, {"validate", "manifests"}}
+	cases := [][]string{{commandCluster, commandList}, {commandCluster, commandStatus}, {commandCluster, "adopt", "foreign"}, {commandCluster, "up"}, {commandCluster, "down"}, {commandCluster, "shutdown"}, {commandCluster, "kubeconfig"}, {commandSnapshot, commandList}, {commandSnapshot, "verify"}, {commandSnapshot, "restore"}, {commandSnapshot, "delete", "2026-10-15T12-00-00Z"}, {commandSnapshot, pruneCommand}, {commandCache, "verify"}, {commandCache, "populate"}, {commandCache, pruneCommand}, {commandImage, commandList}, {commandImage, commandStatus}, {commandImage, "build"}, {commandAgent, commandStatus}, {commandAgent, "health"}, {commandAgent, "logs"}, {commandAgent, "install"}, {commandAgent, "start"}, {networkCommand, commandStatus}, {networkCommand, "setup"}, {networkCommand, "teardown"}, {"validate"}, {"validate", "manifests"}}
 	if len(cases) != 28 {
 		t.Fatal(len(cases))
 	}
@@ -41,12 +41,12 @@ func TestLegacyDryRunJSONSuccessIsAlwaysJSON(t *testing.T) {
 		t.Run(strings.Join(args, "/"), func(t *testing.T) {
 			var out, stderr bytes.Buffer
 			root := New(&out, &stderr)
-			root.SetArgs(append([]string{"--config", cfg, "--quiet", "--json", "--dry-run"}, args...))
+			root.SetArgs(append([]string{"--config", cfg, "--quiet", "--json", dryRunFlag}, args...))
 			err := root.Execute()
 			if err == nil && !json.Valid(out.Bytes()) {
 				t.Fatalf("successful response is not JSON: %q", out.String())
 			}
-			if args[0] == "image" && (args[1] == "list" || args[1] == "status") && err != nil {
+			if args[0] == commandImage && (args[1] == commandList || args[1] == commandStatus) && err != nil {
 				t.Fatalf("image inspection: %v", err)
 			}
 		})

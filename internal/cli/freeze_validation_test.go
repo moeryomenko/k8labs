@@ -41,7 +41,7 @@ func TestS06CPUFreezeValidationCLI(t *testing.T) {
 	invoke := func() (string, error) {
 		var out bytes.Buffer
 		c := New(&out, &bytes.Buffer{})
-		c.SetArgs([]string{"experiment", "validate-cpu-freeze", "--cpu-policies", policyPath, "--sample-size", sizePath, "--rendered", renderedPath})
+		c.SetArgs([]string{commandExperiment, "validate-cpu-freeze", "--cpu-policies", policyPath, "--sample-size", sizePath, "--rendered", renderedPath})
 		err := c.Execute()
 		return out.String(), err
 	}
@@ -85,11 +85,11 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := invoke("experiment", "plan", "linux-sched/quota-v3/http", "--phase", "preview", "--seed", "42", "--out", previewPath); err != nil {
+	if err := invoke(commandExperiment, planCommand, "linux-sched/quota-v3/http", phaseFlag, "preview", seedFlag, "42", outFlag, previewPath); err != nil {
 		t.Fatal(err)
 	}
 	write(sizePath, freeze.SampleSize{SchemaVersion: 1, Workload: "http", Blocks: 24, Provenance: "approved-sizing"})
-	if err := invoke("experiment", "quota-design", "--plan", previewPath, "--sample-size", sizePath, "--out", designPath); err != nil {
+	if err := invoke(commandExperiment, "quota-design", planFlag, previewPath, "--sample-size", sizePath, outFlag, designPath); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(designPath)
@@ -115,7 +115,7 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 	}
 	write(statusPath, statuses)
 	check := func() error {
-		return invoke("experiment", "validate-quota-block", "--design", designPath, "--block", "b001", "--statuses", statusPath)
+		return invoke(commandExperiment, "validate-quota-block", "--design", designPath, "--block", "b001", "--statuses", statusPath)
 	}
 	if err = check(); err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 	bandwidth := []freeze.BandwidthEvidence{{Scheduler: "scx_lavd", ProbeSupported: &yes, FlagEnabled: &yes, QuotaUS: &quotaUS, PeriodUS: &periodUS, Source: "recorded-cgroup"}, {Scheduler: "scx_mavd", ProbeSupported: &yes, FlagEnabled: &yes, QuotaUS: &quotaUS, PeriodUS: &periodUS, Source: "recorded-cgroup"}}
 	write(bandwidthPath, bandwidth)
 	admit := func(out string) error {
-		return invoke("experiment", "admit-quota-block", "--design", designPath, "--block", "b001", "--statuses", statusPath, "--quota", quotaPath, "--bandwidth", bandwidthPath, "--out", filepath.Join(dir, out))
+		return invoke(commandExperiment, "admit-quota-block", "--design", designPath, "--block", "b001", "--statuses", statusPath, "--quota", quotaPath, "--bandwidth", bandwidthPath, outFlag, filepath.Join(dir, out))
 	}
 	if err = admit("valid.json"); err != nil {
 		t.Fatalf("valid offline admission: %v", err)

@@ -14,7 +14,7 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 	p := filepath.Join(dir, "design.json")
 	var out, errs bytes.Buffer
 	c := New(&out, &errs)
-	c.SetArgs([]string{"experiment", "plan", "kube-sched/capacity", "--phase", "smoke", "--seed", "20261015", "--out", p})
+	c.SetArgs([]string{commandExperiment, planCommand, capacityCaseID, phaseFlag, modeSmoke, seedFlag, "20261015", outFlag, p})
 	if err := c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 	}
 	p2 := filepath.Join(dir, "second.json")
 	c = New(&out, &errs)
-	c.SetArgs([]string{"experiment", "plan", "kube-sched/capacity", "--phase", "smoke", "--seed", "20261015", "--out", p2})
+	c.SetArgs([]string{commandExperiment, planCommand, capacityCaseID, phaseFlag, modeSmoke, seedFlag, "20261015", outFlag, p2})
 	if err = c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 		t.Fatal("non-deterministic design", err)
 	}
 	c = New(&out, &errs)
-	c.SetArgs([]string{"experiment", "replay", "--plan", p, "--fixture", "../../testdata/migration/reference/findings/placement.json"})
+	c.SetArgs([]string{commandExperiment, "replay", planFlag, p, fixtureFlag, placementFixture})
 	if err = c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +54,12 @@ func TestPhase8Budget(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := New(&out, &errs)
-	c.SetArgs([]string{"experiment", "plan", "cpu-limits/phase8", "--factors", path, "--repetitions", "2", "--seed", "17", "--budget-cap", "8"})
+	c.SetArgs([]string{commandExperiment, planCommand, phase8CaseID, "--factors", path, "--repetitions", "2", seedFlag, "17", "--budget-cap", "8"})
 	if err := c.Execute(); err == nil || ExitCode(err) != 2 {
 		t.Fatalf("expected usage budget rejection, got %v", err)
 	}
 	c = New(&out, &errs)
-	c.SetArgs([]string{"experiment", "plan", "cpu-limits/phase8", "--factors", path, "--repetitions", "2", "--seed", "17", "--budget-cap", "8", "--allow-fractional"})
+	c.SetArgs([]string{commandExperiment, planCommand, phase8CaseID, "--factors", path, "--repetitions", "2", seedFlag, "17", "--budget-cap", "8", "--allow-fractional"})
 	if err := c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestPhase8Budget(t *testing.T) {
 func TestSyntheticFactorialAnalyze(t *testing.T) {
 	var out, errs bytes.Buffer
 	c := New(&out, &errs)
-	c.SetArgs([]string{"experiment", "analyze", "--fixture", "../../testdata/migration/reference/synthetic/linux-injected.json"})
+	c.SetArgs([]string{commandExperiment, "analyze", fixtureFlag, "../../testdata/migration/reference/synthetic/linux-injected.json"})
 	if err := c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -106,16 +106,16 @@ func TestOfflineFreezeAndUnqualifiedLiveRun(t *testing.T) {
 	dir := t.TempDir()
 	design := filepath.Join(dir, "design.json")
 	binding := filepath.Join(dir, "binding.json")
-	fixture := "../../testdata/migration/reference/findings/placement.json"
+	fixture := placementFixture
 	var out, errs bytes.Buffer
 	invoke := func(args ...string) error { out.Reset(); c := New(&out, &errs); c.SetArgs(args); return c.Execute() }
-	if e := invoke("experiment", "plan", "kube-sched/capacity", "--seed", "20261015", "--out", design); e != nil {
+	if e := invoke(commandExperiment, planCommand, capacityCaseID, seedFlag, "20261015", outFlag, design); e != nil {
 		t.Fatal(e)
 	}
-	if e := invoke("experiment", "validate", "--plan", design); e != nil {
+	if e := invoke(commandExperiment, "validate", planFlag, design); e != nil {
 		t.Fatal(e)
 	}
-	if e := invoke("experiment", "freeze", "--plan", design, "--fixture", fixture, "--out", binding); e != nil {
+	if e := invoke(commandExperiment, "freeze", planFlag, design, fixtureFlag, fixture, outFlag, binding); e != nil {
 		t.Fatal(e)
 	}
 	var frozen struct {
@@ -125,7 +125,7 @@ func TestOfflineFreezeAndUnqualifiedLiveRun(t *testing.T) {
 	if e := json.Unmarshal(out.Bytes(), &frozen); e != nil || !frozen.Synthetic || len(frozen.Digest) != 64 {
 		t.Fatalf("invalid freeze %+v %v", frozen, e)
 	}
-	if e := invoke("experiment", "run"); e == nil {
+	if e := invoke(commandExperiment, "run"); e == nil {
 		t.Fatal("unqualified live run accepted")
 	}
 }
@@ -149,7 +149,7 @@ func TestS06FixtureFailsBeforeRunEffects(t *testing.T) {
 	sample := filepath.Join(dir, "sample.json")
 	target := filepath.Join(dir, "uncreated")
 	write := func(status string) {
-		raw, _ := json.Marshal(map[string]string{"status": status})
+		raw, _ := json.Marshal(map[string]string{commandStatus: status})
 		if e := os.WriteFile(policy, raw, 0600); e != nil {
 			t.Fatal(e)
 		}
@@ -160,7 +160,7 @@ func TestS06FixtureFailsBeforeRunEffects(t *testing.T) {
 	}
 	run := func() error {
 		c := New(&bytes.Buffer{}, &bytes.Buffer{})
-		c.SetArgs([]string{"experiment", "run", "--cpu-policies", policy, "--sample-size", sample, "--out", target})
+		c.SetArgs([]string{commandExperiment, "run", "--cpu-policies", policy, "--sample-size", sample, outFlag, target})
 		return c.Execute()
 	}
 	if e = run(); e == nil || !strings.Contains(e.Error(), "policy") {
@@ -178,30 +178,30 @@ func TestFreezeRefusesOverwriteAndSymlink(t *testing.T) {
 	dir := t.TempDir()
 	plan := filepath.Join(dir, "design.json")
 	path := filepath.Join(dir, "binding.json")
-	fixture := "../../testdata/migration/reference/findings/placement.json"
+	fixture := placementFixture
 	invoke := func(args ...string) error {
 		c := New(&bytes.Buffer{}, &bytes.Buffer{})
 		c.SetArgs(args)
 		return c.Execute()
 	}
-	if e := invoke("experiment", "plan", "kube-sched/capacity", "--out", plan); e != nil {
+	if e := invoke(commandExperiment, planCommand, capacityCaseID, outFlag, plan); e != nil {
 		t.Fatal(e)
 	}
-	if e := invoke("experiment", "freeze", "--plan", plan, "--fixture", fixture, "--out", path); e != nil {
+	if e := invoke(commandExperiment, "freeze", planFlag, plan, fixtureFlag, fixture, outFlag, path); e != nil {
 		t.Fatal(e)
 	}
 	original, e := os.ReadFile(path)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = invoke("experiment", "freeze", "--plan", plan, "--fixture", fixture, "--out", path); e == nil {
+	if e = invoke(commandExperiment, "freeze", planFlag, plan, fixtureFlag, fixture, outFlag, path); e == nil {
 		t.Fatal("overwrote freeze")
 	}
 	link := filepath.Join(dir, "link")
 	if e = os.Symlink(path, link); e != nil {
 		t.Fatal(e)
 	}
-	if e = invoke("experiment", "freeze", "--plan", plan, "--fixture", fixture, "--out", link); e == nil {
+	if e = invoke(commandExperiment, "freeze", planFlag, plan, fixtureFlag, fixture, outFlag, link); e == nil {
 		t.Fatal("followed symlink")
 	}
 	after, e := os.ReadFile(path)
@@ -213,7 +213,7 @@ func TestFreezeRefusesOverwriteAndSymlink(t *testing.T) {
 func TestExperimentDryRunRejectsBeforeEffects(t *testing.T) {
 	dir := t.TempDir()
 	output := filepath.Join(dir, "design.json")
-	calls := [][]string{{"--dry-run", "experiment", "plan", "kube-sched/capacity", "--out", output}, {"--dry-run", "experiment", "freeze", "--plan", output, "--fixture", "missing", "--out", output}, {"--dry-run", "experiment", "simulate", "--suite", "missing", "--plan", output, "--fixture", "missing", "--out", dir}, {"--dry-run", "experiment", "preflight", "--plan", output}, {"--dry-run", "experiment", "recover", "--dir", dir}, {"--dry-run", "experiment", "plot", "--fixture", "missing", "--out", output}}
+	calls := [][]string{{dryRunFlag, commandExperiment, planCommand, capacityCaseID, outFlag, output}, {dryRunFlag, commandExperiment, "freeze", planFlag, output, fixtureFlag, statusMissing, outFlag, output}, {dryRunFlag, commandExperiment, "simulate", "--suite", statusMissing, planFlag, output, fixtureFlag, statusMissing, outFlag, dir}, {dryRunFlag, commandExperiment, commandPreflight, planFlag, output}, {dryRunFlag, commandExperiment, "recover", "--dir", dir}, {dryRunFlag, commandExperiment, "plot", fixtureFlag, statusMissing, outFlag, output}}
 	for _, args := range calls {
 		c := New(&bytes.Buffer{}, &bytes.Buffer{})
 		c.SetArgs(args)
@@ -232,7 +232,7 @@ func TestPlanRefusesExistingDestination(t *testing.T) {
 		t.Fatal(e)
 	}
 	c := New(&bytes.Buffer{}, &bytes.Buffer{})
-	c.SetArgs([]string{"experiment", "plan", "kube-sched/capacity", "--out", path})
+	c.SetArgs([]string{commandExperiment, planCommand, capacityCaseID, outFlag, path})
 	if e := c.Execute(); e == nil {
 		t.Fatal("overwrote design")
 	}

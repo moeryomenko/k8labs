@@ -18,7 +18,7 @@ import (
 )
 
 func registerPlanning(experiment *cobra.Command) {
-	experiment.AddCommand(&cobra.Command{Use: "list", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+	experiment.AddCommand(&cobra.Command{Use: commandList, Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		for _, f := range catalog.Cases() {
 			if _, err := fmt.Fprintln(c.OutOrStdout(), f); err != nil {
 				return err
@@ -105,7 +105,7 @@ func registerPlanning(experiment *cobra.Command) {
 		}
 		return evidence.WriteNewBytes(output, b)
 	}}
-	p.Flags().StringVar(&phase, "phase", "smoke", "experiment phase")
+	p.Flags().StringVar(&phase, fieldPhase, modeSmoke, "experiment phase")
 	p.Flags().Int64Var(&seed, "seed", 0, "design seed")
 	p.Flags().StringVar(&output, "out", "", "design path")
 	p.Flags().StringVar(&savedOrder, "saved-order", "", "import a historical family order (non-executable)")

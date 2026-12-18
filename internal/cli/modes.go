@@ -40,13 +40,13 @@ func registerModes(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		if smoke && format != "json" {
+		if smoke && format != jsonFormat {
 			return UsageError{fmt.Errorf("isolated smoke requires JSON provenance output")}
 		}
 		switch format {
-		case "json":
+		case jsonFormat:
 			return json.NewEncoder(c.OutOrStdout()).Encode(result)
-		case "csv", "metrics-csv":
+		case csvFormat, "metrics-csv":
 			header := []string{"scenario", "mode", "group", "kind", "parent", "weight", "threads", "cpu_max", "share_mean_pct", "share_sd_pct", "share_n", "expected_pct", "delta_pp", "relative_to_smp", "relative_to_smp_sd", "per_task_mean_pct", "per_task_sd_pct", "per_task_expected_pct", "iterations_per_s", "iterations_per_s_sd", "iterations_per_thread_s", "iterations_per_thread_s_sd"}
 			var records []any
 			if format == "metrics-csv" {
@@ -90,8 +90,8 @@ func registerModes(experiment *cobra.Command) {
 	}}
 	cmd.Flags().StringVar(&matrixPath, "matrix", "", "saved matrix JSONL")
 	cmd.Flags().StringVar(&metaPath, "meta", "", "saved matrix metadata JSON")
-	cmd.Flags().StringVar(&format, "format", "json", "json, csv or metrics-csv")
-	cmd.Flags().BoolVar(&synthetic, "synthetic", false, "declare synthetic input")
+	cmd.Flags().StringVar(&format, "format", jsonFormat, "json, csv or metrics-csv")
+	cmd.Flags().BoolVar(&synthetic, modeSynthetic, false, "declare synthetic input")
 	cmd.Flags().BoolVar(&smoke, "isolated-smoke", false, "analyze self-reported disposable guest smoke")
 	experiment.AddCommand(cmd)
 }

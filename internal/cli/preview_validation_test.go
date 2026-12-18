@@ -14,7 +14,7 @@ import (
 
 func TestLabCommandsRegisteredOnRoot(t *testing.T) {
 	root := New(io.Discard, io.Discard)
-	for _, path := range [][]string{{"cluster", "up"}, {"cluster", "down"}, {"cluster", "shutdown"}, {"cluster", "kubeconfig"}, {"snapshot", "restore"}, {"snapshot", "delete"}, {"snapshot", "prune"}, {"image", "build"}} {
+	for _, path := range [][]string{{commandCluster, "up"}, {commandCluster, "down"}, {commandCluster, "shutdown"}, {commandCluster, "kubeconfig"}, {commandSnapshot, "restore"}, {commandSnapshot, "delete"}, {commandSnapshot, pruneCommand}, {commandImage, "build"}} {
 		cmd, remaining, err := root.Find(path)
 		if err != nil || len(remaining) != 0 || cmd.Name() != path[len(path)-1] || cmd.RunE == nil {
 			t.Fatalf("route %v missing: %v", path, err)
@@ -34,12 +34,12 @@ func TestValidateEveryRegisteredPlan(t *testing.T) {
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			phase := "preview"
-			if id == "kube-sched/capacity" {
-				phase = "smoke"
+			if id == capacityCaseID {
+				phase = modeSmoke
 			}
 			var data []byte
 			var err error
-			if id == "cpu-limits/phase8" {
+			if id == phase8CaseID {
 				p, e := phase8.Compile([]phase8.Factor{{Name: "threads", Levels: []int{1, 2}}}, phase8.Config{Repetitions: 2, Seed: 17, BudgetCap: 8, SecondsPerTrial: 600, CPUMillicoresPerTrial: 500})
 				if e != nil {
 					t.Fatal(e)

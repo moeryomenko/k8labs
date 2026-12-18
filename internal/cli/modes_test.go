@@ -33,7 +33,7 @@ func TestModesAnalyzeCLIRequiresSyntheticAndExports(t *testing.T) {
 	invoke := func(extra ...string) (string, error) {
 		var out bytes.Buffer
 		c := New(&out, &bytes.Buffer{})
-		c.SetArgs(append([]string{"experiment", "modes-analyze", "--matrix", matrixPath, "--meta", metaPath}, extra...))
+		c.SetArgs(append([]string{commandExperiment, "modes-analyze", "--matrix", matrixPath, "--meta", metaPath}, extra...))
 		err := c.Execute()
 		return out.String(), err
 	}

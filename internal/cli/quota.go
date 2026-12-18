@@ -98,7 +98,7 @@ func registerQuota(experiment *cobra.Command) {
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"blocks": size.Blocks, "cells_per_block": 12, "executable": false})
 	}}
-	build.Flags().StringVar(&previewPath, "plan", "", "registered quota preview")
+	build.Flags().StringVar(&previewPath, planCommand, "", "registered quota preview")
 	build.Flags().StringVar(&sizePath, "sample-size", "", "separately frozen sample size")
 	build.Flags().StringVar(&outputPath, "out", "", "new frozen design path")
 	experiment.AddCommand(build)
@@ -129,7 +129,7 @@ func registerQuota(experiment *cobra.Command) {
 		if err = plan.ValidateQuotaBlock(q.Design, blockID, statuses); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"valid": true, "cells": len(statuses), "artifact_provenance_verified": false})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "cells": len(statuses), "artifact_provenance_verified": false})
 	}}
 	validate.Flags().StringVar(&designPath, "design", "", "frozen quota design")
 	validate.Flags().StringVar(&blockID, "block", "", "block ID")
@@ -206,7 +206,7 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		if validationErr != nil {
 			diagnostic = validationErr.Error()
 		}
-		record := map[string]any{"format": "k8labs.quota-admission/v1", "valid": validationErr == nil, "diagnostic": diagnostic, "block": block, "design_sha256": evidence.Hash(inputs[0]), "statuses": inputs[1], "quota": inputs[2], "bandwidth": inputs[3], "live_execution_qualified": false}
+		record := map[string]any{"format": "k8labs.quota-admission/v1", statusValid: validationErr == nil, "diagnostic": diagnostic, "block": block, "design_sha256": evidence.Hash(inputs[0]), "statuses": inputs[1], "quota": inputs[2], "bandwidth": inputs[3], fieldLiveExecutionQualified: false}
 		data, err := json.MarshalIndent(record, "", "  ")
 		if err != nil {
 			return err
@@ -217,7 +217,7 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		if validationErr != nil {
 			return validationErr
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"valid": true, "path": outputPath, "live_execution_qualified": false})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, pathKey: outputPath, fieldLiveExecutionQualified: false})
 	}}
 	cmd.Flags().StringVar(&designPath, "design", "", "frozen quota design")
 	cmd.Flags().StringVar(&block, "block", "", "block ID")

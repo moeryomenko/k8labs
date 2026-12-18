@@ -34,7 +34,7 @@ func registerReplay(experiment *cobra.Command) {
 		enc.SetIndent("", "  ")
 		return enc.Encode(r)
 	}}
-	replay.Flags().StringVar(&planPath, "plan", "", "design path")
+	replay.Flags().StringVar(&planPath, planCommand, "", "design path")
 	replay.Flags().StringVar(&fixturePath, "fixture", "", "synthetic observation path")
 
 	experiment.AddCommand(replay)
@@ -66,9 +66,9 @@ func registerReplay(experiment *cobra.Command) {
 		if err = evidence.WriteNewBytes(freezeOut, canonical); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "binding_sha256": digest, "path": freezeOut})
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, "binding_sha256": digest, pathKey: freezeOut})
 	}}
-	freeze.Flags().StringVar(&freezePlan, "plan", "", "smoke design")
+	freeze.Flags().StringVar(&freezePlan, planCommand, "", "smoke design")
 	freeze.Flags().StringVar(&freezeFixture, "fixture", "", "synthetic fixture")
 	freeze.Flags().StringVar(&freezeOut, "out", "", "synthetic binding path")
 	experiment.AddCommand(freeze)
