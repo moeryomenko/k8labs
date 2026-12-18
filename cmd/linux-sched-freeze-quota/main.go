@@ -16,9 +16,10 @@ import (
 	"strconv"
 	"strings"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
-	"sigs.k8s.io/yaml"
 )
 
 var workloads = []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}

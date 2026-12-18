@@ -13,10 +13,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
 	"go.yaml.in/yaml/v3"
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
+	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
 )
 
 func run(args []string, out io.Writer) error {

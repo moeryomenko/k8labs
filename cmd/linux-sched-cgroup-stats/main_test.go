@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
 )
 
 const before = "usage_usec 100\nuser_usec 75\nsystem_usec 25\nnr_periods 10\nnr_throttled 2\nthrottled_usec 40\n"

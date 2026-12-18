@@ -9,8 +9,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 const stock = "7.3.0-65.fc46"

@@ -11,10 +11,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"go.yaml.in/yaml/v3"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 var allowed = map[string]bool{"/sys/kernel/tracing": true, "/sys/kernel/btf": true, "/boot": true, "/lib/modules": true, "/usr/src/kernels": true, "/var/tmp/linux-sched": true, "/var/lib/linux-sched/fixtures": true, "/var/lib/linux-sched/bin": true, "/sys/fs/cgroup": true}

@@ -10,9 +10,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"go.yaml.in/yaml/v3"
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 func render(src, policy, limit string) (string, error) {

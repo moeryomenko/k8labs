@@ -14,8 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 func readSessions(path string) ([]map[string]any, error) {

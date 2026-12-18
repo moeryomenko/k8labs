@@ -10,8 +10,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 type artifact struct {
