@@ -23,7 +23,7 @@ func main() {
 		blob, err = firmware.SignatureList([][]byte{raw})
 	}
 	if err == nil {
-		err = os.WriteFile(*output, blob, 0644)
+		err = os.WriteFile(*output, blob, 0o600)
 	}
 	if err == nil {
 		fmt.Println("wrote", *output)
@@ -32,7 +32,7 @@ func main() {
 		var text string
 		text, err = firmware.Header([]firmware.NamedList{{Name: "K8LABS_PK_ESL", Blob: blob}, {Name: "K8LABS_KEK_ESL", Blob: blob}, {Name: "K8LABS_DB_ESL", Blob: blob}})
 		if err == nil {
-			err = os.WriteFile(*header, []byte(text), 0644)
+			err = os.WriteFile(*header, []byte(text), 0o600)
 		}
 		if err == nil {
 			fmt.Println("wrote", *header)
