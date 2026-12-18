@@ -203,14 +203,19 @@ tasks:
       for path in \
         "{{.CPU_LIMITS_DATA_ROOT}}/policies.json" \
         "{{.CPU_LIMITS_DATA_ROOT}}/sample-size.json" \
-        "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/blocks.csv"; do
+        "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/blocks.csv" \
+        "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/metrics.csv" \
+        "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/cgroups.csv"; do
         test -f "$path" || {
           echo "ERROR: analysis input is missing: $path" >&2
           exit 1
         }
       done
-      python3 "{{.CPU_LIMITS_ANALYSIS_DIR}}/analyze.py" \
-        --data-root "{{.CPU_LIMITS_DATA_ROOT}}" \
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits analyze \
+        --phase confirmatory \
+        --blocks "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/blocks.csv" \
+        --metrics "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/metrics.csv" \
+        --cgroups "{{.CPU_LIMITS_DATA_ROOT}}/confirmatory/cgroups.csv" \
         --output-dir "{{.CPU_LIMITS_DATA_ROOT}}/analysis"
 
   cpu-limits-plots:
