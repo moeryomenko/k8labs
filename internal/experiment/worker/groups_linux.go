@@ -378,7 +378,24 @@ func (g LinuxGroupFS) ReadConfig(ctx context.Context, name string) (tuning.Group
 	}
 	defer unix.Close(parent)
 	defer unix.Close(dir)
-	return configAt(dir)
+	config, err := configAt(dir)
+	if err != nil {
+		return tuning.GroupConfig{}, err
+	}
+	if err = g.Verify(ctx, g.Root, name); err != nil {
+		return tuning.GroupConfig{}, err
+	}
+	var opened, current unix.Stat_t
+	if err = unix.Fstat(dir, &opened); err != nil {
+		return tuning.GroupConfig{}, err
+	}
+	if err = unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return tuning.GroupConfig{}, err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return tuning.GroupConfig{}, errors.New("group changed during configuration read")
+	}
+	return config, nil
 }
 func (g LinuxGroupFS) WriteConfig(ctx context.Context, name string, before, after tuning.GroupConfig, key string) error {
 	if key == "" {

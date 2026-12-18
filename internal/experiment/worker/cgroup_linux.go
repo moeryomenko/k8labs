@@ -252,6 +252,44 @@ func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.
 	return counters, nil
 }
 
+// ReadConfig verifies the current owned controller values for a measured group.
+func (a CgroupAttacher) ReadConfig(ctx context.Context, group string) (tuning.GroupConfig, error) {
+	var zero tuning.GroupConfig
+	if err := a.check(ctx, group); err != nil {
+		return zero, err
+	}
+	root, dir, err := a.openGroup(ctx, group)
+	if err != nil {
+		return zero, err
+	}
+	defer unix.Close(root)
+	defer unix.Close(dir)
+	var opened, current unix.Stat_t
+	if err = unix.Fstat(dir, &opened); err != nil {
+		return zero, err
+	}
+	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return zero, err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return zero, errors.New("cgroup changed before readback")
+	}
+	value, err := configAt(dir)
+	if err != nil {
+		return zero, err
+	}
+	if err = a.check(ctx, group); err != nil {
+		return zero, err
+	}
+	if err = unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return zero, err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return zero, errors.New("cgroup changed during readback")
+	}
+	return value, nil
+}
+
 // GroupEmpty verifies cgroup.events reports no processes in the group or its descendants.
 func (a CgroupAttacher) GroupEmpty(ctx context.Context, group string) (bool, error) {
 	if err := a.check(ctx, group); err != nil {

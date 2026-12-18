@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -42,12 +43,16 @@ type MeasurementObserver interface {
 type CounterReader interface {
 	ReadCounters(context.Context, string) (tuning.CPUStat, error)
 }
+type ConfigReader interface {
+	ReadConfig(context.Context, string) (tuning.GroupConfig, error)
+}
 type BatchReport struct {
 	Rows          []map[string]any
 	Counters      tuning.CPUStat
 	GroupCounters map[string]tuning.CPUStat
 	Elapsed       time.Duration
 	System        map[string]any
+	Governor      *tuning.GovernorConfig
 }
 
 // Run prepares every command before effects, starts one owned cell once,
@@ -69,9 +74,16 @@ func (b Batch) RunMeasured(ctx context.Context, counters CounterReader) (BatchRe
 }
 
 func (b Batch) execute(ctx context.Context, counters CounterReader) (report BatchReport, err error) {
-	if !nilValue(b.Observer)&&nilValue(counters){return report,errors.New("observer requires measured counter window")}
+	if !nilValue(b.Observer) && nilValue(counters) {
+		return report, errors.New("observer requires measured counter window")
+	}
 	if nilValue(b.Backend) || len(b.Workloads) == 0 || len(b.Workloads) > 32 {
 		return report, errors.New("invalid workload batch")
+	}
+	if len(b.Cell.Configs) > 0 {
+		if _, ok := counters.(ConfigReader); !ok {
+			return report, errors.New("configured groups require readback")
+		}
 	}
 	first := b.Workloads[0]
 	if first.LoadBarrier == first.ProbeBarrier {
@@ -192,6 +204,49 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 			}
 			report.Elapsed = time.Since(start)
 			report.Counters = report.GroupCounters[b.Cell.Group]
+			if len(b.Cell.Configs) > 0 {
+				reader := counters.(ConfigReader)
+				for name, want := range b.Cell.Configs {
+					got, e := reader.ReadConfig(ctx, name)
+					if e != nil {
+						return e
+					}
+					if got != want {
+						return fmt.Errorf("group %s configuration drifted", name)
+					}
+				}
+			}
+			mode, e := b.Cell.Session.Env.Inspect(ctx, tuning.Resource{Kind: tuning.Mode})
+			if e != nil {
+				return e
+			}
+			if e = b.Cell.Session.Owner.Match(mode.Owner); e != nil || mode.BootID != b.Cell.Session.BootID {
+				return errors.New("mode identity drifted")
+			}
+			var actualMode string
+			if json.Unmarshal(mode.Value, &actualMode) != nil || actualMode != b.Cell.Mode {
+				return errors.New("mode drifted during measurement")
+			}
+			if b.Cell.Governor != nil || b.Cell.RequireGovernorUnloaded {
+				obs, e := b.Cell.Session.Env.Inspect(ctx, tuning.Resource{Kind: tuning.Governor})
+				if e != nil {
+					return e
+				}
+				if e = b.Cell.Session.Owner.Match(obs.Owner); e != nil || obs.BootID != b.Cell.Session.BootID {
+					return errors.New("governor identity drifted")
+				}
+				var current tuning.GovernorConfig
+				if json.Unmarshal(obs.Value, &current) != nil {
+					return errors.New("invalid governor observation")
+				}
+				if b.Cell.RequireGovernorUnloaded && current.Loaded {
+					return errors.New("governor loaded during measurement")
+				}
+				if b.Cell.Governor != nil && current != *b.Cell.Governor {
+					return errors.New("governor drifted during measurement")
+				}
+				report.Governor = &current
+			}
 		}
 		if observerStarted {
 			system, e := b.Observer.Stop(ctx)

@@ -85,6 +85,43 @@ func (g *fakeGovernor) Switch(_ context.Context, b, a tuning.GovernorConfig, key
 	return nil
 }
 
+type fakeModule struct {
+	state tuning.GovernorConfig
+	ops   []string
+}
+
+func (f *fakeModule) Read(context.Context) (tuning.GovernorConfig, error) { return f.state, nil }
+func (f *fakeModule) Load(_ context.Context, v tuning.GovernorConfig, key string) error {
+	f.ops = append(f.ops, key)
+	f.state = v
+	return nil
+}
+func (f *fakeModule) Unload(_ context.Context, key string) error {
+	f.ops = append(f.ops, key)
+	f.state = tuning.GovernorConfig{}
+	return nil
+}
+func TestScopedGovernorTransition(t *testing.T) {
+	before := tuning.GovernorConfig{Loaded: true, IntervalMS: 2000, High: 500, Low: 100}
+	after := tuning.GovernorConfig{Loaded: true, IntervalMS: 1000, High: 600, Low: 200}
+	m := &fakeModule{state: before}
+	g := ScopedGovernorDriver{Module: m, Verify: func(context.Context) error { return nil }}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := g.Switch(ctx, before, after, "op"); err != nil {
+		t.Fatal(err)
+	}
+	if m.state != after || !reflect.DeepEqual(m.ops, []string{"op/unload", "op/load"}) {
+		t.Fatal(m)
+	}
+	if err := g.Switch(ctx, before, after, "wrong"); err == nil {
+		t.Fatal("stale before-image accepted")
+	}
+	if err := g.Switch(ctx, after, before, "restore"); err != nil || m.state != before {
+		t.Fatal(m, err)
+	}
+}
+
 func TestNestedGroupsGovernorAndCanceledRecovery(t *testing.T) {
 	c, base := fixture(t)
 	tree := &treeFixture{parents: map[string]string{"child": "owned"}, groups: map[string]tuning.GroupConfig{}}

@@ -88,6 +88,8 @@ func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error)
 		return result, err
 	}
 	defer unix.Close(fd)
+	var opened,current unix.Stat_t
+	if err=unix.Fstat(fd,&opened);err!=nil{return result,err};if err=unix.Lstat(s.Root,&current);err!=nil{return result,err};if opened.Dev!=current.Dev||opened.Ino!=current.Ino{return result,errors.New("system root changed")}
 	stat, err := systemRead(fd, s.StatPath, 1<<20)
 	if err != nil {
 		return result, err
@@ -119,5 +121,6 @@ func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error)
 	if err = s.check(ctx); err != nil {
 		return result, err
 	}
+	if err=unix.Lstat(s.Root,&current);err!=nil{return result,err};if opened.Dev!=current.Dev||opened.Ino!=current.Ino{return result,errors.New("system root changed during read")}
 	return result, nil
 }

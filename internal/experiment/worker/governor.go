@@ -17,6 +17,106 @@ type GovernorDriver interface {
 	Switch(context.Context, tuning.GovernorConfig, tuning.GovernorConfig, string) error
 }
 
+// GovernorModule is a narrowly scoped module adapter. Implementations must
+// not operate on a module other than the owned guest's steal governor.
+type GovernorModule interface {
+	Read(context.Context) (tuning.GovernorConfig, error)
+	Load(context.Context, tuning.GovernorConfig, string) error
+	Unload(context.Context, string) error
+}
+
+// ScopedGovernorDriver performs a checked transition through injected module
+// operations. A partial failure is intentionally left for journal recovery;
+// the journal remains dirty if the intermediate state cannot be verified.
+type ScopedGovernorDriver struct {
+	Module GovernorModule
+	Verify func(context.Context) error
+}
+
+func (g ScopedGovernorDriver) Read(ctx context.Context) (tuning.GovernorConfig, error) {
+	var zero tuning.GovernorConfig
+	if nilValue(g.Module) || g.Verify == nil {
+		return zero, errors.New("missing governor module scope")
+	}
+	if err := g.Verify(ctx); err != nil {
+		return zero, err
+	}
+	value, err := g.Module.Read(ctx)
+	if err != nil {
+		return zero, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return zero, err
+	}
+	if err = tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
+		return zero, err
+	}
+	if !value.Loaded && (value.IntervalMS != 0 || value.High != 0 || value.Low != 0) {
+		return zero, errors.New("unloaded governor has parameters")
+	}
+	if err = g.Verify(ctx); err != nil {
+		return zero, err
+	}
+	return value, nil
+}
+func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.GovernorConfig, key string) error {
+	if key == "" {
+		return errors.New("missing governor operation key")
+	}
+	raw, err := json.Marshal(after)
+	if err != nil {
+		return err
+	}
+	if err = tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
+		return err
+	}
+	if !after.Loaded && (after.IntervalMS != 0 || after.High != 0 || after.Low != 0) {
+		return errors.New("unloaded governor has parameters")
+	}
+	current, err := g.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if current != before {
+		return errors.New("governor before-image changed")
+	}
+	if current == after {
+		return nil
+	}
+	if current.Loaded {
+		if err = g.Verify(ctx); err != nil {
+			return err
+		}
+		if err = g.Module.Unload(ctx, key+"/unload"); err != nil {
+			return err
+		}
+		current, err = g.Read(ctx)
+		if err != nil {
+			return err
+		}
+		if current.Loaded {
+			return errors.New("governor unload not observed")
+		}
+	}
+	if after.Loaded {
+		if err = g.Verify(ctx); err != nil {
+			return err
+		}
+		if err = g.Module.Load(ctx, after, key+"/load"); err != nil {
+			return err
+		}
+	}
+	current, err = g.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if current != after {
+		return errors.New("governor transition not observed")
+	}
+	return nil
+}
+
 type GovernorEnvironment struct {
 	Base     tuning.Environment
 	Driver   GovernorDriver
