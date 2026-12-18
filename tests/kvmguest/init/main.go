@@ -56,7 +56,7 @@ func callCgroup(r guest.Request, cgroupFD int) (guest.Response, error) {
 	if e = cmd.Run(); e != nil {
 		return response, fmt.Errorf("helper: %w: %s", e, stderr.String())
 	}
-	if e = json.Unmarshal(stdout.Bytes(), &response); e != nil {
+	if e := json.Unmarshal(stdout.Bytes(), &response); e != nil {
 		return response, e
 	}
 	if response.Identity != r.Identity || response.Version != guest.Version {
@@ -77,7 +77,7 @@ func state(r guest.Request, method guest.Method, want string) {
 func attemptDir(id guest.Identity) string {
 	b, _ := json.Marshal(id)
 	h := sha256.Sum256(b)
-	return filepath.Join("/state", hex.EncodeToString(h[:]))
+	return filepath.Join(string(filepath.Separator), "state", hex.EncodeToString(h[:]))
 }
 func waitFor(path string, duration time.Duration) {
 	until := time.Now().Add(duration)
@@ -164,6 +164,7 @@ func cgroupCheck(newReq func(string, int64, time.Duration) guest.Request) {
 	if strings.TrimSpace(string(procs)) != "" {
 		fail("cgroup retains processes: %s", procs)
 	}
+	// #nosec G703 -- maxPath is the fixed guest qualification cgroup control.
 	must(os.WriteFile(maxPath, original, 0))
 	got, e = os.ReadFile(maxPath)
 	must(e)
@@ -207,11 +208,13 @@ func schedulerCheck() {
 	if !known[active] || alternate == "" {
 		fail("unknown sched mode format %q", data)
 	}
+	// #nosec G703 -- path is the fixed guest scheduler debugfs control.
 	if e = os.WriteFile(path, []byte(alternate+"\n"), 0); e != nil {
 		fail("switch sched mode: %v", e)
 	}
 	switched, e := os.ReadFile(path)
 	good := e == nil && strings.Contains(string(switched), "("+alternate+")")
+	// #nosec G703 -- path is the fixed guest scheduler debugfs control.
 	restoreErr := os.WriteFile(path, []byte(active+"\n"), 0)
 	restored, readErr := os.ReadFile(path)
 	if !good || restoreErr != nil || readErr != nil || !strings.Contains(string(restored), "("+active+")") {
@@ -273,6 +276,7 @@ func main() {
 	sum := sha256.Sum256(binary)
 	digest := hex.EncodeToString(sum[:])
 	config := fmt.Sprintf(`{"state_root":"/state","cpu_binary":"/cpu_burn","cpu_sha256":%q}`, digest)
+	// #nosec G703 -- The guest configuration output path is fixed in the initramfs.
 	must(os.WriteFile("/etc/k8labs/guest.json", []byte(config), 0o600))
 	newReq := func(id string, duration int64, expiry time.Duration) guest.Request {
 		return guest.Request{Version: guest.Version, Method: guest.Prepare, Identity: guest.Identity{RunID: "kvm", AttemptID: id, OperationID: fieldCpu, BootID: boot}, Deadline: time.Now().Add(20 * time.Second), Operation: "cpu-burn", CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}}, Expires: time.Now().Add(expiry)}}

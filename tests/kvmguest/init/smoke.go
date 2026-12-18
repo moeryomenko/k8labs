@@ -22,7 +22,7 @@ import (
 )
 
 type smokeGroup struct {
-	spec   kernel.Group
+	spec   *kernel.Group
 	path   string
 	before tuning.CPUStat
 	cmd    *exec.Cmd
@@ -63,6 +63,7 @@ func modesSmoke(boot string) (result error) {
 		return fmt.Errorf("unknown original mode")
 	}
 	defer func() {
+		// #nosec G703 -- path is the fixed guest scheduler debugfs control.
 		e := os.WriteFile(path, []byte(baseline+"\n"), 0)
 		value, readErr := os.ReadFile(path)
 		if e != nil || readErr != nil || !strings.Contains(string(value), "("+baseline+")") {
@@ -82,7 +83,7 @@ func modesSmoke(boot string) (result error) {
 		}
 	}
 	if !enabled {
-		if err = os.WriteFile(control, []byte("+cpu"), 0); err != nil {
+		if err := os.WriteFile(control, []byte("+cpu"), 0); err != nil {
 			return err
 		}
 		defer func() {
@@ -92,7 +93,7 @@ func modesSmoke(boot string) (result error) {
 		}()
 	}
 	parent := filepath.Join(root, "k8labs-smoke")
-	if err = os.Mkdir(parent, 0755); err != nil {
+	if err := os.Mkdir(parent, 0o755); err != nil {
 		return err
 	}
 	defer func() {
@@ -100,7 +101,7 @@ func modesSmoke(boot string) (result error) {
 			result = e
 		}
 	}()
-	if err = os.WriteFile(filepath.Join(parent, "cgroup.subtree_control"), []byte("+cpu"), 0); err != nil {
+	if err := os.WriteFile(filepath.Join(parent, "cgroup.subtree_control"), []byte("+cpu"), 0); err != nil {
 		return err
 	}
 	digests := map[string][32]byte{}
@@ -165,7 +166,8 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		}
 	}()
 	paths := map[string]string{}
-	for _, spec := range cell.Groups {
+	for i := range cell.Groups {
+		spec := &cell.Groups[i]
 		groupPath := filepath.Join(parent, spec.Name)
 		if spec.Parent != "" {
 			p, ok := paths[spec.Parent]
@@ -174,22 +176,22 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 			}
 			groupPath = filepath.Join(p, spec.Name)
 		}
-		if err = os.Mkdir(groupPath, 0755); err != nil {
+		if err := os.Mkdir(groupPath, 0o755); err != nil {
 			return err
 		}
 		g := &smokeGroup{spec: spec, path: groupPath, fd: -1}
 		groups = append(groups, g)
 		paths[spec.Name] = groupPath
-		if err = os.WriteFile(filepath.Join(groupPath, "cpu.weight"), []byte(fmt.Sprint(spec.Weight)), 0); err != nil {
+		if err := os.WriteFile(filepath.Join(groupPath, "cpu.weight"), []byte(fmt.Sprint(spec.Weight)), 0); err != nil {
 			return err
 		}
 		if spec.CPUMax != "" {
-			if err = os.WriteFile(filepath.Join(groupPath, "cpu.max"), []byte(spec.CPUMax), 0); err != nil {
+			if err := os.WriteFile(filepath.Join(groupPath, "cpu.max"), []byte(spec.CPUMax), 0); err != nil {
 				return err
 			}
 		}
 		if spec.Subtree {
-			if err = os.WriteFile(filepath.Join(groupPath, "cgroup.subtree_control"), []byte("+cpu"), 0); err != nil {
+			if err := os.WriteFile(filepath.Join(groupPath, "cgroup.subtree_control"), []byte("+cpu"), 0); err != nil {
 				return err
 			}
 		}
@@ -197,11 +199,11 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		if e != nil || strings.TrimSpace(string(weight)) != fmt.Sprint(spec.Weight) {
 			return fmt.Errorf("weight readback")
 		}
-		max, e := os.ReadFile(filepath.Join(groupPath, "cpu.max"))
+		maxValue, e := os.ReadFile(filepath.Join(groupPath, "cpu.max"))
 		if e != nil {
 			return e
 		}
-		if spec.CPUMax != "" && strings.TrimSpace(string(max)) != spec.CPUMax {
+		if spec.CPUMax != "" && strings.TrimSpace(string(maxValue)) != spec.CPUMax {
 			return fmt.Errorf("quota readback")
 		}
 		g.before, e = readSmokeStat(groupPath)
@@ -220,8 +222,10 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		var cmd *exec.Cmd
 		switch g.spec.Workload {
 		case fieldCpu:
+			// #nosec G204 -- The executable is fixed and its arguments come from the frozen guest plan.
 			cmd = exec.CommandContext(ctx, "/cpu_burn", "--threads", fmt.Sprint(g.spec.Threads), "--duration", "1", "--wait-file", barrier, "--output", g.output)
 		case "latency":
+			// #nosec G204 -- The executable is fixed and its arguments come from the frozen guest plan.
 			cmd = exec.CommandContext(ctx, "/wakeup_latency", "--duration", "1", "--interval-us", "1000", "--wait-file", barrier, "--output", g.output)
 		default:
 			return fmt.Errorf("unsupported workload")
@@ -232,18 +236,18 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		}
 		g.fd = fd
 		cmd.SysProcAttr = &syscall.SysProcAttr{UseCgroupFD: true, CgroupFD: fd}
-		if e = cmd.Start(); e != nil {
+		if e := cmd.Start(); e != nil {
 			return e
 		}
 		g.cmd = cmd
 	}
 	time.Sleep(500 * time.Millisecond)
-	if err = os.WriteFile(barrier, []byte("start"), 0600); err != nil {
+	if err := os.WriteFile(barrier, []byte("start"), 0o600); err != nil {
 		return err
 	}
 	for _, g := range groups {
 		if g.cmd != nil {
-			if err = g.cmd.Wait(); err != nil {
+			if err := g.cmd.Wait(); err != nil {
 				return err
 			}
 		}
@@ -257,7 +261,7 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		if e != nil {
 			return e
 		}
-		max, e := os.ReadFile(filepath.Join(g.path, "cpu.max"))
+		cpuMax, e := os.ReadFile(filepath.Join(g.path, "cpu.max"))
 		if e != nil {
 			return e
 		}
@@ -265,7 +269,7 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		if e != nil {
 			return e
 		}
-		row := map[string]any{"run_id": "disposable-modes-smoke", "boot_id": boot, "cell_id": cell.ID, "smoke": true, "mode": cell.Arm, "scenario": cell.Scenario, "rep": 1, "group": g.spec.Name, "kind": g.spec.Kind, "parent": g.spec.Parent, "weight": g.spec.Weight, "threads": g.spec.Threads, "cpu_max": strings.TrimSpace(string(max)), "cpu_weight_read": strings.TrimSpace(string(weight)), "cpus": 2, "elapsed_s": 1.0, "usage_usec": delta["usage_usec"], "user_usec": delta["user_usec"], "system_usec": delta["system_usec"], "nr_periods": delta["nr_periods"], "nr_throttled": delta["nr_throttled"], "throttled_usec": delta["throttled_usec"]}
+		row := map[string]any{"run_id": "disposable-modes-smoke", "boot_id": boot, "cell_id": cell.ID, "smoke": true, "mode": cell.Arm, "scenario": cell.Scenario, "rep": 1, "group": g.spec.Name, "kind": g.spec.Kind, "parent": g.spec.Parent, "weight": g.spec.Weight, "threads": g.spec.Threads, "cpu_max": strings.TrimSpace(string(cpuMax)), "cpu_weight_read": strings.TrimSpace(string(weight)), "cpus": 2, "elapsed_s": 1.0, "usage_usec": delta["usage_usec"], "user_usec": delta["user_usec"], "system_usec": delta["system_usec"], "nr_periods": delta["nr_periods"], "nr_throttled": delta["nr_throttled"], "throttled_usec": delta["throttled_usec"]}
 		if g.output != "" {
 			b, e := os.ReadFile(g.output)
 			if e != nil {

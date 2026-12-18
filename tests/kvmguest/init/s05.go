@@ -28,6 +28,7 @@ type s05Process struct {
 }
 
 func startS05(name string) (*s05Process, error) {
+	// #nosec G204 -- The executable is fixed and name is selected by the two internal callers.
 	cmd := exec.Command("/cpu_burn", "--threads", "1", "--duration", "30", "--wait-file", "/state/s05-barrier", "--output", "/state/"+name+".json")
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -113,7 +114,7 @@ func (e *s05Env) Write(ctx context.Context, r tuning.Resource, before, after jso
 		return errors.New("affinity changed")
 	}
 	var value string
-	if err = json.Unmarshal(after, &value); err != nil {
+	if err := json.Unmarshal(after, &value); err != nil {
 		return err
 	}
 	var set unix.CPUSet
@@ -159,7 +160,7 @@ func runS05(boot string) error {
 		defer cancel()
 		_ = pressure.stop(c)
 	}()
-	if err = os.WriteFile("/state/s05-barrier", []byte("start"), 0600); err != nil {
+	if err := os.WriteFile("/state/s05-barrier", []byte("start"), 0o600); err != nil {
 		return err
 	}
 	owner := ownership.Identity{Installation: "disposable-kvm", Network: noneLabel, ClusterUID: "local", OwnerUID: "guest", Generation: 1}
@@ -170,17 +171,17 @@ func runS05(boot string) error {
 	if err != nil || string(baseline.Value) != `"0,1"` {
 		return fmt.Errorf("unexpected affinity baseline %s: %w", baseline.Value, err)
 	}
-	if err = session.Apply(leaseCtx, "first-block", resource, json.RawMessage(`"0"`)); err != nil {
+	if err := session.Apply(leaseCtx, "first-block", resource, json.RawMessage(`"0"`)); err != nil {
 		return err
 	}
 	observed, err := env.Inspect(leaseCtx, resource)
 	if err != nil {
 		return err
 	}
-	if err = env.Write(leaseCtx, resource, observed.Value, json.RawMessage(`"1"`), "test-drift"); err != nil {
+	if err := env.Write(leaseCtx, resource, observed.Value, json.RawMessage(`"1"`), "test-drift"); err != nil {
 		return err
 	}
-	if err = syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 		return err
 	}
 	select {
@@ -207,20 +208,20 @@ func runS05(boot string) error {
 	if err != nil {
 		return err
 	}
-	if err = env.Write(clean, resource, observed.Value, json.RawMessage(`"0"`), "resolve-drift"); err != nil {
+	if err := env.Write(clean, resource, observed.Value, json.RawMessage(`"0"`), "resolve-drift"); err != nil {
 		return err
 	}
-	if err = session.Restore(clean); err != nil {
+	if err := session.Restore(clean); err != nil {
 		return err
 	}
 	observed, err = env.Inspect(clean, resource)
 	if err != nil || string(observed.Value) != string(baseline.Value) {
 		return errors.New("affinity restoration not verified")
 	}
-	if err = session.Apply(clean, "second-block", resource, json.RawMessage(`"0"`)); err != nil {
+	if err := session.Apply(clean, "second-block", resource, json.RawMessage(`"0"`)); err != nil {
 		return err
 	}
-	if err = session.Restore(clean); err != nil {
+	if err := session.Restore(clean); err != nil {
 		return err
 	}
 	observed, err = env.Inspect(clean, resource)
@@ -231,7 +232,7 @@ func runS05(boot string) error {
 	if err != nil || dirty {
 		return errors.New("journal remains dirty")
 	}
-	if err = target.stop(clean); err != nil {
+	if err := target.stop(clean); err != nil {
 		return err
 	}
 	return nil

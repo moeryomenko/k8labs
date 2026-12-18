@@ -66,7 +66,7 @@ func (e s04Env) Write(ctx context.Context, r tuning.Resource, before, after json
 		return errors.New("cgroup precondition changed")
 	}
 	var desired string
-	if err = json.Unmarshal(after, &desired); err != nil {
+	if err := json.Unmarshal(after, &desired); err != nil {
 		return err
 	}
 	switch desired {
@@ -122,15 +122,15 @@ func runS04(boot, trigger string) error {
 	}}
 	env := s04Env{files: files, root: groups, owner: owner, boot: boot}
 	s := tuning.Session{Store: ownership.Store{Path: "/state/" + trigger + "-journal.json"}, Env: env, Owner: owner, BootID: boot}
-	if err = s.Apply(bounded, "mode", tuning.Resource{Kind: tuning.Mode}, json.RawMessage(`"smp"`)); err != nil {
+	if err := s.Apply(bounded, "mode", tuning.Resource{Kind: tuning.Mode}, json.RawMessage(`"smp"`)); err != nil {
 		return err
 	}
-	if err = s.Apply(bounded, "group", tuning.Resource{Kind: tuning.Cgroup, Name: ownedGroup}, json.RawMessage(`"present"`)); err != nil {
+	if err := s.Apply(bounded, "group", tuning.Resource{Kind: tuning.Cgroup, Name: ownedGroup}, json.RawMessage(`"present"`)); err != nil {
 		return err
 	}
 	switch trigger {
 	case s04Label:
-		if err = syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 			return err
 		}
 		select {
@@ -150,14 +150,15 @@ func runS04(boot, trigger string) error {
 	}
 	cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
-	if err = s.Restore(cleanup); err != nil {
+	if err := s.Restore(cleanup); err != nil {
 		return err
 	}
 	records, dirty, err := s.Store.Read()
 	if err != nil || dirty || len(records) != 2 {
 		return fmt.Errorf("journal recovery: %w", err)
 	}
-	for _, r := range records {
+	for i := range records {
+		r := &records[i]
 		if r.Cleanup != "verified" {
 			return errors.New("cleanup not verified")
 		}
@@ -184,6 +185,7 @@ func s04Check(boot string) {
 	}
 	must(os.WriteFile(path, []byte("tasks\n"), 0))
 	defer func() {
+		// #nosec G703 -- path is the fixed guest scheduler debugfs control.
 		if err := os.WriteFile(path, []byte(original+"\n"), 0); err != nil {
 			fail("S04 final restore: %v", err)
 		}
@@ -198,6 +200,7 @@ func s04Check(boot string) {
 	must(e)
 	for _, kind := range []string{s04Label, "g04"} {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		// #nosec G204 -- initPath is fixed and kind comes from the fixed child-mode list.
 		cmd := exec.CommandContext(ctx, initPath, "--"+kind, boot)
 		output, e := cmd.CombinedOutput()
 		cancel()

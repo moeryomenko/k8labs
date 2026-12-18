@@ -13,6 +13,10 @@ func guardGuest() error {
 	if os.Getpid() != 1 && (!child || os.Getppid() != 1) {
 		return errors.New("not guest PID 1 or its test child")
 	}
+	return requireGuestInit()
+}
+
+func requireGuestInit() error {
 	if len(os.Args) == 0 || os.Args[0] != initPath {
 		return errors.New("unexpected executable")
 	}

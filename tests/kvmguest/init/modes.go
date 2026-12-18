@@ -36,6 +36,7 @@ func fiveModes() (result error) {
 		return fmt.Errorf("unknown original mode")
 	}
 	defer func() {
+		// #nosec G703 -- modePath is the fixed guest scheduler debugfs control.
 		err := os.WriteFile(modePath, []byte(baseline+"\n"), 0)
 		value, e := os.ReadFile(modePath)
 		if err != nil || e != nil || !strings.Contains(string(value), "("+baseline+")") {
@@ -55,7 +56,7 @@ func fiveModes() (result error) {
 		}
 	}
 	if !enabled {
-		if err = os.WriteFile(control, []byte("+cpu"), 0); err != nil {
+		if err := os.WriteFile(control, []byte("+cpu"), 0); err != nil {
 			return err
 		}
 		defer func() {
@@ -66,7 +67,7 @@ func fiveModes() (result error) {
 	}
 	dir := filepath.Join(root, "k8labs-modes-owned")
 	other := filepath.Join(root, "k8labs-modes-unrelated")
-	if err = os.Mkdir(dir, 0755); err != nil {
+	if err := os.Mkdir(dir, 0o755); err != nil {
 		return err
 	}
 	defer func() {
@@ -74,7 +75,7 @@ func fiveModes() (result error) {
 			result = e
 		}
 	}()
-	if err = os.Mkdir(other, 0755); err != nil {
+	if err := os.Mkdir(other, 0o755); err != nil {
 		return err
 	}
 	defer func() {
@@ -90,10 +91,10 @@ func fiveModes() (result error) {
 	if err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(dir, "cpu.max"), []byte("100000 100000"), 0); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "cpu.max"), []byte("100000 100000"), 0); err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(dir, "cpu.weight"), []byte("200"), 0); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "cpu.weight"), []byte("200"), 0); err != nil {
 		return err
 	}
 	workload, err := os.ReadFile("/cpu_burn")
@@ -107,15 +108,15 @@ func fiveModes() (result error) {
 	}
 	defer func() { _ = unix.Close(fd) }()
 	for _, mode := range []string{"up", smpLabel, modeConcur, maxLabel, tasksLabel} {
-		if err = os.WriteFile(modePath, []byte(mode+"\n"), 0); err != nil {
+		if err := os.WriteFile(modePath, []byte(mode+"\n"), 0); err != nil {
 			return err
 		}
 		active, e := os.ReadFile(modePath)
 		if e != nil || !strings.Contains(string(active), "("+mode+")") {
 			return fmt.Errorf("mode %s readback failed", mode)
 		}
-		max, e := os.ReadFile(filepath.Join(dir, "cpu.max"))
-		if e != nil || strings.TrimSpace(string(max)) != "100000 100000" {
+		maxValue, e := os.ReadFile(filepath.Join(dir, "cpu.max"))
+		if e != nil || strings.TrimSpace(string(maxValue)) != "100000 100000" {
 			return fmt.Errorf("quota readback failed")
 		}
 		weight, e := os.ReadFile(filepath.Join(dir, "cpu.weight"))
