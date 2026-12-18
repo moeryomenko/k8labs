@@ -94,3 +94,22 @@ func TestProbeRecordsArgumentsAndFailure(t *testing.T) {
 		t.Fatalf("bad probe: %s", raw)
 	}
 }
+
+func TestWriteJSONRejectsSymlinkEscape(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	if err := os.Symlink(outside, filepath.Join(dir, "run.json")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := writeJSON(root, "run.json", map[string]string{"status": "complete"}); err == nil {
+		t.Fatal("followed symlink outside bundle")
+	}
+	if _, err := os.Stat(outside); !os.IsNotExist(err) {
+		t.Fatalf("outside file was created: %v", err)
+	}
+}

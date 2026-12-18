@@ -49,19 +49,19 @@ func (t *tail) Write(b []byte) (int, error) {
 	}
 	return n, nil
 }
-func writeJSON(path string, v any) error {
+func writeJSON(root *os.Root, path string, v any) error {
 	b, e := json.MarshalIndent(v, "", "  ")
 	if e != nil {
 		return e
 	}
-	return os.WriteFile(path, append(b, '\n'), 0600)
+	return root.WriteFile(path, append(b, '\n'), 0o600)
 }
 func run(root, id, lock string, probe bool) error {
 	raw, e := os.ReadFile(lock)
 	if e != nil {
 		return e
 	}
-	if e = lockfile.Validate(raw); e != nil {
+	if e := lockfile.Validate(raw); e != nil {
 		return e
 	}
 	canonical, e := lockfile.Canonical(raw)
@@ -83,21 +83,32 @@ func run(root, id, lock string, probe bool) error {
 		return fmt.Errorf("invalid run id")
 	}
 	dir := filepath.Join(root, id)
-	if e = os.MkdirAll(root, 0700); e != nil {
+	if e := os.MkdirAll(root, 0o700); e != nil {
 		return e
 	}
-	if e = os.Mkdir(dir, 0700); e != nil {
+	base, e := os.OpenRoot(root)
+	if e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(dir, "lock.yaml"), canonical, 0600); e != nil {
+	defer func() { _ = base.Close() }()
+	if e := base.Mkdir(id, 0o700); e != nil {
 		return e
 	}
-	if e = writeJSON(filepath.Join(dir, "environment.json"), redacted(os.Environ())); e != nil {
+	bundle, e := base.OpenRoot(id)
+	if e != nil {
+		return e
+	}
+	defer func() { _ = bundle.Close() }()
+	if e := bundle.WriteFile("lock.yaml", canonical, 0o600); e != nil {
+		return e
+	}
+	if e := writeJSON(bundle, "environment.json", redacted(os.Environ())); e != nil {
 		return e
 	}
 	record := map[string]any{"schema_version": 1, "run_id": id, "lock_sha256": digest, "offline": os.Getenv("OFFLINE") == "1", "started_at": now(), "commands": []any{}, "probes": []any{}, "status": "created"}
 	if probe {
 		argv := []string{"go", "run", "./cmd/lock", "--lock", lock}
+		// #nosec G204 -- The probe is fixed to go run cmd/lock; lock is a caller-selected argument.
 		cmd := exec.Command(argv[0], argv[1:]...)
 		var stdout, stderr tail
 		cmd.Stdout = &stdout
@@ -120,7 +131,7 @@ func run(root, id, lock string, probe bool) error {
 	}
 	record["status"] = "complete"
 	record["finished_at"] = now()
-	if e = writeJSON(filepath.Join(dir, "run.json"), record); e != nil {
+	if e := writeJSON(bundle, "run.json", record); e != nil {
 		return e
 	}
 	_, e = fmt.Println(dir)
