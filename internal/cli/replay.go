@@ -1,0 +1,74 @@
+// Package cli implements the offline experiment command surface.
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/binding"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/placement"
+	"github.com/spf13/cobra"
+)
+
+func registerReplay(experiment *cobra.Command) {
+	var planPath, fixturePath string
+	replay := &cobra.Command{Use: "replay", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if planPath == "" || fixturePath == "" {
+			return UsageError{fmt.Errorf("--plan and --fixture are required")}
+		}
+		if e := validatePlan(planPath); e != nil {
+			return e
+		}
+		f, e := os.ReadFile(fixturePath)
+		if e != nil {
+			return e
+		}
+		r, e := placement.Replay(c.Context(), f)
+		if e != nil {
+			return e
+		}
+		enc := json.NewEncoder(c.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(r)
+	}}
+	replay.Flags().StringVar(&planPath, "plan", "", "design path")
+	replay.Flags().StringVar(&fixturePath, "fixture", "", "synthetic observation path")
+
+	experiment.AddCommand(replay)
+	var freezePlan, freezeFixture, freezeOut string
+	freeze := &cobra.Command{Use: "freeze", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if freezePlan == "" || freezeFixture == "" || freezeOut == "" {
+			return UsageError{fmt.Errorf("--plan, --fixture and --out are required")}
+		}
+		if err := validatePlan(freezePlan); err != nil {
+			return err
+		}
+		planBytes, err := os.ReadFile(freezePlan)
+		if err != nil {
+			return err
+		}
+		fixtureBytes, err := os.ReadFile(freezeFixture)
+		if err != nil {
+			return err
+		}
+		sim, err := placement.PrepareSimulation(fixtureBytes)
+		if err != nil {
+			return err
+		}
+		b := binding.Simulated(evidence.Hash(planBytes), evidence.Hash(fixtureBytes), sim.Workers)
+		canonical, digest, err := binding.Freeze(b)
+		if err != nil {
+			return err
+		}
+		if err = evidence.WriteNewBytes(freezeOut, canonical); err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "binding_sha256": digest, "path": freezeOut})
+	}}
+	freeze.Flags().StringVar(&freezePlan, "plan", "", "smoke design")
+	freeze.Flags().StringVar(&freezeFixture, "fixture", "", "synthetic fixture")
+	freeze.Flags().StringVar(&freezeOut, "out", "", "synthetic binding path")
+	experiment.AddCommand(freeze)
+}

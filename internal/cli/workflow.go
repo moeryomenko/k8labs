@@ -1,0 +1,168 @@
+// Package cli implements the offline experiment command surface.
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/analysis"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/plot"
+	"github.com/moeryomenko/k8labs/internal/experiment/run"
+	"github.com/spf13/cobra"
+)
+
+func registerWorkflow(experiment *cobra.Command) {
+	var factorialSuite, factorialFixture, factorialOut string
+	factorial := &cobra.Command{Use: "synthetic-factorial", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if factorialSuite == "" || factorialFixture == "" || factorialOut == "" {
+			return UsageError{fmt.Errorf("--suite, --fixture and --out are required")}
+		}
+		path, err := run.AnalyzeSyntheticFactorial(c.Context(), factorialSuite, factorialFixture, factorialOut)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "path": path})
+	}}
+	factorial.Flags().StringVar(&factorialSuite, "suite", "", "compiled suite")
+	factorial.Flags().StringVar(&factorialFixture, "fixture", "", "synthetic factorial observations")
+	factorial.Flags().StringVar(&factorialOut, "out", "", "output root")
+	experiment.AddCommand(factorial)
+	var runSuite, runPlan, runFixture, runOut, runPolicies, runSizing string
+	var runSimulation bool
+	runCmd := &cobra.Command{Use: "run", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if runPolicies != "" || runSizing != "" {
+			if runSimulation {
+				return UsageError{fmt.Errorf("CPU freeze flags do not apply to placement simulation")}
+			}
+			if runPolicies == "" || runSizing == "" {
+				return UsageError{fmt.Errorf("both CPU freeze inputs are required")}
+			}
+			if err := checkCPUFreezeInputs(runPolicies, runSizing); err != nil {
+				return err
+			}
+		}
+		if !runSimulation {
+			return fmt.Errorf("live execution is not qualified")
+		}
+		if runSuite == "" || runPlan == "" || runFixture == "" || runOut == "" {
+			return UsageError{fmt.Errorf("--suite, --plan, --fixture and --out are required")}
+		}
+		if err := validatePlan(runPlan); err != nil {
+			return err
+		}
+		return run.Simulate(c.Context(), runSuite, runPlan, runFixture, runOut)
+	}}
+	runCmd.Flags().StringVar(&runPolicies, "cpu-policies", "", "CPU policy freeze")
+	runCmd.Flags().StringVar(&runSizing, "sample-size", "", "CPU sample-size freeze")
+	runCmd.Flags().BoolVar(&runSimulation, "simulate", false, "run a synthetic block")
+	runCmd.Flags().StringVar(&runSuite, "suite", "", "compiled suite path")
+	runCmd.Flags().StringVar(&runPlan, "plan", "", "design path")
+	runCmd.Flags().StringVar(&runFixture, "fixture", "", "synthetic fixture path")
+	runCmd.Flags().StringVar(&runOut, "out", "", "output directory")
+	experiment.AddCommand(runCmd)
+	var plotFixture, plotOut string
+	plotCmd := &cobra.Command{Use: "plot", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if plotFixture == "" || plotOut == "" {
+			return UsageError{fmt.Errorf("--fixture and --out are required")}
+		}
+		raw, err := os.ReadFile(plotFixture)
+		if err != nil {
+			return err
+		}
+		var input struct {
+			Synthetic bool                    `json:"synthetic"`
+			Rows      []analysis.FactorialRow `json:"rows"`
+		}
+		if err = json.Unmarshal(raw, &input); err != nil {
+			return err
+		}
+		if !input.Synthetic {
+			return fmt.Errorf("only synthetic factorial plots are supported")
+		}
+		result, err := analysis.AnalyzeFactorial(input.Rows)
+		if err != nil {
+			return err
+		}
+		svg, err := plot.FactorialSVG(result)
+		if err != nil {
+			return err
+		}
+		if err = evidence.WriteNewBytes(plotOut, svg); err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "path": plotOut})
+	}}
+	plotCmd.Flags().StringVar(&plotFixture, "fixture", "", "synthetic factorial fixture")
+	plotCmd.Flags().StringVar(&plotOut, "out", "", "new SVG path")
+	experiment.AddCommand(plotCmd)
+	var reportDir string
+	report := &cobra.Command{Use: "report", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if reportDir == "" {
+			return UsageError{fmt.Errorf("--dir is required")}
+		}
+		status, err := run.Inspect(reportDir)
+		if err != nil {
+			return err
+		}
+		if !status.CompleteVerified {
+			return fmt.Errorf("attempt is not a verified complete block")
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(status)
+	}}
+	report.Flags().StringVar(&reportDir, "dir", "", "simulation attempt directory")
+	experiment.AddCommand(report)
+	var recoverDir string
+	var recoverInspect bool
+	recoverCmd := &cobra.Command{Use: "recover", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if recoverDir == "" {
+			return UsageError{fmt.Errorf("--dir is required")}
+		}
+		if recoverInspect {
+			status, err := run.Inspect(recoverDir)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"read_only": true, "inspection": status, "recovery_executed": false})
+		}
+		status, err := run.RecoverSimulation(c.Context(), recoverDir)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"synthetic": true, "inspection": status, "recovery_executed": true})
+	}}
+	recoverCmd.Flags().StringVar(&recoverDir, "dir", "", "simulation attempt directory")
+	recoverCmd.Flags().BoolVar(&recoverInspect, "inspect", false, "inspect without recovery writes")
+	experiment.AddCommand(recoverCmd)
+	var resumeDir string
+	var resumeInspect bool
+	resume := &cobra.Command{Use: "resume", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if resumeDir == "" || !resumeInspect {
+			return UsageError{fmt.Errorf("--dir and --inspect are required; automatic resumption is not qualified")}
+		}
+		status, err := run.Inspect(resumeDir)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"read_only": true, "inspection": status, "resume_eligible": false, "reason": "replacement policy and fencing are not qualified"})
+	}}
+	resume.Flags().StringVar(&resumeDir, "dir", "", "simulation attempt directory")
+	resume.Flags().BoolVar(&resumeInspect, "inspect", false, "inspect eligibility without dispatch")
+	experiment.AddCommand(resume)
+	var suitePath, simPlan, simFixture, simOut string
+	sim := &cobra.Command{Use: "simulate", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
+		if suitePath == "" || simPlan == "" || simFixture == "" || simOut == "" {
+			return UsageError{fmt.Errorf("--suite, --plan, --fixture and --out are required")}
+		}
+		if err := validatePlan(simPlan); err != nil {
+			return err
+		}
+		return run.Simulate(c.Context(), suitePath, simPlan, simFixture, simOut)
+	}}
+	sim.Flags().StringVar(&suitePath, "suite", "", "compiled suite path")
+	sim.Flags().StringVar(&simPlan, "plan", "", "design path")
+	sim.Flags().StringVar(&simFixture, "fixture", "", "synthetic observation")
+	sim.Flags().StringVar(&simOut, "out", "", "fresh output directory")
+	experiment.AddCommand(sim)
+}
