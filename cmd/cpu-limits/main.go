@@ -290,6 +290,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return pilotSizing(args[1:], out)
 	case "pilot-analysis":
 		return pilotAnalysis(args[1:], out)
+	case "pilot-report":
+		return pilotReport(args[1:], out)
+	case "report":
+		return reportCommand(args[1:], out)
 	case "cgroup-mapping":
 		return mappingCommand(args[1:], out)
 	case "dry-run":

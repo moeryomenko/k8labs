@@ -7,6 +7,12 @@ For offline cgroup mapping, run `go run ./cmd/cpu-limits cgroup-mapping
 from the repository root. Add `--synthetic` for synthetic inputs. The command
 requires a fresh output and rejects mixed runs and unknown cells. Mapping values
 are descriptive observations and do not establish experiment admission.
+For historical pilot CSVs, `go run ./cmd/cpu-limits pilot-analysis
+--evidence-dir PILOT_DIR` emits descriptive JSON and `pilot-sizing` computes
+sample-size estimates from the same directory. `pilot-report --summary-json
+SUMMARY.json` renders the analysis as Markdown. These commands label the
+results unqualified: CSV contents alone cannot prove provenance or authorize
+confirmatory execution. They do not replace the remaining legacy report.
 
 [![Research Status](https://img.shields.io/badge/status-investigation%20complete-brightgreen)]()
 [![Evidence Files](https://img.shields.io/badge/evidence%20files-32%20JSON-green)]()

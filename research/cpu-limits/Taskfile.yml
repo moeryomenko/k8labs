@@ -233,14 +233,18 @@ tasks:
       set -eu
       for path in \
         "{{.CPU_LIMITS_DATA_ROOT}}/analysis/summary.json" \
+        "{{.CPU_LIMITS_DATA_ROOT}}/analysis/summary.md" \
         "{{.CPU_LIMITS_DATA_ROOT}}/analysis/figures"; do
         test -e "$path" || {
           echo "ERROR: report input is missing: $path" >&2
           exit 1
         }
       done
-      python3 "{{.CPU_LIMITS_ANALYSIS_DIR}}/report.py" \
-        --data-root "{{.CPU_LIMITS_DATA_ROOT}}" \
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits report \
+        --summary-json "{{.CPU_LIMITS_DATA_ROOT}}/analysis/summary.json" \
+        --summary-md "{{.CPU_LIMITS_DATA_ROOT}}/analysis/summary.md" \
+        --figures-dir "{{.CPU_LIMITS_DATA_ROOT}}/analysis/figures" \
+        --data-path "{{.CPU_LIMITS_DATA_ROOT}}" \
         --output "{{.CPU_LIMITS_DATA_ROOT}}/analysis/report.md"
 
   cpu-limits-data-usage:

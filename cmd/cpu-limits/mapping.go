@@ -46,7 +46,15 @@ func mappingCommand(args []string, out io.Writer) error {
 		return err
 	}
 	raw = append(raw, '\n')
-	tmp, err := os.CreateTemp(filepath.Dir(*output), ".cgroup-mapping-*")
+	if err = publishFresh(*output, raw); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "wrote %d cgroup mapping rows\n", len(rows))
+	return err
+}
+
+func publishFresh(output string, raw []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(output), ".cpu-evidence-*")
 	if err != nil {
 		return err
 	}
@@ -62,9 +70,8 @@ func mappingCommand(args []string, out io.Writer) error {
 	if err = tmp.Close(); err != nil {
 		return err
 	}
-	if err = unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, *output, unix.RENAME_NOREPLACE); err != nil {
+	if err = unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, output, unix.RENAME_NOREPLACE); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "wrote %d cgroup mapping rows\n", len(rows))
-	return err
+	return nil
 }
