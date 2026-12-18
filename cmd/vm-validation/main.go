@@ -32,15 +32,16 @@ func main() {
 		report.Status = "FAIL"
 		report.Errors = append(report.Errors, "live VM dispatch requires a qualified namespace, pinned inputs and serial witness adapter; not configured")
 	}
-	if *asJSON {
+	switch {
+	case *asJSON:
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
 		err = encoder.Encode(report)
-	} else if len(report.Errors) > 0 {
+	case len(report.Errors) > 0:
 		for _, e := range report.Errors {
 			fmt.Fprintln(os.Stderr, "FAIL:", e)
 		}
-	} else {
+	default:
 		fmt.Println("validation prerequisites OK")
 	}
 	if err != nil {
