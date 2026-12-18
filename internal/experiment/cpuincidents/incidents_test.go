@@ -56,7 +56,7 @@ func TestSyntheticSimulationAndPDB(t *testing.T) {
 }
 func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 	load := map[string]any{"offered_rps": 1000, "achieved_rps": 900, "p99_ms": 10, "dispatched": 100, "completed": 95, "errors": 5}
-	windows := []any{map[string]any{"phase": "baseline", "load": load}, map[string]any{"phase": "outage", "load": load}, map[string]any{"phase": "recovery", "load": load}}
+	windows := []any{map[string]any{"phase": "baseline", "load": load, "ready_endpoints": 3}, map[string]any{"phase": "outage", "load": load, "ready_endpoints": 2}, map[string]any{"phase": "recovery", "load": load, "ready_endpoints": 3}}
 	scenario := map[string]any{"scenario": "eviction", "status": "ok", "recovered_to_3_ready": true, "windows": windows}
 	data, err := json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
 	if err != nil {
@@ -78,7 +78,7 @@ func TestReplayPreservesMissingAndRejectsContradictions(t *testing.T) {
 	if _, err = Replay([]byte(strings.Replace(string(data), `"dispatched":100`, `"dispatched":1`, 1))); err == nil {
 		t.Fatal("accepted impossible request counts")
 	}
-	windows[1] = map[string]any{"phase": "outage", "load": load}
+	windows[1] = map[string]any{"phase": "outage", "load": load, "ready_endpoints": 2}
 	load["completed"] = 90
 	data, _ = json.Marshal(map[string]any{"test": "incidents", "topic": "7.7", "scenarios": []any{scenario}})
 	r, err = Replay(data)

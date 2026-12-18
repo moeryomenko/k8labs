@@ -63,6 +63,7 @@ type historicalWindow struct {
 	HPA                json.RawMessage `json:"hpa"`
 	ElapsedSinceKill   *float64        `json:"elapsed_since_kill_s"`
 	ElapsedSinceCordon *float64        `json:"elapsed_since_cordon_s"`
+	Status             *string         `json:"status"`
 }
 type historicalLoad struct {
 	Offered    *float64 `json:"offered_rps"`
@@ -214,6 +215,21 @@ func Replay(raw []byte) (ReplayReport, error) {
 			}
 			for index, w := range windows {
 				rw := ReplayWindow{Phase: w.Phase, OfferedRPS: w.Offered, DurationSeconds: w.Duration, ReadyEndpoints: w.ReadyEndpoints, CPU: w.CPU, Deployment: w.Deployment, HPA: w.HPA, ElapsedSinceKill: w.ElapsedSinceKill, ElapsedSinceCordon: w.ElapsedSinceCordon}
+				if w.Status != nil {
+					if *w.Status != "ok" && *w.Status != "failed" {
+						return ReplayReport{}, errors.New("invalid window status")
+					}
+					if *w.Status == "failed" {
+						item.Complete = false
+						rw.MissingReason = "measurement marked failed"
+					}
+				}
+				if s.Scenario == "eviction" && w.ReadyEndpoints == nil {
+					item.Complete = false
+				}
+				if arm.Arm == "hpa" && (w.ReadyEndpoints == nil || len(w.HPA) == 0 || string(w.HPA) == "null" || len(w.Deployment) == 0 || string(w.Deployment) == "null") {
+					item.Complete = false
+				}
 				if w.ReadyEndpoints != nil && *w.ReadyEndpoints < 0 {
 					return ReplayReport{}, errors.New("invalid ready endpoint count")
 				}
