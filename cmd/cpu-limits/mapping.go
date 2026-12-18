@@ -12,9 +12,10 @@ import (
 
 	"github.com/moeryomenko/k8labs/internal/tempfile"
 
+	"golang.org/x/sys/unix"
+
 	analysis "github.com/moeryomenko/k8labs/internal/experiment/analysis/cpulimits"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"golang.org/x/sys/unix"
 )
 
 func mappingCommand(args []string, out io.Writer) error {

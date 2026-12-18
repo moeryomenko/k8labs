@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
 )
 
 func relativeToRoot(root, path string) (string, error) {

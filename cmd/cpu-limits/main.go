@@ -16,9 +16,10 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
-	"golang.org/x/sys/unix"
 )
 
 func design(args []string, out io.Writer) error {

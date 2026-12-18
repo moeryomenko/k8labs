@@ -6,10 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/cpuhistorical"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"io"
 	"os"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cpuhistorical"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 func counters(path string) (map[string]uint64, error) {

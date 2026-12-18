@@ -6,9 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/cpuhistorical"
 	"io"
 	"os"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cpuhistorical"
 )
 
 func run(args []string, out io.Writer) error {

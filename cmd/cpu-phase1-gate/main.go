@@ -12,8 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 type environment struct {

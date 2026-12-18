@@ -9,9 +9,10 @@ import (
 	"io"
 	"os"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/phase8"
 	"github.com/moeryomenko/k8labs/internal/phase8/campaign"
-	"golang.org/x/sys/unix"
 )
 
 func factorsFrom(r io.Reader) ([]campaign.Factor, error) {

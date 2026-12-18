@@ -10,8 +10,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/moeryomenko/k8labs/internal/phase8/render"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/phase8/render"
 )
 
 func readFile(path string) ([]byte, error) {

@@ -7,15 +7,17 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/collector"
-	"github.com/moeryomenko/k8labs/internal/guest/tuning"
-	"golang.org/x/sys/unix"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/collector"
+	"github.com/moeryomenko/k8labs/internal/guest/tuning"
 )
 
 var names = []string{"cpu.max", "cpu.max.burst", "cpu.weight", "cpu.weight.nice", "cpu.stat", "cpu.pressure", "cpu.idle", "cpu.uclamp.min", "cpu.uclamp.max"}

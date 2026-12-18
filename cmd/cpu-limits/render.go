@@ -6,8 +6,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/moeryomenko/k8labs/internal/experiment/cpulimitsworkload"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/cpulimitsworkload"
 )
 
 // renderCommand writes a manifest only to stdout. It does not apply the Pod.

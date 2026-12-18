@@ -14,10 +14,11 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	"github.com/moeryomenko/k8labs/internal/experiment/cputrace"
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
-	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 type binding struct {

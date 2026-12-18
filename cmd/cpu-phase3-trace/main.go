@@ -12,8 +12,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
@@ -23,6 +21,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
 const maxOutput = 8 << 20
