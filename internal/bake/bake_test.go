@@ -47,10 +47,10 @@ func fixture(t *testing.T) (string, Options) {
 	root := t.TempDir()
 	for name, data := range map[string]string{"versions.lock.yaml": "lock", "build/fedora-cloud-base.qcow2": "base", buildFedoraCloudBaseRawPath: strings.Repeat("r", 512), "build/CLOUDHV.fd": "firmware", "build/cloudinit.img": "cidata", "packer/vars.pkrvars.hcl": "", "packer/base.pkr.hcl": "template", "extensions/a": "ext"} {
 		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -110,7 +110,7 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 			if !found {
 				t.Fatal("immutable image ID missing")
 			}
-			if err := os.WriteFile(filepath.Join(w.Path(), "build", "working.raw"), []byte(strings.Repeat("m", 512)), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(w.Path(), "build", "working.raw"), []byte(strings.Repeat("m", 512)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			return execx.Result{}, nil
@@ -144,7 +144,7 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	forged := qcowFixture()
-	if err = os.WriteFile(result.Path, forged, 0600); err != nil {
+	if err = os.WriteFile(result.Path, forged, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var rec receipt
@@ -157,20 +157,20 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(receiptPath, forgedReceipt, 0600); err != nil {
+	if err = os.WriteFile(receiptPath, forgedReceipt, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = reopened.Run(ctx, RunOptions{Offline: true}, nil); err == nil {
 		t.Fatal("accepted unrelated qcow2 with forged receipt")
 	}
-	if err = os.WriteFile(result.Path, originalOutput, 0600); err != nil {
+	if err = os.WriteFile(result.Path, originalOutput, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(receiptPath, originalReceipt, 0600); err != nil {
+	if err = os.WriteFile(receiptPath, originalReceipt, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(w.Path(), "other-image")
-	if err = os.WriteFile(target, []byte("baked"), 0600); err != nil {
+	if err = os.WriteFile(target, []byte("baked"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Remove(result.Path); err != nil {
@@ -185,7 +185,7 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 	if err = os.Remove(result.Path); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(result.Path, []byte("changed"), 0600); err != nil {
+	if err = os.WriteFile(result.Path, []byte("changed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = reopened.Run(ctx, RunOptions{Offline: true}, nil); err == nil {
@@ -242,7 +242,7 @@ func TestPrepreparedInputsAndPinnedVariables(t *testing.T) {
 		{"firmware digest required", func(_ *testing.T, _ string, o *Options) { o.FirmwareSHA256 = "" }},
 		{"cidata digest required", func(_ *testing.T, _ string, o *Options) { o.CIDATASHA256 = "" }},
 		{"raw tamper", func(t *testing.T, root string, _ *Options) {
-			if err := os.WriteFile(filepath.Join(root, "build/fedora-cloud-base.raw"), []byte("tamper"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(root, "build", "fedora-cloud-base.raw"), []byte("tamper"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -252,11 +252,11 @@ func TestPrepreparedInputsAndPinnedVariables(t *testing.T) {
 			}
 		}},
 		{"linked firmware", func(t *testing.T, root string, _ *Options) {
-			p := filepath.Join(root, "build/CLOUDHV.fd")
+			p := filepath.Join(root, "build", "CLOUDHV.fd")
 			if err := os.Remove(p); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(filepath.Join(root, "build/cloudinit.img"), p); err != nil {
+			if err := os.Symlink(filepath.Join(root, "build", "cloudinit.img"), p); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -288,7 +288,7 @@ func TestQCOW2HeaderValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := filepath.Join(t.TempDir(), commandImage)
-			if err := os.WriteFile(p, tc.change(qcowFixture()), 0600); err != nil {
+			if err := os.WriteFile(p, tc.change(qcowFixture()), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			_, err := outputHash(context.Background(), p, false)
@@ -317,21 +317,21 @@ func TestReceiptAndMarkersRejectUnsafeFiles(t *testing.T) {
 			target := filepath.Join(w.Path(), "target")
 			switch kind {
 			case symlinkLabel:
-				if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
+				if err := os.WriteFile(target, []byte("{}"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				err = os.Symlink(target, receipt)
 			case hardLinkName:
-				if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
+				if err := os.WriteFile(target, []byte("{}"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				err = os.Link(target, receipt)
 			case fifoLabel:
-				err = syscall.Mkfifo(receipt, 0600)
+				err = syscall.Mkfifo(receipt, 0o600)
 			case "oversized":
-				err = os.WriteFile(receipt, []byte(strings.Repeat("x", 4097)), 0600)
+				err = os.WriteFile(receipt, []byte(strings.Repeat("x", 4097)), 0o600)
 			case "bad-json":
-				err = os.WriteFile(receipt, []byte(`{"plan":"x","plan":"y"}`), 0600)
+				err = os.WriteFile(receipt, []byte(`{"plan":"x","plan":"y"}`), 0o600)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -384,10 +384,10 @@ func TestNoopAndStagedTamperCannotPublish(t *testing.T) {
 					return execx.Result{Stdout: []byte(o.ImageID)}, nil
 				}
 				if kind == "staged-tamper" {
-					if err := os.WriteFile(filepath.Join(w.Path(), "build", "working.raw"), []byte(strings.Repeat("m", 512)), 0600); err != nil {
+					if err := os.WriteFile(filepath.Join(w.Path(), "build", "working.raw"), []byte(strings.Repeat("m", 512)), 0o600); err != nil {
 						t.Fatal(err)
 					}
-					if err := os.WriteFile(filepath.Join(w.Path(), "build", "CLOUDHV.fd"), []byte("changed"), 0600); err != nil {
+					if err := os.WriteFile(filepath.Join(w.Path(), "build", "CLOUDHV.fd"), []byte("changed"), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -420,9 +420,9 @@ func TestUnsafeLocksAndLinkedWorkspaceFail(t *testing.T) {
 			lock := filepath.Join(w.Path(), ".bake.lock")
 			target := filepath.Join(w.Path(), "target")
 			if kind == fifoLabel {
-				err = syscall.Mkfifo(lock, 0600)
+				err = syscall.Mkfifo(lock, 0o600)
 			} else {
-				if err = os.WriteFile(target, []byte("x"), 0600); err != nil {
+				if err = os.WriteFile(target, []byte("x"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				if kind == hardLinkName {

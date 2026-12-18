@@ -13,10 +13,10 @@ func source(t *testing.T, root string, n int) {
 	files := []struct{ name, content string }{{"include/uapi/linux/bpf.h", "#define BPF_F_ARENA_SCALAR 1\n"}, {"arch/x86/net/bpf_jit_comp.c", "bpf_jit_supports_arena_scalar\n"}, {"kernel/sched/ext/internal.h", "sub_cid_sched_updated\n"}}
 	for _, f := range files[:n] {
 		path := filepath.Join(root, f.name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(f.content), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(f.content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,13 +45,13 @@ func TestGitMismatch(t *testing.T) {
 	root := t.TempDir()
 	source(t, root, 3)
 	dir := filepath.Join(root, ".git", "refs", "heads")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "main"), []byte(strings.Repeat("0", 40)), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "main"), []byte(strings.Repeat("0", 40)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	issues := Check(context.Background(), root, Default())
@@ -88,7 +88,7 @@ func TestPinOnlyRejectsInvalidInputs(t *testing.T) {
 	}
 	for _, raw := range []string{"", "null", "[]", "{}", "bad: ["} {
 		path := filepath.Join(t.TempDir(), "pin.yaml")
-		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := Load(path); err == nil {
@@ -99,7 +99,7 @@ func TestPinOnlyRejectsInvalidInputs(t *testing.T) {
 func TestDefaultDiscoversPinnedYAML(t *testing.T) {
 	dir := t.TempDir()
 	data := []byte("pinned_commit: 1111111111111111111111111111111111111111\npinned_tag: local\nrequired_interfaces: []\n")
-	if err := os.WriteFile(filepath.Join(dir, "kernel_source_pinned.yaml"), data, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "kernel_source_pinned.yaml"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
@@ -111,7 +111,7 @@ func TestDefaultDiscoversPinnedYAML(t *testing.T) {
 func TestUnreadableGitHEADFailsClosed(t *testing.T) {
 	root := t.TempDir()
 	source(t, root, 3)
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	issues := Check(context.Background(), root, Default())

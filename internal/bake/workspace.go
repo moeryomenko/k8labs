@@ -45,7 +45,7 @@ func createJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -131,10 +131,10 @@ func Stage(ctx context.Context, p Plan, tempRoot string) (Workspace, error) {
 		}
 		info := srcInfo
 		dstPath := filepath.Join(dir, filepath.FromSlash(item.Path))
-		if err = os.MkdirAll(filepath.Dir(dstPath), 0700); err != nil {
+		if err = os.MkdirAll(filepath.Dir(dstPath), 0o700); err != nil {
 			return zero, errors.Join(err, src.Close())
 		}
-		dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600|info.Mode().Perm()&0100)
+		dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600|info.Mode().Perm()&0o100)
 		if err != nil {
 			return zero, errors.Join(err, src.Close())
 		}
@@ -188,7 +188,7 @@ func OpenWorkspace(ctx context.Context, path string, p Plan) (Workspace, error) 
 		return zero, err
 	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
 		return zero, errors.New("workspace is not private")
 	}
 	b, err := readSmall(filepath.Join(path, ".staged.json"), 4096)

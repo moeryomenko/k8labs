@@ -169,7 +169,7 @@ func Check(manifestPath, root string) ([]string, error) {
 			}
 		}
 	}
-	firmwarePath := filepath.Join(root, "build/firmware/k8labs-cloudhv-secureboot.fd")
+	firmwarePath := filepath.Join(root, "build", "firmware", "k8labs-cloudhv-secureboot.fd")
 	if _, e := os.Lstat(firmwarePath); e == nil {
 		actual, e := SHA256(firmwarePath)
 		if e != nil {

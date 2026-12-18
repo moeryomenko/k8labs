@@ -52,7 +52,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		return zero, err
 	}
 	lockPath := filepath.Join(w.path, ".bake.lock")
-	fd, err := unix.Open(lockPath, unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
+	fd, err := unix.Open(lockPath, unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)
 	if err != nil {
 		return zero, err
 	}
@@ -63,7 +63,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		return zero, err
 	}
 	lockStat, ok := lockInfo.Sys().(*syscall.Stat_t)
-	if !ok || !lockInfo.Mode().IsRegular() || lockStat.Nlink != 1 || lockInfo.Mode().Perm()&0077 != 0 {
+	if !ok || !lockInfo.Mode().IsRegular() || lockStat.Nlink != 1 || lockInfo.Mode().Perm()&0o077 != 0 {
 		return zero, errors.New("invalid bake lock file")
 	}
 	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
@@ -153,7 +153,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if err != nil {
 		return zero, err
 	}
-	dst, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	dst, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return zero, errors.Join(err, input.Close())
 	}

@@ -58,18 +58,18 @@ func TestWireOfflineAndPreserveUnknownDriver(t *testing.T) {
 	root := t.TempDir()
 	driver := t.TempDir()
 	base := filepath.Join(root, "OvmfPkg", "CloudHv")
-	if err := os.MkdirAll(base, 0700); err != nil {
+	if err := os.MkdirAll(base, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	dsc := filepath.Join(base, "CloudHvX64.dsc")
 	fdf := filepath.Join(base, "CloudHvX64.fdf")
-	if err := os.WriteFile(dsc, []byte(dscAnchor+"!endif\n"), 0600); err != nil {
+	if err := os.WriteFile(dsc, []byte(dscAnchor+"!endif\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(fdf, []byte(fdfAnchor+"!endif\n"), 0600); err != nil {
+	if err := os.WriteFile(fdf, []byte(fdfAnchor+"!endif\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(driver, "K8LabsSecureBootKeys.h"), []byte("header"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(driver, "K8LabsSecureBootKeys.h"), []byte("header"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := Wire(root, driver); err != nil {
@@ -82,8 +82,8 @@ func TestWireOfflineAndPreserveUnknownDriver(t *testing.T) {
 	if err != nil || strings.Count(string(content), driverINF) != 1 {
 		t.Fatalf("FDF %s %v", content, err)
 	}
-	extra := filepath.Join(root, "OvmfPkg/K8LabsEnrollKeys/unknown")
-	if err = os.WriteFile(extra, []byte("preserve"), 0600); err != nil {
+	extra := filepath.Join(root, "OvmfPkg", "K8LabsEnrollKeys", "unknown")
+	if err = os.WriteFile(extra, []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = Wire(root, driver); err == nil {
@@ -97,21 +97,21 @@ func TestWireMissingAnchorDoesNotCopyDriver(t *testing.T) {
 	root := t.TempDir()
 	driver := t.TempDir()
 	base := filepath.Join(root, "OvmfPkg", "CloudHv")
-	if err := os.MkdirAll(base, 0700); err != nil {
+	if err := os.MkdirAll(base, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"CloudHvX64.dsc", "CloudHvX64.fdf"} {
-		if err := os.WriteFile(filepath.Join(base, p), []byte("no anchor\n"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(base, p), []byte("no anchor\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(driver, "K8LabsSecureBootKeys.h"), []byte("header"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(driver, "K8LabsSecureBootKeys.h"), []byte("header"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := Wire(root, driver); err == nil {
 		t.Fatal("accepted missing anchors")
 	}
-	if _, err := os.Stat(filepath.Join(root, "OvmfPkg/K8LabsEnrollKeys")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "OvmfPkg", "K8LabsEnrollKeys")); !os.IsNotExist(err) {
 		t.Fatal("created driver on invalid input")
 	}
 }

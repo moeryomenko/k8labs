@@ -35,7 +35,7 @@ func encodeRaw(ctx context.Context, raw string, dst io.Writer) (string, string, 
 }
 
 func finalizeRaw(ctx context.Context, raw, output string) (string, string, error) {
-	fd, err := unix.Open(output, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	fd, err := unix.Open(output, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return "", "", err
 	}

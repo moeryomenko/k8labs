@@ -45,8 +45,8 @@ func Wire(root, source string) error {
 			return errors.New("linked or invalid input directory")
 		}
 	}
-	dsc := filepath.Join(root, "OvmfPkg/CloudHv/CloudHvX64.dsc")
-	fdf := filepath.Join(root, "OvmfPkg/CloudHv/CloudHvX64.fdf")
+	dsc := filepath.Join(root, "OvmfPkg", "CloudHv", "CloudHvX64.dsc")
+	fdf := filepath.Join(root, "OvmfPkg", "CloudHv", "CloudHvX64.fdf")
 	for _, path := range []string{filepath.Join(root, "OvmfPkg"), filepath.Dir(dsc), dsc, fdf} {
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil || resolved != path {
@@ -106,7 +106,7 @@ func Wire(root, source string) error {
 	if len(files["K8LabsSecureBootKeys.h"]) == 0 {
 		return errors.New("missing generated key header")
 	}
-	target := filepath.Join(root, "OvmfPkg/K8LabsEnrollKeys")
+	target := filepath.Join(root, "OvmfPkg", "K8LabsEnrollKeys")
 	if i, e := os.Lstat(target); e == nil {
 		if !i.IsDir() || i.Mode()&os.ModeSymlink != 0 {
 			return errors.New("invalid existing driver")
@@ -154,7 +154,7 @@ func Wire(root, source string) error {
 			if e = os.MkdirAll(filepath.Dir(dest), 0700); e != nil {
 				return e
 			}
-			f, e := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			f, e := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 			if e != nil {
 				return e
 			}
