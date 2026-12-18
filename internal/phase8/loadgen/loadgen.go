@@ -1,0 +1,242 @@
+// Package loadgen runs bounded open- or closed-loop HTTP measurements.
+package loadgen
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type Config struct {
+	URL, Mode, Mix            string
+	Rate                      float64
+	Concurrency               int
+	Duration, Warmup, Timeout time.Duration
+}
+type Latency struct {
+	Min  float64 `json:"min"`
+	P50  float64 `json:"p50"`
+	P90  float64 `json:"p90"`
+	P99  float64 `json:"p99"`
+	P999 float64 `json:"p999"`
+	Max  float64 `json:"max"`
+	Mean float64 `json:"mean"`
+}
+type Report struct {
+	Mode              string  `json:"mode"`
+	Mix               string  `json:"mix"`
+	URL               string  `json:"url"`
+	OfferedRateRPS    float64 `json:"offered_rate_rps"`
+	Concurrency       int     `json:"concurrency"`
+	DurationSecs      float64 `json:"duration_secs"`
+	WarmupSecs        float64 `json:"warmup_secs"`
+	Completed         int     `json:"completed"`
+	Errors            int     `json:"errors"`
+	ErrorRatio        float64 `json:"error_ratio"`
+	AchievedRateRPS   float64 `json:"achieved_rate_rps"`
+	LatencyMS         Latency `json:"latency_ms"`
+	MaxScheduleSlipMS float64 `json:"max_schedule_slip_ms"`
+	ScheduleLagRatio  float64 `json:"schedule_lag_ratio"`
+	Valid             bool    `json:"valid"`
+	InvalidReason     *string `json:"invalid_reason"`
+}
+type outcome struct {
+	latency  float64
+	ok       bool
+	slip     float64
+	measured bool
+}
+
+func (c Config) Validate() error {
+	u, e := url.Parse(c.URL)
+	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("invalid target URL")
+	}
+	if c.Mode != "open" && c.Mode != "closed" {
+		return errors.New("mode must be open or closed")
+	}
+	if c.Mix != "read-heavy" && c.Mix != "write-heavy" && c.Mix != "balanced" && c.Mix != "cpu-heavy" {
+		return errors.New("invalid mix")
+	}
+	if c.Duration <= 0 || c.Duration > 24*time.Hour || c.Warmup < 0 || c.Warmup > 24*time.Hour || c.Timeout <= 0 || c.Timeout > 5*time.Minute {
+		return errors.New("invalid duration or timeout")
+	}
+	if c.Concurrency < 1 || c.Concurrency > 4096 {
+		return errors.New("concurrency must be 1..4096")
+	}
+	if c.Mode == "open" && (math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
+		return errors.New("invalid or excessive offered rate")
+	}
+	return nil
+}
+
+// Run includes only requests issued during the measured window. The supplied
+// client must be safe for concurrent use; context cancellation aborts the run.
+func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
+	if err := c.Validate(); err != nil {
+		return Report{}, err
+	}
+	if client == nil {
+		return Report{}, errors.New("HTTP client required")
+	}
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
+	request := func(sequence uint64, measured bool, slip float64) outcome {
+		started := time.Now()
+		reqCtx, cancel := context.WithTimeout(ctx, c.Timeout)
+		defer cancel()
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, strings.TrimRight(c.URL, "/")+"/work", http.NoBody)
+		if err != nil {
+			return outcome{measured: measured, slip: slip}
+		}
+		req.Header.Set("X-Workload-Mix", c.Mix)
+		req.Header.Set("X-Request-Id", strconv.FormatUint(sequence%1024, 10))
+		resp, err := client.Do(req)
+		ok := false
+		if err == nil {
+			ok = resp.StatusCode >= 200 && resp.StatusCode < 300
+			_, copyErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+			closeErr := resp.Body.Close()
+			ok = ok && copyErr == nil && closeErr == nil
+		}
+		return outcome{latency: math.Max(1, math.Round(time.Since(started).Seconds()*1000)), ok: ok, slip: slip, measured: measured}
+	}
+	for i := range 4 {
+		_ = request(uint64(i), false, 0)
+		if err := ctx.Err(); err != nil {
+			return Report{}, err
+		}
+	}
+	start := time.Now()
+	warmEnd := start.Add(c.Warmup)
+	end := warmEnd.Add(c.Duration)
+	var mu sync.Mutex
+	var outcomes []outcome
+	var wg sync.WaitGroup
+	var seq atomic.Uint64
+	dropped := false
+	overflow := false
+	collect := func(o outcome) {
+		if o.measured {
+			mu.Lock()
+			if len(outcomes) < 1_000_000 {
+				outcomes = append(outcomes, o)
+			} else {
+				overflow = true
+			}
+			mu.Unlock()
+		}
+	}
+	if c.Mode == "closed" {
+		for range c.Concurrency {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					now := time.Now()
+					if !now.Before(end) || ctx.Err() != nil {
+						return
+					}
+					collect(request(seq.Add(1)-1, !now.Before(warmEnd), 0))
+				}
+			}()
+		}
+	} else {
+		limit := make(chan struct{}, 4096)
+		total := int(math.Round(c.Rate * (c.Duration + c.Warmup).Seconds()))
+		for i := range total {
+			due := start.Add(time.Duration(float64(time.Second) * float64(i) / c.Rate))
+			if delay := time.Until(due); delay > 0 {
+				timer := time.NewTimer(delay)
+				select {
+				case <-timer.C:
+				case <-ctx.Done():
+					timer.Stop()
+					wg.Wait()
+					return Report{}, ctx.Err()
+				}
+			}
+			now := time.Now()
+			if !now.Before(end) {
+				dropped = true
+				break
+			}
+			select {
+			case limit <- struct{}{}:
+				wg.Add(1)
+				go func(id uint64, measured bool, slip float64) {
+					defer wg.Done()
+					defer func() { <-limit }()
+					collect(request(id, measured, slip))
+				}(uint64(i), !now.Before(warmEnd), math.Max(0, now.Sub(due).Seconds()*1000))
+			default:
+				dropped = true
+			}
+		}
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
+	r := Report{Mode: c.Mode, Mix: c.Mix, URL: c.URL, Concurrency: c.Concurrency, DurationSecs: c.Duration.Seconds(), WarmupSecs: c.Warmup.Seconds(), Completed: len(outcomes), ScheduleLagRatio: 1}
+	if c.Mode == "open" {
+		r.OfferedRateRPS = c.Rate
+	}
+	values := make([]float64, 0, len(outcomes))
+	for _, o := range outcomes {
+		values = append(values, o.latency)
+		if !o.ok {
+			r.Errors++
+		}
+		r.MaxScheduleSlipMS = math.Max(r.MaxScheduleSlipMS, o.slip)
+	}
+	r.AchievedRateRPS = float64(r.Completed) / c.Duration.Seconds()
+	r.ErrorRatio = 1
+	if r.Completed > 0 {
+		r.ErrorRatio = float64(r.Errors) / float64(r.Completed)
+	}
+	r.LatencyMS = summarize(values)
+	var reason string
+	if r.Completed == 0 {
+		reason = "no requests completed in the measured window"
+	} else if overflow {
+		reason = "measurement exceeds the sample limit"
+	} else if c.Mode == "open" && dropped {
+		reason = "generator could not sustain the offered load: scheduler capacity exceeded"
+	} else if c.Mode == "open" && r.AchievedRateRPS/c.Rate < .9 {
+		reason = fmt.Sprintf("generator could not sustain the offered load: offered %.2f rps, achieved %.2f rps (%.1f%% short)", c.Rate, r.AchievedRateRPS, (1-r.AchievedRateRPS/c.Rate)*100)
+	} else if c.Mode == "open" && r.ErrorRatio > .5 {
+		reason = fmt.Sprintf("%d of %d requests failed; the load generator cannot characterise a failing target", r.Errors, r.Completed)
+	}
+	if c.Mode == "open" {
+		r.ScheduleLagRatio = math.Min(1, r.AchievedRateRPS/c.Rate)
+	}
+	r.Valid = reason == ""
+	if !r.Valid {
+		r.InvalidReason = &reason
+	}
+	return r, nil
+}
+func summarize(values []float64) Latency {
+	if len(values) == 0 {
+		return Latency{}
+	}
+	sort.Float64s(values)
+	at := func(q float64) float64 { return values[max(0, int(math.Ceil(q*float64(len(values))))-1)] }
+	sum := 0.0
+	for _, v := range values {
+		sum += v
+	}
+	return Latency{values[0], at(.5), at(.9), at(.99), at(.999), values[len(values)-1], sum / float64(len(values))}
+}
