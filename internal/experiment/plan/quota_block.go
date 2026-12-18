@@ -1,0 +1,62 @@
+package plan
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+)
+
+type QuotaCellStatus struct {
+	CellID            string                    `json:"cell_id"`
+	ObserverDirectory string                    `json:"observer_directory"`
+	Observers         []evidence.ObserverStatus `json:"observers"`
+}
+
+// ValidateQuotaBlock checks a single block's directory and observer status
+// identities. It does not verify artifacts, provenance or live execution.
+func ValidateQuotaBlock(design FactorialPreview, blockID string, statuses []QuotaCellStatus) error {
+	if design.Protocol == nil || len(design.Protocol.Observers) == 0 {
+		return errors.New("missing observer requirements")
+	}
+	var block *FactorialBlock
+	for i := range design.Blocks {
+		if design.Blocks[i].ID == blockID {
+			if block != nil {
+				return errors.New("duplicate block")
+			}
+			block = &design.Blocks[i]
+		}
+	}
+	if block == nil || len(block.OrderedCells) != 12 || len(statuses) != 12 {
+		return errors.New("quota block must have 12 cells and statuses")
+	}
+	byID := make(map[string]QuotaCellStatus)
+	for _, status := range statuses {
+		if _, ok := byID[status.CellID]; ok {
+			return errors.New("duplicate cell status")
+		}
+		byID[status.CellID] = status
+	}
+	directories := make(map[string]bool)
+	for _, cell := range block.OrderedCells {
+		status, ok := byID[cell.ID]
+		if !ok || cell.ObserverDirectory == "" || status.ObserverDirectory != cell.ObserverDirectory || directories[cell.ObserverDirectory] {
+			return fmt.Errorf("invalid observer directory for %s", cell.ID)
+		}
+		directories[cell.ObserverDirectory] = true
+		observed := make(map[string]bool)
+		for _, observer := range status.Observers {
+			if observer.Name == "" || observed[observer.Name] || !observer.Complete || observer.LostEvents != 0 {
+				return fmt.Errorf("invalid observer status for %s", cell.ID)
+			}
+			observed[observer.Name] = true
+		}
+		for _, observer := range design.Protocol.Observers {
+			if observer.Required && !observed[observer.Name] {
+				return fmt.Errorf("missing observer %s for %s", observer.Name, cell.ID)
+			}
+		}
+	}
+	return nil
+}
