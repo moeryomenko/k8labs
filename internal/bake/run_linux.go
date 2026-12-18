@@ -62,11 +62,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if err != nil {
 		return zero, err
 	}
-	lockStat, ok := lockInfo.Sys().(*syscall.Stat_t)
-	if !ok || !lockInfo.Mode().IsRegular() || lockStat.Nlink != 1 || lockInfo.Mode().Perm()&0o077 != 0 {
-		return zero, errors.New("invalid bake lock file")
-	}
-	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err := validateBakeLock(fd, lockInfo); err != nil {
 		return zero, err
 	}
 	if _, err = OpenWorkspace(ctx, w.path, w.plan); err != nil {
@@ -227,6 +223,17 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		return zero, err
 	}
 	return Outcome{Path: output, SHA256: sum}, nil
+}
+
+func validateBakeLock(fd int, lockInfo os.FileInfo) error {
+	lockStat, ok := lockInfo.Sys().(*syscall.Stat_t)
+	if !ok || !lockInfo.Mode().IsRegular() || lockStat.Nlink != 1 || lockInfo.Mode().Perm()&0o077 != 0 {
+		return errors.New("invalid bake lock file")
+	}
+	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return err
+	}
+	return nil
 }
 
 func validateBakeRun(ctx context.Context, o RunOptions, runner Runner) error {
