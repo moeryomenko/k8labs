@@ -13,8 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/ownership"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/ownership"
 )
 
 // DiskInventorySource must enumerate all disks capable of referencing snapshots,

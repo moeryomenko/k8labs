@@ -18,9 +18,10 @@ import (
 	"sort"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/lockfile"
-	"golang.org/x/sys/unix"
 )
 
 type artifact struct {

@@ -10,9 +10,10 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/agent"
 	"github.com/moeryomenko/k8labs/internal/hostagent"
-	"github.com/spf13/cobra"
 )
 
 func readPlanFile(path string, limit int64, private bool) ([]byte, error) {

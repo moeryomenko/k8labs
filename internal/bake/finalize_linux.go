@@ -11,8 +11,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/moeryomenko/k8labs/internal/qcow"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/qcow"
 )
 
 // encodeRaw derives both digests while streaming the exact raw file through

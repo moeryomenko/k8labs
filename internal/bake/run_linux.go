@@ -17,8 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/execx"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/execx"
 )
 
 type Runner func(context.Context, execx.Request) (execx.Result, error)

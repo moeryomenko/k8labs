@@ -15,9 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/moeryomenko/k8labs/internal/agent"
 	"github.com/moeryomenko/k8labs/internal/config"
-	"golang.org/x/sys/unix"
 )
 
 // openHealthDir rejects links in every component and keeps the selected

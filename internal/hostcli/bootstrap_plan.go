@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moeryomenko/k8labs/internal/agent"
 	"github.com/moeryomenko/k8labs/internal/bootstrap"
-	"github.com/spf13/cobra"
 )
 
 func registerBootstrapPlan(root *cobra.Command) {

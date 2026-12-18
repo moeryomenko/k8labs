@@ -17,8 +17,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/moeryomenko/k8labs/internal/agent"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/agent"
 )
 
 type Image struct{ Name, Source, SHA256 string }

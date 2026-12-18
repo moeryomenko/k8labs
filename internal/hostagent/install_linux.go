@@ -15,8 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/moeryomenko/k8labs/internal/agent"
 	"golang.org/x/sys/unix"
+
+	"github.com/moeryomenko/k8labs/internal/agent"
 )
 
 // FilesystemInputs describes explicitly owned paths and pre-approved artifact
