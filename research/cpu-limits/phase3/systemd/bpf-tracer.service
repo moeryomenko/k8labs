@@ -1,26 +1,15 @@
 [Unit]
-Description=Kubernetes Container BPF Tracer
-Documentation=https://github.com/k8labs/cpu-limits-research
-After=network.target kubelet.service
-Wants=kubelet.service
+Description=Bounded global CFS bandwidth probe
+After=network.target
 
 [Service]
-Type=simple
-ExecStart=/usr/local/bin/k8s-bpf-tracer
-Restart=always
-RestartSec=10
-User=root
-
-# Security hardening
+Type=oneshot
+EnvironmentFile=/etc/k8labs/cpu-phase3-trace.env
+ExecStart=/usr/local/bin/cpu-phase3-trace --binary ${BPFTRACE_BINARY} --sha256 ${BPFTRACE_SHA256} --duration ${TRACE_DURATION} --confirm-global-kprobes
+TimeoutStartSec=140
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/k8s-bpf-tracer
 PrivateTmp=true
-
-# Resource limits
-MemoryMax=256M
-TasksMax=10
-
-[Install]
-WantedBy=multi-user.target
+MemoryMax=512M
+TasksMax=64
