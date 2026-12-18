@@ -21,13 +21,15 @@ type throttleSample struct {
 	CPUMax    string          `json:"cpu_max"`
 }
 type throttleEvidence struct {
-	Name     string           `json:"workload_name"`
-	Workload string           `json:"workload_type"`
-	QoS      string           `json:"qos_class"`
-	Duration float64          `json:"duration_seconds"`
-	Samples  []throttleSample `json:"cgroup_samples"`
+	Qualification string           `json:"qualification"`
+	Name          string           `json:"workload_name"`
+	Workload      string           `json:"workload_type"`
+	QoS           string           `json:"qos_class"`
+	Duration      float64          `json:"duration_seconds"`
+	Samples       []throttleSample `json:"cgroup_samples"`
 }
 type throttleResult struct {
+	Qualification         string
 	Name, Workload, QoS   string
 	Duration              float64
 	Count                 int
@@ -52,10 +54,10 @@ func readThrottle(path string) (throttleResult, error) {
 	if err = json.Unmarshal(raw, &row); err != nil {
 		return result, err
 	}
-	if row.Name == "" || row.Workload == "" || row.QoS == "" || row.Duration <= 0 {
+	if row.Name == "" || row.Workload == "" || row.QoS == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
 		return result, errors.New("invalid experiment identity or duration")
 	}
-	result = throttleResult{Name: row.Name, Workload: row.Workload, QoS: row.QoS, Duration: row.Duration, Count: len(row.Samples)}
+	result = throttleResult{Name: row.Name, Workload: row.Workload, QoS: row.QoS, Duration: row.Duration, Count: len(row.Samples), Qualification: row.Qualification}
 	if len(row.Samples) == 0 {
 		return result, nil
 	}
@@ -138,8 +140,12 @@ func throttleReport(dir string, out io.Writer) error {
 		return errors.New("no individual Phase 2 evidence")
 	}
 	var b strings.Builder
+	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
 	for _, r := range rows {
 		fmt.Fprintf(&b, "\nExperiment: %s\nType: %s, QoS: %s, Duration: %.1fs\n", r.Name, r.Workload, r.QoS, r.Duration)
+		if r.Qualification != "" {
+			fmt.Fprintf(&b, "Input qualification: %s\n", r.Qualification)
+		}
 		if r.Count < 2 {
 			fmt.Fprintln(&b, "Cgroup samples: insufficient for deltas")
 			continue

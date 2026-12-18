@@ -17,13 +17,14 @@ type cgroup struct {
 	CPUMax  string `json:"cpu_max"`
 }
 type quickExperiment struct {
-	Name     string            `json:"workload_name"`
-	QoS      string            `json:"qos_class"`
-	Workload string            `json:"workload_type"`
-	Duration float64           `json:"duration_seconds"`
-	Baseline *cgroup           `json:"baseline_cgroup"`
-	Final    *cgroup           `json:"final_cgroup"`
-	Samples  []json.RawMessage `json:"cgroup_samples"`
+	Qualification string            `json:"qualification"`
+	Name          string            `json:"workload_name"`
+	QoS           string            `json:"qos_class"`
+	Workload      string            `json:"workload_type"`
+	Duration      float64           `json:"duration_seconds"`
+	Baseline      *cgroup           `json:"baseline_cgroup"`
+	Final         *cgroup           `json:"final_cgroup"`
+	Samples       []json.RawMessage `json:"cgroup_samples"`
 }
 
 func parseCPUStat(raw string) (map[string]uint64, error) {
@@ -61,11 +62,15 @@ func quickReport(path string, out io.Writer) error {
 	}
 	var b strings.Builder
 	fmt.Fprintln(&b, "CPU LIMITS RESEARCH - PHASE 2 RESULTS (historical evidence)")
+	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
 	for _, row := range rows {
-		if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 {
+		if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
 			return errors.New("missing or invalid experiment identity or duration")
 		}
 		fmt.Fprintf(&b, "\nExperiment: %s\n  QoS Class: %s\n  Workload Type: %s\n  Duration: %.1fs\n", row.Name, row.QoS, row.Workload, row.Duration)
+		if row.Qualification != "" {
+			fmt.Fprintf(&b, "  Input qualification: %s\n", row.Qualification)
+		}
 		if (row.Baseline == nil) != (row.Final == nil) {
 			return errors.New("one-sided cgroup evidence")
 		}

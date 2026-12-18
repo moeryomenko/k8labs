@@ -43,7 +43,7 @@ func guide(dir string, out io.Writer) error {
 		if e = json.Unmarshal(raw, &row); e != nil {
 			return fmt.Errorf("%s: %w", p, e)
 		}
-		if row.ID == "" || row.Workload == "" || row.QoS == "" {
+		if row.ID == "" || row.Workload == "" || row.QoS == "" || !validQualification(row.Qualification) {
 			return errors.New("missing evidence identity")
 		}
 		rows = append(rows, row)
@@ -62,7 +62,7 @@ func guide(dir string, out io.Writer) error {
 		return a.ID < b.ID
 	})
 	var b strings.Builder
-	b.WriteString("# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nThis guide summarizes historical experiment inputs and observations. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n")
+	b.WriteString("# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nUNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. This guide summarizes supplied experiment inputs. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n")
 	for _, r := range rows {
 		duration, exit, rate, periods, throttled := "unavailable", "unavailable", "unavailable", "unavailable", "unavailable"
 		if r.Duration != nil {

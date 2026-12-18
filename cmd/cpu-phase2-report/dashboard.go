@@ -22,7 +22,7 @@ type dashboardRow struct {
 	Width         float64
 }
 
-var dashboardTemplate = template.Must(template.New("dashboard").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CPU limits: Phase 2 evidence</title><style>body{font-family:sans-serif;max-width:70rem;margin:auto;padding:2rem;color:#17233b}table{border-collapse:collapse;width:100%}td,th{padding:.6rem;border-bottom:1px solid #ccd;text-align:left}.bar{height:1rem;background:#277da1}.missing{color:#555}</style></head><body><h1>CPU limits: Phase 2 evidence</h1><p>Historical observations. Averages include only successful runs with a parsed stress-ng rate; missing data are unavailable.</p><table><thead><tr><th>Workload</th><th>QoS</th><th>Measured runs</th><th>Average bogo ops/s</th><th>Relative magnitude</th></tr></thead><tbody>{{range .}}<tr><td>{{.Workload}}</td><td>{{.QoS}}</td><td>{{.Samples}}</td><td>{{.Average}}</td><td>{{if .Samples}}<div class="bar" style="width:{{printf "%.2f" .Width}}%"></div>{{else}}<span class="missing">unavailable</span>{{end}}</td></tr>{{end}}</tbody></table></body></html>`))
+var dashboardTemplate = template.Must(template.New("dashboard").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CPU limits: Phase 2 evidence</title><style>body{font-family:sans-serif;max-width:70rem;margin:auto;padding:2rem;color:#17233b}table{border-collapse:collapse;width:100%}td,th{padding:.6rem;border-bottom:1px solid #ccd;text-align:left}.bar{height:1rem;background:#277da1}.missing{color:#555}</style></head><body><h1>CPU limits: Phase 2 evidence</h1><p>UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. Averages include only successful runs with a parsed stress-ng rate; missing data are unavailable.</p><table><thead><tr><th>Workload</th><th>QoS</th><th>Included runs</th><th>Average bogo ops/s</th><th>Relative magnitude</th></tr></thead><tbody>{{range .}}<tr><td>{{.Workload}}</td><td>{{.QoS}}</td><td>{{.Samples}}</td><td>{{.Average}}</td><td>{{if .Samples}}<div class="bar" style="width:{{printf "%.2f" .Width}}%"></div>{{else}}<span class="missing">unavailable</span>{{end}}</td></tr>{{end}}</tbody></table></body></html>`))
 
 func dashboard(dir string, out io.Writer) error {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
@@ -47,7 +47,7 @@ func dashboard(dir string, out io.Writer) error {
 		if e = json.Unmarshal(raw, &row); e != nil {
 			return fmt.Errorf("%s: %w", p, e)
 		}
-		if row.Workload == "" || row.QoS == "" || row.ID == "" {
+		if row.Workload == "" || row.QoS == "" || row.ID == "" || !validQualification(row.Qualification) {
 			return errors.New("missing evidence identity")
 		}
 		key := row.Workload + "\x00" + row.QoS

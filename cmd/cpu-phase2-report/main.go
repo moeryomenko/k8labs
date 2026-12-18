@@ -18,18 +18,21 @@ import (
 )
 
 type evidence struct {
-	Workload string           `json:"workload_type"`
-	QoS      string           `json:"qos_class"`
-	ID       string           `json:"experiment_id"`
-	Duration *float64         `json:"duration_seconds"`
-	Exit     *int             `json:"workload_exit_code"`
-	Logs     string           `json:"workload_logs"`
-	Baseline map[string]int64 `json:"baseline_node_cpu"`
-	Final    map[string]int64 `json:"final_node_cpu"`
-	Cgroup   map[string]any   `json:"final_cgroup"`
+	Qualification string           `json:"qualification"`
+	Workload      string           `json:"workload_type"`
+	QoS           string           `json:"qos_class"`
+	ID            string           `json:"experiment_id"`
+	Duration      *float64         `json:"duration_seconds"`
+	Exit          *int             `json:"workload_exit_code"`
+	Logs          string           `json:"workload_logs"`
+	Baseline      map[string]int64 `json:"baseline_node_cpu"`
+	Final         map[string]int64 `json:"final_node_cpu"`
+	Cgroup        map[string]any   `json:"final_cgroup"`
 }
 
 var stress = regexp.MustCompile(`cpu\s+([0-9]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)`)
+
+func validQualification(s string) bool { return s == "" || s == "UNQUALIFIED" }
 
 func report(dir string, out io.Writer) error {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
@@ -52,7 +55,7 @@ func report(dir string, out io.Writer) error {
 		if e = json.Unmarshal(raw, &row); e != nil {
 			return fmt.Errorf("%s: %w", path, e)
 		}
-		if row.Workload == "" || row.QoS == "" || row.ID == "" {
+		if row.Workload == "" || row.QoS == "" || row.ID == "" || !validQualification(row.Qualification) {
 			return fmt.Errorf("%s: missing evidence identity", path)
 		}
 		rows = append(rows, row)
@@ -77,6 +80,7 @@ func report(dir string, out io.Writer) error {
 	})
 	var b strings.Builder
 	fmt.Fprintln(&b, "CPU Limits Experiment Results (historical evidence)")
+	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
 	last := ""
 	for _, r := range rows {
 		if r.Workload != last {
@@ -84,6 +88,9 @@ func report(dir string, out io.Writer) error {
 			last = r.Workload
 		}
 		fmt.Fprintf(&b, "\n  %s\n  Experiment: %s\n", strings.ToUpper(r.QoS), r.ID)
+		if r.Qualification != "" {
+			fmt.Fprintf(&b, "  Input qualification: %s\n", r.Qualification)
+		}
 		if r.Duration != nil {
 			fmt.Fprintf(&b, "  Duration: %.1fs\n", *r.Duration)
 		}
