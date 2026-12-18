@@ -61,7 +61,7 @@ func readSmall(path string, limit int64) ([]byte, error) {
 	if int64(len(raw)) > limit {
 		return nil, errors.New("file too large")
 	}
-	if err = unchanged(f, info, path); err != nil {
+	if err := unchanged(f, info, path); err != nil {
 		return nil, err
 	}
 	return raw, nil

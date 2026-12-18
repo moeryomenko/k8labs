@@ -66,7 +66,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if !ok || !lockInfo.Mode().IsRegular() || lockStat.Nlink != 1 || lockInfo.Mode().Perm()&0o077 != 0 {
 		return zero, errors.New("invalid bake lock file")
 	}
-	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return zero, err
 	}
 	if _, err = OpenWorkspace(ctx, w.path, w.plan); err != nil {
@@ -112,17 +112,8 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if o.Lease == nil {
 		return zero, errors.New("exclusive device lease required")
 	}
-	if err = o.Lease.Check(ctx); err != nil {
+	if err := validateBakeRun(ctx, o, runner); err != nil {
 		return zero, err
-	}
-	if runner == nil || !filepath.IsAbs(o.Podman) {
-		return zero, errors.New("missing bounded bake tools")
-	}
-	for _, env := range o.PodmanEnv {
-		key, _, ok := strings.Cut(env, "=")
-		if !ok || (key != "HOME" && key != "XDG_RUNTIME_DIR" && key != "DBUS_SESSION_BUS_ADDRESS" && key != "PATH") {
-			return zero, errors.New("unsupported bake environment")
-		}
 	}
 	run := func(req execx.Request) (execx.Result, error) {
 		bounded, cancel := context.WithTimeout(ctx, time.Hour)
@@ -185,19 +176,19 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		argv = append(argv, "-v", filepath.Join(w.path, name)+":/src/"+name)
 	}
 	argv = append(argv, "-w", "/src/packer", w.plan.ImageID, packerName, "build", "-var-file="+w.plan.VarFile, "-var=cloud_image_path=../build/working.raw", "-only="+w.plan.Only, ".")
-	if err = o.Lease.Check(ctx); err != nil {
+	if err := o.Lease.Check(ctx); err != nil {
 		return zero, err
 	}
 	if _, err = run(execx.Request{Path: o.Podman, Args: argv, Dir: w.path, Env: o.PodmanEnv, OutputLimit: 1 << 20}); err != nil {
 		return zero, err
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
 	if _, err = OpenWorkspace(ctx, w.path, w.plan); err != nil {
 		return zero, errors.New("staged inputs changed during bake")
 	}
-	if err = o.Lease.Check(ctx); err != nil {
+	if err := o.Lease.Check(ctx); err != nil {
 		return zero, err
 	}
 	modifiedHash, err := fileHash(ctx, raw)
@@ -211,7 +202,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if err != nil {
 		return zero, fmt.Errorf("encode raw qcow2: %w", err)
 	}
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
 	if rawHash != modifiedHash {
@@ -220,7 +211,7 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if _, err = OpenWorkspace(ctx, w.path, w.plan); err != nil {
 		return zero, errors.New("staged inputs changed before receipt")
 	}
-	if err = o.Lease.Check(ctx); err != nil {
+	if err := o.Lease.Check(ctx); err != nil {
 		return zero, err
 	}
 	verifyRaw, err := fileHash(ctx, raw)
@@ -232,10 +223,26 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		return zero, errors.New("output changed before receipt")
 	}
 	rec := receipt{Plan: w.plan.ID, RawSHA256: rawHash, OutputSHA256: sum}
-	if err = publishReceipt(receiptPath, rec); err != nil {
+	if err := publishReceipt(receiptPath, rec); err != nil {
 		return zero, err
 	}
 	return Outcome{Path: output, SHA256: sum}, nil
+}
+
+func validateBakeRun(ctx context.Context, o RunOptions, runner Runner) error {
+	if err := o.Lease.Check(ctx); err != nil {
+		return err
+	}
+	if runner == nil || !filepath.IsAbs(o.Podman) {
+		return errors.New("missing bounded bake tools")
+	}
+	for _, env := range o.PodmanEnv {
+		key, _, ok := strings.Cut(env, "=")
+		if !ok || (key != "HOME" && key != "XDG_RUNTIME_DIR" && key != "DBUS_SESSION_BUS_ADDRESS" && key != "PATH") {
+			return errors.New("unsupported bake environment")
+		}
+	}
+	return nil
 }
 func publishReceipt(path string, r receipt) error {
 	b, err := json.Marshal(r)
@@ -249,16 +256,16 @@ func publishReceipt(path string, r receipt) error {
 	}
 	tmp := f.Name()
 	defer func() { _ = f.Close(); _ = os.Remove(tmp) }()
-	if err = f.Chmod(0600); err != nil {
+	if err := f.Chmod(0o600); err != nil {
 		return err
 	}
 	if _, err = f.Write(b); err != nil {
 		return err
 	}
-	if err = f.Sync(); err != nil {
+	if err := f.Sync(); err != nil {
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
 	if err = os.Link(tmp, path); err != nil {
@@ -273,14 +280,14 @@ func outputHash(ctx context.Context, path string, syncFile bool) (string, error)
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	if err = qcowHeader(f, info.Size()); err != nil {
+	if err := qcowHeader(f, info.Size()); err != nil {
 		return "", err
 	}
 	if syncFile {
-		if err = f.Sync(); err != nil {
+		if err := f.Sync(); err != nil {
 			return "", err
 		}
-		if err = syncDir(filepath.Dir(path)); err != nil {
+		if err := syncDir(filepath.Dir(path)); err != nil {
 			return "", err
 		}
 	}
@@ -288,7 +295,7 @@ func outputHash(ctx context.Context, path string, syncFile bool) (string, error)
 	if _, err = copyContext(ctx, hash, f); err != nil {
 		return "", err
 	}
-	if err = unchanged(f, info, path); err != nil {
+	if err := unchanged(f, info, path); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil

@@ -6,12 +6,16 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"os"
 )
 
 // qcowHeader checks basic standalone QCOW2 geometry. This is not a full
 // allocation table, filesystem, bootability, or provenance verification.
 func qcowHeader(f *os.File, size int64) error {
+	if size < 0 {
+		return errors.New("invalid qcow2 size")
+	}
 	h := make([]byte, 104)
 	if _, err := io.ReadFull(f, h); err != nil {
 		return errors.New("truncated qcow2 header")
@@ -41,6 +45,9 @@ func qcowHeader(f *os.File, size int64) error {
 	// block that accounts for the header cluster. Empty/truncated tables are
 	// not accepted as a standalone image.
 	var entry [8]byte
+	if ref > math.MaxInt64 {
+		return errors.New("invalid refcount table offset")
+	}
 	if _, err := f.ReadAt(entry[:], int64(ref)); err != nil {
 		return errors.New("unreadable refcount table")
 	}
@@ -48,7 +55,14 @@ func qcowHeader(f *os.File, size int64) error {
 	if refblock < cluster || refblock%cluster != 0 || refblock > limit || cluster > limit-refblock || refblock < l1end && l1 < refblock+cluster || refblock < refend && ref < refblock+cluster {
 		return errors.New("invalid refcount block")
 	}
+	return validateRefcountAndFeatures(f, u32, u64, version, cluster, refblock)
+}
+
+func validateRefcountAndFeatures(f *os.File, u32 func(n int) uint32, u64 func(n int) uint64, version uint32, cluster, refblock uint64) error {
 	var first [2]byte
+	if refblock > math.MaxInt64 {
+		return errors.New("invalid refcount block offset")
+	}
 	if _, err := f.ReadAt(first[:], int64(refblock)); err != nil || binary.BigEndian.Uint16(first[:]) == 0 {
 		return errors.New("missing header refcount")
 	}

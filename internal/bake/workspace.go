@@ -57,7 +57,7 @@ func createJSON(path string, v any) error {
 		_ = f.Close()
 		return err
 	}
-	if err = f.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
 	return syncDir(filepath.Dir(path))
@@ -79,50 +79,63 @@ func Stage(ctx context.Context, p Plan, tempRoot string) (Workspace, error) {
 	if err := checkComponents("/", strings.TrimPrefix(tempRoot, "/")); err != nil {
 		return zero, err
 	}
-	canonical, err := filepath.EvalSymlinks(tempRoot)
-	if err != nil {
-		return zero, err
+	dir, dirErr := validateWorkspaceLocation(p, tempRoot)
+	if dirErr != nil {
+		return zero, dirErr
 	}
-	tmp, err := filepath.EvalSymlinks(os.TempDir())
-	if err != nil {
-		return zero, err
-	}
-	rel, err := filepath.Rel(tmp, canonical)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return zero, errors.New("temporary root is outside temp directory")
-	}
-	sourceRel, e := filepath.Rel(p.source, canonical)
-	if e == nil && sourceRel != ".." && !strings.HasPrefix(sourceRel, ".."+string(os.PathSeparator)) {
-		return zero, errors.New("temporary root overlaps source")
-	}
-	dir, err := os.MkdirTemp(canonical, "k8labs-bake-")
-	if err != nil {
-		return zero, err
-	}
-	if err = tempContained(dir); err != nil {
+	if err := tempContained(dir); err != nil {
 		return zero, err
 	}
 	if rel, e := filepath.Rel(p.source, dir); e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return zero, errors.New("workspace overlaps source")
 	}
-	if err = createJSON(filepath.Join(dir, ".stage-intent.json"), struct {
+	return populateWorkspace(ctx, p, dir)
+}
+
+func validateWorkspaceLocation(p Plan, tempRoot string) (string, error) {
+	canonical, err := filepath.EvalSymlinks(tempRoot)
+	if err != nil {
+		return "", err
+	}
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(tmp, canonical)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return "", errors.New("temporary root is outside temp directory")
+	}
+	sourceRel, e := filepath.Rel(p.source, canonical)
+	if e == nil && sourceRel != ".." && !strings.HasPrefix(sourceRel, ".."+string(os.PathSeparator)) {
+		return "", errors.New("temporary root overlaps source")
+	}
+	dir, err := os.MkdirTemp(canonical, "k8labs-bake-")
+	if err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func populateWorkspace(ctx context.Context, p Plan, dir string) (Workspace, error) {
+	var zero Workspace
+	if err := createJSON(filepath.Join(dir, ".stage-intent.json"), struct {
 		Plan string `json:"plan"`
 	}{p.ID}); err != nil {
 		return zero, err
 	}
 	for _, name := range []string{"build", packerName, extensionsLabel, "scripts"} {
-		if err = os.MkdirAll(filepath.Join(dir, name), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
 			return zero, err
 		}
 	}
 	for _, item := range p.Files {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
 		if !validRelative(filepath.FromSlash(item.Path)) {
 			return zero, errors.New("invalid staged path")
 		}
-		if err = checkComponents(p.source, item.Path); err != nil {
+		if err := checkComponents(p.source, item.Path); err != nil {
 			return zero, err
 		}
 		src, srcInfo, err := openRegular(filepath.Join(p.source, filepath.FromSlash(item.Path)))
@@ -143,30 +156,37 @@ func Stage(ctx context.Context, p Plan, tempRoot string) (Workspace, error) {
 			err = unchanged(src, srcInfo, filepath.Join(p.source, filepath.FromSlash(item.Path)))
 		}
 		err = errors.Join(err, src.Close())
-		if err == nil {
-			err = dst.Sync()
-		}
-		closeErr := dst.Close()
-		if err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			return zero, err
-		}
-		hash, err := fileHash(ctx, dstPath)
-		if err != nil || hash != item.SHA256 {
-			return zero, errors.New("staged input changed")
-		}
-		if err = syncDir(filepath.Dir(dstPath)); err != nil {
+		if err := finishWorkspaceInput(ctx, item, err, dstPath, dst); err != nil {
 			return zero, err
 		}
 	}
-	if err = createJSON(filepath.Join(dir, ".staged.json"), struct {
+	if err := createJSON(filepath.Join(dir, ".staged.json"), struct {
 		Plan string `json:"plan"`
 	}{p.ID}); err != nil {
 		return zero, err
 	}
 	return Workspace{path: dir, plan: p}, nil
+}
+
+func finishWorkspaceInput(ctx context.Context, item File, err error, dstPath string, dst *os.File) error {
+	if err == nil {
+		err = dst.Sync()
+	}
+	closeErr := dst.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	hash, err := fileHash(ctx, dstPath)
+	if err != nil || hash != item.SHA256 {
+		return errors.New("staged input changed")
+	}
+	if err := syncDir(filepath.Dir(dstPath)); err != nil {
+		return err
+	}
+	return nil
 }
 
 // OpenWorkspace checks the staged marker and every captured input before reuse.
@@ -184,29 +204,11 @@ func OpenWorkspace(ctx context.Context, path string, p Plan) (Workspace, error) 
 	if err := checkComponents("/", strings.TrimPrefix(path, "/")); err != nil {
 		return zero, err
 	}
-	if err := tempContained(path); err != nil {
+	if err := validateWorkspaceRoot(path, p); err != nil {
 		return zero, err
-	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
-		return zero, errors.New("workspace is not private")
-	}
-	b, err := readSmall(filepath.Join(path, ".staged.json"), 4096)
-	if err != nil {
-		return zero, err
-	}
-	var marker struct {
-		Plan string `json:"plan"`
-	}
-	if json.Unmarshal(b, &marker) != nil || marker.Plan != p.ID {
-		return zero, errors.New("workspace plan mismatch")
-	}
-	canonical, err := json.Marshal(marker)
-	if err != nil || !bytes.Equal(canonical, b) {
-		return zero, errors.New("invalid workspace marker")
 	}
 	for _, item := range p.Files {
-		if err = checkComponents(path, item.Path); err != nil {
+		if err := checkComponents(path, item.Path); err != nil {
 			return zero, err
 		}
 		hash, e := fileHash(ctx, filepath.Join(path, filepath.FromSlash(item.Path)))
@@ -215,6 +217,31 @@ func OpenWorkspace(ctx context.Context, path string, p Plan) (Workspace, error) 
 		}
 	}
 	return Workspace{path: path, plan: p}, nil
+}
+
+func validateWorkspaceRoot(path string, p Plan) error {
+	if err := tempContained(path); err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return errors.New("workspace is not private")
+	}
+	b, err := readSmall(filepath.Join(path, ".staged.json"), 4096)
+	if err != nil {
+		return err
+	}
+	var marker struct {
+		Plan string `json:"plan"`
+	}
+	if json.Unmarshal(b, &marker) != nil || marker.Plan != p.ID {
+		return errors.New("workspace plan mismatch")
+	}
+	canonical, err := json.Marshal(marker)
+	if err != nil || !bytes.Equal(canonical, b) {
+		return errors.New("invalid workspace marker")
+	}
+	return nil
 }
 
 func copyContext(ctx context.Context, dst io.Writer, src io.Reader) (int64, error) {

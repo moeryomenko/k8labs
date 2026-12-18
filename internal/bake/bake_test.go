@@ -58,7 +58,7 @@ func fixture(t *testing.T) (string, Options) {
 	digest := func(s string) string { d := sha256.Sum256([]byte(s)); return hex.EncodeToString(d[:]) }
 	source := hex.EncodeToString(sum[:])
 	vars := "cloud_image_checksum = \"" + source + "\"\ncloud_image_path = \"../build/fedora-cloud-base.raw\"\nfirmware_path = \"../build/CLOUDHV.fd\"\ncloudinit_disk_path = \"../build/cloudinit.img\"\n"
-	if err := os.WriteFile(filepath.Join(root, "packer", "vars.pkrvars.hcl"), []byte(vars), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, packerName, "vars.pkrvars.hcl"), []byte(vars), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return root, Options{BakeImage: "localhost/bake:dev", ImageID: "sha256:" + strings.Repeat("a", 64), VarFile: "vars.pkrvars.hcl", Only: "cloud-hypervisor.base", SourceSHA256: source, RawSHA256: digest(strings.Repeat("r", 512)), FirmwareSHA256: digest("firmware"), CIDATASHA256: digest("cidata")}
@@ -247,7 +247,7 @@ func TestPrepreparedInputsAndPinnedVariables(t *testing.T) {
 			}
 		}},
 		{"variables mismatch", func(t *testing.T, root string, _ *Options) {
-			if err := os.WriteFile(filepath.Join(root, "packer/vars.pkrvars.hcl"), []byte("cloud_image_checksum = \"wrong\"\n"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(root, packerName, "vars.pkrvars.hcl"), []byte("cloud_image_checksum = \"wrong\"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},

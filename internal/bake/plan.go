@@ -45,7 +45,7 @@ func fileHash(ctx context.Context, path string) (string, error) {
 	h := sha256.New()
 	buf := make([]byte, 128*1024)
 	for {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 		n, e := f.Read(buf)
@@ -59,7 +59,7 @@ func fileHash(ctx context.Context, path string) (string, error) {
 			return "", e
 		}
 	}
-	if err = unchanged(f, info, path); err != nil {
+	if err := unchanged(f, info, path); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -110,7 +110,7 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	if err = validateVars(vars, o.SourceSHA256); err != nil {
+	if err := validateVars(vars, o.SourceSHA256); err != nil {
 		return Plan{}, err
 	}
 	names := []string{"versions.lock.yaml", "build/fedora-cloud-base.qcow2", buildFedoraCloudBaseRawPath, "build/CLOUDHV.fd", "build/cloudinit.img"}
@@ -151,17 +151,8 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 			return Plan{}, e
 		}
 		info, e := os.Lstat(filepath.Join(root, name))
-		if e != nil {
-			return Plan{}, e
-		}
-		if !info.Mode().IsRegular() {
-			return Plan{}, errors.New("invalid bake input type")
-		}
-		if _, ok := approved[name]; ok && info.Size() == 0 {
-			return Plan{}, fmt.Errorf("empty approved input: %s", name)
-		}
-		if name == buildFedoraCloudBaseRawPath && (info.Size() > 64<<30 || info.Size()%512 != 0) {
-			return Plan{}, errors.New("raw input must be sector-aligned and at most 64 GiB")
+		if err := validateBakeInput(approved, name, info, e); err != nil {
+			return Plan{}, err
 		}
 		h, e := fileHash(ctx, filepath.Join(root, name))
 		if e != nil {
@@ -185,6 +176,22 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 	sum := sha256.Sum256(b)
 	p.ID = hex.EncodeToString(sum[:])
 	return p, nil
+}
+
+func validateBakeInput(approved map[string]string, name string, info os.FileInfo, e error) error {
+	if e != nil {
+		return e
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("invalid bake input type")
+	}
+	if _, ok := approved[name]; ok && info.Size() == 0 {
+		return fmt.Errorf("empty approved input: %s", name)
+	}
+	if name == buildFedoraCloudBaseRawPath && (info.Size() > 64<<30 || info.Size()%512 != 0) {
+		return errors.New("raw input must be sector-aligned and at most 64 GiB")
+	}
+	return nil
 }
 
 var varLine = regexp.MustCompile(`^\s*([a-z_]+)\s*=\s*"([^"\\]*)"\s*(?:#.*)?$`)
