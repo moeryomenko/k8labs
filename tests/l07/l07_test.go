@@ -40,7 +40,7 @@ func (a socketAdapter) rpc(ctx context.Context, action, key string) (message, er
 	}
 	defer func() { _ = c.Close() }()
 	if deadline, ok := ctx.Deadline(); ok {
-		if e = c.SetDeadline(deadline); e != nil {
+		if e := c.SetDeadline(deadline); e != nil {
 			return out, e
 		}
 	}

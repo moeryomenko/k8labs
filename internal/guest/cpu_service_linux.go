@@ -162,7 +162,7 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 			_ = lease.Close()
 			return "", e
 		}
-		if e = lease.Close(); e != nil {
+		if e := lease.Close(); e != nil {
 			return "", e
 		}
 		if e = syncDir(dir); e != nil {
