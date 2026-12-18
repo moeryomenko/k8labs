@@ -11,12 +11,14 @@ import (
 	"strings"
 )
 
-var fields = []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"}
+func counterFields() [4]string {
+	return [4]string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"}
+}
 
 // Sum combines complete per-container counters and detects overflow.
 func Sum(stats map[string]map[string]uint64) (map[string]uint64, error) {
 	out := map[string]uint64{}
-	for _, key := range fields {
+	for _, key := range counterFields() {
 		for _, values := range stats {
 			v, ok := values[key]
 			if !ok || math.MaxUint64-out[key] < v {
@@ -40,13 +42,25 @@ func Parse(r io.Reader) (map[string]uint64, error) {
 	s := bufio.NewScanner(bytes.NewReader(data))
 	s.Buffer(make([]byte, 1024), 1<<20)
 	out := map[string]uint64{}
+	if err := scanStats(s, out); err != nil {
+		return nil, err
+	}
+	for _, key := range counterFields() {
+		if _, ok := out[key]; !ok {
+			return nil, fmt.Errorf("missing counter %s", key)
+		}
+	}
+	return out, nil
+}
+
+func scanStats(s *bufio.Scanner, out map[string]uint64) error {
 	for s.Scan() {
 		f := strings.Fields(s.Text())
 		if len(f) == 0 {
 			continue
 		}
 		wanted := false
-		for _, key := range fields {
+		for _, key := range counterFields() {
 			if key == f[0] {
 				wanted = true
 				break
@@ -56,32 +70,27 @@ func Parse(r io.Reader) (map[string]uint64, error) {
 			continue
 		}
 		if len(f) != 2 {
-			return nil, fmt.Errorf("malformed counter %s", f[0])
+			return fmt.Errorf("malformed counter %s", f[0])
 		}
 		if _, ok := out[f[0]]; ok {
-			return nil, fmt.Errorf("duplicate counter %s", f[0])
+			return fmt.Errorf("duplicate counter %s", f[0])
 		}
 		v, err := strconv.ParseUint(f[1], 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("invalid counter %s", f[0])
+			return fmt.Errorf("invalid counter %s", f[0])
 		}
 		out[f[0]] = v
 	}
 	if err := s.Err(); err != nil {
-		return nil, err
+		return err
 	}
-	for _, key := range fields {
-		if _, ok := out[key]; !ok {
-			return nil, fmt.Errorf("missing counter %s", key)
-		}
-	}
-	return out, nil
+	return nil
 }
 
 // Delta checks monotonic counters for one cgroup and computes its throttled ratio.
 func Delta(before, after map[string]uint64) (map[string]any, error) {
 	out := map[string]any{}
-	for _, key := range fields {
+	for _, key := range counterFields() {
 		b, bok := before[key]
 		a, aok := after[key]
 		if !bok || !aok {
