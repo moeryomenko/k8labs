@@ -18,7 +18,7 @@ func Canonical(raw []byte) ([]byte, error) {
 	var v any
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
-	if err = dec.Decode(&v); err != nil {
+	if err := dec.Decode(&v); err != nil {
 		return nil, err
 	}
 	b, err = json.Marshal(v)
