@@ -26,9 +26,8 @@ import (
 	"github.com/moeryomenko/k8labs/internal/release"
 )
 
-var showVersion = flag.Bool("version", false, "print release manifest")
-
 func TestMain(m *testing.M) {
+	showVersion := flag.Bool("version", false, "print release manifest")
 	flag.Parse()
 	if *showVersion {
 		b, err := release.JSON()
@@ -99,10 +98,10 @@ var _ = Describe("offline simulation", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(persisted).To(Equal(canonical))
 
-		state := "baseline"
+		state := baselineLabel
 		treatment := ""
 		driver := reconcile.Driver{Lock: func(context.Context) (func(), error) { return func() {}, nil }, Observe: func(_ context.Context, goal reconcile.Goal) (reconcile.Observation, error) {
-			wanted := "baseline"
+			wanted := baselineLabel
 			if goal == reconcile.FixturePrepare {
 				wanted = treatment
 			}
@@ -110,21 +109,21 @@ var _ = Describe("offline simulation", func() {
 				return reconcile.Observation{Done: true}, nil
 			}
 			return reconcile.Observation{Selected: wanted}, nil
-		}, Actions: []reconcile.Action{{ID: "baseline", Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
-			state = "baseline"
+		}, Actions: []reconcile.Action{{ID: baselineLabel, Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
+			state = baselineLabel
 			return reconcile.Result{}, nil
-		}}, {ID: "least-allocated", Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
-			state = "least-allocated"
+		}}, {ID: policyLeastAllocated, Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
+			state = policyLeastAllocated
 			return reconcile.Result{}, nil
-		}}, {ID: "most-allocated", Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
-			state = "most-allocated"
+		}}, {ID: policyMostAllocated, Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
+			state = policyMostAllocated
 			return reconcile.Result{}, nil
 		}}}}
 		DeferCleanup(func(cleanup SpecContext) {
 			bounded, cancel := context.WithTimeout(cleanup, 4*time.Second)
 			defer cancel()
 			Expect(driver.Run(bounded, reconcile.FixtureRestore, d.DesignHash)).To(Succeed())
-			Expect(state).To(Equal("baseline"))
+			Expect(state).To(Equal(baselineLabel))
 		}, NodeTimeout(5*time.Second))
 		bounded, cancel := context.WithTimeout(ctx, 120*time.Second)
 		defer cancel()
@@ -137,7 +136,7 @@ var _ = Describe("offline simulation", func() {
 			result, err := burst.Run(bounded, burst.Input{Lease: lease, CellID: cell.ID, MarkerDescriptor: start, Journal: ownership.Store{Path: filepath.Join(d.Directory, "fixture-journal.json")}, AttemptDir: d.Directory, Attempt: current, PlannedCells: []string{"p01", "p02"}, Binding: frozen, Profile: cell.Profile, Workers: workerNames}, adapter)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(spec.HavePlacementEvidence())
-			Expect(state).To(Equal("baseline"))
+			Expect(state).To(Equal(baselineLabel))
 			raw, err := json.Marshal(result)
 			Expect(err).NotTo(HaveOccurred())
 			m := evidence.Manifest{Version: "k8labs.simulated-cell/v1", Run: d.Run, Block: d.Block, Attempt: d.Attempt, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(raw), Simulated: true, CleanupVerified: true, Result: raw}
