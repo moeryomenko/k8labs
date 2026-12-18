@@ -61,7 +61,7 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	if err = os.MkdirAll(output, 0700); err != nil {
+	if err = os.MkdirAll(output, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	dir, err := os.MkdirTemp(output, "topology-")
@@ -117,7 +117,7 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "topology.json"), append(data, 10), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "topology.json"), append(data, 10), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	reader := &expiredReader{pods: pods}
@@ -129,7 +129,7 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "expiry.json"), append(data, 10), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "expiry.json"), append(data, 10), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for name, uid := range expected {

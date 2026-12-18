@@ -15,7 +15,7 @@ import (
 func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 	root := t.TempDir()
 	for name, value := range map[string]string{"stat": "cpu 10 0 2 20 0 0 0 1\ncpu0 10 0 2 20 0 0 0 1\nctxt 10\n", "pressure": "some avg10=1.0 avg60=2.0 avg300=3.0 total=10\n", "preferred": "0-1\n"} {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(value), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(value), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

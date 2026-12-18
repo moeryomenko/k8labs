@@ -42,7 +42,7 @@ func (f *fakeEnvironment) Fence(context.Context) error { f.fenced = true; f.fenc
 func fixture(t *testing.T) (Cell, *fakeEnvironment) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: nodeLabel, Generation: 1}
@@ -97,7 +97,7 @@ func TestExistingMarkerAndBadPathsBeforeEffects(t *testing.T) {
 	c, env := fixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := os.WriteFile(filepath.Join(c.MarkerDir, c.ID+".json"), []byte("prior"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(c.MarkerDir, c.ID+".json"), []byte("prior"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Run(ctx, func(context.Context, string) error { return nil }); err == nil || env.fenced {

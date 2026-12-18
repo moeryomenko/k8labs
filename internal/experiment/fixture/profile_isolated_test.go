@@ -187,7 +187,7 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 		t.Fatal(err)
 	}
 	kubePath := filepath.Join(dir, "kubeconfig")
-	if err = os.WriteFile(kubePath, kubeBytes, 0600); err != nil {
+	if err = os.WriteFile(kubePath, kubeBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -233,7 +233,7 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	if err != nil || dirty || len(records) != 1 || records[0].Cleanup != "verified" {
 		t.Fatalf("journal not clean: %v %v", records, err)
 	}
-	if err = os.MkdirAll(output, 0700); err != nil {
+	if err = os.MkdirAll(output, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	outDir, err := os.MkdirTemp(output, "profile-")
@@ -244,7 +244,7 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(outDir, "profile.json"), append(data, 10), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(outDir, "profile.json"), append(data, 10), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("evidence: %s", outDir)

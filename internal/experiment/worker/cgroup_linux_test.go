@@ -33,13 +33,13 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 	group := filepath.Join(root, statusOwned)
 	other := filepath.Join(root, otherLabel)
 	for _, p := range []string{group, other} {
-		if err = os.Mkdir(p, 0700); err != nil {
+		if err = os.Mkdir(p, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(filepath.Join(p, "cgroup.procs"), nil, 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(p, "cgroup.procs"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(filepath.Join(p, "cpu.stat"), []byte("usage_usec 10\nuser_usec 7\nsystem_usec 3\n"), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(p, "cpu.stat"), []byte("usage_usec 10\nuser_usec 7\nsystem_usec 3\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(group, "cpu.stat"), []byte("usage_usec 16\nuser_usec 11\nsystem_usec 5\n"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(group, "cpu.stat"), []byte("usage_usec 16\nuser_usec 11\nsystem_usec 5\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	after, err := a.ReadCounters(context.Background(), statusOwned)
@@ -88,19 +88,19 @@ func TestNestedDescendantFenceWithTemporaryFiles(t *testing.T) {
 	env.values[tuning.Resource{Kind: tuning.Cgroup, Name: childLabel}] = json.RawMessage(`"present"`)
 	root := t.TempDir()
 	dir := filepath.Join(root, statusOwned, childLabel)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, value := range map[string]string{"cgroup.events": "populated 0\n", "cgroup.kill": "0"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	other := filepath.Join(root, "unrelated")
-	if err := os.Mkdir(other, 0700); err != nil {
+	if err := os.Mkdir(other, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(other, "cgroup.kill"), []byte("0"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(other, "cgroup.kill"), []byte("0"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	a := CgroupAttacher{Root: root, Session: c.Session, Parents: map[string]string{childLabel: statusOwned}, VerifyScope: func(_ context.Context, r, n string) error {

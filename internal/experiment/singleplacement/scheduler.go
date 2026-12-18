@@ -64,7 +64,7 @@ func loopbackCertificate(dir string) (string, string, *x509.CertPool, error) {
 	if err = os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
 		return "", "", nil, err
 	}
-	if err = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+	if err = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
 		_ = os.Remove(certPath)
 		return "", "", nil, err
 	}
@@ -118,7 +118,7 @@ func (s *scheduler) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || info.Mode()&0111 == 0 {
+	if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
 		return errors.New("scheduler must be a regular executable")
 	}
 	f, err := os.Open(s.binary)
@@ -155,7 +155,7 @@ func (s *scheduler) Start(ctx context.Context) error {
 		return err
 	}
 	s.configPath = f2.Name()
-	if err = f2.Chmod(0600); err == nil {
+	if err = f2.Chmod(0o600); err == nil {
 		_, err = f2.Write(data)
 	}
 	if e := f2.Close(); err == nil {
@@ -170,7 +170,7 @@ func (s *scheduler) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.log, err = os.OpenFile(filepath.Join(s.directory, "scheduler-stderr.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	s.log, err = os.OpenFile(filepath.Join(s.directory, "scheduler-stderr.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

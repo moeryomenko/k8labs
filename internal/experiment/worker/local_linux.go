@@ -75,7 +75,7 @@ func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach A
 		}
 		copyMap[path] = spec
 	}
-	fd, err := unix.Open(filepath.Join(root, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	fd, err := unix.Open(filepath.Join(root, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func (b *LocalBackend) Release(ctx context.Context, path string) error {
 	if b.closed {
 		return errors.New("backend closed")
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

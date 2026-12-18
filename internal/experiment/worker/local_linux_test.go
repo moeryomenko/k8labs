@@ -43,7 +43,7 @@ func TestReviewedChurnStopsThreadsAndVerifiesDescendants(t *testing.T) {
 		t.Skip("gcc unavailable")
 	}
 	root := t.TempDir()
-	if err = os.Chmod(root, 0700); err != nil {
+	if err = os.Chmod(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(root, "task_churn")
@@ -127,11 +127,11 @@ func (f *fakeAttacher) Attach(_ context.Context, group string, pid int) error {
 
 func TestLocalRejectsUnapprovedAndSymlinkInputs(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Chmod(root, 0700); err != nil {
+	if err := os.Chmod(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(root, "binary")
-	if err := os.WriteFile(binary, []byte("not an executable"), 0700); err != nil {
+	if err := os.WriteFile(binary, []byte("not an executable"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(root, "link")
@@ -164,7 +164,7 @@ func TestLocalRejectsUnapprovedAndSymlinkInputs(t *testing.T) {
 		t.Fatal("wrong approved workload kind accepted")
 	}
 	barrier := filepath.Join(root, "load")
-	if err = os.WriteFile(barrier, []byte("stale"), 0600); err != nil {
+	if err = os.WriteFile(barrier, []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = b.Start(ctx, statusOwned, fieldCpu, args); err == nil || attacher.count != 0 {

@@ -10,7 +10,7 @@ import (
 func TestFailureDiagnosticsPreserveExistingArtifacts(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "result.json")
-	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("existing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := WriteFailure(dir, "settings"); err == nil {

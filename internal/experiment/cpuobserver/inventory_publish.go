@@ -40,7 +40,7 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
-	lockFD, err := unix.Openat(fd, ".inventory.lock", unix.O_CREAT|unix.O_RDWR|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	lockFD, err := unix.Openat(fd, ".inventory.lock", unix.O_CREAT|unix.O_RDWR|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 		return err
 	}
 	name := ".inventory-" + hex.EncodeToString(nonce[:])
-	tmpFD, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	tmpFD, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return err
 	}

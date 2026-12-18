@@ -289,7 +289,7 @@ func TestCSVCompatibilityExport(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	source, e := os.Open(filepath.Join(base, "analysis/summary.csv"))
+	source, e := os.Open(filepath.Join(base, "analysis", "summary.csv"))
 	if e != nil {
 		t.Fatal(e)
 	}

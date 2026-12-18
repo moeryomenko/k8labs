@@ -25,11 +25,11 @@ func snapshotFixture(t *testing.T) (string, SnapshotIdentity, []Target) {
 	files := map[string]string{"cpu.weight": "200\n", "cpu.max": "50000 100000\n", "cpu.stat": "usage_usec 1500000\nnr_periods 12\nnr_throttled 3\nthrottled_usec 250000\n", "cpu.pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1000\n", "memory.current": "1024\n", "memory.peak": "2048\n", "cgroup.type": "domain\n", "cgroup.controllers": "cpu memory\n"}
 	for _, target := range targets {
 		dir := filepath.Join(root, target.Path)
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		for name, data := range files {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}

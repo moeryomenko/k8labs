@@ -24,7 +24,7 @@ func podFixture(t *testing.T) (string, corev1.Pod, ExpectedPod) {
 	p := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "workload", Namespace: "cpu-limits", UID: types.UID(testUID), ResourceVersion: "7", Labels: map[string]string{"cpu-limits.k8labs.io/run-id": "run-1", "cpu-limits.k8labs.io/cell-id": "cell-1"}}, Spec: corev1.PodSpec{NodeName: "worker-a", Containers: []corev1.Container{{Name: "app"}}}, Status: corev1.PodStatus{Phase: corev1.PodRunning, QOSClass: corev1.PodQOSBurstable, ContainerStatuses: []corev1.ContainerStatus{{Name: "app", Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}, ContainerID: "cri-o://" + id}}}}
 	p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}
 	scope := filepath.Join(root, "kubepods.slice", "kubepods-burstable.slice", "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice", "crio-"+id+".scope", "container")
-	if err := os.MkdirAll(scope, 0755); err != nil {
+	if err := os.MkdirAll(scope, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return root, p, ExpectedPod{UID: testUID, Name: "workload", RunID: "run-1", CellID: "cell-1"}

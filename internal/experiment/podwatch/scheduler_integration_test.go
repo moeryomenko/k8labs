@@ -82,7 +82,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	kubePath := filepath.Join(dir, "kubeconfig")
-	if err = os.WriteFile(kubePath, kubeconfig, 0600); err != nil {
+	if err = os.WriteFile(kubePath, kubeconfig, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	profiles := make([]any, 0, 2)
@@ -105,10 +105,10 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(dir, "scheduler.yaml")
-	if err = os.WriteFile(configPath, config, 0600); err != nil {
+	if err = os.WriteFile(configPath, config, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.MkdirAll(output, 0700); err != nil {
+	if err = os.MkdirAll(output, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	output, err = os.MkdirTemp(output, "qualification-")
@@ -257,7 +257,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 				}
 				if ctx.Err() != nil {
 					data, _ := json.MarshalIndent(states, "", "  ")
-					_ = os.WriteFile(filepath.Join(output, profile+"-timeout.json"), data, 0600)
+					_ = os.WriteFile(filepath.Join(output, profile+"-timeout.json"), data, 0o600)
 					t.Fatalf("timed out: bound=%d rejected=%d seen=%d", bound, rejected, len(states))
 				}
 			}
@@ -276,14 +276,14 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if e = os.WriteFile(filepath.Join(output, profile+"-reducer.json"), append(reducer, 10), 0600); e != nil {
+			if e = os.WriteFile(filepath.Join(output, profile+"-reducer.json"), append(reducer, 10), 0o600); e != nil {
 				t.Fatal(e)
 			}
 			data, e := json.MarshalIndent(states, "", "  ")
 			if e != nil {
 				t.Fatal(e)
 			}
-			if e = os.WriteFile(filepath.Join(output, profile+"-pods.json"), append(data, 10), 0600); e != nil {
+			if e = os.WriteFile(filepath.Join(output, profile+"-pods.json"), append(data, 10), 0o600); e != nil {
 				t.Fatal(e)
 			}
 			// Use a real API status update to exercise a conflicting rejection.
@@ -326,7 +326,7 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 				if _, e = placement.Watch(created, []string{firstWorkerName, valueWorker2, valueWorker3}, mixedWindow, true); e == nil {
 					t.Fatal("production watch accepted mixed causes")
 				}
-				if e = os.WriteFile(filepath.Join(output, profile+"-mixed-rejection.json"), append(data, 10), 0600); e != nil {
+				if e = os.WriteFile(filepath.Join(output, profile+"-mixed-rejection.json"), append(data, 10), 0o600); e != nil {
 					t.Fatal(e)
 				}
 				break

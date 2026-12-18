@@ -13,12 +13,12 @@ func fixture(t *testing.T) (string, []Target) {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "kubepods.slice", "poduid", "app.scope")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{"cpu.stat": "usage_usec 1500000\nnr_periods 12\nnr_throttled 3\nthrottled_usec 250000\n", "cpu.weight": "200\n", "cpu.max": "50000 100000\n", "memory.current": "1024\n", "memory.stat": "inactive_file 24\n", "cpu.pressure": "some avg10=0.00 total=2500000\n"}
 	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,7 +78,7 @@ func TestRejectUnsafePathsAndMalformedInventory(t *testing.T) {
 			}
 			var err error
 			if kind == "fifo" {
-				err = unix.Mkfifo(p, 0600)
+				err = unix.Mkfifo(p, 0o600)
 			} else {
 				err = os.Symlink(filepath.Join(t.TempDir(), "outside"), p)
 			}
