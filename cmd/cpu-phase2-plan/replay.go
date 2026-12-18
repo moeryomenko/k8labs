@@ -74,7 +74,7 @@ func replay(args []string, out io.Writer) error {
 	var fixture replayFixture
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if err = d.Decode(&fixture); err != nil {
+	if err := d.Decode(&fixture); err != nil {
 		return err
 	}
 	w := items[0]
@@ -93,7 +93,7 @@ func replay(args []string, out io.Writer) error {
 		return err
 	}
 	data = append(data, '\n')
-	if err = evidencefile.PublishDir(*dest, map[string][]byte{"evidence.json": data}); err != nil {
+	if err := evidencefile.PublishDir(*dest, map[string][]byte{"evidence.json": data}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "wrote unqualified fixture evidence")

@@ -19,7 +19,9 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-var available = []string{"cpu-bound-besteffort", "cpu-bound-burstable", "cpu-bound-guaranteed", "hybrid-burstable", "io-bound-guaranteed", "memory-bound-guaranteed"}
+func availableWorkloads() []string {
+	return []string{"cpu-bound-besteffort", workloadCpuBoundBurstable, "cpu-bound-guaranteed", "hybrid-burstable", "io-bound-guaranteed", "memory-bound-guaranteed"}
+}
 
 type workload struct {
 	Name           string            `json:"name"`
@@ -46,10 +48,10 @@ func (l *list) Set(v string) error {
 }
 func plan(root string, names []string) ([]workload, error) {
 	if len(names) == 0 {
-		names = append([]string(nil), available...)
+		names = append([]string(nil), availableWorkloads()...)
 	}
 	allowed := map[string]bool{}
-	for _, n := range available {
+	for _, n := range availableWorkloads() {
 		allowed[n] = true
 	}
 	seen := map[string]bool{}
@@ -68,7 +70,7 @@ func plan(root string, names []string) ([]workload, error) {
 			return nil, err
 		}
 		var p core.Pod
-		if err = json.Unmarshal(data, &p); err != nil {
+		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, err
 		}
 		if p.APIVersion != "v1" || p.Kind != "Pod" || p.Name != name || p.Namespace != "cpu-limits-research" || len(p.Spec.Containers) != 1 || len(p.Spec.InitContainers) != 0 || len(p.Spec.EphemeralContainers) != 0 || p.Labels["workload-type"] == "" || p.Labels["qos-class"] == "" {

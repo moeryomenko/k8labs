@@ -40,7 +40,7 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 	}
 	write()
 	dest := filepath.Join(dir, "result")
-	args := []string{"--manifest-dir", root, "--workload", w.Name, "--fixture", path, "--output-dir", dest}
+	args := []string{manifestDirFlag, root, "--workload", w.Name, "--fixture", path, "--output-dir", dest}
 	var out bytes.Buffer
 	if err := replay(args, &out); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 		t.Fatalf("evidence: %+v %v", result, err)
 	}
 	var retryOut bytes.Buffer
-	if err := retry([]string{"--manifest-dir", root, "--evidence", filepath.Join(dest, "evidence.json"), "--min-samples", "3"}, &retryOut); err != nil || !bytes.Contains(retryOut.Bytes(), []byte("insufficient samples")) {
+	if err := retry([]string{manifestDirFlag, root, evidenceFlag, filepath.Join(dest, "evidence.json"), "--min-samples", "3"}, &retryOut); err != nil || !bytes.Contains(retryOut.Bytes(), []byte("insufficient samples")) {
 		t.Fatalf("retry ingestion: %v %s", err, retryOut.String())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)

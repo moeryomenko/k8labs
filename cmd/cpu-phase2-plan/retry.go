@@ -50,7 +50,7 @@ func retry(args []string, out io.Writer) error {
 		return errors.New("retry requires evidence and a positive sample minimum")
 	}
 	known := map[string]bool{}
-	for _, name := range available {
+	for _, name := range availableWorkloads() {
 		known[name] = true
 	}
 	type candidate struct {
@@ -65,7 +65,7 @@ func retry(args []string, out io.Writer) error {
 			return err
 		}
 		var e retryEvidence
-		if err = json.Unmarshal(raw, &e); err != nil {
+		if err := json.Unmarshal(raw, &e); err != nil {
 			return err
 		}
 		at, err := time.Parse(time.RFC3339Nano, e.End)
@@ -86,11 +86,12 @@ func retry(args []string, out io.Writer) error {
 	choices := []retryChoice{}
 	for name, c := range latest {
 		reason := ""
-		if c.item.Exit == nil {
+		switch {
+		case c.item.Exit == nil:
 			reason = "exit unknown"
-		} else if *c.item.Exit != 0 {
+		case *c.item.Exit != 0:
 			reason = "workload failed"
-		} else if len(c.item.Samples) < *minimum {
+		case len(c.item.Samples) < *minimum:
 			reason = "insufficient samples"
 		}
 		if reason != "" {

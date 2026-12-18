@@ -20,7 +20,8 @@ func TestRetrySelectsLatestFailedAndIncomplete(t *testing.T) {
 	a := write("old.json", `{"experiment_id":"old","workload_name":"cpu-bound-guaranteed","end_time":"2026-01-01T00:00:00Z","workload_exit_code":0,"cgroup_samples":[{}]}`)
 	b := write("new.json", `{"experiment_id":"new","workload_name":"cpu-bound-guaranteed","end_time":"2026-01-01T00:01:00Z","workload_exit_code":2,"cgroup_samples":[{}]}`)
 	c := write("short.json", `{"experiment_id":"short","workload_name":"io-bound-guaranteed","end_time":"2026-01-01T00:00:00Z","workload_exit_code":0,"cgroup_samples":[]}`)
-	args := []string{"--manifest-dir", "../../research/cpu-limits/phase2/workloads", "--evidence", a, "--evidence", b, "--evidence", c}
+	args := make([]string, 0, 10)
+	args = append(args, manifestDirFlag, "../../research/cpu-limits/phase2/workloads", evidenceFlag, a, evidenceFlag, b, evidenceFlag, c)
 	var out bytes.Buffer
 	if err := retry(args, &out); err != nil {
 		t.Fatal(err)
@@ -33,7 +34,7 @@ func TestRetrySelectsLatestFailedAndIncomplete(t *testing.T) {
 		t.Fatalf("retry: %+v %v", got, err)
 	}
 	out.Reset()
-	if err := retry(append(args, "--evidence", b), &out); err == nil || out.Len() != 0 {
+	if err := retry(append(args, evidenceFlag, b), &out); err == nil || out.Len() != 0 {
 		t.Fatal("duplicate evidence accepted")
 	}
 }
