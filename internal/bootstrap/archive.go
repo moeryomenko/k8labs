@@ -25,43 +25,63 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	decoded, err := hex.DecodeString(expected)
-	if err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != expected {
-		return "", errors.New("invalid archive digest")
-	}
-	fd, err := unix.Open(archive, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	f, before, err := openVerifiedArchive(ctx, archive, expected)
 	if err != nil {
 		return "", err
 	}
-	f := os.NewFile(uintptr(fd), archive)
 	defer func() { _ = f.Close() }()
-	before, err := f.Stat()
-	if err != nil || !before.Mode().IsRegular() {
-		return "", errors.New("archive is not regular")
-	}
-	if before.Size() > 1<<30 {
-		return "", errors.New("archive too large")
-	}
-	hash := sha256.New()
-	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil {
-		return "", err
-	}
-	if hex.EncodeToString(hash.Sum(nil)) != expected {
-		return "", errors.New("archive digest mismatch")
-	}
-	info, err := os.Lstat(destination)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("destination must be a real directory")
-	}
-	entries, err := os.ReadDir(destination)
-	if err != nil || len(entries) != 0 {
-		return "", errors.New("destination must be empty")
-	}
-	root, err := os.OpenRoot(destination)
+	root, err := openEmptyDestination(destination)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = root.Close() }()
+	return extractVerifiedArchive(ctx, f, before, root, destination, expected)
+}
+
+func openEmptyDestination(destination string) (*os.Root, error) {
+	info, err := os.Lstat(destination)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("destination must be a real directory")
+	}
+	entries, err := os.ReadDir(destination)
+	if err != nil || len(entries) != 0 {
+		return nil, errors.New("destination must be empty")
+	}
+	return os.OpenRoot(destination)
+}
+
+func openVerifiedArchive(ctx context.Context, archive, expected string) (file *os.File, info os.FileInfo, resultErr error) {
+	decoded, err := hex.DecodeString(expected)
+	if err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != expected {
+		return nil, nil, errors.New("invalid archive digest")
+	}
+	fd, err := unix.Open(archive, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	f := os.NewFile(uintptr(fd), archive)
+	before, err := f.Stat()
+	if err != nil || !before.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, nil, errors.New("archive is not regular")
+	}
+	if before.Size() > 1<<30 {
+		_ = f.Close()
+		return nil, nil, errors.New("archive too large")
+	}
+	hash := sha256.New()
+	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != expected {
+		_ = f.Close()
+		return nil, nil, errors.New("archive digest mismatch")
+	}
+	return f, before, nil
+}
+
+func extractVerifiedArchive(ctx context.Context, f *os.File, before os.FileInfo, root *os.Root, destination, expected string) (string, error) {
 	process := func(write bool) (string, error) { return processArchive(ctx, f, root, write) }
 	top, err := process(false)
 	if err != nil {
@@ -75,22 +95,29 @@ func Extract(ctx context.Context, archive, destination, expected string) (string
 	if err != nil {
 		return "", err
 	}
-	after, err = f.Stat()
-	if err != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || actual != top {
-		return "", errors.New("archive changed during extraction")
-	}
-	if _, err = f.Seek(0, io.SeekStart); err != nil {
+	if err := verifyArchiveAfterExtraction(ctx, f, before, actual, top, expected); err != nil {
 		return "", err
 	}
-	hash.Reset()
-	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil || hex.EncodeToString(hash.Sum(nil)) != expected {
-		return "", errors.New("archive changed during extraction")
-	}
-	info, err = root.Lstat(top)
+	info, err := root.Lstat(top)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return "", errors.New("archive root is not a directory")
 	}
 	return filepath.Join(destination, top), nil
+}
+
+func verifyArchiveAfterExtraction(ctx context.Context, f *os.File, before os.FileInfo, actual, top, expected string) error {
+	after, err := f.Stat()
+	if err != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || actual != top {
+		return errors.New("archive changed during extraction")
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	hash := sha256.New()
+	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil || hex.EncodeToString(hash.Sum(nil)) != expected {
+		return errors.New("archive changed during extraction")
+	}
+	return nil
 }
 
 func processArchive(ctx context.Context, f *os.File, root *os.Root, write bool) (string, error) {
@@ -104,35 +131,42 @@ func processArchive(ctx context.Context, f *os.File, root *os.Root, write bool) 
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(io.LimitReader(gz, 1<<30))
 	state := archiveState{seen: map[string]bool{}}
+	if err := scanArchiveMembers(ctx, root, write, tr, &state); err != nil {
+		return "", err
+	}
+	if state.count == 0 || state.top == "" || !state.rootDirectory {
+		return "", errors.New("empty archive")
+	}
+	return state.top, nil
+}
+
+func scanArchiveMembers(ctx context.Context, root *os.Root, write bool, tr *tar.Reader, state *archiveState) error {
 	for {
 		if e := ctx.Err(); e != nil {
-			return "", e
+			return e
 		}
 		h, e := tr.Next()
 		if errors.Is(e, io.EOF) {
 			break
 		}
 		if e != nil {
-			return "", e
+			return e
 		}
 		if h.Typeflag == tar.TypeXGlobalHeader {
 			continue
 		}
 		name, err := state.accept(h)
 		if err != nil {
-			return "", err
+			return err
 		}
 		if !write {
 			continue
 		}
 		if err := writeArchiveMember(root, tr, h, name); err != nil {
-			return "", err
+			return err
 		}
 	}
-	if state.count == 0 || state.top == "" || !state.rootDirectory {
-		return "", errors.New("empty archive")
-	}
-	return state.top, nil
+	return nil
 }
 
 type archiveState struct {
@@ -161,6 +195,10 @@ func (s *archiveState) accept(h *tar.Header) (string, error) {
 	if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg {
 		return "", fmt.Errorf("unsupported archive member %q type %d", name, h.Typeflag)
 	}
+	return validateArchiveMember(s, h, name)
+}
+
+func validateArchiveMember(s *archiveState, h *tar.Header, name string) (string, error) {
 	if s.seen[name] {
 		return "", errors.New("duplicate archive path")
 	}

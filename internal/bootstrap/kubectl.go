@@ -55,13 +55,17 @@ func NewKubectlBackend(ctx context.Context, contextName string, certManager, loc
 	if hex.EncodeToString(hash[:]) != pins.cert {
 		return nil, errors.New("cert-manager digest mismatch")
 	}
-	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint || plan.coreSourceDigest != pins.core || plan.ReleaseTree.sourceDigest != pins.provider || plan.providerImage != pins.image {
+	if invalidPreparedPlan(plan, pins) {
 		return nil, errors.New("bootstrap plan differs from lock or was changed")
 	}
 	if _, err := BindReleaseTree(ctx, plan, plan.ReleaseTree); err != nil {
 		return nil, err
 	}
 	return &KubectlBackend{contextName: contextName, certManager: bytes.Clone(certManager), certDigest: pins.cert, coreDigest: pins.core, providerDigest: pins.provider, providerImage: pins.image, approved: clonePrepared(plan), runner: runner, guard: guard}, nil
+}
+
+func invalidPreparedPlan(plan Prepared, pins bootstrapPins) bool {
+	return plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint || plan.coreSourceDigest != pins.core || plan.ReleaseTree.sourceDigest != pins.provider || plan.providerImage != pins.image
 }
 
 func clonePrepared(plan Prepared) Prepared {
