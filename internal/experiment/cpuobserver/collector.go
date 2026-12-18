@@ -15,7 +15,7 @@ type metricFamily struct{ name, help, kind string }
 
 var families = []metricFamily{{"container_cpu_usage_seconds_total", "Cumulative CPU time used by the target cgroup.", "counter"}, {"container_cpu_cfs_periods_total", "Cumulative CPU quota periods for the target cgroup.", "counter"}, {"container_cpu_cfs_throttled_periods_total", "Cumulative throttled CPU quota periods for the target cgroup.", "counter"}, {"container_cpu_cfs_throttled_seconds_total", "Cumulative CPU throttled time for the target cgroup.", "counter"}, {"container_memory_working_set_bytes", "Memory current minus inactive file cache for the target cgroup.", "gauge"}, {"container_pressure_cpu_waiting_seconds_total", "Cumulative CPU pressure waiting time for the target cgroup.", "counter"}, {"k8labs_cgroup_cpu_weight", "Exact cgroup v2 cpu.weight value.", "gauge"}, {"k8labs_cgroup_cpu_max_quota", "Exact numeric cgroup v2 cpu.max quota in microseconds.", "gauge"}, {"k8labs_cgroup_cpu_max_period", "Exact cgroup v2 cpu.max period in microseconds.", "gauge"}, {"k8labs_cgroup_cpu_usage_seconds_total", "Exact cgroup v2 cpu.stat usage time in seconds.", "counter"}}
 
-func readAt(root int, p string) (string, bool, error) {
+func readAt(root int, p string) (value string, present bool, retErr error) {
 	fd, e := unix.Openat2(root, p, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 	if errors.Is(e, unix.ENOENT) {
 		return "", false, nil
@@ -24,7 +24,7 @@ func readAt(root int, p string) (string, bool, error) {
 		return "", false, e
 	}
 	f := os.NewFile(uintptr(fd), p)
-	defer f.Close()
+	defer func() { retErr = errors.Join(retErr, f.Close()) }()
 	info, e := f.Stat()
 	if e != nil {
 		return "", false, e
@@ -81,7 +81,7 @@ func labels(t Target, node string) string {
 // Render reads only explicit targets beneath root. Missing counters are omitted;
 // errors and unsafe paths fail the whole scrape. The caller must independently
 // establish target ownership, freshness and stable identity before live use.
-func Render(root string, targets []Target, node string) (string, error) {
+func Render(root string, targets []Target, node string) (output string, retErr error) {
 	if !validText(node) || len(targets) > 1024 {
 		return "", errors.New("invalid node")
 	}
@@ -89,7 +89,7 @@ func Render(root string, targets []Target, node string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	defer unix.Close(fd)
+	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	samples := map[string][]string{}
 	seen := map[string]bool{}
 	for _, t := range targets {
@@ -101,12 +101,12 @@ func Render(root string, targets []Target, node string) (string, error) {
 			return "", errors.New("duplicate metric identity")
 		}
 		seen[lab] = true
-		values, err := func() (map[string]string, error) {
+		values, err := func() (result map[string]string, retErr error) {
 			targetFD, err := unix.Openat2(fd, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 			if err != nil {
 				return nil, err
 			}
-			defer unix.Close(targetFD)
+			defer func() { retErr = errors.Join(retErr, unix.Close(targetFD)) }()
 			values := map[string]string{}
 			read := func(name string) (string, bool, error) { return readAt(targetFD, name) }
 			raw, ok, err := read("cpu.stat")

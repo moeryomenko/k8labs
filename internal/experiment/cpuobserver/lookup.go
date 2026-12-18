@@ -19,7 +19,7 @@ type Cgroup struct {
 
 // CgroupsForUID lists existing directories for one explicit UID. An empty
 // result does not prove that the Pod or its cgroups do not exist.
-func CgroupsForUID(root, uid string, targets []Target) ([]Cgroup, error) {
+func CgroupsForUID(root, uid string, targets []Target) (output []Cgroup, retErr error) {
 	result := []Cgroup{}
 	if !uidPattern.MatchString(uid) {
 		return result, errors.New("invalid pod UID")
@@ -31,7 +31,7 @@ func CgroupsForUID(root, uid string, targets []Target) ([]Cgroup, error) {
 	if err != nil {
 		return result, err
 	}
-	defer unix.Close(fd)
+	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	seen := map[string]bool{}
 	for _, t := range targets {
 		if t.UID != uid {
@@ -49,7 +49,9 @@ func CgroupsForUID(root, uid string, targets []Target) ([]Cgroup, error) {
 		if e != nil {
 			return nil, e
 		}
-		unix.Close(child)
+		if e = unix.Close(child); e != nil {
+			return nil, e
+		}
 		result = append(result, Cgroup{t.Path, t.Level, t.Container, t.Namespace, t.Pod, t.QoS, t.CellID})
 	}
 	sort.Slice(result, func(i, j int) bool {

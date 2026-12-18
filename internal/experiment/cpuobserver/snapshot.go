@@ -55,7 +55,7 @@ var snapshotFiles = []string{"cpu.weight", "cpu.max", "cpu.stat", "cpu.pressure"
 // Capture reads every required value for the explicitly supplied UID hierarchy.
 // This does not establish a consistent kernel snapshot, identity continuity,
 // caller ownership or measurement admission; callers must verify those.
-func Capture(root string, id SnapshotIdentity, targets []Target) (Snapshot, error) {
+func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapshot, retErr error) {
 	var zero Snapshot
 	if id.RunID == "" || id.BlockID < 1 || id.CellID == "" || id.Node == "" || !uidPattern.MatchString(id.PodUID) || id.CapturedAt.IsZero() || !validText(id.RunID) || !validText(id.CellID) || !validText(id.Node) || !validText(id.SchedulerName) || len(targets) > 1024 {
 		return zero, errors.New("invalid snapshot identity")
@@ -64,7 +64,7 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (Snapshot, erro
 	if err != nil {
 		return zero, err
 	}
-	defer unix.Close(fd)
+	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	parameters := map[string]string{}
 	for k, v := range id.SchedulerParameters {
 		if !validText(k) || !validText(v) {
@@ -159,13 +159,13 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (Snapshot, erro
 	}
 	return result, nil
 }
-func captureLevel(root int, t Target) (SnapshotLevel, error) {
+func captureLevel(root int, t Target) (output SnapshotLevel, retErr error) {
 	var zero SnapshotLevel
 	fd, err := unix.Openat2(root, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 	if err != nil {
 		return zero, err
 	}
-	defer unix.Close(fd)
+	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	raw := map[string]string{}
 	for _, name := range snapshotFiles {
 		value, ok, e := readAt(fd, name)
