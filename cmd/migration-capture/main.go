@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 	"github.com/moeryomenko/k8labs/internal/lockfile"
+	"github.com/moeryomenko/k8labs/internal/tempfile"
 	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
@@ -59,7 +61,7 @@ func capture(ctx context.Context, checkout, out string, lookup revisionLookup) e
 
 // generate is independent of Git, so the complete artifact comparison also
 // runs in source archives without a .git directory.
-func generate(ctx context.Context, root, out string) error {
+func generate(ctx context.Context, root, out string) (result error) {
 	out, err := filepath.Abs(out)
 	if err != nil {
 		return err
@@ -136,7 +138,11 @@ func generate(ctx context.Context, root, out string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(staging) }()
+	cleanup, err := tempfile.New(staging, true)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, cleanup.Close()) }()
 	for name, data := range artifacts {
 		if err = ctx.Err(); err != nil {
 			return err
@@ -155,6 +161,7 @@ func generate(ctx context.Context, root, out string) error {
 	if err = unix.Renameat2(unix.AT_FDCWD, staging, unix.AT_FDCWD, out, unix.RENAME_NOREPLACE); err != nil {
 		return fmt.Errorf("publish fresh output: %w", err)
 	}
+	cleanup.Published()
 	return nil
 }
 func main() {

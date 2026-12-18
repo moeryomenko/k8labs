@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moeryomenko/k8labs/internal/tempfile"
+
 	"github.com/moeryomenko/k8labs/internal/lab"
 	"github.com/moeryomenko/k8labs/internal/ownership"
 	"github.com/moeryomenko/k8labs/internal/snapshot"
@@ -122,7 +124,7 @@ func exerciseExecutor(root string, m snapshot.Metadata, label string, wantValid 
 	return nil
 }
 
-func run(path string) error {
+func run(path string) (result error) {
 	if !filepath.IsAbs(path) {
 		return errors.New("absolute image required")
 	}
@@ -130,7 +132,11 @@ func run(path string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	cleanup, err := tempfile.New(dir, true)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, cleanup.Close()) }()
 	f, err := os.Open(path)
 	if err != nil {
 		return err
