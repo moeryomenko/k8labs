@@ -133,8 +133,8 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	if err != nil {
 		return err
 	}
-	defer unix.Close(root)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(root) }()
+	defer func() { _ = unix.Close(dir) }()
 	var opened unix.Stat_t
 	if err = unix.Fstat(dir, &opened); err != nil {
 		return err
@@ -212,8 +212,8 @@ func (a CgroupAttacher) ReadCounters(ctx context.Context, group string) (tuning.
 	if err != nil {
 		return nil, err
 	}
-	defer unix.Close(root)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(root) }()
+	defer func() { _ = unix.Close(dir) }()
 	var opened, current unix.Stat_t
 	if err = unix.Fstat(dir, &opened); err != nil {
 		return nil, err
@@ -262,8 +262,8 @@ func (a CgroupAttacher) ReadConfig(ctx context.Context, group string) (tuning.Gr
 	if err != nil {
 		return zero, err
 	}
-	defer unix.Close(root)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(root) }()
+	defer func() { _ = unix.Close(dir) }()
 	var opened, current unix.Stat_t
 	if err = unix.Fstat(dir, &opened); err != nil {
 		return zero, err
@@ -299,8 +299,8 @@ func (a CgroupAttacher) GroupEmpty(ctx context.Context, group string) (bool, err
 	if err != nil {
 		return false, err
 	}
-	defer unix.Close(root)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(root) }()
+	defer func() { _ = unix.Close(dir) }()
 	text, err := readController(dir, "cgroup.events")
 	if err != nil {
 		return false, err
@@ -348,8 +348,8 @@ func (a CgroupAttacher) FenceGroup(ctx context.Context, group string) error {
 	if err != nil {
 		return err
 	}
-	defer unix.Close(root)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(root) }()
+	defer func() { _ = unix.Close(dir) }()
 	var opened, current unix.Stat_t
 	if err = unix.Fstat(dir, &opened); err != nil {
 		return err

@@ -61,7 +61,7 @@ func systemRead(root int, path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error)
 	if err != nil {
 		return result, err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	var opened,current unix.Stat_t
 	if err=unix.Fstat(fd,&opened);err!=nil{return result,err};if err=unix.Lstat(s.Root,&current);err!=nil{return result,err};if opened.Dev!=current.Dev||opened.Ino!=current.Ino{return result,errors.New("system root changed")}
 	stat, err := systemRead(fd, s.StatPath, 1<<20)

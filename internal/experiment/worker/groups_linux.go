@@ -225,7 +225,7 @@ func (g LinuxGroupFS) Present(ctx context.Context, name string) (bool, error) {
 		}
 		return false, err
 	}
-	defer unix.Close(root)
+	defer func() { _ = unix.Close(root) }()
 	var stat unix.Stat_t
 	err = unix.Fstatat(root, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
 	if errors.Is(err, unix.ENOENT) {
@@ -244,7 +244,7 @@ func (g LinuxGroupFS) Create(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	defer unix.Close(root)
+	defer func() { _ = unix.Close(root) }()
 	if err = unix.Mkdirat(root, name, 0755); err != nil {
 		return err
 	}
@@ -255,12 +255,12 @@ func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	defer unix.Close(root)
+	defer func() { _ = unix.Close(root) }()
 	dir, err := unix.Openat(root, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return err
 	}
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(dir) }()
 	fd, err := unix.Openat(dir, "cgroup.procs", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err
@@ -301,7 +301,7 @@ func readController(dir int, name string) (string, error) {
 		return "", err
 	}
 	f := os.NewFile(uintptr(fd), name)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, 4097))
 	if err != nil {
 		return "", err
@@ -376,8 +376,8 @@ func (g LinuxGroupFS) ReadConfig(ctx context.Context, name string) (tuning.Group
 	if err != nil {
 		return tuning.GroupConfig{}, err
 	}
-	defer unix.Close(parent)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(parent) }()
+	defer func() { _ = unix.Close(dir) }()
 	config, err := configAt(dir)
 	if err != nil {
 		return tuning.GroupConfig{}, err
@@ -412,8 +412,8 @@ func (g LinuxGroupFS) WriteConfig(ctx context.Context, name string, before, afte
 	if err != nil {
 		return err
 	}
-	defer unix.Close(parent)
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(parent) }()
+	defer func() { _ = unix.Close(dir) }()
 	current, err := configAt(dir)
 	if err != nil {
 		return err

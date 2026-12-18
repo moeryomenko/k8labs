@@ -163,7 +163,7 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 		return nil, err
 	}
 	source := os.NewFile(uintptr(binaryFD), "approved-workload")
-	defer source.Close()
+	defer func() { _ = source.Close() }()
 	info, err := source.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("invalid binary")
@@ -176,7 +176,7 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 		return nil, err
 	}
 	f := os.NewFile(uintptr(memfd), "sealed-workload")
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	count, err := io.Copy(io.MultiWriter(h, f), io.LimitReader(source, 128<<20+1))
 	if err != nil {
@@ -311,7 +311,7 @@ func (p *localProcess) Wait(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(fd), "workload-output")
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("invalid output")
