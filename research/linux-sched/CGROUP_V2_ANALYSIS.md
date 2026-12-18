@@ -69,7 +69,7 @@ The runner now produces the data the analyser needs:
    for `limited`, reads the workload's quota from the frozen manifest through
    `frozen_quota_for`; a missing manifest or workload is fatal.
 3. `capture/capture-block.sh` renders the manifest through
-   `experiments/cpu_limit_policy.py`: `unlimited` removes `limits.cpu`, `limited`
+   `cmd/linux-sched-cpu-policy`: `unlimited` removes `limits.cpu`, `limited`
    applies the frozen quantity. One rendered manifest is kept per policy.
 4. Confirmatory v3 runs every arm under both policies, arm outer and policy
    inner, with the same `block_id` so the analyser can pair them.
@@ -215,7 +215,7 @@ Frozen quotas under the 500m request:
 | `stress-ng` | 1 | 93.5% | saturation control, exempt from the 90% band |
 
 `stress-ng` is exempt from the healthy band because it makes progress under any
-quota; the exemption is recorded in `freeze_quota.py` and the sweep.
+quota; the exemption is recorded in `cmd/linux-sched-freeze-quota` and the sweep.
 
 ## 7. Reproduction
 

@@ -138,10 +138,15 @@ qemu-img convert -O qcow2 packer/output-base/fedora-cloud-base.raw \
 ## Step 3 — disposable-VM validation
 
 ```sh
-python3 scripts/vm_validation.py            # static checks
-python3 scripts/vm_validation.py --run-vm   # boot the image in a disposable VM
-python3 scripts/vm_validation.py --json     # machine-readable result
+go run ./cmd/vm-validation             # static prerequisites only
+go run ./cmd/vm-validation --json      # machine-readable prerequisite result
 ```
+
+Live `--run-vm` dispatch is blocked until a pinned disposable VM, namespace
+fence and serial-witness adapter are qualified. A successful prerequisite
+report does not prove a guest boot or any guest-level checks. The historical
+preflight checks for a QCOW2 artifact; the injected qualified-run harness
+requires a separately pinned raw disk and does not boot that QCOW2 file.
 
 The gate must report the pinned NVR, `CONFIG_SCHED_CLASS_EXT=y`,
 `CONFIG_DEBUG_INFO_BTF=y`, `/sys/kernel/btf/vmlinux` present, all six schedulers
@@ -155,8 +160,8 @@ must never be touched.
 ```sh
 kubectl --kubeconfig build/kubeconfig get nodes -o wide
 # 1. Stage the new image and the rollback image on the host.
-#    host_agent.py advertises /host-state/images/k8labs-custom-kernel.qcow2
-#    and keeps the previous image for rollback.
+#    A qualified HostAgent adapter must advertise the staged image and
+#    retain the previous image for rollback.
 # 2. Cordon the measurement worker and drain the scheduler pods only.
 kubectl --kubeconfig build/kubeconfig cordon <worker-1>
 # 3. Let the CAPI image map replace that worker; watch it join.

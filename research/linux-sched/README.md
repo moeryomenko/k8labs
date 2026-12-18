@@ -81,7 +81,7 @@ task linux-sched-observer-check                          # node-native observer 
 task linux-sched-workers-label                           # label worker nodes for the observers
 task linux-sched-observers-apply                         # deploy the capability-scoped observers
 task linux-sched-observers-test                          # validate observer manifests (no cluster)
-task linux-sched-test                                    # pytest + bats
+task linux-sched-test                                    # Go + Bats
 ```
 
 The seeded schedule can be inspected without a cluster:
@@ -100,8 +100,8 @@ linux-sched/
 ├── experiments/
 │   ├── run-block.sh               # paired-block driver
 │   ├── lib.sh                     # shared helpers (cluster/transport/protocol)
-│   ├── metrics.py                 # primary-outcome parsers
-│   ├── observer_check.py          # node-native tooling gate
+│   ├── (primary-outcome parsers: cmd/linux-sched-metrics)
+│   ├── (node-native tooling gate: cmd/linux-sched-observer-check)
 │   ├── scenarios/*.conf           # workload scenarios
 │   └── tests/                     # parser + gate tests
 ├── capture/
@@ -165,10 +165,20 @@ Holm runs within each family (5 % performance / 10 % throttling margins).
 `scx_lavd` and `scx_mavd` are started with `--enable-cpu-bw`, but only when the
 node kernel exposes `ops.cgroup_set_bandwidth`.
 
-- Analysis: `analysis/factorial_analysis.py`.
-- Sample sizing: `analysis/factorial_sample_size.py` (90 % power, 12-block balance).
-- Quota freeze: `experiments/freeze_quota.py` (`task linux-sched-freeze-quota`).
-- Dry run: `analysis/dry_run.py` (`task linux-sched-dry-run`).
+- Analysis: `cmd/linux-sched-factorial-analysis`.
+- Sample sizing: `cmd/linux-sched-factorial-size` (90 % power, 12-block balance).
+- Quota freeze: `cmd/linux-sched-freeze-quota` (`task linux-sched-freeze-quota`).
+- FFmpeg window reduction uses the last frame count at or before each window
+  boundary. The log must reach the end boundary and contain an observation
+  within the window; zero warmup uses zero frames as the initial baseline.
+  The earlier Python calculation could count samples after the window.
+- The paired and factorial Go analyses report `historical-unverified` scope in
+  CSV and JSON; their calculations do not establish provenance or qualify a campaign. An
+  incomplete contrast has null interval fields in JSON.
+- Run `linux-sched-data-usage` to review trace retention, and stop writers to
+  the data root before running `linux-sched-prune`. Pruning checks planned file
+  identities but does not fence concurrent writers.
+- Dry run: `cmd/linux-sched-dry-run` (`task linux-sched-dry-run`).
 
 ```bash
 task linux-sched-factorial-sample-size
@@ -211,8 +221,8 @@ did not carry the arena-scalar flag (see `GATES.md`).
 ## Runtime integration gates
 
 ```bash
-python3 research/linux-sched/experiments/runtime_gate.py   # build/verifier/attach/progress/detach
-python3 research/linux-sched/experiments/staging_gate.py     # staging inputs
-python3 research/linux-sched/experiments/observer_gate.py    # observer gate
-python3 research/linux-sched/experiments/cgroup_manifest.py  # nitosis cgroup parent
+go run ./cmd/linux-sched-runtime-gate --help              # offline evidence check
+go run ./cmd/linux-sched-staging-gate                         # staging inputs
+go run ./cmd/linux-sched-observer-gate                        # observer gate
+go run ./cmd/linux-sched-cgroup-parent  # nitosis cgroup parent
 ```

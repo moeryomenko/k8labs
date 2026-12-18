@@ -146,9 +146,11 @@ management pod resolves to `169.254.1.2` and can reach.
 `hostNetwork: true` does **not** help: the Kind node container uses
 `NetworkMode=bridge`, so its loopback is not the lab host's either.
 
-Workaround (committed, re-runnable): `task provider-loopback-forward`
+Workaround: `go run ./cmd/provider-loopback-forward` requires explicit target
+flags, an approved immutable image digest and `--confirm-apply` for a patch;
+see [the operator guide](../../docs/GO-PROVIDER-LOOPBACK.md).
 
-`scripts/provider_loopback_forward.py` reads the control-plane
+`go run ./cmd/provider-loopback-forward` reads the control-plane
 HypervisorMachine's `status.publishedPorts` and installs a `loopback-forward`
 socat sidecar in the provider Deployment that forwards the published apiserver
 and etcd ports from the Pod loopback to `169.254.1.2`. It is idempotent, so it
@@ -184,8 +186,7 @@ and fixing only one was not enough.
    (`cluster-api-hypervisor` `9633fed`): digests are streamed; the digest is
    unchanged. **Needs a rebuilt agent image to take effect** — the running agent
    still has the defect.
-2. **Missing host path.** The quadlet binds `/tmp/ch-capi`
-   (`scripts/host_agent.py` creates it at install), but `/tmp` had been cleaned,
+2. **Missing host path.** The quadlet binds `/tmp/ch-capi`, but `/tmp` had been cleaned,
    so the container failed with `statfs /tmp/ch-capi: no such file or
    directory`. Recreating the directory restores the agent.
 
@@ -299,7 +300,7 @@ the pinned upstream source, so the custom kernel needs no private patches:
 Source pin: linux-next `next-20261016`
 (`2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64`), verified by fetching that exact
 commit and grepping the three locations above. See
-`scripts/kernel_source_gate.py` and `kernel_source_pinned.yaml`.
+`go run ./cmd/kernel-source-gate` and `kernel_source_pinned.yaml`.
 
 The historical blocker below is kept because it explains why the earlier
 Fedora/rawhide pin could not run `scx_mavd`.
@@ -623,7 +624,7 @@ image onto the nodes, and each one is avoidable only if it is known.
   staged by `host_agent-install`, with its digest in `state/manifest.json`.
   A re-bake is only used after that step runs; it hashes on the host in 1 MB
   chunks, so staging is memory-safe, unlike the agent's own buffered hashing.
-- **`task provider-loopback-forward` must be re-run after a recreate.** The
+- **`go run ./cmd/provider-loopback-forward` must be re-run after a recreate.** The
   forwarding sidecar's ports refer to the deleted cluster's VM ports.
 - **The host is the hard limit.** Four VMs (2 GiB control plane, 3 x 4 GiB
   workers) plus the Kind management plane plus a desktop session leave the host
@@ -753,8 +754,9 @@ Authoritative resolution (no invented values):
 - Fedora rawhide `kernel-core` package currently resolves only
   `7.3.0-0.rc7.261016g2f2f7eeef8b0.62.fc46`; no 7.4 kernel package exists.
 
-Blocker: no exact package NVR resolves for a kernel with `BPF_F_ARENA_SCALAR`,
-which `scx_mavd` requires. `scx_mavd` stays deferred. Do not invent a value.
+Historical blocker: the rawhide package above did not provide the required
+`BPF_F_ARENA_SCALAR`. The later source pin below contains it; source presence
+alone does not establish support in a running kernel.
 
 ## Runtime integration gate (scx_mavd, scx_mlfq, scx_nitosis)
 
@@ -768,9 +770,21 @@ each passes five checks on the pinned kernel:
 4. **progress** — it makes forward progress under a trivial workload.
 5. **detach** — it unregisters cleanly with no survivor process.
 
-`scx_mavd` is additionally gated on `BPF_F_ARENA_SCALAR`, which the pinned
-kernel does not provide, so it remains blocked here. `scx_mlfq` and
-`scx_nitosis` are eligible once their build/attach/progress/detach checks pass.
+`scx_mavd` additionally requires running-kernel support for
+`BPF_F_ARENA_SCALAR`. The source pin contains the interface, but the running
+kernel and each of the five checks require separate observations.
+
+`go run ./cmd/linux-sched-runtime-gate` checks a versioned offline JSON record
+against explicitly supplied scheduler, binary SHA-256, kernel release, BTF
+SHA-256 and boot ID. Its `checks` map uses the five names above; each entry has
+`status` (`pass` or `fail`) and `evidence_sha256`. The record format is
+`k8labs.scheduler-runtime-observation/v1`, with identity fields
+`scheduler`, `binary_sha256`, `kernel_release`, `btf_sha256`, and `boot_id`.
+Supply `--observations` and `--evidence-dir`; the directory contains one
+regular file named after each check. Missing checks or files are unverified;
+the command checks file hashes and identity against the explicit inputs.
+Those inputs and evidence are not authenticated, so even complete matching
+records report `eligible: false` and cannot authorize measurement on their own.
 
 ### Staging
 
@@ -783,7 +797,7 @@ build is caught before an experiment starts.
 `scx_nitosis` receives the Kubernetes workload cgroup parent
 (`/kubepods.slice` by default) via `--cell-parent-cgroup`, so its cells map
 onto pod scopes rather than the host root. The value is resolved through the
-narrow read-only cgroup manifest access helper (`cgroup_manifest.py`), which
+narrow read-only cgroup manifest access helper (`cmd/linux-sched-cgroup-parent`), which
 rejects any path outside the allow-list. Override with
 `LINUX_SCHED_NITOSIS_CGROUP_PARENT`.
 
@@ -797,7 +811,7 @@ The observer DaemonSet and its node-native tooling are validated offline by
 Pinned immutable upstream linux-next commit (contains `BPF_F_ARENA_SCALAR`
 with x86 JIT support and `sched_ext_ops.sub_cid_sched_updated()`):
 `2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64` (tag `next-20261016`).
-Validated by `scripts/kernel_source_gate.py`; no private patches.
+Validated by `go run ./cmd/kernel-source-gate`; no private patches.
 
 ## Cluster rebuild after the control plane failed (2026-10-20)
 
