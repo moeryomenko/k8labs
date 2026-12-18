@@ -195,6 +195,10 @@ func validateConfigured(cmd *cobra.Command, args []string) error {
 		problems = append(problems, r.Problems...)
 	}
 	report := validationReport{len(problems) == 0, configPath, names, c.DefaultCluster, config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home), len(inventory.Artifacts), len(inventory.Images), reports, []string{}}
+	return reportValidation(cmd, names, reports, problems, report)
+}
+
+func reportValidation(cmd *cobra.Command, names []string, reports []manifestReport, problems []string, report validationReport) error {
 	var reportErr error
 	if !report.OK {
 		reportErr = fmt.Errorf("validation error: %s", strings.Join(problems, "; "))
@@ -227,7 +231,7 @@ func mergeValidationIssues(first, second error) error {
 	if second == nil {
 		return first
 	}
-	var a, b validation.Issues
+	var a, b validation.ManifestError
 	if errors.As(first, &a) && errors.As(second, &b) {
 		return append(a, b...)
 	}
@@ -238,7 +242,7 @@ func makeManifestReport(label string, paths []string, checkErr error) manifestRe
 	objects, _ := validation.ParseManifests(paths)
 	report := manifestReport{label, paths, len(objects), checkErr == nil, []string{}}
 	if checkErr != nil {
-		if issues, ok := errors.AsType[validation.Issues](checkErr); ok {
+		if issues, ok := errors.AsType[validation.ManifestError](checkErr); ok {
 			report.Problems = append(report.Problems, issues...)
 		} else {
 			issue := checkErr.Error()
@@ -395,6 +399,10 @@ func validateManifests(cmd *cobra.Command, args []string) error {
 		checkErr = mergeValidationIssues(checkErr, templateErr)
 	}
 
+	return reportManifestValidation(cmd, paths, cluster, checkErr)
+}
+
+func reportManifestValidation(cmd *cobra.Command, paths []string, cluster string, checkErr error) error {
 	label := cluster
 	if label == "" {
 		label = "manifests"

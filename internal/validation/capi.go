@@ -67,7 +67,7 @@ func loadSourcedObjects(paths []string) ([]sourcedObject, error) {
 				objs = append(objs, sourcedObject{object: m, path: p})
 			}
 		}
-		if err = f.Close(); err != nil {
+		if err := f.Close(); err != nil {
 			return nil, err
 		}
 	}
@@ -100,7 +100,7 @@ func CheckSelectedManifestTopology(paths []string, expected string) error {
 		return err
 	}
 	classes := map[string]map[string]any{}
-	var issues Issues
+	var issues ManifestError
 	for _, item := range objects {
 		o := item.object
 		kind, _ := o[fieldKind].(string)
@@ -184,55 +184,16 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 	if locked.Kubernetes.Version == "" {
 		return fmt.Errorf("lock kubernetes.version missing")
 	}
-	objs, err := loadObjects(paths)
-	if err != nil {
-		return err
-	}
-	classes := map[string]bool{}
-	var clusters []map[string]any
-	for _, o := range objs {
-		kind, _ := o[fieldKind].(string)
-		n, _ := lookup(o, "metadata", nameKey).(string)
-		switch kind {
-		case kindClusterClass:
-			ns, _ := lookup(o, "metadata", "namespace").(string)
-			classes[ns+"/"+n] = true
-			for _, path := range [][]string{{specKey, infrastructureRole, fieldTemplateRef}, {specKey, fieldControlPlane, fieldTemplateRef}, {specKey, "workers", "machineDeployments"}} {
-				if lookup(o, path...) == nil {
-					return fmt.Errorf("ClusterClass %s missing %s", n, strings.Join(path, "."))
-				}
-			}
-		case kindCluster:
-			clusters = append(clusters, o)
-		case kindHypervisorClusterTemplate, kindHypervisorControlPlaneTemplate, "HypervisorMachineTemplate", "HypervisorConfigTemplate":
-			if lookup(o, specKey, "template", specKey) == nil {
-				return fmt.Errorf("%s %s missing spec.template.spec", kind, n)
-			}
-		}
+	classes, clusters, classesErr := loadTopologyObjects(paths)
+	if classesErr != nil {
+		return classesErr
 	}
 	if cl.CAPIName != "" {
 		name = cl.CAPIName
 	}
-	var cluster map[string]any
-	for _, o := range clusters {
-		n, _ := lookup(o, "metadata", nameKey).(string)
-		if n == name {
-			if cluster != nil {
-				return fmt.Errorf("duplicate Cluster %s", name)
-			}
-			cluster = o
-		}
-	}
-	if cluster == nil {
-		return fmt.Errorf("cluster %s not found", name)
-	}
-	ns, _ := lookup(cluster, "metadata", "namespace").(string)
-	if ns != "" && ns != cl.Namespace {
-		return fmt.Errorf("cluster namespace mismatch")
-	}
-	class, _ := lookup(cluster, specKey, "topology", "classRef", nameKey).(string)
-	if class == "" || !classes[cl.Namespace+"/"+class] {
-		return fmt.Errorf("cluster class reference unresolved")
+	cluster, clusterErr := findTopologyCluster(name, cl, classes, clusters)
+	if clusterErr != nil {
+		return clusterErr
 	}
 	version, _ := lookup(cluster, specKey, "topology", "version").(string)
 	if version == "" || version != cl.KubernetesVersion || version != locked.Kubernetes.Version {
@@ -250,6 +211,65 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 	for _, w := range cl.Workers {
 		expected[w.Name] = w
 	}
+	return validateWorkerDeployments(deployments, expected)
+}
+
+func findTopologyCluster(name string, cl config.Cluster, classes map[string]bool, clusters []map[string]any) (map[string]any, error) {
+	var cluster map[string]any
+	for _, o := range clusters {
+		n, _ := lookup(o, "metadata", nameKey).(string)
+		if n == name {
+			if cluster != nil {
+				return nil, fmt.Errorf("duplicate Cluster %s", name)
+			}
+			cluster = o
+		}
+	}
+	if cluster == nil {
+		return nil, fmt.Errorf("cluster %s not found", name)
+	}
+	ns, _ := lookup(cluster, "metadata", "namespace").(string)
+	if ns != "" && ns != cl.Namespace {
+		return nil, fmt.Errorf("cluster namespace mismatch")
+	}
+	class, _ := lookup(cluster, specKey, "topology", "classRef", nameKey).(string)
+	if class == "" || !classes[cl.Namespace+"/"+class] {
+		return nil, fmt.Errorf("cluster class reference unresolved")
+	}
+	return cluster, nil
+}
+
+func loadTopologyObjects(paths []string) (classSet map[string]bool, clusterObjects []map[string]any, resultErr error) {
+	objs, err := loadObjects(paths)
+	if err != nil {
+		return nil, nil, err
+	}
+	classes := map[string]bool{}
+	var clusters []map[string]any
+	for _, o := range objs {
+		kind, _ := o[fieldKind].(string)
+		n, _ := lookup(o, "metadata", nameKey).(string)
+		switch kind {
+		case kindClusterClass:
+			ns, _ := lookup(o, "metadata", "namespace").(string)
+			classes[ns+"/"+n] = true
+			for _, path := range [][]string{{specKey, infrastructureRole, fieldTemplateRef}, {specKey, fieldControlPlane, fieldTemplateRef}, {specKey, "workers", "machineDeployments"}} {
+				if lookup(o, path...) == nil {
+					return nil, nil, fmt.Errorf("ClusterClass %s missing %s", n, strings.Join(path, "."))
+				}
+			}
+		case kindCluster:
+			clusters = append(clusters, o)
+		case kindHypervisorClusterTemplate, kindHypervisorControlPlaneTemplate, "HypervisorMachineTemplate", "HypervisorConfigTemplate":
+			if lookup(o, specKey, "template", specKey) == nil {
+				return nil, nil, fmt.Errorf("%s %s missing spec.template.spec", kind, n)
+			}
+		}
+	}
+	return classes, clusters, nil
+}
+
+func validateWorkerDeployments(deployments []any, expected map[string]config.Worker) error {
 	seen := map[string]bool{}
 	for _, item := range deployments {
 		m, ok := item.(map[string]any)
@@ -260,7 +280,7 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 		class, _ := m["class"].(string)
 		replicas, ok := integer(m["replicas"])
 		w, exists := expected[n]
-		if !exists || seen[n] || class != w.Class || !ok || uint64(replicas) != uint64(w.Replicas) {
+		if !exists || seen[n] || class != w.Class || !ok || replicas < 0 || uint64(replicas) != uint64(w.Replicas) {
 			return fmt.Errorf("worker deployment mismatch %s", n)
 		}
 		seen[n] = true
@@ -283,7 +303,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 			Version string `yaml:"version"`
 		} `yaml:"kubernetes"`
 	}
-	if err = yaml.Unmarshal(lock, &version); err != nil {
+	if err := yaml.Unmarshal(lock, &version); err != nil {
 		return err
 	}
 	configKey := name
@@ -333,7 +353,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 	if !ok || len(images) == 0 {
 		return fmt.Errorf("images missing")
 	}
-	var issues Issues
+	var issues ManifestError
 	for index, v := range images {
 		m, ok := v.(map[string]any)
 		if !ok {
@@ -359,7 +379,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 			value uint64
 		}{{"cpu", uint64(want.CPU)}, {"ram", want.RAM}, {"disk", want.Disk}} {
 			got, ok := integer(lookup(o, specKey, "template", specKey, field.key))
-			if !ok || uint64(got) != field.value {
+			if !ok || got < 0 || uint64(got) != field.value {
 				rendered := "missing"
 				if ok {
 					rendered = fmt.Sprint(got)
@@ -370,7 +390,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		return nil
 	}
 	control, _ := lookup(class, specKey, fieldControlPlane, "machineInfrastructure", fieldTemplateRef, nameKey).(string)
-	if err = checkMachine(control, "clusters."+configKey+".control_plane", cl.ControlPlane); err != nil {
+	if err := checkMachine(control, "clusters."+configKey+".control_plane", cl.ControlPlane); err != nil {
 		return err
 	}
 	deployments, ok := lookup(class, specKey, "workers", "machineDeployments").([]any)
@@ -391,7 +411,7 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		classTemplates[key] = template
 	}
 	for _, w := range cl.Workers {
-		if err = checkMachine(classTemplates[w.Class], "clusters."+configKey+".workers["+w.Name+"]", w.Machine); err != nil {
+		if err := checkMachine(classTemplates[w.Class], "clusters."+configKey+".workers["+w.Name+"]", w.Machine); err != nil {
 			return err
 		}
 	}
@@ -458,7 +478,7 @@ func CheckSchemas(paths []string) error {
 				return fail("cluster topology or selector label")
 			}
 			if _, ok := integer(lookup(o, specKey, "topology", fieldControlPlane, "replicas")); !ok {
-				return Issues{fmt.Sprintf("%s: Cluster %s: spec.topology.controlPlane.replicas must be an integer", item.path, n)}
+				return ManifestError{fmt.Sprintf("%s: Cluster %s: spec.topology.controlPlane.replicas must be an integer", item.path, n)}
 			}
 			workers, ok := lookup(o, specKey, "topology", "workers", "machineDeployments").([]any)
 			if !ok {
@@ -515,7 +535,7 @@ func CheckSchemas(paths []string) error {
 				n, ok := integer(lookup(o, specKey, "template", specKey, k))
 				if !ok || n == 0 {
 					name, _ := lookup(o, "metadata", nameKey).(string)
-					return Issues{fmt.Sprintf("%s: HypervisorMachineTemplate %s: spec.template.spec.%s must be a positive integer", item.path, name, k)}
+					return ManifestError{fmt.Sprintf("%s: HypervisorMachineTemplate %s: spec.template.spec.%s must be a positive integer", item.path, name, k)}
 				}
 			}
 		case "HypervisorConfigTemplate":
@@ -548,6 +568,41 @@ func CheckAddons(paths []string, addonDir string) error {
 			secrets[n] = true
 		}
 	}
+	discoverAddonSecrets(addonDir, secrets)
+	return validateResourceSets(addonDir, objs, clusters, secrets)
+}
+
+func validateResourceSets(addonDir string, objs, clusters []map[string]any, secrets map[string]bool) error {
+	for _, set := range objs {
+		kind, _ := set[fieldKind].(string)
+		if kind != "ClusterResourceSet" {
+			continue
+		}
+		if len(clusters) == 0 {
+			if addonDir != "" {
+				return fmt.Errorf("ClusterResourceSet has no Cluster")
+			}
+			continue
+		}
+		if err := validateAddonSelector(clusters, set); err != nil {
+			return err
+		}
+		resources, _ := lookup(set, specKey, "resources").([]any)
+		for _, v := range resources {
+			resource, _ := v.(map[string]any)
+			kind, _ := resource[fieldKind].(string)
+			if kind == kindSecret && addonDir != "" {
+				n, _ := resource[nameKey].(string)
+				if !secrets[n] {
+					return fmt.Errorf("referenced Secret %s is missing", n)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func discoverAddonSecrets(addonDir string, secrets map[string]bool) {
 	if addonDir != "" {
 		_ = filepath.WalkDir(addonDir, func(path string, entry os.DirEntry, walkErr error) error {
 			if walkErr != nil || entry.IsDir() {
@@ -571,63 +626,43 @@ func CheckAddons(paths []string, addonDir string) error {
 			return nil
 		})
 	}
-	for _, set := range objs {
-		kind, _ := set[fieldKind].(string)
-		if kind != "ClusterResourceSet" {
-			continue
-		}
-		if len(clusters) == 0 {
-			if addonDir != "" {
-				return fmt.Errorf("ClusterResourceSet has no Cluster")
-			}
-			continue
-		}
-		selector, ok := lookup(set, specKey, "clusterSelector", "matchLabels").(map[string]any)
-		if !ok || len(selector) == 0 {
-			return fmt.Errorf("invalid ClusterResourceSet selector")
-		}
-		matched := false
-		for _, cluster := range clusters {
-			labels, _ := lookup(cluster, "metadata", "labels").(map[string]any)
-			ok := true
-			for k, v := range selector {
-				sv, isString := v.(string)
-				lv, _ := labels[k].(string)
-				if !isString || sv != lv {
-					ok = false
-					break
-				}
-			}
-			if ok {
-				matched = true
+}
+
+func validateAddonSelector(clusters []map[string]any, set map[string]any) error {
+	selector, ok := lookup(set, specKey, "clusterSelector", "matchLabels").(map[string]any)
+	if !ok || len(selector) == 0 {
+		return fmt.Errorf("invalid ClusterResourceSet selector")
+	}
+	matched := false
+	for _, cluster := range clusters {
+		labels, _ := lookup(cluster, "metadata", "labels").(map[string]any)
+		ok := true
+		for k, v := range selector {
+			sv, isString := v.(string)
+			lv, _ := labels[k].(string)
+			if !isString || sv != lv {
+				ok = false
 				break
 			}
 		}
-		if !matched {
-			return fmt.Errorf("ClusterResourceSet selector matches no Cluster")
+		if ok {
+			matched = true
+			break
 		}
-		resources, _ := lookup(set, specKey, "resources").([]any)
-		for _, v := range resources {
-			resource, _ := v.(map[string]any)
-			kind, _ := resource[fieldKind].(string)
-			if kind == kindSecret && addonDir != "" {
-				n, _ := resource[nameKey].(string)
-				if !secrets[n] {
-					return fmt.Errorf("referenced Secret %s is missing", n)
-				}
-			}
-		}
+	}
+	if !matched {
+		return fmt.Errorf("ClusterResourceSet selector matches no Cluster")
 	}
 	return nil
 }
 
 // CheckImageFiles verifies explicitly referenced image files without writes.
-type Issues []string
+type ManifestError []string
 
-func (issues Issues) Error() string { return strings.Join(issues, "; ") }
+func (issues ManifestError) Error() string { return strings.Join(issues, "; ") }
 
 func CheckImageFiles(paths []string, imageRoot string) error {
-	var issues Issues
+	var issues ManifestError
 	for _, path := range paths {
 		objs, err := loadObjects([]string{path})
 		if err != nil {
@@ -642,22 +677,9 @@ func CheckImageFiles(paths []string, imageRoot string) error {
 			for index, v := range images {
 				m, _ := v.(map[string]any)
 				name, _ := m["path"].(string)
-				if name == "" {
-					return fmt.Errorf("image path missing")
-				}
-				var candidates []string
-				if filepath.IsAbs(name) {
-					candidates = append(candidates, name)
-				}
-				if imageRoot != "" {
-					candidates = append(candidates, filepath.Join(imageRoot, filepath.Base(name)))
-				}
-				exists := false
-				for _, p := range candidates {
-					if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() {
-						exists = true
-						break
-					}
+				exists, existsErr := imageFileExists(imageRoot, name)
+				if existsErr != nil {
+					return existsErr
 				}
 				if !exists {
 					object, _ := lookup(o, "metadata", nameKey).(string)
@@ -670,4 +692,25 @@ func CheckImageFiles(paths []string, imageRoot string) error {
 		return issues
 	}
 	return nil
+}
+
+func imageFileExists(imageRoot, name string) (bool, error) {
+	if name == "" {
+		return false, fmt.Errorf("image path missing")
+	}
+	var candidates []string
+	if filepath.IsAbs(name) {
+		candidates = append(candidates, name)
+	}
+	if imageRoot != "" {
+		candidates = append(candidates, filepath.Join(imageRoot, filepath.Base(name)))
+	}
+	exists := false
+	for _, p := range candidates {
+		if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() {
+			exists = true
+			break
+		}
+	}
+	return exists, nil
 }

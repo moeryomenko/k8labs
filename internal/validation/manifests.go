@@ -61,7 +61,7 @@ func ParseManifests(paths []string) ([]Object, error) {
 			seen[key] = true
 			objects = append(objects, obj)
 		}
-		if err = f.Close(); err != nil {
+		if err := f.Close(); err != nil {
 			return nil, err
 		}
 	}
@@ -109,7 +109,7 @@ func CheckReferences(paths []string) error {
 			known[ref{kind, name, ns}] = api
 			objects = append(objects, raw)
 		}
-		if err = f.Close(); err != nil {
+		if err := f.Close(); err != nil {
 			return err
 		}
 	}
@@ -128,17 +128,8 @@ func CheckReferences(paths []string) error {
 					}
 					kind, _ := r[fieldKind].(string)
 					name, _ := r[nameKey].(string)
-					if k == "infrastructureRef" && sourceKind == kindHypervisorControlPlaneTemplate {
-						version, hasVersion := r["apiVersion"].(string)
-						if !hasVersion {
-							if group, ok := r["apiGroup"].(string); ok {
-								version = group + "/"
-							}
-						}
-						group, _, ok := strings.Cut(version, "/")
-						if !ok || strings.TrimSpace(group) == "" {
-							return fmt.Errorf("%s must name a provider group", k)
-						}
+					if err := validateInfrastructureReference(sourceKind, k, r); err != nil {
+						return err
 					}
 					ns := namespace
 					if v, ok := r["namespace"].(string); ok && v != "" {
@@ -177,6 +168,22 @@ func CheckReferences(paths []string) error {
 		kind, _ := o[fieldKind].(string)
 		if err := walk(o, ns, kind); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func validateInfrastructureReference(sourceKind, k string, r map[string]any) error {
+	if k == "infrastructureRef" && sourceKind == kindHypervisorControlPlaneTemplate {
+		version, hasVersion := r["apiVersion"].(string)
+		if !hasVersion {
+			if group, ok := r["apiGroup"].(string); ok {
+				version = group + "/"
+			}
+		}
+		group, _, ok := strings.Cut(version, "/")
+		if !ok || strings.TrimSpace(group) == "" {
+			return fmt.Errorf("%s must name a provider group", k)
 		}
 	}
 	return nil

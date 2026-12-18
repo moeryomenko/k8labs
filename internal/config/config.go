@@ -213,8 +213,9 @@ func Parse(data []byte) (Config, error) {
 			}
 		}
 	}
-	for _, cl := range c.Clusters {
-		for _, value := range []string{cl.Network.Gateway, cl.Network.DNS} {
+	for i := range c.Clusters {
+		network := c.Clusters[i].Network
+		for _, value := range []string{network.Gateway, network.DNS} {
 			ip, err := netip.ParseAddr(value)
 			if err != nil || !ip.Is4() {
 				return c, fmt.Errorf("invalid IPv4 address")
@@ -230,13 +231,13 @@ func Parse(data []byte) (Config, error) {
 	return c, nil
 }
 
-// ValidationProblems are semantic configuration errors in legacy order.
-type ValidationProblems []string
+// ValidationError are semantic configuration errors in legacy order.
+type ValidationError []string
 
-func (p ValidationProblems) Error() string { return strings.Join(p, "; ") }
+func (p ValidationError) Error() string { return strings.Join(p, "; ") }
 
 func (c Config) Validate() error {
-	var p ValidationProblems
+	var p ValidationError
 	addName := func(name, loc string) {
 		if name == "" {
 			p = append(p, loc+" must not be empty")
@@ -378,7 +379,7 @@ func Discover(explicit, start string) (Config, string, error) {
 	}
 	c, err := Parse(b)
 	if err != nil {
-		if problems, ok := errors.AsType[ValidationProblems](err); ok {
+		if problems, ok := errors.AsType[ValidationError](err); ok {
 			return c, path, fmt.Errorf("configuration error: invalid %s\n  - %s", path, strings.Join(problems, "\n  - "))
 		}
 		return c, path, fmt.Errorf("configuration error: invalid %s", path)
@@ -409,7 +410,7 @@ func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
-	if err = dec.Decode(&v); err != nil {
+	if err := dec.Decode(&v); err != nil {
 		return err
 	}
 	*c = Cluster(v)

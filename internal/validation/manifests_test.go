@@ -155,7 +155,7 @@ func TestTopologyIssuesKeepSourceForNamespacedObjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := CheckManifestTopology([]string{first, second})
-	var issues Issues
+	var issues ManifestError
 	if !errors.As(err, &issues) || len(issues) != 1 || !strings.HasPrefix(issues[0], first+": Cluster shared:") {
 		t.Fatalf("wrong source: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestDeepImageReportsEveryMissingFile(t *testing.T) {
 	if err := os.WriteFile(p, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var issues Issues
+	var issues ManifestError
 	if err := CheckImageFiles([]string{p}, ""); !errors.As(err, &issues) || len(issues) != 2 || !strings.Contains(issues[0], "images[0]") || !strings.Contains(issues[1], "images[1]") {
 		t.Fatalf("missing diagnostics: %v", err)
 	}

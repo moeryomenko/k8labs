@@ -11,7 +11,7 @@ import (
 )
 
 func TestIntegerRejectsOverflowAndNegative(t *testing.T) {
-	max := uint64(^uint(0) >> 1)
+	maxValue := uint64(^uint(0) >> 1)
 	tests := []struct {
 		name  string
 		input any
@@ -19,8 +19,8 @@ func TestIntegerRejectsOverflowAndNegative(t *testing.T) {
 		valid bool
 	}{
 		{"zero", int(0), 0, true}, {"positive", int(7), 7, true}, {"negative", int(-1), 0, false},
-		{"unsigned zero", uint64(0), 0, true}, {"largest int", max, int(max), true},
-		{"one beyond int", max + 1, 0, false}, {"maximum uint64", ^uint64(0), 0, false},
+		{"unsigned zero", uint64(0), 0, true}, {"largest int", maxValue, int(maxValue), true},
+		{"one beyond int", maxValue + 1, 0, false}, {"maximum uint64", ^uint64(0), 0, false},
 		{"fraction", float64(1.5), 0, false}, {"string", "1", 0, false}, {"missing", nil, 0, false},
 	}
 	for _, tc := range tests {
