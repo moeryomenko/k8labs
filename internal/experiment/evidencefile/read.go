@@ -44,7 +44,7 @@ func ReadBeneath(root, relative string, limit int64) (data []byte, result error)
 
 func readFD(fd int, path string, limit int64) ([]byte, error) {
 	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
