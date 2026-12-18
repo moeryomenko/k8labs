@@ -48,11 +48,18 @@ func copyApproved(ctx context.Context, source, dest, want string) error {
 	if err != nil {
 		return err
 	}
+	if err := validateApprovedSource(before); err != nil {
+		return err
+	}
+	return copyApprovedInput(ctx, dest, want, f, before)
+}
+
+func validateApprovedSource(before os.FileInfo) error {
 	stat, ok := before.Sys().(*syscall.Stat_t)
 	if !before.Mode().IsRegular() || !ok || stat.Nlink != 1 || before.Size() <= 0 || before.Size() > 64<<30 {
 		return errors.New("artifact must be a bounded single-link regular file")
 	}
-	return copyApprovedInput(ctx, dest, want, f, before)
+	return nil
 }
 
 func copyApprovedInput(ctx context.Context, dest, want string, f *os.File, before os.FileInfo) error {

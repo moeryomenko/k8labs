@@ -28,18 +28,8 @@ func PublishCredentials(ctx context.Context, parent string, bundle Certificates,
 }
 
 func publishPrivateDirectory(ctx context.Context, parent, target, prefix string, files []credentialFile, fence Fence) (string, error) {
-	if fence == nil {
-		return "", errors.New("credential publication requires a fence")
-	}
-	deadline, ok := ctx.Deadline()
-	if !ok || !deadline.After(time.Now()) {
-		return "", errors.New("credential publication requires a future deadline")
-	}
-	if err := checkPrivateParent(parent); err != nil {
-		return "", err
-	}
-	if err := fence.Check(ctx); err != nil {
-		return "", err
+	if okErr := validatePrivatePublication(ctx, parent, fence); okErr != nil {
+		return "", okErr
 	}
 	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -120,6 +110,23 @@ func publishPrivateDirectory(ctx context.Context, parent, target, prefix string,
 		return "", fmt.Errorf("credentials published; directory sync failed: %w", err)
 	}
 	return filepath.Join(parent, target), nil
+}
+
+func validatePrivatePublication(ctx context.Context, parent string, fence Fence) error {
+	if fence == nil {
+		return errors.New("credential publication requires a fence")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || !deadline.After(time.Now()) {
+		return errors.New("credential publication requires a future deadline")
+	}
+	if err := checkPrivateParent(parent); err != nil {
+		return err
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	return nil
 }
 
 func checkPrivateParent(parent string) error {

@@ -131,6 +131,10 @@ func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 		}
 	}
 	record := ownership.Record{Key: u.Key, Action: "host/" + string(u.Kind), Owner: u.Expected, Before: json.RawMessage(`{"state":"inactive"}`), Preconditions: json.RawMessage(`{"state":"active"}`)}
+	return executeUnitEffect(&u, ctx, record)
+}
+
+func executeUnitEffect(u *UnitAction, ctx context.Context, record ownership.Record) (reconcile.Result, error) {
 	effect := reconcile.OwnedEffect{Journal: u.Journal, Record: record, Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
 		id, state, e := u.inspect(ctx)
 		if e != nil {

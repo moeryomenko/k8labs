@@ -34,7 +34,7 @@ func Address(raw []byte, override string) (string, error) {
 		binary.BigEndian.PutUint32(broadcastBytes[:], last)
 		broadcast := netip.AddrFrom4(broadcastBytes)
 		gateway, err := netip.ParseAddr(subnet.Gateway)
-		if err != nil || !gateway.Is4() || !prefix.Contains(gateway) || gateway == network || gateway == broadcast {
+		if invalidGateway(prefix, err, network, gateway) || gateway == broadcast {
 			return "", errors.New("invalid Kind gateway")
 		}
 		address := gateway.Next()
@@ -47,6 +47,10 @@ func Address(raw []byte, override string) (string, error) {
 		return validateSelectedAddress(prefix, network, broadcast, gateway, address)
 	}
 	return "", errors.New("no IPv4 subnet in the Kind network")
+}
+
+func invalidGateway(prefix netip.Prefix, err error, network, gateway netip.Addr) bool {
+	return err != nil || !gateway.Is4() || !prefix.Contains(gateway) || gateway == network
 }
 
 func validateSelectedAddress(prefix netip.Prefix, network, broadcast, gateway, address netip.Addr) (string, error) {
