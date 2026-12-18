@@ -121,7 +121,7 @@ func run(ctx context.Context, req Request, adapter Adapter, cleanupTimeout time.
 	result := fail
 	result.TargetUID = target.UID
 	if runErr == nil {
-		result.Status = "complete"
+		result.Status = statusComplete
 	} else {
 		result.Failure = runErr.Error()
 		evidence = nil

@@ -59,7 +59,7 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 	if s.Phase == "" {
 		s.Phase = "confirmatory"
 	}
-	if s.Phase != "pilot" && s.Phase != "confirmatory" {
+	if s.Phase != modePilot && s.Phase != "confirmatory" {
 		return "", errors.New("unsupported report phase")
 	}
 	if len(s.Cells) == 0 {
@@ -68,7 +68,7 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 	var out strings.Builder
 	if s.Synthetic {
 		out.WriteString("# CPU-limits results: SYNTHETIC\n\nSynthetic data are not measurements.\n")
-	} else if s.Phase == "pilot" {
+	} else if s.Phase == modePilot {
 		out.WriteString("# CPU-limits pilot descriptive results\n\nUNQUALIFIED: pilot descriptive, not confirmatory.\n")
 	} else {
 		out.WriteString("# CPU-limits results: UNQUALIFIED\n\nProvenance and admission are not established by this report.\n")
@@ -115,7 +115,7 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		return fmt.Sprintf("%.6f", *v), nil
 	}
 	for _, c := range s.Contrasts {
-		if s.Phase == "pilot" && c.Decision != "pilot descriptive" && c.Decision != "incomplete" {
+		if s.Phase == modePilot && c.Decision != "pilot descriptive" && c.Decision != "incomplete" {
 			return "", errors.New("confirmatory decision in pilot")
 		}
 		e, err := number(c.Estimate)
@@ -132,7 +132,7 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		}
 		fmt.Fprintf(&out, "| %s | %s | %s | %s | %s | %s to %s | %d |\n", escape(c.Family), escape(c.Workload), escape(c.Metric), escape(c.Decision), e, lo, hi, len(c.Paired))
 	}
-	if s.Phase == "pilot" {
+	if s.Phase == modePilot {
 		if err := writePilotWorkloads(&out, s.Cells); err != nil {
 			return "", err
 		}
@@ -214,7 +214,7 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		}
 	}
 	out.WriteString("\n## Limitations\n\n- Missing cells and contrasts are not filled.\n- The report does not verify provenance, measurement admission, ownership or cleanup.\n")
-	if s.Phase == "pilot" {
+	if s.Phase == modePilot {
 		out.WriteString("- Pilot estimates do not make a confirmatory result.\n")
 	}
 	return out.String(), nil

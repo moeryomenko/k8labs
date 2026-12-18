@@ -21,7 +21,7 @@ type Pilot struct {
 
 // RenderPilot never presents descriptive analysis as an admission decision.
 func RenderPilot(p Pilot) (string, error) {
-	if p.Status != "UNQUALIFIED" || p.Admissible || p.Phase != "pilot" {
+	if p.Status != statusUNQUALIFIED || p.Admissible || p.Phase != modePilot {
 		return "", errors.New("report requires unqualified pilot evidence")
 	}
 	if len(p.Cells) == 0 {
@@ -29,7 +29,7 @@ func RenderPilot(p Pilot) (string, error) {
 	}
 	blocks := map[string]bool{}
 	for _, c := range p.Cells {
-		if c.BlockID == "" || c.Phase != "pilot" || c.Synthetic {
+		if c.BlockID == "" || c.Phase != modePilot || c.Synthetic {
 			return "", errors.New("invalid pilot cell")
 		}
 		blocks[c.BlockID] = true

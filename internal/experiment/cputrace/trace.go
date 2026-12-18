@@ -223,7 +223,7 @@ func Summarize(events []Event, ids []uint64) (Summary, error) {
 			continue
 		}
 		switch e.Kind {
-		case "sched_wakeup", "sched_wakeup_new":
+		case schedWakeupLabel, "sched_wakeup_new":
 			id := e.PID
 			if e.Target != nil {
 				id = *e.Target

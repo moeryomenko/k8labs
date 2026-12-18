@@ -37,13 +37,13 @@ func TestRejectsMalformedAndAmbiguousTrace(t *testing.T) {
 			t.Fatalf("accepted %q", raw)
 		}
 	}
-	events := []Event{{Kind: "sched_wakeup", Timestamp: 100, PID: 1, Target: ptr(123)}, {Kind: "sched_switch", Timestamp: 100, PID: 1, Target: ptr(123)}}
+	events := []Event{{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)}, {Kind: "sched_switch", Timestamp: 100, PID: 1, Target: ptr(123)}}
 	if _, err := Summarize(events, []uint64{123}); err == nil {
 		t.Fatal("ambiguous timestamp accepted")
 	}
 }
 func TestDuplicateWakeupDoesNotInventLatency(t *testing.T) {
-	events := []Event{{Kind: "sched_wakeup", Timestamp: 100, PID: 1, Target: ptr(123)}, {Kind: "sched_wakeup", Timestamp: 120, PID: 1, Target: ptr(123)}, {Kind: "sched_switch", Timestamp: 160, PID: 1, Target: ptr(123)}}
+	events := []Event{{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)}, {Kind: schedWakeupLabel, Timestamp: 120, PID: 1, Target: ptr(123)}, {Kind: "sched_switch", Timestamp: 160, PID: 1, Target: ptr(123)}}
 	s, err := Summarize(events, []uint64{123})
 	if err != nil {
 		t.Fatal(err)
