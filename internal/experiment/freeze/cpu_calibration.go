@@ -58,6 +58,10 @@ func readCalibrationCSV(input io.Reader, required ...string) ([]map[string]strin
 	if err != nil {
 		return nil, err
 	}
+	return validateCalibrationRows(required, rows)
+}
+
+func validateCalibrationRows(required []string, rows [][]string) ([]map[string]string, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("empty CSV")
 	}
@@ -173,33 +177,13 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 			if v["cpu.stat.nr_periods"] == "" || v["cpu.stat.nr_throttled"] == "" {
 				continue
 			}
-			periods, e := strconv.ParseInt(v["cpu.stat.nr_periods"], 10, 64)
-			if e != nil || periods <= 0 {
-				return result, errors.New("invalid nr_periods")
+			periods, throttled, periodsErr := parseThrottleCounters(v)
+			if periodsErr != nil {
+				return result, periodsErr
 			}
-			throttled, e := strconv.ParseInt(v["cpu.stat.nr_throttled"], 10, 64)
-			if e != nil || throttled < 0 || throttled > periods {
-				return result, errors.New("invalid nr_throttled")
-			}
-			if v["cpu.max.quota"] == "" || v["cpu.max.period"] == "" {
-				return result, errors.New("missing cpu.max observation")
-			}
-			var quota *int
-			if q := v["cpu.max.quota"]; q != "" && q != "max" {
-				number, e := strconv.ParseInt(q, 10, 64)
-				if e != nil || number <= 0 {
-					return result, errors.New("invalid quota")
-				}
-				period, e := strconv.ParseInt(v["cpu.max.period"], 10, 64)
-				if e != nil || period <= 0 {
-					return result, errors.New("invalid quota period")
-				}
-				milli := math.RoundToEven(1000 * float64(number) / float64(period))
-				if milli <= 0 || milli > math.MaxInt32 {
-					return result, errors.New("invalid quota millicores")
-				}
-				v := int(milli)
-				quota = &v
+			quota, quotaErr := parseCalibrationQuota(v)
+			if quotaErr != nil {
+				return result, quotaErr
 			}
 			samples = append(samples, calibrationSample{b, level, quota, float64(throttled) / float64(periods)})
 			break
@@ -254,6 +238,42 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 		result.Policies = append(result.Policies, policy)
 	}
 	return result, nil
+}
+
+func parseThrottleCounters(v map[string]string) (periods, throttled int64, err error) {
+	periods, e := strconv.ParseInt(v["cpu.stat.nr_periods"], 10, 64)
+	if e != nil || periods <= 0 {
+		return 0, 0, errors.New("invalid nr_periods")
+	}
+	throttled, e = strconv.ParseInt(v["cpu.stat.nr_throttled"], 10, 64)
+	if e != nil || throttled < 0 || throttled > periods {
+		return 0, 0, errors.New("invalid nr_throttled")
+	}
+	if v["cpu.max.quota"] == "" || v["cpu.max.period"] == "" {
+		return 0, 0, errors.New("missing cpu.max observation")
+	}
+	return periods, throttled, nil
+}
+
+func parseCalibrationQuota(v map[string]string) (*int, error) {
+	var quota *int
+	if q := v["cpu.max.quota"]; q != "" && q != "max" {
+		number, e := strconv.ParseInt(q, 10, 64)
+		if e != nil || number <= 0 {
+			return nil, errors.New("invalid quota")
+		}
+		period, e := strconv.ParseInt(v["cpu.max.period"], 10, 64)
+		if e != nil || period <= 0 {
+			return nil, errors.New("invalid quota period")
+		}
+		milli := math.RoundToEven(1000 * float64(number) / float64(period))
+		if milli <= 0 || milli > math.MaxInt32 {
+			return nil, errors.New("invalid quota millicores")
+		}
+		v := int(milli)
+		quota = &v
+	}
+	return quota, nil
 }
 
 // FailedCalibration returns explicit failed defaults when pilot input cannot be

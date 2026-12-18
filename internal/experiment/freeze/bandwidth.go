@@ -27,7 +27,7 @@ func ValidateBandwidth(evidence []BandwidthEvidence, millicores int64) error {
 		if e.Scheduler != "scx_lavd" && e.Scheduler != "scx_mavd" {
 			return fmt.Errorf("unexpected bandwidth arm %q", e.Scheduler)
 		}
-		if seen[e.Scheduler] || e.ProbeSupported == nil || !*e.ProbeSupported || e.FlagEnabled == nil || !*e.FlagEnabled || e.QuotaUS == nil || e.PeriodUS == nil || *e.QuotaUS <= 0 || *e.PeriodUS <= 0 || e.Source == "" {
+		if invalidBandwidthProbe(seen, e) {
 			return fmt.Errorf("incomplete bandwidth evidence for %s", e.Scheduler)
 		}
 		left := new(big.Int).Mul(big.NewInt(*e.QuotaUS), big.NewInt(1000))
@@ -41,4 +41,8 @@ func ValidateBandwidth(evidence []BandwidthEvidence, millicores int64) error {
 		return errors.New("missing required bandwidth arm")
 	}
 	return nil
+}
+
+func invalidBandwidthProbe(seen map[string]bool, e BandwidthEvidence) bool {
+	return seen[e.Scheduler] || e.ProbeSupported == nil || !*e.ProbeSupported || e.FlagEnabled == nil || !*e.FlagEnabled || e.QuotaUS == nil || e.PeriodUS == nil || *e.QuotaUS <= 0 || *e.PeriodUS <= 0 || e.Source == ""
 }

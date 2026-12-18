@@ -41,12 +41,8 @@ func ValidateQuota(q Quotas) error {
 		if !ok || seen {
 			return fmt.Errorf("unknown or duplicate workload %q", v.Workload)
 		}
-		if strings.TrimSpace(v.CPULimit) == "" || math.IsNaN(v.ObservedRatio) || math.IsInf(v.ObservedRatio, 0) || v.ObservedRatio < 0.1 || v.ObservedRatio > 1 || (v.Workload != "stress-ng" && v.ObservedRatio > 0.9) {
-			return fmt.Errorf("invalid quota evidence for %s", v.Workload)
-		}
-		cpu, err := resource.ParseQuantity(v.CPULimit)
-		if err != nil || cpu.Sign() <= 0 {
-			return fmt.Errorf("invalid CPU quantity for %s", v.Workload)
+		if err := validateQuotaObservation(v); err != nil {
+			return err
 		}
 		required[v.Workload] = true
 	}
@@ -54,6 +50,17 @@ func ValidateQuota(q Quotas) error {
 		if !seen {
 			return fmt.Errorf("missing quota for %s", workload)
 		}
+	}
+	return nil
+}
+
+func validateQuotaObservation(v Quota) error {
+	if strings.TrimSpace(v.CPULimit) == "" || math.IsNaN(v.ObservedRatio) || math.IsInf(v.ObservedRatio, 0) || v.ObservedRatio < 0.1 || v.ObservedRatio > 1 || (v.Workload != "stress-ng" && v.ObservedRatio > 0.9) {
+		return fmt.Errorf("invalid quota evidence for %s", v.Workload)
+	}
+	cpu, err := resource.ParseQuantity(v.CPULimit)
+	if err != nil || cpu.Sign() <= 0 {
+		return fmt.Errorf("invalid CPU quantity for %s", v.Workload)
 	}
 	return nil
 }
@@ -112,6 +119,10 @@ func ValidateCPUSize(size CPUSize) error {
 	if size.Protocol != cpuLimitsV1Label || size.Phase != "pilot" || size.Status != statusPASS {
 		return errors.New("CPU sample-size freeze is missing or failed")
 	}
+	return validateWorkloadSizes(size)
+}
+
+func validateWorkloadSizes(size CPUSize) error {
 	workloads := map[string]bool{workloadCpuBound: true, valueIoBound: true, valueMemoryBound: true, modeHybrid: true}
 	families := map[string]string{"limit_effect": modeSolo, "throttle_gap": modeSolo, "request_weight": "contention", "guaranteed_vs_burstable": "contention"}
 	seen := make(map[string]bool)
@@ -183,34 +194,8 @@ func ValidateCPUReadbacks(p CPUPolicies, rendered map[string]CPUValues, observat
 		if !ok {
 			return fmt.Errorf("unknown workload %q", observation.Workload)
 		}
-		key := observation.Workload + "/" + observation.Condition
-		if seen[key] {
-			return fmt.Errorf("duplicate readback %s", key)
-		}
-		seen[key] = true
-		switch observation.Condition {
-		case "unlimited":
-			if observation.Limit != nil {
-				return fmt.Errorf("unlimited CPU limit is present for %s", observation.Workload)
-			}
-		case "fit", "low":
-			if observation.Limit == nil {
-				return fmt.Errorf("missing CPU limit for %s", key)
-			}
-			quantity, err := resource.ParseQuantity(*observation.Limit)
-			if err != nil || quantity.Sign() <= 0 {
-				return fmt.Errorf("invalid CPU limit for %s", key)
-			}
-			want := values.FitMillicores
-			if observation.Condition == "low" {
-				want = values.LowMillicores
-			}
-			expected := *resource.NewMilliQuantity(int64(want), resource.DecimalSI)
-			if quantity.Cmp(expected) != 0 {
-				return fmt.Errorf("CPU readback differs for %s", key)
-			}
-		default:
-			return fmt.Errorf("unknown condition %q", observation.Condition)
+		if err := recordCPUReadback(seen, observation, values); err != nil {
+			return err
 		}
 	}
 	for _, policy := range p.Policies {
@@ -219,6 +204,39 @@ func ValidateCPUReadbacks(p CPUPolicies, rendered map[string]CPUValues, observat
 				return fmt.Errorf("missing readback for %s/%s", policy.Workload, condition)
 			}
 		}
+	}
+	return nil
+}
+
+func recordCPUReadback(seen map[string]bool, observation CPUReadback, values CPUValues) error {
+	key := observation.Workload + "/" + observation.Condition
+	if seen[key] {
+		return fmt.Errorf("duplicate readback %s", key)
+	}
+	seen[key] = true
+	switch observation.Condition {
+	case modeUnlimited:
+		if observation.Limit != nil {
+			return fmt.Errorf("unlimited CPU limit is present for %s", observation.Workload)
+		}
+	case fitLabel, valueLow:
+		if observation.Limit == nil {
+			return fmt.Errorf("missing CPU limit for %s", key)
+		}
+		quantity, err := resource.ParseQuantity(*observation.Limit)
+		if err != nil || quantity.Sign() <= 0 {
+			return fmt.Errorf("invalid CPU limit for %s", key)
+		}
+		want := values.FitMillicores
+		if observation.Condition == valueLow {
+			want = values.LowMillicores
+		}
+		expected := *resource.NewMilliQuantity(int64(want), resource.DecimalSI)
+		if quantity.Cmp(expected) != 0 {
+			return fmt.Errorf("CPU readback differs for %s", key)
+		}
+	default:
+		return fmt.Errorf("unknown condition %q", observation.Condition)
 	}
 	return nil
 }
@@ -232,10 +250,14 @@ func ValidateCPUPolicies(p CPUPolicies, rendered map[string]CPUValues) error {
 	if len(rendered) != 4 {
 		return errors.New("rendered policies do not match required workloads")
 	}
+	return validateRenderedCPUPolicies(p, rendered)
+}
+
+func validateRenderedCPUPolicies(p CPUPolicies, rendered map[string]CPUValues) error {
 	required := map[string]bool{workloadCpuBound: false, valueIoBound: false, valueMemoryBound: false, modeHybrid: false}
 	for _, v := range p.Policies {
 		seen, ok := required[v.Workload]
-		if !ok || seen || v.Status != statusPASS || v.FitMillicores <= 0 || v.LowMillicores <= 0 || v.LowMillicores > v.FitMillicores || len(v.Evidence) == 0 {
+		if invalidRenderedCPUPolicy(v, seen, ok) {
 			return fmt.Errorf("invalid policy for %s", v.Workload)
 		}
 		got, ok := rendered[v.Workload]
@@ -250,4 +272,8 @@ func ValidateCPUPolicies(p CPUPolicies, rendered map[string]CPUValues) error {
 		}
 	}
 	return nil
+}
+
+func invalidRenderedCPUPolicy(v CPUPolicy, seen, ok bool) bool {
+	return !ok || seen || v.Status != statusPASS || v.FitMillicores <= 0 || v.LowMillicores <= 0 || v.LowMillicores > v.FitMillicores || len(v.Evidence) == 0
 }
