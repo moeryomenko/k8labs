@@ -48,13 +48,7 @@ type repetition struct {
 }
 
 func split(s string) []string {
-	var a []string
-	for _, p := range strings.Split(s, ",") {
-		if p != "" {
-			a = append(a, p)
-		}
-	}
-	return a
+	return strings.Split(s, ",")
 }
 func shuffle(values []string, seed int64) []string {
 	var u uint64
@@ -72,7 +66,7 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 	if family != "modes" && family != "delta" {
 		return nil, errors.New("unknown family")
 	}
-	if reps < 1 || reps > 100000 || duration <= 0 || warmup < 0 || cooldown < 0 || math.IsNaN(duration) || math.IsNaN(warmup) || math.IsNaN(cooldown) || math.IsInf(duration, 0) || math.IsInf(warmup, 0) || math.IsInf(cooldown, 0) || cpus < 1 {
+	if reps < 1 || reps > 100000 || seed > math.MaxInt64-int64(reps) || duration <= 0 || warmup < 0 || cooldown < 0 || math.IsNaN(duration) || math.IsNaN(warmup) || math.IsNaN(cooldown) || math.IsInf(duration, 0) || math.IsInf(warmup, 0) || math.IsInf(cooldown, 0) || cpus < 1 {
 		return nil, errors.New("invalid plan inputs")
 	}
 	raw, err := modeData()
@@ -104,6 +98,9 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 		if !ok {
 			return nil, fmt.Errorf("unknown scenario %s", name)
 		}
+		if _, exists := groups[name]; exists {
+			return nil, fmt.Errorf("duplicate scenario %s", name)
+		}
 		if family == "delta" && name == "steal" && !strings.HasPrefix(arm, "custom-") {
 			return nil, errors.New("steal requires custom governor arm")
 		}
@@ -113,7 +110,12 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 		if len(selectedModes) == 0 {
 			return nil, errors.New("no modes")
 		}
+		seen := map[string]bool{}
 		for _, name := range selectedModes {
+			if seen[name] {
+				return nil, fmt.Errorf("duplicate mode %s", name)
+			}
+			seen[name] = true
 			switch name {
 			case "up", "smp", "concur", "max", "tasks":
 			default:
