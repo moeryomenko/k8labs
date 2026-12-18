@@ -22,7 +22,7 @@ func TestRefusesUnpinnedInputs(t *testing.T) {
 	kernel := filepath.Join(root, "kernel")
 	hypervisor := filepath.Join(root, "hypervisor")
 	for _, path := range []string{kernel, hypervisor} {
-		if err := os.WriteFile(path, []byte("not a pinned input"), 0700); err != nil {
+		if err := os.WriteFile(path, []byte("not a pinned input"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
