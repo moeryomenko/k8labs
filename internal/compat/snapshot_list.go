@@ -124,7 +124,7 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 				entry.Verified = true
 			}
 			entry.JournalPhase = &j.Phase
-			entry.JournalComplete = j.Phase == "complete"
+			entry.JournalComplete = j.Phase == statusComplete
 			if len(m.Dependencies) > 0 && string(m.Dependencies) != "null" && string(m.Dependencies) != "[]" {
 				entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
 			}
@@ -152,11 +152,11 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		OverlayProblems []string          `json:"overlay_problems"`
 	}{name, current, currentDesc, summaries, entries, dangling, pins.Problems}
 	output, _ := cmd.Flags().GetString("output")
-	wantJSON, _ := cmd.Flags().GetBool("json")
-	if output != "" && output != "table" && output != "json" {
+	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
+	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
-	if output == "json" || wantJSON {
+	if output == jsonFormat || wantJSON {
 		encoder := json.NewEncoder(cmd.OutOrStdout())
 		encoder.SetIndent("", "  ")
 		encoder.SetEscapeHTML(false)
@@ -183,7 +183,7 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		status := "unreadable"
 		if e.Status != nil {
 			status = *e.Status
-			if status == "complete" && (!e.JournalComplete || !e.Verified || len(e.Problems) > 0) {
+			if status == statusComplete && (!e.JournalComplete || !e.Verified || len(e.Problems) > 0) {
 				status += " (untrusted)"
 			}
 		}

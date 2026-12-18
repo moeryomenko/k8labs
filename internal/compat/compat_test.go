@@ -27,10 +27,10 @@ func TestClusterListJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	Register(root)
-	root.SetArgs([]string{"--config", filepath.Join(rootPath, "k8labs.yaml"), "cluster", "list", "--output", "json"})
+	root.SetArgs([]string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandList, outputFlagName, jsonFormat})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -45,15 +45,15 @@ func TestTimingJSONAndQuiet(t *testing.T) {
 	}
 	for _, quiet := range []bool{false, true} {
 		var stdout, stderr bytes.Buffer
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.SetOut(&stdout)
 		root.SetErr(&stderr)
 		Register(root)
-		args := []string{"--config", filepath.Join(rootPath, "k8labs.yaml"), "--json"}
+		args := []string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), jsonFlag}
 		if quiet {
-			args = append(args, "--quiet")
+			args = append(args, quietFlag)
 		}
-		root.SetArgs(append(args, "cluster", "list"))
+		root.SetArgs(append(args, commandCluster, commandList))
 		if err := root.Execute(); err != nil {
 			t.Fatal(err)
 		}
@@ -82,11 +82,11 @@ func TestCacheVerifyMissingIsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "cache", "verify", "--output", "json"})
+	root.SetArgs([]string{configFlag, cfg, commandCache, verifyCommand, outputFlagName, jsonFormat})
 	if err = root.Execute(); err == nil {
 		t.Fatal("missing generation accepted")
 	}
@@ -113,11 +113,11 @@ func TestSnapshotVerifyMissingProducesNoOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "snapshot", "verify", "missing"})
+	root.SetArgs([]string{configFlag, cfg, commandSnapshot, verifyCommand, "missing"})
 	err = root.Execute()
 	if err == nil || err.Error() != "snapshot error: snapshot missing does not exist" || stdout.Len() != 0 {
 		t.Fatalf("error=%v stdout=%q", err, stdout.String())
@@ -140,11 +140,11 @@ func TestSnapshotListEmptyDoesNotCreateStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "snapshot", "list", "--output", "json"})
+	root.SetArgs([]string{configFlag, cfg, commandSnapshot, commandList, outputFlagName, jsonFormat})
 	if err = root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -176,13 +176,13 @@ func TestImageInspection(t *testing.T) {
 	if err = os.WriteFile(base, []byte("abc"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ verb, want string }{{"list", base + " (3 bytes)\n"}, {"status", "base image: " + base + " (present)\nfirmware:   " + firmware + " (missing)\nbake image: localhost/k8labs-bake:dev\n"}} {
+	for _, tc := range []struct{ verb, want string }{{commandList, base + " (3 bytes)\n"}, {commandStatus, "base image: " + base + " (present)\nfirmware:   " + firmware + " (missing)\nbake image: localhost/k8labs-bake:dev\n"}} {
 		var out bytes.Buffer
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
 		Register(root)
-		root.SetArgs([]string{"--config", cfg, "--quiet", "image", tc.verb})
+		root.SetArgs([]string{configFlag, cfg, quietFlag, commandImage, tc.verb})
 		if err = root.Execute(); err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +197,7 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp := t.TempDir()
-	kind := filepath.Join(tmp, "kind")
+	kind := filepath.Join(tmp, fieldKind)
 	if err = os.WriteFile(kind, []byte("#!/bin/sh\nprintf '%s\n' k8labs-mgmt\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 	}
 	run := func(extra ...string) (string, error) {
 		var out bytes.Buffer
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
 		Register(root)
@@ -358,13 +358,13 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	if err = os.WriteFile(cfg, []byte(configText), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cacheRoot := filepath.Join(tmp, "cache")
+	cacheRoot := filepath.Join(tmp, commandCache)
 	var out bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "--quiet", "--dry-run", "cache", "populate", "--source-dir", mirror, "--isolated-root", cacheRoot})
+	root.SetArgs([]string{configFlag, cfg, quietFlag, dryRunFlag, commandCache, "populate", "--source-dir", mirror, isolatedRootFlag, cacheRoot})
 	if err = root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +388,7 @@ func TestValidationAcceptsSupportedManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
@@ -419,11 +419,11 @@ func TestValidationChecksAdditionalManifestSeparately(t *testing.T) {
 	if err := os.WriteFile(extra, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(io.Discard)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{"--config", configFile, "--quiet", "validate", "--manifest", extra})
+	root.SetArgs([]string{configFlag, configFile, quietFlag, commandValidate, "--manifest", extra})
 	err = root.Execute()
 	if err != nil {
 		t.Fatalf("independent additional manifest: %v", err)
@@ -440,10 +440,10 @@ func TestValidationRejectsUnsupportedManifestKind(t *testing.T) {
 	}
 }
 func TestClusterAdoptExplicitlyUnsupported(t *testing.T) {
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{"--quiet", "cluster", "adopt", "foreign"})
+	root.SetArgs([]string{quietFlag, commandCluster, "adopt", "foreign"})
 	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "not implemented") {
 		t.Fatal("adoption accepted", err)
 	}
@@ -464,11 +464,11 @@ func TestStatusDryRunNeedsNoToolsOrCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "--quiet", "--dry-run", "cluster", "status"})
+	root.SetArgs([]string{configFlag, cfg, quietFlag, dryRunFlag, commandCluster, commandStatus})
 	if err = root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -478,11 +478,11 @@ func TestStatusDryRunNeedsNoToolsOrCredentials(t *testing.T) {
 }
 func TestInvalidOutputRejectedBeforeExecution(t *testing.T) {
 	var out, stderr bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	root.SetErr(&stderr)
 	Register(root)
-	root.SetArgs([]string{"cluster", "list", "--output", "bogus"})
+	root.SetArgs([]string{commandCluster, commandList, outputFlagName, bogusInput})
 	err := root.Execute()
 	want := "error: invalid value 'bogus' for '--output <OUTPUT>'\n  [possible values: table, json]\n\nFor more information, try '--help'."
 	if err == nil || err.Error() != want || stderr.Len() != 0 || out.Len() != 0 {
@@ -505,11 +505,11 @@ func TestSnapshotVerifyEmptyReportsCountBeforeTiming(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "--json", "snapshot", "verify"})
+	root.SetArgs([]string{configFlag, cfg, jsonFlag, commandSnapshot, verifyCommand})
 	if err = root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -538,11 +538,11 @@ func TestSnapshotVerifyRejectsExistingInvalidID(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{"--config", cfg, "--quiet", "snapshot", "verify", "proof"})
+	root.SetArgs([]string{configFlag, cfg, quietFlag, commandSnapshot, verifyCommand, "proof"})
 	err = root.Execute()
 	if err == nil || !strings.Contains(err.Error(), "does not exist") || out.Len() != 0 {
 		t.Fatal(err, out.String())
@@ -577,14 +577,14 @@ func TestUnknownSelectedClusterStopsBeforeObservation(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", t.TempDir())
-	for _, args := range [][]string{{"cluster", "list"}, {"cluster", "status"}, {"cluster", "adopt", "foreign"}, {"snapshot", "list"}, {"snapshot", "verify"}, {"image", "list"}, {"image", "status"}, {"cache", "verify"}, {"validate"}, {"validate", "manifests"}} {
+	for _, args := range [][]string{{commandCluster, commandList}, {commandCluster, commandStatus}, {commandCluster, "adopt", "foreign"}, {commandSnapshot, commandList}, {commandSnapshot, verifyCommand}, {commandImage, commandList}, {commandImage, commandStatus}, {commandCache, verifyCommand}, {commandValidate}, {commandValidate, "manifests"}} {
 		t.Run(strings.Join(args, "/"), func(t *testing.T) {
-			root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+			root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 			var out bytes.Buffer
 			root.SetOut(&out)
 			root.SetErr(&out)
 			Register(root)
-			root.SetArgs(append([]string{"--quiet", "--config", filepath.Join(rootPath, "k8labs.yaml"), "--cluster", "missing"}, args...))
+			root.SetArgs(append([]string{quietFlag, configFlag, filepath.Join(rootPath, "k8labs.yaml"), "--cluster", "missing"}, args...))
 			err := root.Execute()
 			if err == nil || !strings.Contains(err.Error(), `validation error: unknown cluster "missing"; defined clusters: k8labs`) {
 				t.Fatalf("error = %v", err)
@@ -617,7 +617,7 @@ func TestSnapshotInspectionRejectsTimestampedSymlink(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(store, "k8labs", "snapshots")
+	dir := filepath.Join(store, labName, "snapshots")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -625,13 +625,13 @@ func TestSnapshotInspectionRejectsTimestampedSymlink(t *testing.T) {
 	if err := os.Symlink(home, filepath.Join(dir, id)); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"snapshot", "list"}, {"snapshot", "verify"}, {"snapshot", "verify", id}} {
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	for _, args := range [][]string{{commandSnapshot, commandList}, {commandSnapshot, verifyCommand}, {commandSnapshot, verifyCommand, id}} {
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(&out)
 		Register(root)
-		root.SetArgs(append([]string{"--quiet", "--config", configPath}, args...))
+		root.SetArgs(append([]string{quietFlag, configFlag, configPath}, args...))
 		err := root.Execute()
 		if err == nil || !strings.Contains(err.Error(), "not a real directory") || out.Len() != 0 {
 			t.Fatalf("%v: err=%v output=%q", args, err, out.String())
@@ -644,13 +644,13 @@ func TestStatusJSONPreviewReportsSkippedObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"--json", "--dry-run", "cluster", "status"}, {"--dry-run", "cluster", "status", "--output", "json"}, {"--offline", "--json", "--dry-run", "cluster", "status"}} {
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	for _, args := range [][]string{{jsonFlag, dryRunFlag, commandCluster, commandStatus}, {dryRunFlag, commandCluster, commandStatus, outputFlagName, jsonFormat}, {offlineFlag, jsonFlag, dryRunFlag, commandCluster, commandStatus}} {
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(&out)
 		Register(root)
-		root.SetArgs(append([]string{"--quiet", "--config", filepath.Join(rootPath, "k8labs.yaml")}, args...))
+		root.SetArgs(append([]string{quietFlag, configFlag, filepath.Join(rootPath, "k8labs.yaml")}, args...))
 		if err := root.Execute(); err != nil {
 			t.Fatal(err)
 		}
@@ -674,13 +674,13 @@ func TestClusterListOutputFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeErr := errors.New("broken output")
-	for _, format := range []string{"table", "json"} {
+	for _, format := range []string{tableFormat, jsonFormat} {
 		t.Run(format, func(t *testing.T) {
-			root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+			root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 			root.SetOut(brokenWriter{writeErr})
 			root.SetErr(io.Discard)
 			Register(root)
-			root.SetArgs([]string{"--config", filepath.Join(rootPath, "k8labs.yaml"), "cluster", "list", "--output", format})
+			root.SetArgs([]string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandList, outputFlagName, format})
 			if err := root.Execute(); !errors.Is(err, writeErr) {
 				t.Fatalf("got %v, want output error", err)
 			}

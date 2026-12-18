@@ -111,7 +111,7 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 		}
 		ready := false
 		for _, v := range crd.Status.Conditions {
-			if v.Type == "Established" && v.Status == "True" {
+			if v.Type == "Established" && v.Status == conditionTrue {
 				ready = true
 			}
 		}
@@ -127,7 +127,7 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 		return facts, err
 	}
 	for _, v := range deployment.Status.Conditions {
-		if v.Type == "Available" && v.Status == "True" {
+		if v.Type == "Available" && v.Status == conditionTrue {
 			facts.CAPI = true
 		}
 	}
@@ -208,8 +208,8 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 }
 
 func endpointMatches(cluster *unstructured.Unstructured, server string) bool {
-	host, ok, _ := unstructured.NestedString(cluster.Object, "spec", "controlPlaneEndpoint", "host")
-	port, hasPort, _ := unstructured.NestedInt64(cluster.Object, "spec", "controlPlaneEndpoint", "port")
+	host, ok, _ := unstructured.NestedString(cluster.Object, specKey, "controlPlaneEndpoint", "host")
+	port, hasPort, _ := unstructured.NestedInt64(cluster.Object, specKey, "controlPlaneEndpoint", "port")
 	u, err := url.Parse(server)
 	if !ok || !hasPort || host == "" || port < 1 || port > 65535 || err != nil {
 		return false
@@ -230,10 +230,10 @@ func matchingNodes(ctx context.Context, client kubernetes.Interface, machines []
 	controlPlanes := 0
 	now := time.Now()
 	for _, m := range machines {
-		owner, ok, _ := unstructured.NestedString(m.Object, "spec", "clusterName")
-		provider, hasProvider, _ := unstructured.NestedString(m.Object, "spec", "providerID")
-		nodeName, hasNode, _ := unstructured.NestedString(m.Object, "status", "nodeRef", "name")
-		refUID, hasUID, uidErr := unstructured.NestedString(m.Object, "status", "nodeRef", "uid")
+		owner, ok, _ := unstructured.NestedString(m.Object, specKey, fieldClusterName)
+		provider, hasProvider, _ := unstructured.NestedString(m.Object, specKey, providerIDKey)
+		nodeName, hasNode, _ := unstructured.NestedString(m.Object, commandStatus, nodeRefKey, nameKey)
+		refUID, hasUID, uidErr := unstructured.NestedString(m.Object, commandStatus, nodeRefKey, uidKey)
 		if uidErr != nil || (hasUID && refUID == "") {
 			return 0, false
 		}
@@ -265,11 +265,11 @@ func matchingNodes(ctx context.Context, client kubernetes.Interface, machines []
 				if found || condition.LastHeartbeatTime.IsZero() || condition.LastHeartbeatTime.Time.Before(now.Add(-5*time.Minute)) || condition.LastHeartbeatTime.After(now.Add(30*time.Second)) {
 					return 0, false
 				}
-				if condition.Status != "True" && condition.Status != "False" {
+				if condition.Status != conditionTrue && condition.Status != "False" {
 					return 0, false
 				}
 				found = true
-				if condition.Status == "True" {
+				if condition.Status == conditionTrue {
 					ready++
 				}
 			}

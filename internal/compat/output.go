@@ -18,7 +18,7 @@ type outputValue string
 
 func (v *outputValue) String() string { return string(*v) }
 func (v *outputValue) Set(s string) error {
-	if s != "table" && s != "json" {
+	if s != tableFormat && s != jsonFormat {
 		return outputError{s}
 	}
 	*v = outputValue(s)

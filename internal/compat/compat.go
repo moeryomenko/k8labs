@@ -25,8 +25,8 @@ type listEntry struct {
 }
 
 func selectedCluster(cmd *cobra.Command, c config.Config) (string, error) {
-	name, _ := cmd.Flags().GetString("cluster")
-	if name == "" && cmd.Flags().Changed("cluster") {
+	name, _ := cmd.Flags().GetString(commandCluster)
+	if name == "" && cmd.Flags().Changed(commandCluster) {
 		return "", fmt.Errorf("validation error: explicit cluster is empty")
 	}
 	if name == "" {
@@ -81,11 +81,11 @@ func list(cmd *cobra.Command, args []string) error {
 		entries = append(entries, listEntry{name, name == c.DefaultCluster, cl.Namespace, capi, cl.KubernetesVersion, workers, config.ExpandPath(cl.Manifest, cwd, home)})
 	}
 	output, _ := cmd.Flags().GetString("output")
-	wantJSON, _ := cmd.Flags().GetBool("json")
-	if output != "" && output != "table" && output != "json" {
+	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
+	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
-	if output == "json" || wantJSON {
+	if output == jsonFormat || wantJSON {
 		b, err := json.MarshalIndent(entries, "", "  ")
 		if err != nil {
 			return err
@@ -123,7 +123,7 @@ func timing(cmd *cobra.Command, operation string, started time.Time) {
 	if quiet {
 		return
 	}
-	jsonMode, _ := cmd.Flags().GetBool("json")
+	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
 	ms := time.Since(started).Milliseconds()
 	if jsonMode {
@@ -136,7 +136,7 @@ func timing(cmd *cobra.Command, operation string, started time.Time) {
 				Duration  int64  `json:"duration_ms"`
 			} `json:"fields"`
 			Target string `json:"target"`
-		}{Timestamp: stamp, Level: "INFO", Target: "k8labs::progress::timing"}
+		}{Timestamp: stamp, Level: infoLevel, Target: "k8labs::progress::timing"}
 		event.Fields.Message = "operation finished"
 		event.Fields.Operation = operation
 		event.Fields.Duration = ms
@@ -154,14 +154,14 @@ func Register(root *cobra.Command) {
 	if root.PersistentFlags().Lookup("config") == nil {
 		root.PersistentFlags().String("config", "", "path to configuration")
 	}
-	if root.PersistentFlags().Lookup("json") == nil {
-		root.PersistentFlags().Bool("json", false, "emit JSON")
+	if root.PersistentFlags().Lookup(jsonFormat) == nil {
+		root.PersistentFlags().Bool(jsonFormat, false, "emit JSON")
 	}
 	if root.PersistentFlags().Lookup("quiet") == nil {
 		root.PersistentFlags().Bool("quiet", false, "only print errors")
 	}
-	if root.PersistentFlags().Lookup("cluster") == nil {
-		root.PersistentFlags().String("cluster", "", "configured cluster")
+	if root.PersistentFlags().Lookup(commandCluster) == nil {
+		root.PersistentFlags().String(commandCluster, "", "configured cluster")
 	}
 	if root.PersistentFlags().Lookup("dry-run") == nil {
 		root.PersistentFlags().Bool("dry-run", false, "report without mutation")
@@ -173,11 +173,11 @@ func Register(root *cobra.Command) {
 		root.PersistentFlags().CountP("verbose", "v", "increase verbosity")
 	}
 	root.MarkFlagsMutuallyExclusive("quiet", "verbose")
-	cluster := &cobra.Command{Use: "cluster", Short: "Manage workload clusters"}
-	cmd := &cobra.Command{Use: "list", Short: "List configured clusters", Args: cobra.NoArgs, RunE: list}
+	cluster := &cobra.Command{Use: commandCluster, Short: "Manage workload clusters"}
+	cmd := &cobra.Command{Use: commandList, Short: "List configured clusters", Args: cobra.NoArgs, RunE: list}
 	outputFlag(cmd.Flags())
 	cluster.AddCommand(cmd)
-	status := &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: clusterStatus}
+	status := &cobra.Command{Use: commandStatus, Args: cobra.NoArgs, RunE: clusterStatus}
 	outputFlag(status.Flags())
 	status.Flags().Bool("nodes", false, "show nodes")
 	status.Flags().String("management-kubeconfig", "", "explicit management kubeconfig")
@@ -202,14 +202,14 @@ func Register(root *cobra.Command) {
 	adopt.Flags().String("namespace", "", "namespace")
 	cluster.AddCommand(adopt)
 	root.AddCommand(cluster)
-	snapshotGroup := &cobra.Command{Use: "snapshot", Short: "Inspect snapshots"}
-	snapList := &cobra.Command{Use: "list", Short: "List snapshots", Args: cobra.NoArgs, RunE: listSnapshots}
+	snapshotGroup := &cobra.Command{Use: commandSnapshot, Short: "Inspect snapshots"}
+	snapList := &cobra.Command{Use: commandList, Short: "List snapshots", Args: cobra.NoArgs, RunE: listSnapshots}
 	outputFlag(snapList.Flags())
 	snapshotGroup.AddCommand(snapList)
 	snapshotGroup.AddCommand(&cobra.Command{Use: "verify [snapshot]", Short: "Verify snapshot checksums", Args: cobra.MaximumNArgs(1), RunE: verifySnapshots})
 	root.AddCommand(snapshotGroup)
-	cacheGroup := &cobra.Command{Use: "cache", Short: "Inspect the artifact cache"}
-	verify := &cobra.Command{Use: "verify", Short: "Verify the cache", Args: cobra.NoArgs, RunE: verifyCache}
+	cacheGroup := &cobra.Command{Use: commandCache, Short: "Inspect the artifact cache"}
+	verify := &cobra.Command{Use: verifyCommand, Short: "Verify the cache", Args: cobra.NoArgs, RunE: verifyCache}
 	outputFlag(verify.Flags())
 	cacheGroup.AddCommand(verify)
 	populate := &cobra.Command{Use: "populate", Args: cobra.NoArgs, RunE: populateCache}
@@ -221,17 +221,17 @@ func Register(root *cobra.Command) {
 	prune.Flags().String("isolated-root", "", "explicit isolated cache root")
 	cacheGroup.AddCommand(prune)
 	root.AddCommand(cacheGroup)
-	imageGroup := &cobra.Command{Use: "image", Short: "Inspect workload images"}
+	imageGroup := &cobra.Command{Use: commandImage, Short: "Inspect workload images"}
 	for _, entry := range []struct {
 		name string
 		fn   func(*cobra.Command, []string) error
-	}{{"list", imageList}, {"status", imageStatus}} {
+	}{{commandList, imageList}, {commandStatus, imageStatus}} {
 		cmd := &cobra.Command{Use: entry.name, Args: cobra.NoArgs, RunE: entry.fn}
 		outputFlag(cmd.Flags())
 		imageGroup.AddCommand(cmd)
 	}
 	root.AddCommand(imageGroup)
-	validator := &cobra.Command{Use: "validate", Args: cobra.NoArgs, RunE: validateConfigured}
+	validator := &cobra.Command{Use: commandValidate, Args: cobra.NoArgs, RunE: validateConfigured}
 	validator.PersistentFlags().Bool("deep", false, "check host inputs")
 	validator.PersistentFlags().String("addons-dir", "", "addon manifests")
 	outputFlag(validator.PersistentFlags())

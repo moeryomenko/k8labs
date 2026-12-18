@@ -46,11 +46,11 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 	rootPath := filepath.Join(dir, "isolated")
 	run := func(args ...string) (map[string]any, error) {
 		var out bytes.Buffer
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.SetOut(&out)
 		root.SetErr(&out)
 		Register(root)
-		root.SetArgs(append([]string{"--quiet", "--json", "--config", cfgPath}, args...))
+		root.SetArgs(append([]string{quietFlag, jsonFlag, configFlag, cfgPath}, args...))
 		err := root.Execute()
 		if err != nil {
 			return nil, err
@@ -61,14 +61,14 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 		}
 		return v, nil
 	}
-	base := []string{"cache", "populate", "--isolated-root", rootPath}
+	base := []string{commandCache, "populate", isolatedRootFlag, rootPath}
 	if _, err = run(base...); err == nil {
 		t.Fatal("cold no mirror accepted")
 	}
 	if _, err = os.Stat(rootPath); !os.IsNotExist(err) {
 		t.Fatal("cold failure changed root")
 	}
-	preview := append([]string{"--dry-run"}, append(append([]string{}, base...), "--source-dir", mirror)...)
+	preview := append([]string{dryRunFlag}, append(append([]string{}, base...), "--source-dir", mirror)...)
 	v, err := run(preview...)
 	if err != nil || v["dry_run"] != true || v["reused"] != false || v["mutation"] != false {
 		t.Fatalf("preview %v %v", v, err)
@@ -85,13 +85,13 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 	if v, err = run(base...); err != nil || v["ready"] != true {
 		t.Fatalf("warm %v %v", v, err)
 	}
-	if v, err = run(append([]string{"--dry-run"}, base...)...); err != nil || v["reused"] != true {
+	if v, err = run(append([]string{dryRunFlag}, base...)...); err != nil || v["reused"] != true {
 		t.Fatalf("warm preview %v %v", v, err)
 	}
 	for _, dry := range []bool{false, true} {
-		args := []string{"cache", "prune", "--isolated-root", rootPath}
+		args := []string{commandCache, "prune", isolatedRootFlag, rootPath}
 		if dry {
-			args = append([]string{"--dry-run"}, args...)
+			args = append([]string{dryRunFlag}, args...)
 		}
 		v, err = run(args...)
 		if err != nil || v["dry_run"] != dry {

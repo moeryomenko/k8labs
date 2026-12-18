@@ -49,9 +49,9 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 	dry, _ := cmd.Flags().GetBool("dry-run")
 	offline, _ := cmd.Flags().GetBool("offline")
 	if dry {
-		jsonMode, _ := cmd.Flags().GetBool("json")
+		jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 		output, _ := cmd.Flags().GetString("output")
-		if jsonMode || output == "json" {
+		if jsonMode || output == jsonFormat {
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
 				Cluster     string `json:"cluster"`
 				Observation string `json:"observation"`
@@ -125,7 +125,7 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		}
 	}
 	if facts.CAPI && facts.Workload && facts.ReadyKnown && facts.Expected > 0 && facts.Ready >= facts.Expected {
-		state = "complete"
+		state = statusComplete
 	}
 	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
 	dir := filepath.Join(store, name, "snapshots")
@@ -162,11 +162,11 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		Nodes     *string     `json:"nodes,omitempty"`
 	}{name, contextName, state, facts, snapshots, current, nodes}
 	output, _ := cmd.Flags().GetString("output")
-	wantJSON, _ := cmd.Flags().GetBool("json")
-	if output != "" && output != "table" && output != "json" {
+	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
+	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
-	if output == "json" || wantJSON {
+	if output == jsonFormat || wantJSON {
 		b, err := json.MarshalIndent(summary, "", "  ")
 		if err != nil {
 			return err

@@ -19,7 +19,7 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	marker := filepath.Join(dir, "kind-called")
-	kind := filepath.Join(dir, "kind")
+	kind := filepath.Join(dir, fieldKind)
 	if err = os.WriteFile(kind, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -41,22 +41,22 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 		fail bool
 		json bool
 	}{
-		{"offline", []string{"--offline", "cluster", "status", "--management-kubeconfig", "/nonexistent"}, true, false},
-		{"offline dry", []string{"--offline", "--dry-run", "cluster", "status"}, false, false},
-		{"offline dry json", []string{"--offline", "--dry-run", "--json", "cluster", "status"}, false, true},
-		{"offline dry output json", []string{"--offline", "--dry-run", "cluster", "status", "--output", "json"}, false, true},
-		{"dry json", []string{"--dry-run", "--json", "cluster", "status"}, false, true},
+		{"offline", []string{offlineFlag, commandCluster, commandStatus, "--management-kubeconfig", "/nonexistent"}, true, false},
+		{"offline dry", []string{offlineFlag, dryRunFlag, commandCluster, commandStatus}, false, false},
+		{"offline dry json", []string{offlineFlag, dryRunFlag, jsonFlag, commandCluster, commandStatus}, false, true},
+		{"offline dry output json", []string{offlineFlag, dryRunFlag, commandCluster, commandStatus, outputFlagName, jsonFormat}, false, true},
+		{"dry json", []string{dryRunFlag, jsonFlag, commandCluster, commandStatus}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+			root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 			root.SetOut(&out)
 			root.SetErr(&out)
 			Register(root)
-			root.SetArgs(append([]string{"--quiet", "--config", path}, tc.args...))
+			root.SetArgs(append([]string{quietFlag, configFlag, path}, tc.args...))
 			err := root.Execute()
 			if tc.fail {
-				if err == nil || !strings.Contains(err.Error(), "--offline") || out.Len() != 0 {
+				if err == nil || !strings.Contains(err.Error(), offlineFlag) || out.Len() != 0 {
 					t.Fatalf("error=%v output=%q", err, out.String())
 				}
 			} else if err != nil {
@@ -68,7 +68,7 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 					Offline                      bool
 					Facts                        any
 				}
-				if err = json.Unmarshal(out.Bytes(), &v); err != nil || v.Cluster != "k8labs" || v.Observation != "skipped" || v.Reason != "dry-run" || v.Facts != nil || v.Offline != strings.Contains(tc.name, "offline") {
+				if err = json.Unmarshal(out.Bytes(), &v); err != nil || v.Cluster != labName || v.Observation != "skipped" || v.Reason != "dry-run" || v.Facts != nil || v.Offline != strings.Contains(tc.name, "offline") {
 					t.Fatalf("JSON=%q parsed=%+v err=%v", out.String(), v, err)
 				}
 			}
@@ -84,13 +84,13 @@ func TestOfflineDryStatusRejectsInvalidOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, format := range []string{"bogus", "table json", " json", "json "} {
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+	for _, format := range []string{bogusInput, "table json", " json", "json "} {
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(&out)
 		Register(root)
-		root.SetArgs([]string{"--quiet", "--offline", "--dry-run", "--config", filepath.Join(rootPath, "k8labs.yaml"), "cluster", "status", "--output", format})
+		root.SetArgs([]string{quietFlag, offlineFlag, dryRunFlag, configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandStatus, outputFlagName, format})
 		if err := root.Execute(); err == nil || out.Len() != 0 {
 			t.Fatalf("format=%q err=%v output=%q", format, err, out.String())
 		}

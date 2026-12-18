@@ -92,7 +92,7 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 	if len(damaged) > 0 {
 		damageErr = fmt.Errorf("snapshot error: %d damaged snapshot(s): %s", len(damaged), strings.Join(damaged, ", "))
 	}
-	jsonMode, _ := cmd.Flags().GetBool("json")
+	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	if jsonMode {
 		b, err := json.MarshalIndent(lines, "", "  ")
 		if err != nil {
@@ -132,7 +132,7 @@ func snapshotInfo(cmd *cobra.Command, count int) {
 		return
 	}
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
-	jsonMode, _ := cmd.Flags().GetBool("json")
+	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	if jsonMode {
 		event := struct {
 			Timestamp string `json:"timestamp"`
@@ -142,7 +142,7 @@ func snapshotInfo(cmd *cobra.Command, count int) {
 				Count   int    `json:"count"`
 			} `json:"fields"`
 			Target string `json:"target"`
-		}{Timestamp: stamp, Level: "INFO", Target: "k8labs::snapshot"}
+		}{Timestamp: stamp, Level: infoLevel, Target: "k8labs::snapshot"}
 		event.Fields.Message = "every snapshot verified"
 		event.Fields.Count = count
 		b, _ := json.Marshal(event)

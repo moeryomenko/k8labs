@@ -34,23 +34,23 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	}
 	run := func(args ...string) ([]byte, error) {
 		var out bytes.Buffer
-		root := &cobra.Command{Use: "k8labs", SilenceErrors: true, SilenceUsage: true}
+		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.SetOut(&out)
 		root.SetErr(&out)
 		Register(root)
-		root.SetArgs(append([]string{"--quiet", "--config", configPath}, args...))
+		root.SetArgs(append([]string{quietFlag, configFlag, configPath}, args...))
 		err := root.Execute()
 		return out.Bytes(), err
 	}
-	for _, args := range [][]string{{"--json", "image", "list"}, {"image", "list", "--output", "json"}, {"--json", "image", "status"}, {"image", "status", "--output", "json"}} {
+	for _, args := range [][]string{{jsonFlag, commandImage, commandList}, {commandImage, commandList, outputFlagName, jsonFormat}, {jsonFlag, commandImage, commandStatus}, {commandImage, commandStatus, outputFlagName, jsonFormat}} {
 		b, e := run(args...)
 		if e != nil || !json.Valid(b) {
 			t.Fatalf("%v: %s %v", args, b, e)
 		}
 	}
-	for _, command := range []string{"list", "status"} {
-		for _, format := range []string{"table json", " json", "json ", " ", "bogus"} {
-			if _, err := run("image", command, "--output", format); err == nil {
+	for _, command := range []string{commandList, commandStatus} {
+		for _, format := range []string{"table json", " json", "json ", " ", bogusInput} {
+			if _, err := run(commandImage, command, outputFlagName, format); err == nil {
 				t.Fatalf("accepted output %q for %s", format, command)
 			}
 		}
@@ -59,7 +59,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	if err = os.WriteFile(base, []byte("abc"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	statusBytes, statusErr := run("image", "status", "--output", "json")
+	statusBytes, statusErr := run(commandImage, commandStatus, outputFlagName, jsonFormat)
 	if statusErr != nil {
 		t.Fatal(statusErr)
 	}
@@ -71,7 +71,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	if err := json.Unmarshal(statusBytes, &status); err != nil || !status.BaseImage.Present || status.BaseImage.SizeBytes == nil || *status.BaseImage.SizeBytes != 3 || status.Firmware.Present || status.Firmware.SizeBytes != nil || status.BakeImage == "" {
 		t.Fatalf("status=%s err=%v", statusBytes, err)
 	}
-	b, e := run("image", "list", "--output", "json")
+	b, e := run(commandImage, commandList, outputFlagName, jsonFormat)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -81,7 +81,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	if err = json.Unmarshal(b, &list); err != nil || len(list.Images) != 1 || *list.Images[0].SizeBytes != 3 {
 		t.Fatalf("%s %v", b, err)
 	}
-	b, e = run("image", "list")
+	b, e = run(commandImage, commandList)
 	if e != nil || string(b) != base+" (3 bytes)\n" {
 		t.Fatalf("%q %v", b, e)
 	}
@@ -91,7 +91,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	if err = os.Mkdir(base, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"image", "list"}, {"image", "status"}} {
+	for _, args := range [][]string{{commandImage, commandList}, {commandImage, commandStatus}} {
 		if b, e = run(args...); e == nil || len(b) != 0 {
 			t.Fatalf("nonregular accepted: %v %q %v", args, b, e)
 		}
@@ -102,7 +102,7 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 	if err = os.Symlink(dir, base); err != nil {
 		t.Fatal(err)
 	}
-	if _, e = run("image", "status"); e == nil {
+	if _, e = run(commandImage, commandStatus); e == nil {
 		t.Fatal("symlink accepted")
 	}
 }

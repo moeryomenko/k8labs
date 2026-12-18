@@ -70,15 +70,15 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 		Problems  []string `json:"problems"`
 	}{len(problems) == 0, directory, inv.Digest, len(inv.Artifacts), len(inv.Images), problems}
 	output, _ := cmd.Flags().GetString("output")
-	wantJSON, _ := cmd.Flags().GetBool("json")
-	if output != "" && output != "table" && output != "json" {
+	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
+	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
 	var reportErr error
 	if !report.OK {
 		reportErr = fmt.Errorf("cache error: cache %s is not usable: %d problem(s)", directory, len(problems))
 	}
-	if output == "json" || wantJSON {
+	if output == jsonFormat || wantJSON {
 		b, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
 			return err
@@ -144,7 +144,7 @@ func populateCache(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	dry, _ := cmd.Flags().GetBool("dry-run")
-	jsonMode, _ := cmd.Flags().GetBool("json")
+	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	force, _ := cmd.Flags().GetBool("force")
 	if force {
 		return fmt.Errorf("cache error: force replacement is not supported for immutable generations")
@@ -220,7 +220,7 @@ func pruneCache(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	dry, _ := cmd.Flags().GetBool("dry-run")
-	jsonMode, _ := cmd.Flags().GetBool("json")
+	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	ids, err := cache.PruneContext(cmd.Context(), root, inv.Digest, dry)
 	if err != nil {
 		return err

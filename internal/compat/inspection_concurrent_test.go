@@ -26,7 +26,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp := t.TempDir()
-	binary := filepath.Join(tmp, "k8labs")
+	binary := filepath.Join(tmp, labName)
 	build := exec.Command("go", "build", "-o", binary, "./cmd/k8labs")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
@@ -34,7 +34,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	}
 	store := filepath.Join(tmp, "snapshots")
 	id := "2026-10-15T12-00-00Z"
-	cluster := "k8labs"
+	cluster := labName
 	stage := filepath.Join(store, cluster, "staging", id)
 	published := filepath.Join(store, cluster, "snapshots", id)
 	leases := filepath.Join(tmp, "locks")
@@ -43,10 +43,10 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	journal, _ := json.Marshal(snapshot.Journal{SchemaVersion: 1, Snapshot: id, Cluster: cluster, Phase: "complete", Current: "completed"})
-	files := map[string][]byte{"etcd": []byte("data"), "kind": []byte("kind"), "capi": []byte("capi"), "journal": journal}
-	meta := snapshot.Metadata{SchemaVersion: 2, ID: id, Cluster: cluster, KindCluster: "kind", Status: "complete", ToolVersion: "test", Paths: snapshot.Paths{Etcd: "etcd", KindConfig: "kind", CAPIState: "capi", Journal: "journal"}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
-	for _, name := range []string{"etcd", "kind", "capi", "journal"} {
+	journal, _ := json.Marshal(snapshot.Journal{SchemaVersion: 1, Snapshot: id, Cluster: cluster, Phase: statusComplete, Current: "completed"})
+	files := map[string][]byte{etcdLabel: []byte("data"), fieldKind: []byte(fieldKind), capiLabel: []byte(capiLabel), journalName: journal}
+	meta := snapshot.Metadata{SchemaVersion: 2, ID: id, Cluster: cluster, KindCluster: fieldKind, Status: statusComplete, ToolVersion: "test", Paths: snapshot.Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
+	for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName} {
 		data := files[name]
 		if err := os.WriteFile(filepath.Join(stage, name), data, 0600); err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	hashes := func(dir string) map[string][32]byte {
 		t.Helper()
 		out := map[string][32]byte{}
-		for _, name := range []string{"etcd", "kind", "capi", "journal", "metadata.json"} {
+		for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName, "metadata.json"} {
 			b, e := os.ReadFile(filepath.Join(dir, name))
 			if e != nil {
 				t.Fatal(e)
@@ -91,7 +91,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	}
 	run := func(args ...string) string {
 		t.Helper()
-		cmd := exec.Command(binary, append([]string{"--quiet", "--config", cfgPath, "--json"}, args...)...)
+		cmd := exec.Command(binary, append([]string{quietFlag, configFlag, cfgPath, jsonFlag}, args...)...)
 		cmd.Dir = tmp
 		out, e := cmd.CombinedOutput()
 		if e != nil {
@@ -120,13 +120,13 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if got := run("snapshot", "list"); strings.Contains(got, id) {
+	if got := run(commandSnapshot, commandList); strings.Contains(got, id) {
 		t.Fatalf("staging appeared as published: %s", got)
 	}
-	if got := run("snapshot", "verify"); strings.Contains(got, id) {
+	if got := run(commandSnapshot, verifyCommand); strings.Contains(got, id) {
 		t.Fatalf("staging verified as published: %s", got)
 	}
-	if got := run("cluster", "status"); strings.Contains(got, id) {
+	if got := run(commandCluster, commandStatus); strings.Contains(got, id) {
 		t.Fatalf("staging appeared in status: %s", got)
 	}
 	if got := hashes(stage); !maps.Equal(got, before) {
@@ -149,7 +149,7 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	for _, args := range [][]string{{"snapshot", "list"}, {"snapshot", "verify"}, {"cluster", "status"}} {
+	for _, args := range [][]string{{commandSnapshot, commandList}, {commandSnapshot, verifyCommand}, {commandCluster, commandStatus}} {
 		got := run(args...)
 		if !strings.Contains(got, id) {
 			t.Fatalf("published snapshot missing from %v: %s", args, got)

@@ -54,8 +54,8 @@ func inspectImage(path string) (imageFile, error) {
 }
 func imageJSON(cmd *cobra.Command) bool {
 	output, _ := cmd.Flags().GetString("output")
-	global, _ := cmd.Flags().GetBool("json")
-	return global || output == "json"
+	global, _ := cmd.Flags().GetBool(jsonFormat)
+	return global || output == jsonFormat
 }
 func imageList(cmd *cobra.Command, args []string) error {
 	started := time.Now()

@@ -69,8 +69,8 @@ func printJSON(cmd *cobra.Command, value any) error {
 }
 func wantsJSON(cmd *cobra.Command) bool {
 	output, _ := cmd.Flags().GetString("output")
-	global, _ := cmd.Flags().GetBool("json")
-	return output == "json" || global
+	global, _ := cmd.Flags().GetBool(jsonFormat)
+	return output == jsonFormat || global
 }
 
 func validationLog(cmd *cobra.Command, message, cluster, path string) {
@@ -79,7 +79,7 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 		return
 	}
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
-	global, _ := cmd.Flags().GetBool("json")
+	global, _ := cmd.Flags().GetBool(jsonFormat)
 	if global {
 		var fields any
 		if cluster != "" {
@@ -99,7 +99,7 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 			Level     string `json:"level"`
 			Fields    any    `json:"fields"`
 			Target    string `json:"target"`
-		}{stamp, "INFO", fields, "k8labs::dispatch"})
+		}{stamp, infoLevel, fields, "k8labs::dispatch"})
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
 		return
 	}
@@ -113,7 +113,7 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 // validateConfigured checks the supported offline manifest subset.
 func validateConfigured(cmd *cobra.Command, args []string) error {
 	started := time.Now()
-	defer timing(cmd, "validate", started)
+	defer timing(cmd, commandValidate, started)
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -322,7 +322,7 @@ func validateManifests(cmd *cobra.Command, args []string) error {
 	for _, p := range args {
 		paths = append(paths, config.ExpandPath(p, cwd, home))
 	}
-	cluster, _ := cmd.Flags().GetString("cluster")
+	cluster, _ := cmd.Flags().GetString(commandCluster)
 	if haveConfig && len(paths) == 0 {
 		cluster, err = selectedCluster(cmd, c)
 		if err != nil {
