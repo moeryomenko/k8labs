@@ -84,24 +84,12 @@ $ kubectl --kubeconfig build/kubeconfig -n cpu-limits get pods -o wide
 NAME                         READY   STATUS    RESTARTS   AGE   IP              NODE
 cpu-limits-collector-fgpd7   1/1     Running   0          3m    192.168.124.3   k8labs-md-custom-4vcpu-qq498-zlz6p-6n655
 
-$ kubectl --kubeconfig build/kubeconfig -n cpu-limits exec <collector> -- \
-    python3 /opt/cpu-limits/runtime_gate.py --root /tmp/gate-root --json /tmp/runtime-gate.json
-PASS cgroup_v2: /sys/fs/cgroup/cgroup.controllers
-PASS cpu_controller: cpu controller is enabled
-PASS kernel_release: 7.3.0-k8labs
-PASS cgroup_mode_readable: /sys/kernel/debug/sched/cgroup_mode
-PASS base_slice_ns_readable: /sys/kernel/debug/sched/base_slice_ns
-PASS command_bpftrace: /usr/bin/bpftrace
-PASS command_perf: /usr/bin/perf
-PASS command_wrk2: /usr/local/bin/wrk2
-PASS fixture_input_mp4: /fixtures/input.mp4
-PASS cpu_max_readable: /sys/fs/cgroup/kubepods.slice/cpu.max
-PASS cpu_weight_readable: /sys/fs/cgroup/kubepods.slice/cpu.weight
+$ go run ./cmd/cpu-limits gate --root /path/to/host-root --json /tmp/runtime-gate.json
 ```
 
-The runtime gate uses a temporary symlink root because the collector mounts the
-host cgroup and debugfs under `/host`, while `runtime_gate.py` expects absolute
-host paths. The symlink root does not change the host.
+The Go gate checks an explicit root without following symlink path components.
+Focused checks test effective write permission without attempting a write; they
+do not establish that a later mutation will succeed or replace readback checks.
 
 ### Probe capability
 

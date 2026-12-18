@@ -134,7 +134,7 @@ commits after the parallel work is reviewed.
 | 02a | `workloads/`, `experiments/render_policy.py`, and policy-renderer tests |
 | 02b | `experiments/workload_validate.py` and workload-validation tests |
 | 03a | `experiments/cgroup_probe.py` and cgroup-probe tests |
-| 03b | `experiments/runtime_gate.py` and runtime-gate tests |
+| 03b | Go runtime gate in `cmd/cpu-limits` and runtime-gate tests |
 | 04a | `observers/collector.py`, `observers/collector.yaml`, and collector tests |
 | 04b | `metrics/`, dashboard and scrape configuration files, and metric tests |
 | 05a | `capture/sched_trace.bt`, `capture/trace_capture.py`, and trace-capture tests |

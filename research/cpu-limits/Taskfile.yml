@@ -31,11 +31,11 @@ vars:
 tasks:
   cpu-limits-plan:
     desc: Print the frozen seeded CPU-limits cell plan
-    cmd: python3 '{{.CPU_LIMITS_EXPERIMENTS_DIR}}/design.py' --plan
+    cmd: go -C '{{.CPU_LIMITS_REPO_ROOT}}' run ./cmd/cpu-limits design --plan
 
   cpu-limits-validate:
     desc: Validate the frozen CPU-limits design
-    cmd: python3 '{{.CPU_LIMITS_EXPERIMENTS_DIR}}/design.py' --validate
+    cmd: go -C '{{.CPU_LIMITS_REPO_ROOT}}' run ./cmd/cpu-limits design --validate
 
   cpu-limits-test:
     desc: Run CPU-limits offline tests
@@ -52,7 +52,8 @@ tasks:
     desc: Run the marked synthetic CPU-limits analysis path offline
     cmd: |
       set -eu
-      python3 "{{.CPU_LIMITS_ANALYSIS_DIR}}/dry_run.py" \
+      mkdir -p "{{.CPU_LIMITS_DATA_ROOT}}"
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits dry-run \
         --output-dir "{{.CPU_LIMITS_DATA_ROOT}}/dry-run"
 
   cpu-limits-collector-apply:
@@ -82,7 +83,7 @@ tasks:
     cmd: |
       set -eu
       mkdir -p "{{.CPU_LIMITS_DATA_ROOT}}"
-      python3 "{{.CPU_LIMITS_EXPERIMENTS_DIR}}/runtime_gate.py" \
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits gate \
         --json "{{.CPU_LIMITS_DATA_ROOT}}/runtime-gate.json"
 
   cpu-limits-smoke:
@@ -138,7 +139,7 @@ tasks:
           exit 1
         }
       done
-      python3 "{{.CPU_LIMITS_EXPERIMENTS_DIR}}/freeze_policies.py" \
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits freeze \
         --data-root "{{.CPU_LIMITS_DATA_ROOT}}"
 
   cpu-limits-sample-size:
@@ -193,7 +194,7 @@ tasks:
     cmd: |
       set -eu
       mkdir -p "{{.CPU_LIMITS_DATA_ROOT}}/focused"
-      python3 "{{.CPU_LIMITS_EXPERIMENTS_DIR}}/runtime_gate.py" \
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits gate \
         --focused \
         --json "{{.CPU_LIMITS_DATA_ROOT}}/focused/runtime-gate.json"
 
@@ -222,7 +223,7 @@ tasks:
         echo "ERROR: analysis summary is missing: {{.CPU_LIMITS_DATA_ROOT}}/analysis/summary.json" >&2
         exit 1
       }
-      python3 "{{.CPU_LIMITS_ANALYSIS_DIR}}/plots.py" \
+      go -C "{{.CPU_LIMITS_REPO_ROOT}}" run ./cmd/cpu-limits plots \
         --input "{{.CPU_LIMITS_DATA_ROOT}}/analysis/summary.json" \
         --output-dir "{{.CPU_LIMITS_DATA_ROOT}}/analysis/figures"
 

@@ -90,7 +90,7 @@ validate_args() {
     [[ -x "${script_dir}/run-cell.py" || -f "${script_dir}/run-cell.py" ]] || die "run-cell.py is missing"
 
     if [[ -n "${workload}" ]]; then
-        python3 "${script_dir}/design.py" --validate >/dev/null
+        go -C "${repo_root}" run ./cmd/cpu-limits design --validate >/dev/null
         case "${workload}" in cpu-bound|io-bound|memory-bound|hybrid) ;; *) die "unknown workload: ${workload}" ;; esac
     fi
     if [[ -n "${condition}" ]]; then
@@ -103,26 +103,9 @@ validate_args() {
 }
 
 emit_schedule() {
-    python3 - "${script_dir}/design.py" "${blocks}" "${seed}" "${workload}" "${condition}" <<'PY'
-import importlib.util
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-spec = importlib.util.spec_from_file_location("cpu_limits_design", path)
-if spec is None or spec.loader is None:
-    raise SystemExit("ERROR: cannot load frozen design")
-module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module
-spec.loader.exec_module(module)
-for block_number, block in enumerate(module.schedule(int(sys.argv[2]), int(sys.argv[3])), start=1):
-    for position, cell in enumerate(block, start=1):
-        if sys.argv[4] and cell.workload != sys.argv[4]:
-            continue
-        if sys.argv[5] and cell.condition != sys.argv[5]:
-            continue
-        print(f"{block_number}\t{position}\t{cell.cell_id}")
-PY
+    go -C "${repo_root}" run ./cmd/cpu-limits schedule \
+        --blocks "${blocks}" --seed "${seed}" \
+        --workload "${workload}" --condition "${condition}"
 }
 
 main() {

@@ -44,11 +44,24 @@ PYTHONHASHSEED=4 PYTHONPATH=research/cpu-limits python3 research/cpu-limits/anal
 cmp build/research/cpu-limits/pilot/analysis/summary.csv "$output_dir/summary.csv"
 cmp build/research/cpu-limits/pilot/analysis/summary.json "$output_dir/summary.json"
 cmp build/research/cpu-limits/pilot/analysis/summary.md "$output_dir/summary.md"
-PYTHONHASHSEED=4 PYTHONPATH=research/cpu-limits python3 research/cpu-limits/analysis/plots.py \
+go run ./cmd/cpu-limits plots \
   --summary "$output_dir/summary.json" \
   --output-dir "$output_dir/plots"
-diff -r build/research/cpu-limits/pilot/analysis/plots "$output_dir/plots"
+go run ./cmd/cpu-limits plots \
+  --summary "$output_dir/summary.json" \
+  --output-dir "$output_dir/plots-repeat"
+diff -r "$output_dir/plots" "$output_dir/plots-repeat"
+go run ./cmd/cpu-limits design --plan --blocks 2 --seed 20261024 --json > "$output_dir/plan.json"
+go run ./cmd/cpu-limits design --plan --blocks 2 --seed 20261024 --json > "$output_dir/plan-repeat.json"
+cmp "$output_dir/plan.json" "$output_dir/plan-repeat.json"
+go run ./cmd/cpu-limits dry-run --output-dir "$output_dir/synthetic-a"
+go run ./cmd/cpu-limits dry-run --output-dir "$output_dir/synthetic-b"
+diff -r "$output_dir/synthetic-a" "$output_dir/synthetic-b"
 ```
+
+The Go figures are deterministic but differ from the historical figures. In
+particular, per-cell p99 values are not presented as raw latency samples, and
+the figures label the input as unqualified.
 
 ## Reproduce a new live campaign
 
