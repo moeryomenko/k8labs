@@ -33,28 +33,40 @@ type Latency struct {
 	Mean float64 `json:"mean"`
 }
 type Report struct {
-	Mode              string  `json:"mode"`
-	Mix               string  `json:"mix"`
-	URL               string  `json:"url"`
-	OfferedRateRPS    float64 `json:"offered_rate_rps"`
-	Concurrency       int     `json:"concurrency"`
-	DurationSecs      float64 `json:"duration_secs"`
-	WarmupSecs        float64 `json:"warmup_secs"`
-	Completed         int     `json:"completed"`
-	Errors            int     `json:"errors"`
-	ErrorRatio        float64 `json:"error_ratio"`
-	AchievedRateRPS   float64 `json:"achieved_rate_rps"`
-	LatencyMS         Latency `json:"latency_ms"`
-	MaxScheduleSlipMS float64 `json:"max_schedule_slip_ms"`
-	ScheduleLagRatio  float64 `json:"schedule_lag_ratio"`
-	Valid             bool    `json:"valid"`
-	InvalidReason     *string `json:"invalid_reason"`
+	Mode                 string  `json:"mode"`
+	Mix                  string  `json:"mix"`
+	URL                  string  `json:"url"`
+	OfferedRateRPS       float64 `json:"offered_rate_rps"`
+	Concurrency          int     `json:"concurrency"`
+	DurationSecs         float64 `json:"duration_secs"`
+	WarmupSecs           float64 `json:"warmup_secs"`
+	Completed            int     `json:"completed"`
+	Errors               int     `json:"errors"`
+	CompletedAfterWindow int     `json:"completed_after_window"`
+	ErrorsAfterWindow    int     `json:"errors_after_window"`
+	ErrorRatio           float64 `json:"error_ratio"`
+	AchievedRateRPS      float64 `json:"achieved_rate_rps"`
+	LatencyMS            Latency `json:"latency_ms"`
+	MaxScheduleSlipMS    float64 `json:"max_schedule_slip_ms"`
+	ScheduleLagRatio     float64 `json:"schedule_lag_ratio"`
+	Valid                bool    `json:"valid"`
+	InvalidReason        *string `json:"invalid_reason"`
 }
 type outcome struct {
 	latency  float64
 	ok       bool
 	slip     float64
-	measured bool
+	started  time.Time
+	finished time.Time
+}
+
+// inWindow requires both the request start and completion to fall in the
+// half-open interval [start, end). Late outcomes started there remain visible.
+func inWindow(o outcome, start, end time.Time) (measured, late bool) {
+	if o.started.Before(start) || !o.started.Before(end) {
+		return false, false
+	}
+	return o.finished.Before(end), !o.finished.Before(end)
 }
 
 func (c Config) Validate() error {
@@ -80,7 +92,9 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// Run includes only requests issued during the measured window. The supplied
+// Run counts only requests started and completed during the measured window.
+// Requests started in that window but completed later are reported separately.
+// Errors among those late requests invalidate the report. The supplied
 // client must be safe for concurrent use; context cancellation aborts the run.
 func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	if err := c.Validate(); err != nil {
@@ -92,13 +106,18 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
-	request := func(sequence uint64, measured bool, slip float64) outcome {
+	request := func(sequence uint64, slip float64) (o outcome) {
 		started := time.Now()
+		o.started, o.slip = started, slip
+		defer func() {
+			o.finished = time.Now()
+			o.latency = math.Max(1, math.Round(o.finished.Sub(started).Seconds()*1000))
+		}()
 		reqCtx, cancel := context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, strings.TrimRight(c.URL, "/")+"/work", http.NoBody)
 		if err != nil {
-			return outcome{measured: measured, slip: slip}
+			return o
 		}
 		req.Header.Set("X-Workload-Mix", c.Mix)
 		req.Header.Set("X-Request-Id", strconv.FormatUint(sequence%1024, 10))
@@ -110,10 +129,11 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 			closeErr := resp.Body.Close()
 			ok = ok && copyErr == nil && closeErr == nil
 		}
-		return outcome{latency: math.Max(1, math.Round(time.Since(started).Seconds()*1000)), ok: ok, slip: slip, measured: measured}
+		o.ok = ok
+		return o
 	}
 	for i := range 4 {
-		_ = request(uint64(i), false, 0)
+		_ = request(uint64(i), 0)
 		if err := ctx.Err(); err != nil {
 			return Report{}, err
 		}
@@ -123,14 +143,23 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	end := warmEnd.Add(c.Duration)
 	var mu sync.Mutex
 	var outcomes []outcome
+	lateCount, lateErrors := 0, 0
+	maxSlip := 0.0
 	var wg sync.WaitGroup
 	var seq atomic.Uint64
 	dropped := false
 	overflow := false
 	collect := func(o outcome) {
-		if o.measured {
+		measured, late := inWindow(o, warmEnd, end)
+		if measured || late {
 			mu.Lock()
-			if len(outcomes) < 1_000_000 {
+			maxSlip = math.Max(maxSlip, o.slip)
+			if late {
+				lateCount++
+				if !o.ok {
+					lateErrors++
+				}
+			} else if len(outcomes) < 1_000_000 {
 				outcomes = append(outcomes, o)
 			} else {
 				overflow = true
@@ -148,7 +177,7 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 					if !now.Before(end) || ctx.Err() != nil {
 						return
 					}
-					collect(request(seq.Add(1)-1, !now.Before(warmEnd), 0))
+					collect(request(seq.Add(1)-1, 0))
 				}
 			}()
 		}
@@ -175,11 +204,11 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 			select {
 			case limit <- struct{}{}:
 				wg.Add(1)
-				go func(id uint64, measured bool, slip float64) {
+				go func(id uint64, slip float64) {
 					defer wg.Done()
 					defer func() { <-limit }()
-					collect(request(id, measured, slip))
-				}(uint64(i), !now.Before(warmEnd), math.Max(0, now.Sub(due).Seconds()*1000))
+					collect(request(id, slip))
+				}(uint64(i), math.Max(0, now.Sub(due).Seconds()*1000))
 			default:
 				dropped = true
 			}
@@ -189,7 +218,7 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
-	r := Report{Mode: c.Mode, Mix: c.Mix, URL: c.URL, Concurrency: c.Concurrency, DurationSecs: c.Duration.Seconds(), WarmupSecs: c.Warmup.Seconds(), Completed: len(outcomes), ScheduleLagRatio: 1}
+	r := Report{Mode: c.Mode, Mix: c.Mix, URL: c.URL, Concurrency: c.Concurrency, DurationSecs: c.Duration.Seconds(), WarmupSecs: c.Warmup.Seconds(), Completed: len(outcomes), CompletedAfterWindow: lateCount, ErrorsAfterWindow: lateErrors, MaxScheduleSlipMS: maxSlip, ScheduleLagRatio: 1}
 	if c.Mode == "open" {
 		r.OfferedRateRPS = c.Rate
 	}
@@ -210,6 +239,8 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	var reason string
 	if r.Completed == 0 {
 		reason = "no requests completed in the measured window"
+	} else if r.ErrorsAfterWindow > 0 {
+		reason = "requests started in the measured window failed after it ended"
 	} else if overflow {
 		reason = "measurement exceeds the sample limit"
 	} else if c.Mode == "open" && dropped {

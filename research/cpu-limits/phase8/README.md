@@ -23,6 +23,12 @@ Open-loop samples are bounded and preserve the declared offered schedule;
 closed-loop samples report achieved throughput. The report's latency values
 are integer-millisecond nearest-rank percentiles. They are not the historical
 HDR histogram implementation, so compare only within a documented protocol.
+`completed`, `errors`, throughput and latency include only requests started
+and finished in the half-open measured interval after warmup. Outcomes from
+requests started in that interval but finished later are reported separately
+as `completed_after_window` and `errors_after_window`. The latter invalidates
+the measurement, as does a window with no completed requests. The existing
+in-window fields retain their names; the late fields are additive.
 
 For offline pilot analysis, `go run ./cmd/cpu-limits-phase8-pilot --input
 measurements.json --out report.json` accepts `k8labs.phase8-pilot-input/v1`

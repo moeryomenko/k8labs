@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +26,15 @@ func TestCommandWritesReportAndRefusesOverwrite(t *testing.T) {
 	data, err := os.ReadFile(output)
 	if err != nil || !strings.Contains(string(data), `"valid": true`) {
 		t.Fatalf("%s %v", data, err)
+	}
+	var report map[string]json.RawMessage
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"completed", "errors", "achieved_rate_rps", "error_ratio", "completed_after_window", "errors_after_window"} {
+		if _, ok := report[key]; !ok {
+			t.Fatalf("missing report field %s", key)
+		}
 	}
 	if status := run(context.Background(), args, &stdout, &stderr); status != 1 {
 		t.Fatalf("overwrite status %d", status)
