@@ -1,0 +1,453 @@
+package singleplacement
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/fixture"
+	"github.com/moeryomenko/k8labs/internal/experiment/placement"
+	"github.com/moeryomenko/k8labs/internal/experiment/podwatch"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
+)
+
+type podJournal struct {
+	Namespace       string               `json:"namespace"`
+	NamespaceUID    types.UID            `json:"namespace_uid"`
+	RunID           string               `json:"run_id"`
+	OwnerID         string               `json:"owner_id"`
+	Planned         []string             `json:"planned"`
+	Names           []string             `json:"attempted"`
+	Created         map[string]types.UID `json:"created"`
+	CleanupVerified bool                 `json:"cleanup_verified"`
+}
+
+type podRun struct {
+	Pods                             coreclient.PodInterface
+	Namespaces                       coreclient.NamespaceInterface
+	Nodes                            coreclient.NodeInterface
+	Namespace                        string
+	NamespaceUID                     types.UID
+	RunID, OwnerID, Scheduler, Image string
+	Workers                          []string
+	ExpectedNodes                    map[string]types.UID
+	WorkerBootIDs                    map[string]string
+	ControlPlane                     string
+	CPUMillicores                    int64
+	Directory                        string
+}
+
+const pauseRoot = "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+const pauseManifest = "sha256:7c38f24774e3cbd906d2d33c38354ccf787635581c122965132c9bd309754d4a"
+const pauseID = "sha256:873ed75102791e5b0b8a7fcd41606c92fcec98d56d05ead4ac5131650004c136"
+
+func verifiedReady(p corev1.Pod, expectedImage string) bool {
+	if p.Status.Phase != corev1.PodRunning || len(p.Spec.Containers) != 1 || p.Spec.Containers[0].Image != expectedImage || len(p.Status.ContainerStatuses) != 1 || !p.Status.ContainerStatuses[0].Ready {
+		return false
+	}
+	imageID := p.Status.ContainerStatuses[0].ImageID
+	if !strings.HasSuffix(imageID, pauseRoot) && !strings.HasSuffix(imageID, pauseManifest) && !strings.HasSuffix(imageID, pauseID) {
+		return false
+	}
+	for _, c := range p.Status.Conditions {
+		if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue {
+			return true
+		}
+	}
+	return false
+}
+
+func (r podRun) verifyNodes(ctx context.Context) error {
+	if r.Nodes == nil || len(r.ExpectedNodes) != 4 || r.ControlPlane == "" {
+		return errors.New("missing exact node binding")
+	}
+	list, err := r.Nodes.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return err
+	}
+	if len(list.Items) != 4 {
+		return errors.New("unexpected node population")
+	}
+	for _, node := range list.Items {
+		uid, ok := r.ExpectedNodes[node.Name]
+		if !ok || uid == "" || uid != node.UID {
+			return fmt.Errorf("node identity changed: %s", node.Name)
+		}
+		_, control := node.Labels["node-role.kubernetes.io/control-plane"]
+		if control != (node.Name == r.ControlPlane) {
+			return fmt.Errorf("node role changed: %s", node.Name)
+		}
+		if control && (len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != "node-role.kubernetes.io/control-plane" || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
+			return errors.New("control-plane taint differs")
+		}
+		if !control {
+			if node.Spec.Unschedulable || r.WorkerBootIDs[node.Name] == "" || r.WorkerBootIDs[node.Name] != node.Status.NodeInfo.BootID {
+				return fmt.Errorf("worker state changed: %s", node.Name)
+			}
+			ready := false
+			for _, condition := range node.Status.Conditions {
+				if condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue {
+					ready = true
+				}
+			}
+			if !ready {
+				return fmt.Errorf("worker not ready: %s", node.Name)
+			}
+			for _, taint := range node.Spec.Taints {
+				if taint.Effect == corev1.TaintEffectNoSchedule || taint.Effect == corev1.TaintEffectNoExecute {
+					return fmt.Errorf("worker tainted: %s", node.Name)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (r podRun) verifyNamespace(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ns, err := r.Namespaces.Get(ctx, r.Namespace, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	if ns.UID != r.NamespaceUID || ns.Labels[fixture.RunLabel] != r.RunID || ns.Labels[fixture.OwnerLabel] != r.OwnerID {
+		return errors.New("namespace ownership changed")
+	}
+	return nil
+}
+
+// cleanupPods is safe to call with an independently bounded cleanup context.
+// Missing create replies are not adopted. A foreign, unknown or replaced UID
+// blocks deletion and leaves the durable journal unverified.
+func (r podRun) cleanupPods(ctx context.Context, j *podJournal) error {
+	if err := r.verifyNamespace(ctx); err != nil {
+		return err
+	}
+	type target struct {
+		name  string
+		bound bool
+	}
+	var targets []target
+	for _, name := range j.Names {
+		// A create with no acknowledged UID may still commit after a 404.
+		// Without a server-side fence, absence at one instant cannot prove it
+		// was never created, so keep the journal unverified.
+		if j.Created[name] == "" {
+			return fmt.Errorf("create outcome has no acknowledged UID: %s", name)
+		}
+		pod, err := r.Pods.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID || pod.UID == "" || j.Created[name] == "" || j.Created[name] != pod.UID {
+			return fmt.Errorf("pod ownership or UID uncertain: %s", name)
+		}
+		targets = append(targets, target{name: name, bound: pod.Spec.NodeName != ""})
+	}
+	sort.SliceStable(targets, func(i, j int) bool { return !targets[i].bound && targets[j].bound })
+	for _, target := range targets {
+		name := target.name
+		uid := j.Created[name]
+		for {
+			if err := r.verifyNamespace(ctx); err != nil {
+				return err
+			}
+			pod, err := r.Pods.Get(ctx, name, metav1.GetOptions{})
+			if apierrors.IsNotFound(err) {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			if pod.UID != uid || pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID {
+				return fmt.Errorf("pod ownership or UID changed: %s", name)
+			}
+			rv, zero := pod.ResourceVersion, int64(0)
+			if rv == "" {
+				return errors.New("missing pod resource version")
+			}
+			err = r.Pods.Delete(ctx, name, metav1.DeleteOptions{GracePeriodSeconds: &zero, Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}})
+			if apierrors.IsConflict(err) {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(100 * time.Millisecond):
+				}
+				continue
+			}
+			if err != nil && !apierrors.IsNotFound(err) {
+				return err
+			}
+			break
+		}
+		for {
+			current, e := r.Pods.Get(ctx, name, metav1.GetOptions{})
+			if apierrors.IsNotFound(e) {
+				break
+			}
+			if e != nil {
+				return e
+			}
+			if current.UID != uid || current.Labels[fixture.RunLabel] != r.RunID || current.Labels[fixture.OwnerLabel] != r.OwnerID {
+				return fmt.Errorf("pod replaced while deleting %s", name)
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}
+	return r.verifyNamespace(ctx)
+}
+
+func (r podRun) journal(j podJournal) error {
+	return evidence.WriteJSON(filepath.Join(r.Directory, "pods-journal.json"), j)
+}
+
+// runPods opens the actual watch before submitting each Pod once. The durable
+// journal precedes all creates and is retained on uncertain cleanup.
+func (r podRun) runPods(ctx context.Context) (result placement.Result, err error) {
+	if r.Pods == nil || r.Namespaces == nil || r.CPUMillicores < 1 || len(r.Workers) != 3 || !filepath.IsAbs(r.Directory) {
+		return result, errors.New("invalid pod run")
+	}
+	if err = r.verifyNamespace(ctx); err != nil {
+		return result, err
+	}
+	if err = r.verifyNodes(ctx); err != nil {
+		return result, err
+	}
+	list, err := r.Pods.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return result, err
+	}
+	if len(list.Items) != 0 {
+		return result, errors.New("qualification namespace not empty")
+	}
+	names := make([]string, 15)
+	for i := range names {
+		names[i] = fmt.Sprintf("placement-%02d", i+1)
+	}
+	stream, err := podwatch.Start(ctx, r.Pods, r.Namespace, names)
+	if err != nil {
+		return result, err
+	}
+	defer stream.Close()
+	j := podJournal{Namespace: r.Namespace, NamespaceUID: r.NamespaceUID, RunID: r.RunID, OwnerID: r.OwnerID, Planned: names, Names: []string{}, Created: make(map[string]types.UID)}
+	marker, err := json.Marshal(j)
+	if err != nil {
+		return result, err
+	}
+	if err = evidence.WriteNewBytes(filepath.Join(r.Directory, "pods-intent.json"), append(marker, 10)); err != nil {
+		return result, err
+	}
+	if err = r.journal(j); err != nil {
+		return result, err
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		if e := r.cleanupPods(cleanup, &j); e != nil {
+			err = errors.Join(err, fmt.Errorf("cleanup unverified: %w", e))
+			return
+		}
+		j.CleanupVerified = true
+		if e := r.journal(j); e != nil {
+			err = errors.Join(err, fmt.Errorf("record cleanup: %w", e))
+		}
+	}()
+	for _, name := range names {
+		if err = r.verifyNamespace(ctx); err != nil {
+			return result, err
+		}
+		j.Names = append(j.Names, name)
+		if err = r.journal(j); err != nil {
+			return result, err
+		}
+		pod := &corev1.Pod{Name: name, Namespace: r.Namespace, Labels: map[string]string{fixture.RunLabel: r.RunID, fixture.OwnerLabel: r.OwnerID}, Spec: corev1.PodSpec{SchedulerName: r.Scheduler, AutomountServiceAccountToken: new(false), RestartPolicy: corev1.RestartPolicyNever, TerminationGracePeriodSeconds: new(int64(0)), Affinity: workerAffinity(r.Workers), Containers: []corev1.Container{{Name: "pause", Image: r.Image, ImagePullPolicy: corev1.PullNever, Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: *resource.NewMilliQuantity(r.CPUMillicores, resource.DecimalSI), corev1.ResourceMemory: *resource.NewQuantity(MemoryBytes, resource.BinarySI)}}}}}}
+		created, e := r.Pods.Create(ctx, pod, metav1.CreateOptions{})
+		if apierrors.IsAlreadyExists(e) {
+			j.Names = j.Names[:len(j.Names)-1]
+			if saveErr := r.journal(j); saveErr != nil {
+				return result, errors.Join(e, saveErr)
+			}
+			return result, fmt.Errorf("create %s conflicted: %w", name, e)
+		}
+		if e != nil {
+			return result, fmt.Errorf("create %s uncertain: %w", name, e)
+		}
+		if created.UID == "" {
+			return result, errors.New("create returned no UID")
+		}
+		j.Created[name] = created.UID
+		if err = r.journal(j); err != nil {
+			return result, err
+		}
+	}
+	if err = stream.Bind(j.Created); err != nil {
+		return result, err
+	}
+	return r.observe(ctx, stream, names, j.Created)
+}
+
+//go:fix inline
+func boolPtr(v bool) *bool { return new(v) }
+
+//go:fix inline
+func int64Ptr(v int64) *int64 { return new(v) }
+
+func workerAffinity(workers []string) *corev1.Affinity {
+	terms := make([]corev1.NodeSelectorTerm, 0, len(workers))
+	for _, name := range workers {
+		terms = append(terms, corev1.NodeSelectorTerm{MatchFields: []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{name}}}})
+	}
+	return &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: terms}}}
+}
+
+func (r podRun) observe(ctx context.Context, stream *podwatch.Session, names []string, uids map[string]types.UID) (placement.Result, error) {
+	states := make(map[string]corev1.Pod)
+	var observations []placement.Observation
+	var start, last time.Time
+	for {
+		wait := 500 * time.Millisecond
+		if !last.IsZero() {
+			remaining := time.Until(last.Add(500 * time.Millisecond))
+			if remaining <= 0 {
+				wait = time.Nanosecond
+			} else if remaining < wait {
+				wait = remaining
+			}
+		}
+		poll, cancel := context.WithTimeout(ctx, wait)
+		event, err := stream.Next(poll)
+		cancel()
+		if err == nil {
+			states[event.Pod.Name] = event.Pod
+		} else if !errors.Is(err, context.DeadlineExceeded) {
+			return placement.Result{}, err
+		}
+		if ctx.Err() != nil {
+			return placement.Result{}, ctx.Err()
+		}
+		ready := len(states) == len(names)
+		counts := map[string]int{}
+		for _, worker := range r.Workers {
+			counts[worker] = 0
+		}
+		bound := 0
+		if ready {
+			for _, name := range names {
+				p := states[name]
+				if p.Spec.NodeName != "" {
+					if _, ok := counts[p.Spec.NodeName]; !ok {
+						return placement.Result{}, errors.New("pod bound to foreign worker")
+					}
+					counts[p.Spec.NodeName]++
+					scheduled := false
+					for _, c := range p.Status.Conditions {
+						if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionTrue {
+							scheduled = true
+							break
+						}
+					}
+					if scheduled && verifiedReady(p, r.Image) {
+						bound++
+					}
+				}
+			}
+		}
+		if bound != 12 {
+			ready = false
+		}
+		for _, n := range counts {
+			if n != 4 {
+				ready = false
+			}
+		}
+		if !ready {
+			if !start.IsZero() {
+				return placement.Result{}, errors.New("readiness or placement changed during stable window")
+			}
+			start = time.Time{}
+			last = time.Time{}
+			observations = nil
+			continue
+		}
+		var snapshot []placement.Pod
+		for _, name := range names {
+			b, e := json.Marshal(states[name])
+			if e != nil {
+				return placement.Result{}, e
+			}
+			var pod placement.Pod
+			if e = json.Unmarshal(b, &pod); e != nil {
+				return placement.Result{}, e
+			}
+			snapshot = append(snapshot, pod)
+		}
+		if e := placement.ValidateCapacityRejectionsWithControlPlane(snapshot); e != nil {
+			if !start.IsZero() {
+				return placement.Result{}, fmt.Errorf("rejection changed during stable window: %w", e)
+			}
+			continue
+		}
+		now := time.Now()
+		if start.IsZero() {
+			start = now
+		}
+		if !last.IsZero() && now.Sub(last) > time.Second {
+			return placement.Result{}, errors.New("observation sampling gap")
+		}
+		if last.IsZero() || now.Sub(last) >= 500*time.Millisecond {
+			if e := r.verifyNodes(ctx); e != nil {
+				return placement.Result{}, e
+			}
+			observations = append(observations, placement.Observation{At: now.Sub(start), Pods: snapshot})
+			last = now
+		}
+		if len(observations) < 2 || observations[len(observations)-1].At-observations[0].At < 10*time.Second {
+			continue
+		}
+		created := make(map[string]string, len(uids))
+		for name, uid := range uids {
+			created[name] = string(uid)
+		}
+		result, e := placement.WatchWithControlPlane(created, r.Workers, observations, true)
+		if e != nil {
+			return result, e
+		}
+		if result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
+			return result, errors.New("unexpected capacity result")
+		}
+		result.Simulated = false
+		readyRecords := make(map[string]any)
+		for _, name := range names {
+			pod := states[name]
+			if pod.Spec.NodeName != "" {
+				readyRecords[name] = map[string]any{"uid": pod.UID, "node": pod.Spec.NodeName, "phase": pod.Status.Phase, "image": pod.Spec.Containers[0].Image, "image_id": pod.Status.ContainerStatuses[0].ImageID, "ready": true}
+			}
+		}
+		if e = evidence.WriteJSON(filepath.Join(r.Directory, "ready.json"), readyRecords); e != nil {
+			return result, e
+		}
+		if e = evidence.WriteJSON(filepath.Join(r.Directory, "observations.json"), map[string]any{"snapshots": observations, "result": result}); e != nil {
+			return result, e
+		}
+		return result, nil
+	}
+}

@@ -1,0 +1,324 @@
+package singleplacement
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"sigs.k8s.io/yaml"
+)
+
+const SchedulerDigest = "b9c0b12b99d0eeddf85f0a2318868dca88b0de5fa50826a96b5a53e9e6a00132"
+const LeastScheduler = "k8labs-qualification-least"
+const MostScheduler = "k8labs-qualification-most"
+
+type scheduler struct {
+	binary, kubeconfig, directory, endpoint, configPath, certPath, keyPath string
+	cmd                                                                    *exec.Cmd
+	client                                                                 *http.Client
+	done                                                                   chan struct{}
+	waitErr                                                                error
+	log                                                                    *os.File
+	mu                                                                     sync.Mutex
+}
+
+func loopbackCertificate(dir string) (string, string, *x509.CertPool, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return "", "", nil, err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return "", "", nil, err
+	}
+	now := time.Now()
+	template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "k8labs-qualification"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IsCA: true, BasicConstraintsValid: true, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		return "", "", nil, err
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return "", "", nil, err
+	}
+	certPath, keyPath := filepath.Join(dir, "scheduler-tls.crt"), filepath.Join(dir, "scheduler-tls.key")
+	if err = os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+		return "", "", nil, err
+	}
+	if err = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+		_ = os.Remove(certPath)
+		return "", "", nil, err
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return "", "", nil, err
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(cert)
+	return certPath, keyPath, roots, nil
+}
+
+type cappedWriter struct {
+	target    io.Writer
+	remaining int64
+}
+
+func (w *cappedWriter) Write(b []byte) (int, error) {
+	original := len(b)
+	if int64(len(b)) > w.remaining {
+		b = b[:w.remaining]
+	}
+	if len(b) > 0 {
+		n, err := w.target.Write(b)
+		w.remaining -= int64(n)
+		if err != nil {
+			return n, err
+		}
+	}
+	return original, nil
+}
+
+func schedulerConfiguration(kubeconfig string) map[string]any {
+	return map[string]any{"apiVersion": "kubescheduler.config.k8s.io/v1", "kind": "KubeSchedulerConfiguration", "clientConnection": map[string]any{"kubeconfig": kubeconfig}, "leaderElection": map[string]any{"leaderElect": false}, "profiles": []any{
+		map[string]any{"schedulerName": LeastScheduler, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{"name": "NodeResourcesFit", "weight": 1}}}}},
+		map[string]any{"schedulerName": MostScheduler, "pluginConfig": []any{map[string]any{"name": "NodeResourcesFit", "args": map[string]any{"scoringStrategy": map[string]any{"type": "MostAllocated", "resources": []any{map[string]any{"name": "cpu", "weight": 1}, map[string]any{"name": "memory", "weight": 1}}}}}}, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{"name": "NodeResourcesFit", "weight": 1}}}}},
+	}}
+}
+
+func (s *scheduler) Start(ctx context.Context) error {
+	success := false
+	defer func() {
+		if !success {
+			_ = s.Close()
+		}
+	}()
+	if !filepath.IsAbs(s.binary) || !filepath.IsAbs(s.kubeconfig) || !filepath.IsAbs(s.directory) {
+		return errors.New("scheduler paths must be absolute")
+	}
+	info, err := os.Lstat(s.binary)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&0111 == 0 {
+		return errors.New("scheduler must be a regular executable")
+	}
+	f, err := os.Open(s.binary)
+	if err != nil {
+		return err
+	}
+	hash := sha256.New()
+	_, err = io.Copy(hash, io.LimitReader(f, 1<<30))
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != SchedulerDigest {
+		return errors.New("scheduler digest mismatch")
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	addr := listener.Addr().String()
+	if err = listener.Close(); err != nil {
+		return err
+	}
+	config := schedulerConfiguration(s.kubeconfig)
+	data, err := yaml.Marshal(config)
+	if err != nil {
+		return err
+	}
+	f2, err := os.CreateTemp(s.directory, ".scheduler-*.yaml")
+	if err != nil {
+		return err
+	}
+	s.configPath = f2.Name()
+	if err = f2.Chmod(0600); err == nil {
+		_, err = f2.Write(data)
+	}
+	if e := f2.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	port := addr[len("127.0.0.1:"):]
+	var roots *x509.CertPool
+	s.certPath, s.keyPath, roots, err = loopbackCertificate(s.directory)
+	if err != nil {
+		return err
+	}
+	s.log, err = os.OpenFile(filepath.Join(s.directory, "scheduler-stderr.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(s.binary, "--config="+s.configPath, "--bind-address=127.0.0.1", "--secure-port="+port, "--tls-cert-file="+s.certPath, "--tls-private-key-file="+s.keyPath, "--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez")
+	cmd.Stdout = io.Discard
+	cmd.Stderr = &cappedWriter{target: s.log, remaining: 1 << 20}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.cmd = cmd
+	s.done = make(chan struct{})
+	s.mu.Unlock()
+	go func() { e := cmd.Wait(); s.mu.Lock(); s.waitErr = e; s.mu.Unlock(); close(s.done) }()
+	s.endpoint = "https://" + addr
+	s.client = &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("scheduler redirect refused") }}
+	for {
+		if e := s.Verify(ctx); e == nil {
+			success = true
+			return nil
+		}
+		select {
+		case <-s.done:
+			return errors.New("scheduler exited before ready")
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func (s *scheduler) Verify(ctx context.Context) error {
+	if s.client == nil {
+		return errors.New("scheduler not started")
+	}
+	select {
+	case <-s.done:
+		return errors.New("scheduler stopped")
+	default:
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.endpoint+"/configz", http.NoBody)
+	if err != nil {
+		return err
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("configz HTTP %d", resp.StatusCode)
+	}
+	var body struct {
+		Component struct {
+			Profiles []struct {
+				Name    string `json:"schedulerName"`
+				Plugins struct {
+					Score struct {
+						Enabled []struct {
+							Name   string `json:"name"`
+							Weight int    `json:"weight"`
+						} `json:"enabled"`
+					} `json:"score"`
+				} `json:"plugins"`
+				PluginConfig []struct {
+					Name string `json:"name"`
+					Args struct {
+						Scoring struct {
+							Type      string `json:"type"`
+							Resources []struct {
+								Name   string `json:"name"`
+								Weight int    `json:"weight"`
+							} `json:"resources"`
+						} `json:"scoringStrategy"`
+					} `json:"args"`
+				} `json:"pluginConfig"`
+			} `json:"profiles"`
+		} `json:"componentconfig"`
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+		return err
+	}
+	got := map[string]string{}
+	for _, p := range body.Component.Profiles {
+		if len(p.Plugins.Score.Enabled) != 1 || p.Plugins.Score.Enabled[0].Name != "NodeResourcesFit" || p.Plugins.Score.Enabled[0].Weight != 1 {
+			return errors.New("scheduler score plugin weight differs")
+		}
+		for _, cfg := range p.PluginConfig {
+			if cfg.Name == "NodeResourcesFit" {
+				if _, exists := got[p.Name]; exists {
+					return errors.New("duplicate scheduler config")
+				}
+				weights := map[string]int{}
+				for _, r := range cfg.Args.Scoring.Resources {
+					if _, duplicate := weights[r.Name]; duplicate {
+						return errors.New("duplicate scheduler resource")
+					}
+					weights[r.Name] = r.Weight
+				}
+				if len(weights) != 2 || weights["cpu"] != 1 || weights["memory"] != 1 {
+					return errors.New("scheduler scoring weights differ")
+				}
+				got[p.Name] = cfg.Args.Scoring.Type
+			}
+		}
+	}
+	if len(got) != 2 || got[LeastScheduler] != "LeastAllocated" || got[MostScheduler] != "MostAllocated" {
+		return fmt.Errorf("effective scheduler profile mismatch")
+	}
+	return nil
+}
+
+func (s *scheduler) Close() error {
+	s.mu.Lock()
+	cmd, done := s.cmd, s.done
+	s.cmd = nil
+	s.mu.Unlock()
+	var err error
+	if cmd != nil {
+		if e := cmd.Process.Kill(); e != nil && !errors.Is(e, os.ErrProcessDone) {
+			err = e
+		}
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			err = errors.Join(err, errors.New("scheduler did not exit"))
+		}
+	}
+	if s.configPath != "" {
+		if e := os.Remove(s.configPath); e != nil && !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, e)
+		}
+	}
+	for _, path := range []string{s.certPath, s.keyPath} {
+		if path != "" {
+			if e := os.Remove(path); e != nil && !errors.Is(e, os.ErrNotExist) {
+				err = errors.Join(err, e)
+			}
+		}
+	}
+	if s.log != nil {
+		if e := s.log.Close(); e != nil {
+			err = errors.Join(err, e)
+		}
+		s.log = nil
+	}
+	if s.client != nil {
+		s.client.CloseIdleConnections()
+	}
+	return err
+}
