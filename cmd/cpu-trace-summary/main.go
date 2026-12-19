@@ -78,10 +78,12 @@ func optional(path string) (string, error) {
 	return string(raw), nil
 }
 
-func run(args []string, out io.Writer) error {
-	if len(args) > 0 && args[0] == "pilot" {
-		return pilotCommand(args[1:], out)
-	}
+type traceSummaryOptions struct {
+	trace, dest, latency, timehist string
+	ids                            pids
+}
+
+func parseTraceSummaryArgs(args []string) (traceSummaryOptions, error) {
 	f := flag.NewFlagSet("cpu-trace-summary", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	trace := f.String("trace-csv", "", "")
@@ -91,44 +93,60 @@ func run(args []string, out io.Writer) error {
 	var ids pids
 	f.Var(&ids, "target-pid", "")
 	if err := f.Parse(args); err != nil {
-		return err
+		return traceSummaryOptions{}, err
 	}
 	if f.NArg() != 0 || *trace == "" || *dest == "" || len(ids) == 0 {
-		return errors.New("trace, target PID and fresh output directory required")
+		return traceSummaryOptions{}, errors.New("trace, target PID and fresh output directory required")
 	}
-	raw, err := evidencefile.Read(*trace, 64<<20)
-	if err != nil {
-		return err
-	}
-	events, err := cputrace.ParseCSV(raw)
-	if err != nil {
-		return err
-	}
-	summary, err := cputrace.Summarize(events, ids)
-	if err != nil {
-		return err
-	}
+	return traceSummaryOptions{
+		trace:    *trace,
+		dest:     *dest,
+		latency:  *latency,
+		timehist: *timehist,
+		ids:      ids,
+	}, nil
+}
+
+func selectTraceTargets(ids pids) map[uint64]bool {
 	selected := map[uint64]bool{}
 	for _, id := range ids {
 		selected[id] = true
 	}
-	latText, err := optional(*latency)
+	return selected
+}
+
+func buildTraceOutput(
+	summary cputrace.Summary,
+	selected map[uint64]bool,
+	latencyPath, timehistPath string,
+) (output, error) {
+	latText, err := optional(latencyPath)
 	if err != nil {
-		return err
+		return output{}, err
 	}
 	lat, err := cputrace.PerfLatencyRows(latText, selected)
 	if err != nil {
-		return err
+		return output{}, err
 	}
-	histText, err := optional(*timehist)
+	histText, err := optional(timehistPath)
 	if err != nil {
-		return err
+		return output{}, err
 	}
 	hist, err := cputrace.PerfTimehistRows(histText, selected)
 	if err != nil {
-		return err
+		return output{}, err
 	}
-	data, err := json.MarshalIndent(output{summary, lat, hist}, "", "  ")
+	return output{summary, lat, hist}, nil
+}
+
+func writeTraceSummary(
+	events []cputrace.Event,
+	selected map[uint64]bool,
+	dest string,
+	result output,
+	out io.Writer,
+) error {
+	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -137,11 +155,39 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := evidencefile.PublishDir(*dest, map[string][]byte{"trace-summary.json": data, "filtered-trace.csv.gz": compressed}); err != nil {
+	if err := evidencefile.PublishDir(dest, map[string][]byte{"trace-summary.json": data, "filtered-trace.csv.gz": compressed}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "wrote unqualified trace summary and filtered CSV")
 	return err
+}
+
+func run(args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "pilot" {
+		return pilotCommand(args[1:], out)
+	}
+	opts, err := parseTraceSummaryArgs(args)
+	if err != nil {
+		return err
+	}
+	raw, err := evidencefile.Read(opts.trace, 64<<20)
+	if err != nil {
+		return err
+	}
+	events, err := cputrace.ParseCSV(raw)
+	if err != nil {
+		return err
+	}
+	summary, err := cputrace.Summarize(events, opts.ids)
+	if err != nil {
+		return err
+	}
+	selected := selectTraceTargets(opts.ids)
+	result, err := buildTraceOutput(summary, selected, opts.latency, opts.timehist)
+	if err != nil {
+		return err
+	}
+	return writeTraceSummary(events, selected, opts.dest, result, out)
 }
 
 func main() {

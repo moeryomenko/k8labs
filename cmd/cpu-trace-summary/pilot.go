@@ -77,38 +77,32 @@ func strictJSON(raw []byte, out any) error {
 	return d.Decode(out)
 }
 
-func pilot(root, bindingPath, dest string, out io.Writer) error {
-	if root == "" || bindingPath == "" || dest == "" {
-		return errors.New("pilot root, PID bindings and fresh output directory required")
+func validPilotBinding(b binding, blockNumber int, blockErr error, known map[string]bool) bool {
+	return blockPattern.MatchString(b.Block) && blockErr == nil && blockNumber >= 1 && b.RunID != "" &&
+		len(validation.IsValidLabelValue(b.RunID)) == 0 && known[b.CellID] &&
+		safeUID.MatchString(b.PodUID) && len(b.PIDs) >= 1 && len(b.PIDs) <= 128
+}
+
+func validatePilotBinding(b binding, seen, known map[string]bool) (string, error) {
+	key := b.Block + "/" + b.CellID
+	blockNumber, blockErr := strconv.Atoi(strings.TrimPrefix(b.Block, "block-"))
+	if !validPilotBinding(b, blockNumber, blockErr, known) || seen[key] {
+		return "", errors.New("invalid or duplicate cell binding")
 	}
-	raw, err := evidencefile.Read(bindingPath, 4<<20)
-	if err != nil {
-		return err
-	}
-	var mapping bindingFile
-	if err := strictJSON(raw, &mapping); err != nil {
-		return err
-	}
-	if len(mapping.Cells) == 0 || len(mapping.Cells) > 1000 {
-		return errors.New("invalid binding count")
-	}
+	return key, nil
+}
+
+func validatePilotBindings(cells []binding) error {
 	known := map[string]bool{}
 	for _, c := range cpulimits.Cells() {
 		known[c.ID] = true
 	}
 	seen := map[string]bool{}
 	runID := ""
-	for _, b := range mapping.Cells {
-		key := b.Block + "/" + b.CellID
-		blockNumber, blockErr := strconv.Atoi(strings.TrimPrefix(b.Block, "block-"))
-		if !blockPattern.MatchString(b.Block) || blockErr != nil || blockNumber < 1 || b.RunID == "" ||
-			len(validation.IsValidLabelValue(b.RunID)) != 0 ||
-			!known[b.CellID] ||
-			!safeUID.MatchString(b.PodUID) ||
-			len(b.PIDs) == 0 ||
-			len(b.PIDs) > 128 ||
-			seen[key] {
-			return errors.New("invalid or duplicate cell binding")
+	for _, b := range cells {
+		key, err := validatePilotBinding(b, seen, known)
+		if err != nil {
+			return err
 		}
 		if runID == "" {
 			runID = b.RunID
@@ -117,12 +111,145 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		}
 		seen[key] = true
 	}
-	sort.Slice(mapping.Cells, func(i, j int) bool {
-		if mapping.Cells[i].Block != mapping.Cells[j].Block {
-			return mapping.Cells[i].Block < mapping.Cells[j].Block
+	return nil
+}
+
+func loadPilotBindings(bindingPath string) (bindingFile, error) {
+	raw, err := evidencefile.Read(bindingPath, 4<<20)
+	if err != nil {
+		return bindingFile{}, err
+	}
+	var mapping bindingFile
+	if err := strictJSON(raw, &mapping); err != nil {
+		return bindingFile{}, err
+	}
+	if len(mapping.Cells) == 0 || len(mapping.Cells) > 1000 {
+		return bindingFile{}, errors.New("invalid binding count")
+	}
+	if err := validatePilotBindings(mapping.Cells); err != nil {
+		return bindingFile{}, err
+	}
+	return mapping, nil
+}
+
+func sortPilotBindings(cells []binding) {
+	sort.Slice(cells, func(i, j int) bool {
+		if cells[i].Block != cells[j].Block {
+			return cells[i].Block < cells[j].Block
 		}
-		return mapping.Cells[i].CellID < mapping.Cells[j].CellID
+		return cells[i].CellID < cells[j].CellID
 	})
+}
+
+func readPilotCellTrace(root string, binding binding) ([]byte, error) {
+	base := filepath.Join("cells", binding.Block, binding.CellID)
+	raw, err := evidencefile.ReadBeneath(root, filepath.Join(base, "status.json"), 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCellStatus(binding, raw); err != nil {
+		return nil, err
+	}
+	return evidencefile.ReadBeneath(root, filepath.Join(base, "trace", "raw", "sched-trace.csv"), 64<<20)
+}
+
+func summarizePilotCell(
+	binding binding,
+	events []cputrace.Event,
+) (summary cputrace.Summary, compressed, data []byte, err error) {
+	summary, err = cputrace.Summarize(events, binding.PIDs)
+	if err != nil {
+		return cputrace.Summary{}, nil, nil, err
+	}
+	ids := map[uint64]bool{}
+	for _, id := range binding.PIDs {
+		ids[id] = true
+	}
+	compressed, err = filtered(events, ids)
+	if err != nil {
+		return cputrace.Summary{}, nil, nil, err
+	}
+	data, err = json.MarshalIndent(summary, "", "  ")
+	if err != nil {
+		return cputrace.Summary{}, nil, nil, err
+	}
+	return summary, compressed, append(data, '\n'), nil
+}
+
+func appendPilotCellResults(result *pilotOutput, binding binding, summary cputrace.Summary) {
+	before := len(result.Rows)
+	for _, d := range summary.Delays {
+		latency := d.Delay
+		result.Rows = append(
+			result.Rows,
+			pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "runqueue_delay", d.Switch, d.PID, &latency},
+		)
+	}
+	for _, v := range summary.OnCPU {
+		result.Rows = append(
+			result.Rows,
+			pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_start", v.Start, v.PID, nil},
+			pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_end", v.End, v.PID, nil},
+		)
+	}
+	for _, v := range summary.Throttle {
+		result.Rows = append(
+			result.Rows,
+			pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, v.Event, v.Timestamp, v.PID, nil},
+		)
+	}
+	result.Cells = append(
+		result.Cells,
+		pilotCell{binding.RunID, binding.Block, binding.CellID, binding.PodUID, len(result.Rows) - before},
+	)
+}
+
+func processPilotBinding(
+	root string,
+	binding binding,
+	result *pilotOutput,
+	files map[string][]byte,
+	totalTraceBytes, totalEvents *int,
+) error {
+	trace, err := readPilotCellTrace(root, binding)
+	if err != nil {
+		return err
+	}
+	*totalTraceBytes += len(trace)
+	if *totalTraceBytes > 256<<20 {
+		return errors.New("pilot trace inputs too large")
+	}
+	events, err := cputrace.ParseCSV(trace)
+	if err != nil {
+		return err
+	}
+	if err := validateTraceIdentities(binding, events); err != nil {
+		return err
+	}
+	*totalEvents += len(events)
+	if *totalEvents > 1000000 {
+		return errors.New("too many pilot trace events")
+	}
+	summary, compressed, data, err := summarizePilotCell(binding, events)
+	if err != nil {
+		return err
+	}
+	prefix := binding.Block + "--" + binding.CellID
+	files[prefix+"--trace-summary.json"] = data
+	files[prefix+"--filtered-trace.csv.gz"] = compressed
+	appendPilotCellResults(result, binding, summary)
+	return nil
+}
+
+func pilot(root, bindingPath, dest string, out io.Writer) error {
+	if root == "" || bindingPath == "" || dest == "" {
+		return errors.New("pilot root, PID bindings and fresh output directory required")
+	}
+	mapping, err := loadPilotBindings(bindingPath)
+	if err != nil {
+		return err
+	}
+	sortPilotBindings(mapping.Cells)
 	result := pilotOutput{
 		Protocol:      "cpu-limits-v1",
 		Qualification: "Unqualified historical trace: supplied PID bindings are not proof of process identity, coverage, loss, run ownership or continuity.",
@@ -132,77 +259,9 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 	files := map[string][]byte{}
 	totalTraceBytes, totalEvents := 0, 0
 	for _, binding := range mapping.Cells {
-		base := filepath.Join("cells", binding.Block, binding.CellID)
-		raw, err := evidencefile.ReadBeneath(root, filepath.Join(base, "status.json"), 1<<20)
-		if err != nil {
+		if err := processPilotBinding(root, binding, &result, files, &totalTraceBytes, &totalEvents); err != nil {
 			return err
 		}
-		if err := validateCellStatus(binding, raw); err != nil {
-			return err
-		}
-		trace, err := evidencefile.ReadBeneath(root, filepath.Join(base, "trace", "raw", "sched-trace.csv"), 64<<20)
-		if err != nil {
-			return err
-		}
-		totalTraceBytes += len(trace)
-		if totalTraceBytes > 256<<20 {
-			return errors.New("pilot trace inputs too large")
-		}
-		events, err := cputrace.ParseCSV(trace)
-		if err != nil {
-			return err
-		}
-		if err := validateTraceIdentities(binding, events); err != nil {
-			return err
-		}
-		totalEvents += len(events)
-		if totalEvents > 1000000 {
-			return errors.New("too many pilot trace events")
-		}
-		summary, err := cputrace.Summarize(events, binding.PIDs)
-		if err != nil {
-			return err
-		}
-		ids := map[uint64]bool{}
-		for _, id := range binding.PIDs {
-			ids[id] = true
-		}
-		compressed, err := filtered(events, ids)
-		if err != nil {
-			return err
-		}
-		data, err := json.MarshalIndent(summary, "", "  ")
-		if err != nil {
-			return err
-		}
-		prefix := binding.Block + "--" + binding.CellID
-		files[prefix+"--trace-summary.json"] = append(data, '\n')
-		files[prefix+"--filtered-trace.csv.gz"] = compressed
-		before := len(result.Rows)
-		for _, d := range summary.Delays {
-			latency := d.Delay
-			result.Rows = append(
-				result.Rows,
-				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "runqueue_delay", d.Switch, d.PID, &latency},
-			)
-		}
-		for _, v := range summary.OnCPU {
-			result.Rows = append(
-				result.Rows,
-				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_start", v.Start, v.PID, nil},
-				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_end", v.End, v.PID, nil},
-			)
-		}
-		for _, v := range summary.Throttle {
-			result.Rows = append(
-				result.Rows,
-				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, v.Event, v.Timestamp, v.PID, nil},
-			)
-		}
-		result.Cells = append(
-			result.Cells,
-			pilotCell{binding.RunID, binding.Block, binding.CellID, binding.PodUID, len(result.Rows) - before},
-		)
 	}
 	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
@@ -216,23 +275,32 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 	return err
 }
 
+func validateTraceEventIdentity(binding binding, expectedBlock int, event cputrace.Event) error {
+	if protocol := event.Value("protocol"); protocol != "" && protocol != "cpu-limits-v1" {
+		return errors.New("trace protocol mismatch")
+	}
+	if run := event.Value("run_id"); run != "" && run != binding.RunID {
+		return errors.New("trace run mismatch")
+	}
+	if cell := event.Value("cell_id"); cell != "" && cell != binding.CellID {
+		return errors.New("trace cell mismatch")
+	}
+	block := event.Value("block_id")
+	if block == "" {
+		return nil
+	}
+	n, err := strconv.Atoi(block)
+	if err != nil || n != expectedBlock {
+		return errors.New("trace block mismatch")
+	}
+	return nil
+}
+
 func validateTraceIdentities(binding binding, events []cputrace.Event) error {
 	expectedBlock, _ := strconv.Atoi(strings.TrimPrefix(binding.Block, "block-"))
 	for _, event := range events {
-		if protocol := event.Value("protocol"); protocol != "" && protocol != "cpu-limits-v1" {
-			return errors.New("trace protocol mismatch")
-		}
-		if run := event.Value("run_id"); run != "" && run != binding.RunID {
-			return errors.New("trace run mismatch")
-		}
-		if cell := event.Value("cell_id"); cell != "" && cell != binding.CellID {
-			return errors.New("trace cell mismatch")
-		}
-		if block := event.Value("block_id"); block != "" {
-			n, e := strconv.Atoi(block)
-			if e != nil || n != expectedBlock {
-				return errors.New("trace block mismatch")
-			}
+		if err := validateTraceEventIdentity(binding, expectedBlock, event); err != nil {
+			return err
 		}
 	}
 	return nil

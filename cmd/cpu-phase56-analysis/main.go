@@ -44,35 +44,42 @@ func run(args []string, out io.Writer) error {
 	return analyzeEvidence(out, *kind, *input, *before, *after)
 }
 
+func analyzeTraceEvidence(raw []byte, before, after string) (any, error) {
+	if before == "" || after == "" {
+		return nil, errors.New("paired cgroup inputs required")
+	}
+	a, err := counters(before)
+	if err != nil {
+		return nil, err
+	}
+	b, err := counters(after)
+	if err != nil {
+		return nil, err
+	}
+	return cpuhistorical.AnalyzeTrace(raw, a, b)
+}
+
+func analyzeHistorical(kind string, raw []byte, before, after string) (any, error) {
+	switch kind {
+	case "trace":
+		return analyzeTraceEvidence(raw, before, after)
+	case "bpf":
+		return cpuhistorical.AnalyzeBPFText(raw)
+	case "wrk":
+		return cpuhistorical.ParseWRK(raw)
+	case "stress":
+		return cpuhistorical.ParseStress(raw)
+	default:
+		return nil, errors.New("kind must be trace, bpf, wrk or stress")
+	}
+}
+
 func analyzeEvidence(out io.Writer, kind, input, before, after string) error {
 	raw, err := evidencefile.Read(input, 64<<20)
 	if err != nil {
 		return err
 	}
-	var report any
-	switch kind {
-	case "trace":
-		if before == "" || after == "" {
-			return errors.New("paired cgroup inputs required")
-		}
-		a, e := counters(before)
-		if e != nil {
-			return e
-		}
-		b, e := counters(after)
-		if e != nil {
-			return e
-		}
-		report, err = cpuhistorical.AnalyzeTrace(raw, a, b)
-	case "bpf":
-		report, err = cpuhistorical.AnalyzeBPFText(raw)
-	case "wrk":
-		report, err = cpuhistorical.ParseWRK(raw)
-	case "stress":
-		report, err = cpuhistorical.ParseStress(raw)
-	default:
-		return errors.New("kind must be trace, bpf, wrk or stress")
-	}
+	report, err := analyzeHistorical(kind, raw, before, after)
 	if err != nil {
 		return err
 	}

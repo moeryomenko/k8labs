@@ -45,6 +45,42 @@ type report struct {
 	Runs          []observation `json:"runs"`
 }
 
+func parsePhase6Evidence(path string, seen map[string]bool) (evidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return evidence{}, err
+	}
+	var r evidence
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return evidence{}, err
+	}
+	if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || seen[r.ID] {
+		return evidence{}, errors.New("invalid or duplicate experiment identity")
+	}
+	seen[r.ID] = true
+	return r, nil
+}
+
+func phase6ObservationFromEvidence(r evidence) (observation, error) {
+	if r.Duration != nil && *r.Duration <= 0 {
+		return observation{}, errors.New("invalid duration")
+	}
+	v := observation{ID: r.ID, Config: r.Config.Name, ConfiguredLimit: r.Config.Limit, Duration: r.Duration, Exit: r.Exit}
+	if r.Performance != nil {
+		v.Rate = r.Performance.Rate
+		if v.Rate != nil && *v.Rate < 0 {
+			return observation{}, errors.New("invalid throughput")
+		}
+	}
+	if (len(r.Before) == 0) != (len(r.After) == 0) {
+		return observation{}, errors.New("one-sided cgroup snapshots")
+	}
+	if err := addCounterDeltas(&r, &v); err != nil {
+		return observation{}, err
+	}
+	return v, nil
+}
+
 func load(dir string) (report, error) {
 	var zero report
 	paths, err := filepath.Glob(filepath.Join(dir, "cpu-bound-*-throttle-*.json"))
@@ -57,32 +93,12 @@ func load(dir string) (report, error) {
 	seen := map[string]bool{}
 	var rows []observation
 	for _, p := range paths {
-		raw, e := evidencefile.ReadJSON(p, 8<<20)
-		if e != nil {
-			return zero, e
+		r, err := parsePhase6Evidence(p, seen)
+		if err != nil {
+			return zero, err
 		}
-		var r evidence
-		if e := json.Unmarshal(raw, &r); e != nil {
-			return zero, e
-		}
-		if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || seen[r.ID] {
-			return zero, errors.New("invalid or duplicate experiment identity")
-		}
-		seen[r.ID] = true
-		if r.Duration != nil && *r.Duration <= 0 {
-			return zero, errors.New("invalid duration")
-		}
-		v := observation{ID: r.ID, Config: r.Config.Name, ConfiguredLimit: r.Config.Limit, Duration: r.Duration, Exit: r.Exit}
-		if r.Performance != nil {
-			v.Rate = r.Performance.Rate
-			if v.Rate != nil && *v.Rate < 0 {
-				return zero, errors.New("invalid throughput")
-			}
-		}
-		if (len(r.Before) == 0) != (len(r.After) == 0) {
-			return zero, errors.New("one-sided cgroup snapshots")
-		}
-		if err := addCounterDeltas(&r, &v); err != nil {
+		v, err := phase6ObservationFromEvidence(r)
+		if err != nil {
 			return zero, err
 		}
 		rows = append(rows, v)

@@ -38,10 +38,26 @@ func md(s string) string {
 		Replace(s)
 }
 
-func report(dir string, out io.Writer) error {
+func readPhase4Row(path string, seen map[string]bool) (evidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return evidence{}, err
+	}
+	var r evidence
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return evidence{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := validateRun(seen, &r); err != nil {
+		return evidence{}, err
+	}
+	seen[r.ID] = true
+	return r, nil
+}
+
+func loadPhase4Rows(dir string) ([]evidence, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var rows []evidence
 	seen := map[string]bool{}
@@ -49,24 +65,24 @@ func report(dir string, out io.Writer) error {
 		if filepath.Base(p) == "throttling-summary.json" {
 			continue
 		}
-		raw, e := evidencefile.ReadJSON(p, 8<<20)
-		if e != nil {
-			return e
+		r, err := readPhase4Row(p, seen)
+		if err != nil {
+			return nil, err
 		}
-		var r evidence
-		if e = json.Unmarshal(raw, &r); e != nil {
-			return fmt.Errorf("%s: %w", p, e)
-		}
-		if err := validateRun(seen, &r); err != nil {
-			return err
-		}
-		seen[r.ID] = true
 		rows = append(rows, r)
 	}
 	if len(rows) == 0 {
-		return errors.New("no Phase 4 evidence")
+		return nil, errors.New("no Phase 4 evidence")
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	return rows, nil
+}
+
+func report(dir string, out io.Writer) error {
+	rows, err := loadPhase4Rows(dir)
+	if err != nil {
+		return err
+	}
 	var b strings.Builder
 	b.WriteString(
 		"# Phase 4 CPU throttling: historical evidence\n\nThese observations describe the recorded runs. A throttled period does not by itself quantify lost CPU time or prove a causal throughput change. Missing snapshots and performance values are unavailable.\n\n| run | configuration | CPU request | CPU limit | exit | duration (s) | bogo ops/s | throttled periods | throttled time (s) | CPU use (s) |\n|---|---|---|---|---:|---:|---:|---:|---:|---:|\n",
