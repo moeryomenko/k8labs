@@ -50,67 +50,121 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 		Assumptions: a,
 	}
 	for _, scenario := range plan.Scenarios {
-		item := SimulatedScenario{Name: scenario.Name}
-		arms := scenario.Arms
-		if len(arms) == 0 {
-			arms = []string{serviceLabel}
-		}
-		for _, arm := range arms {
-			result := SimulatedArm{Name: arm}
-			elapsedAfterEvent := 0.0
-			for i, w := range scenario.Windows {
-				capacity := 0.0
-				served := -1.0
-				switch arm {
-				case modeUnlimited:
-					capacity = a.UnlimitedCapacityRPS
-				case modeLimited:
-					capacity = a.LimitedCapacityRPS
-				case hpaLabel:
-					if len(a.HPAReplicas) != len(scenario.Windows) || a.HPAReplicas[i] < 1 || a.HPAReplicas[i] > 6 {
-						return Simulation{}, errors.New("explicit HPA replica count 1..6 required for every ramp window")
-					}
-					capacity = float64(a.HPAReplicas[i]) * a.ReplicaCapacityRPS
-				case serviceLabel:
-					capacity = 3 * a.ReplicaCapacityRPS
-					if w.Phase != baselineLabel {
-						remaining := math.Max(0, math.Min(float64(w.DurationSeconds), a.RecoverySeconds-elapsedAfterEvent))
-						available := 2.0
-						if scenario.Name == commandDrain && scenario.PDBMinimum == nil {
-							available = 0
-						}
-						if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
-							available = float64(*scenario.PDBMinimum)
-						}
-						capacity = (remaining*available + (float64(w.DurationSeconds)-remaining)*3) / float64(
-							w.DurationSeconds,
-						) * a.ReplicaCapacityRPS
-						served = remaining*math.Min(
-							float64(w.Rate),
-							available*a.ReplicaCapacityRPS,
-						) + (float64(w.DurationSeconds)-remaining)*math.Min(
-							float64(w.Rate),
-							3*a.ReplicaCapacityRPS,
-						)
-						elapsedAfterEvent += float64(w.DurationSeconds)
-					}
-				default:
-					return Simulation{}, errors.New("unknown simulation arm")
-				}
-				if served < 0 {
-					served = math.Min(float64(w.Rate), capacity) * float64(w.DurationSeconds)
-				}
-				offered := float64(w.Rate * w.DurationSeconds)
-				result.Windows = append(
-					result.Windows,
-					SimulatedWindow{w.Phase, w.Rate, w.DurationSeconds, capacity, served, offered - served},
-				)
-			}
-			item.Arms = append(item.Arms, result)
+		item, err := simulateScenario(scenario, a)
+		if err != nil {
+			return Simulation{}, err
 		}
 		out.Scenarios = append(out.Scenarios, item)
 	}
 	return out, nil
+}
+
+func simulateScenario(scenario Scenario, a Assumptions) (SimulatedScenario, error) {
+	item := SimulatedScenario{Name: scenario.Name}
+	arms := scenario.Arms
+	if len(arms) == 0 {
+		arms = []string{serviceLabel}
+	}
+	for _, arm := range arms {
+		result, err := simulateArm(scenario, arm, a)
+		if err != nil {
+			return SimulatedScenario{}, err
+		}
+		item.Arms = append(item.Arms, result)
+	}
+	return item, nil
+}
+
+func simulateArm(scenario Scenario, arm string, a Assumptions) (SimulatedArm, error) {
+	result := SimulatedArm{Name: arm}
+	elapsedAfterEvent := 0.0
+	for i, w := range scenario.Windows {
+		capacity, served, nextElapsed, err := simulateArmWindow(scenario, arm, i, w, a, elapsedAfterEvent)
+		if err != nil {
+			return SimulatedArm{}, err
+		}
+		elapsedAfterEvent = nextElapsed
+		if served < 0 {
+			served = math.Min(float64(w.Rate), capacity) * float64(w.DurationSeconds)
+		}
+		offered := float64(w.Rate * w.DurationSeconds)
+		result.Windows = append(
+			result.Windows,
+			SimulatedWindow{w.Phase, w.Rate, w.DurationSeconds, capacity, served, offered - served},
+		)
+	}
+	return result, nil
+}
+
+func simulateArmWindow(
+	scenario Scenario,
+	arm string,
+	i int,
+	w Window,
+	a Assumptions,
+	elapsedAfterEvent float64,
+) (capacity, served, nextElapsed float64, err error) {
+	served = -1.0
+	nextElapsed = elapsedAfterEvent
+	switch arm {
+	case modeUnlimited:
+		capacity = a.UnlimitedCapacityRPS
+	case modeLimited:
+		capacity = a.LimitedCapacityRPS
+	case hpaLabel:
+		capacity, err = hpaWindowCapacity(scenario, i, a)
+		if err != nil {
+			return 0, 0, elapsedAfterEvent, err
+		}
+	case serviceLabel:
+		capacity, served, nextElapsed = serviceWindowOutcome(scenario, w, a, elapsedAfterEvent)
+	default:
+		return 0, 0, elapsedAfterEvent, errors.New("unknown simulation arm")
+	}
+	if served < 0 {
+		served = math.Min(float64(w.Rate), capacity) * float64(w.DurationSeconds)
+	}
+	return capacity, served, nextElapsed, nil
+}
+
+func hpaWindowCapacity(scenario Scenario, i int, a Assumptions) (float64, error) {
+	if len(a.HPAReplicas) != len(scenario.Windows) || a.HPAReplicas[i] < 1 || a.HPAReplicas[i] > 6 {
+		return 0, errors.New("explicit HPA replica count 1..6 required for every ramp window")
+	}
+	return float64(a.HPAReplicas[i]) * a.ReplicaCapacityRPS, nil
+}
+
+func serviceWindowOutcome(
+	scenario Scenario,
+	w Window,
+	a Assumptions,
+	elapsedAfterEvent float64,
+) (capacity, served, nextElapsed float64) {
+	capacity = 3 * a.ReplicaCapacityRPS
+	served = -1.0
+	nextElapsed = elapsedAfterEvent
+	if w.Phase != baselineLabel {
+		remaining := math.Max(0, math.Min(float64(w.DurationSeconds), a.RecoverySeconds-elapsedAfterEvent))
+		available := 2.0
+		if scenario.Name == commandDrain && scenario.PDBMinimum == nil {
+			available = 0
+		}
+		if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
+			available = float64(*scenario.PDBMinimum)
+		}
+		capacity = (remaining*available + (float64(w.DurationSeconds)-remaining)*3) / float64(
+			w.DurationSeconds,
+		) * a.ReplicaCapacityRPS
+		served = remaining*math.Min(
+			float64(w.Rate),
+			available*a.ReplicaCapacityRPS,
+		) + (float64(w.DurationSeconds)-remaining)*math.Min(
+			float64(w.Rate),
+			3*a.ReplicaCapacityRPS,
+		)
+		nextElapsed += float64(w.DurationSeconds)
+	}
+	return capacity, served, nextElapsed
 }
 
 func validateSimulationInputs(plan Plan, a Assumptions) error {
