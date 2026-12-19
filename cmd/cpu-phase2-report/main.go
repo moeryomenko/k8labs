@@ -34,35 +34,47 @@ var stress = regexp.MustCompile(`cpu\s+([0-9]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.
 
 func validQualification(s string) bool { return s == "" || s == "UNQUALIFIED" }
 
-func report(dir string, out io.Writer) error {
+func readReportEvidenceRow(path string) (evidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return evidence{}, err
+	}
+	var row evidence
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return evidence{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if row.Workload == "" || row.QoS == "" || row.ID == "" || !validQualification(row.Qualification) {
+		return evidence{}, fmt.Errorf("%s: missing evidence identity", path)
+	}
+	return row, nil
+}
+
+func loadReportEvidenceRows(dir string) ([]evidence, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(paths) == 0 {
-		return errors.New("no Phase 2 evidence")
+		return nil, errors.New("no Phase 2 evidence")
 	}
 	rows := make([]evidence, 0, len(paths))
 	for _, path := range paths {
 		if filepath.Base(path) == summaryJsonFile {
 			continue
 		}
-		raw, e := evidencefile.ReadJSON(path, 8<<20)
-		if e != nil {
-			return e
-		}
-		var row evidence
-		if e = json.Unmarshal(raw, &row); e != nil {
-			return fmt.Errorf("%s: %w", path, e)
-		}
-		if row.Workload == "" || row.QoS == "" || row.ID == "" || !validQualification(row.Qualification) {
-			return fmt.Errorf("%s: missing evidence identity", path)
+		row, err := readReportEvidenceRow(path)
+		if err != nil {
+			return nil, err
 		}
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		return errors.New("no individual Phase 2 evidence")
+		return nil, errors.New("no individual Phase 2 evidence")
 	}
+	return rows, nil
+}
+
+func sortReportRows(rows []evidence) {
 	order := map[string]int{"besteffort": 0, "burstable": 1, "guaranteed": 2}
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].Workload != rows[j].Workload {
@@ -78,88 +90,137 @@ func report(dir string, out io.Writer) error {
 		}
 		return a < b
 	})
-	var b strings.Builder
-	fmt.Fprintln(&b, "CPU Limits Experiment Results (historical evidence)")
-	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
+}
+
+func writeReportStress(b *strings.Builder, logs string) error {
+	m := stress.FindStringSubmatch(logs)
+	if m == nil {
+		return nil
+	}
+	vals := make([]float64, 6)
+	for i := range vals {
+		v, err := strconv.ParseFloat(m[i+1], 64)
+		if err != nil {
+			return fmt.Errorf("invalid stress-ng statistic: %w", err)
+		}
+		vals[i] = v
+	}
+	fmt.Fprintf(
+		b,
+		"  Bogo ops: %.0f\n  Real time: %gs\n  User time: %gs\n  System time: %gs\n  Ops/s (real): %.2f\n  Ops/s (cpu): %.2f\n",
+		vals[0],
+		vals[1],
+		vals[2],
+		vals[3],
+		vals[4],
+		vals[5],
+	)
+	return nil
+}
+
+func writeReportNodeCPU(b *strings.Builder, r evidence) error {
+	if (len(r.Baseline) == 0) != (len(r.Final) == 0) {
+		return errors.New("one-sided node CPU counters")
+	}
+	if len(r.Baseline) == 0 {
+		return nil
+	}
+	if len(r.Baseline) != len(r.Final) {
+		return errors.New("CPU counter sets differ")
+	}
+	keys := make([]string, 0, len(r.Final))
+	for k, v := range r.Final {
+		old, ok := r.Baseline[k]
+		if !ok || old < 0 || v < old {
+			return fmt.Errorf("missing or reset CPU counter %s", k)
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	fmt.Fprintln(b, "  Node CPU delta (ticks):")
+	for _, k := range keys {
+		fmt.Fprintf(b, "    %s: %d\n", k, r.Final[k]-r.Baseline[k])
+	}
+	return nil
+}
+
+func writeReportCgroup(b *strings.Builder, group map[string]any) {
+	if len(group) == 0 {
+		return
+	}
+	fmt.Fprintln(b, "  CFS stats:")
+	for _, k := range []string{fieldNrPeriods, nrThrottledField, "throttled_time"} {
+		if v, ok := group[k]; ok {
+			fmt.Fprintf(b, "    %s: %v\n", k, v)
+		}
+	}
+}
+
+func writeReportRow(b *strings.Builder, r evidence) error {
+	fmt.Fprintf(b, "\n  %s\n  Experiment: %s\n", strings.ToUpper(r.QoS), r.ID)
+	if r.Qualification != "" {
+		fmt.Fprintf(b, "  Input qualification: %s\n", r.Qualification)
+	}
+	if r.Duration != nil {
+		fmt.Fprintf(b, "  Duration: %.1fs\n", *r.Duration)
+	}
+	if r.Exit != nil {
+		fmt.Fprintf(b, "  Exit code: %d\n", *r.Exit)
+	}
+	if err := writeReportStress(b, r.Logs); err != nil {
+		return err
+	}
+	if err := writeReportNodeCPU(b, r); err != nil {
+		return err
+	}
+	writeReportCgroup(b, r.Cgroup)
+	return nil
+}
+
+func writeReportRows(b *strings.Builder, rows []evidence) error {
 	last := ""
 	for _, r := range rows {
 		if r.Workload != last {
-			fmt.Fprintf(&b, "\n%s Workload\n", strings.ToUpper(r.Workload))
+			fmt.Fprintf(b, "\n%s Workload\n", strings.ToUpper(r.Workload))
 			last = r.Workload
 		}
-		fmt.Fprintf(&b, "\n  %s\n  Experiment: %s\n", strings.ToUpper(r.QoS), r.ID)
-		if r.Qualification != "" {
-			fmt.Fprintf(&b, "  Input qualification: %s\n", r.Qualification)
-		}
-		if r.Duration != nil {
-			fmt.Fprintf(&b, "  Duration: %.1fs\n", *r.Duration)
-		}
-		if r.Exit != nil {
-			fmt.Fprintf(&b, "  Exit code: %d\n", *r.Exit)
-		}
-		if m := stress.FindStringSubmatch(r.Logs); m != nil {
-			vals := make([]float64, 6)
-			for i := range vals {
-				vals[i], err = strconv.ParseFloat(m[i+1], 64)
-				if err != nil {
-					return fmt.Errorf("invalid stress-ng statistic: %w", err)
-				}
-			}
-			fmt.Fprintf(
-				&b,
-				"  Bogo ops: %.0f\n  Real time: %gs\n  User time: %gs\n  System time: %gs\n  Ops/s (real): %.2f\n  Ops/s (cpu): %.2f\n",
-				vals[0],
-				vals[1],
-				vals[2],
-				vals[3],
-				vals[4],
-				vals[5],
-			)
-		}
-		if (len(r.Baseline) == 0) != (len(r.Final) == 0) {
-			return errors.New("one-sided node CPU counters")
-		}
-		if len(r.Baseline) > 0 && len(r.Final) > 0 {
-			if len(r.Baseline) != len(r.Final) {
-				return errors.New("CPU counter sets differ")
-			}
-			keys := make([]string, 0, len(r.Final))
-			for k, v := range r.Final {
-				old, ok := r.Baseline[k]
-				if !ok || old < 0 || v < old {
-					return fmt.Errorf("missing or reset CPU counter %s", k)
-				}
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			fmt.Fprintln(&b, "  Node CPU delta (ticks):")
-			for _, k := range keys {
-				fmt.Fprintf(&b, "    %s: %d\n", k, r.Final[k]-r.Baseline[k])
-			}
-		}
-		if len(r.Cgroup) > 0 {
-			fmt.Fprintln(&b, "  CFS stats:")
-			for _, k := range []string{fieldNrPeriods, nrThrottledField, "throttled_time"} {
-				if v, ok := r.Cgroup[k]; ok {
-					fmt.Fprintf(&b, "    %s: %v\n", k, v)
-				}
-			}
+		if err := writeReportRow(b, r); err != nil {
+			return err
 		}
 	}
-	fmt.Fprintln(&b, "\nSummary: Bogo Ops/s (Real Time) by QoS Class")
-	last = ""
+	return nil
+}
+
+func writeReportSummary(b *strings.Builder, rows []evidence) {
+	fmt.Fprintln(b, "\nSummary: Bogo Ops/s (Real Time) by QoS Class")
+	last := ""
 	for _, r := range rows {
 		if r.Workload != last {
-			fmt.Fprintf(&b, "\n%s:\n", r.Workload)
+			fmt.Fprintf(b, "\n%s:\n", r.Workload)
 			last = r.Workload
 		}
 		m := stress.FindStringSubmatch(r.Logs)
 		if m == nil {
-			fmt.Fprintf(&b, "  %s: unavailable\n", r.QoS)
+			fmt.Fprintf(b, "  %s: unavailable\n", r.QoS)
 		} else {
-			fmt.Fprintf(&b, "  %s: %s ops/s\n", r.QoS, m[5])
+			fmt.Fprintf(b, "  %s: %s ops/s\n", r.QoS, m[5])
 		}
 	}
+}
+
+func report(dir string, out io.Writer) error {
+	rows, err := loadReportEvidenceRows(dir)
+	if err != nil {
+		return err
+	}
+	sortReportRows(rows)
+	var b strings.Builder
+	fmt.Fprintln(&b, "CPU Limits Experiment Results (historical evidence)")
+	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
+	if err := writeReportRows(&b, rows); err != nil {
+		return err
+	}
+	writeReportSummary(&b, rows)
 	_, err = io.WriteString(out, b.String())
 	return err
 }

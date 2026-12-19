@@ -53,7 +53,10 @@ func TestQuickReportsExplicitMissingFinalAlongsideValidRow(t *testing.T) {
 	text := out.String()
 	if !strings.Contains(text, "Experiment: cpu-burstable") ||
 		!strings.Contains(text, "Throttle Events: 5/20 periods (25.0%)") ||
-		!strings.Contains(text, "Experiment: cpu-guaranteed\n  QoS Class: guaranteed\n  Workload Type: cpu-bound\n  Duration: 120.0s\n  Cgroup data: unavailable") {
+		!strings.Contains(
+			text,
+			"Experiment: cpu-guaranteed\n  QoS Class: guaranteed\n  Workload Type: cpu-bound\n  Duration: 120.0s\n  Cgroup data: unavailable",
+		) {
 		t.Fatal(text)
 	}
 }

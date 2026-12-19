@@ -54,7 +54,11 @@ func (a replayAdapter) Cleanup(ctx context.Context, _ phase2run.Identity) (bool,
 	return ctx.Err() == nil, ctx.Err()
 }
 
-func replay(args []string, out io.Writer) error {
+type replayOptions struct {
+	root, name, path, dest string
+}
+
+func parseReplayArgs(args []string) (replayOptions, error) {
 	f := flag.NewFlagSet("replay", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	root := f.String("manifest-dir", "research/cpu-limits/phase2/workloads", "")
@@ -62,35 +66,56 @@ func replay(args []string, out io.Writer) error {
 	path := f.String("fixture", "", "")
 	dest := f.String("output-dir", "", "")
 	if err := f.Parse(args); err != nil {
-		return err
+		return replayOptions{}, err
 	}
 	if f.NArg() != 0 || *name == "" || *path == "" || *dest == "" {
-		return errors.New("replay requires workload, fixture and fresh output-dir")
+		return replayOptions{}, errors.New("replay requires workload, fixture and fresh output-dir")
 	}
-	items, err := plan(*root, []string{*name})
+	return replayOptions{root: *root, name: *name, path: *path, dest: *dest}, nil
+}
+
+func readReplayFixture(path string) (replayFixture, error) {
+	raw, err := evidencefile.ReadJSON(path, 32<<20)
 	if err != nil {
-		return err
-	}
-	raw, err := evidencefile.ReadJSON(*path, 32<<20)
-	if err != nil {
-		return err
+		return replayFixture{}, err
 	}
 	var fixture replayFixture
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&fixture); err != nil {
+		return replayFixture{}, err
+	}
+	return fixture, nil
+}
+
+func matchesPlannedWorkload(fixture replayFixture, w workload) bool {
+	r := fixture.Request
+	return fixture.Qualification == "fixture-only" && r.WorkloadName == w.Name && r.WorkloadType == w.Type &&
+		r.QoS == w.QoS &&
+		r.Identity.PodName == w.Name &&
+		r.Identity.Container == w.Container
+}
+
+func replay(args []string, out io.Writer) error {
+	opts, err := parseReplayArgs(args)
+	if err != nil {
+		return err
+	}
+	items, err := plan(opts.root, []string{opts.name})
+	if err != nil {
+		return err
+	}
+	fixture, err := readReplayFixture(opts.path)
+	if err != nil {
 		return err
 	}
 	w := items[0]
-	r := fixture.Request
-	if fixture.Qualification != "fixture-only" || r.WorkloadName != w.Name || r.WorkloadType != w.Type || r.QoS != w.QoS ||
-		r.Identity.PodName != w.Name ||
-		r.Identity.Container != w.Container {
+	if !matchesPlannedWorkload(fixture, w) {
 		return errors.New("fixture does not match planned workload")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	result, err := phase2run.Collect(ctx, r, len(fixture.Snapshots), replayAdapter{fixture})
+	result, err := phase2run.Collect(ctx, fixture.Request, len(fixture.Snapshots), replayAdapter{fixture})
 	if err != nil {
 		return err
 	}
@@ -99,7 +124,7 @@ func replay(args []string, out io.Writer) error {
 		return err
 	}
 	data = append(data, '\n')
-	if err := evidencefile.PublishDir(*dest, map[string][]byte{"evidence.json": data}); err != nil {
+	if err := evidencefile.PublishDir(opts.dest, map[string][]byte{"evidence.json": data}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "wrote unqualified fixture evidence")

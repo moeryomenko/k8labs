@@ -44,21 +44,108 @@ type throttleInterval struct {
 	Events, Usec uint64
 }
 
-func readThrottle(path string) (throttleResult, error) {
-	var result throttleResult
+func readThrottleEvidence(path string) (throttleEvidence, error) {
 	raw, err := evidencefile.ReadJSON(path, 8<<20)
 	if err != nil {
-		return result, err
+		return throttleEvidence{}, err
 	}
 	var row throttleEvidence
 	if err := json.Unmarshal(raw, &row); err != nil {
-		return result, err
+		return throttleEvidence{}, err
 	}
 	if row.Name == "" || row.Workload == "" || row.QoS == "" || row.Duration <= 0 ||
 		!validQualification(row.Qualification) {
-		return result, errors.New("invalid experiment identity or duration")
+		return throttleEvidence{}, errors.New("invalid experiment identity or duration")
 	}
-	result = throttleResult{
+	return row, nil
+}
+
+func parseThrottleTimestamp(timestamp string, index int, lastTime time.Time) (time.Time, error) {
+	at, err := time.Parse(time.RFC3339Nano, timestamp)
+	if err != nil || index > 0 && !at.After(lastTime) {
+		return time.Time{}, errors.New("invalid sample timestamp order")
+	}
+	return at, nil
+}
+
+func validateThrottleStat(stat, last map[string]uint64, index int) error {
+	for _, key := range []string{fieldNrPeriods, nrThrottledField, throttledUsecField} {
+		if _, ok := stat[key]; !ok {
+			return fmt.Errorf("missing counter %s", key)
+		}
+		if index > 0 && stat[key] < last[key] {
+			return fmt.Errorf("counter reset: %s", key)
+		}
+	}
+	return nil
+}
+
+func prepareThrottleSample(
+	sample throttleSample,
+	index int,
+	last map[string]uint64,
+	lastTime time.Time,
+	result *throttleResult,
+) (map[string]uint64, time.Time, error) {
+	weight, err := parseWeight(sample.CPUWeight)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if index == 0 {
+		result.CPUWeight = weight
+	}
+	at, err := parseThrottleTimestamp(sample.Timestamp, index, lastTime)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	stat, err := parseCPUStat(strings.ReplaceAll(sample.CPUStat, `\n`, "\n"))
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if err := validateThrottleStat(stat, last, index); err != nil {
+		return nil, time.Time{}, err
+	}
+	if index > 0 {
+		result.Intervals = append(result.Intervals, throttleInterval{
+			At:      sample.Timestamp,
+			Seconds: at.Sub(lastTime).Seconds(),
+			Events:  stat[nrThrottledField] - last[nrThrottledField],
+			Usec:    stat[throttledUsecField] - last[throttledUsecField],
+		})
+	}
+	return stat, at, nil
+}
+
+func applyThrottleSamples(samples []throttleSample, result *throttleResult) error {
+	result.CPUMax = samples[0].CPUMax
+	var first, last map[string]uint64
+	var lastTime time.Time
+	for i, s := range samples {
+		stat, at, err := prepareThrottleSample(s, i, last, lastTime, result)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			first = stat
+		}
+		last = stat
+		lastTime = at
+	}
+	result.Events = last[nrThrottledField] - first[nrThrottledField]
+	result.Periods = last[fieldNrPeriods] - first[fieldNrPeriods]
+	result.Usec = last[throttledUsecField] - first[throttledUsecField]
+	if result.Events > result.Periods {
+		return errors.New("throttled periods exceed total")
+	}
+	return nil
+}
+
+func readThrottle(path string) (throttleResult, error) {
+	row, err := readThrottleEvidence(path)
+	if err != nil {
+		return throttleResult{}, err
+	}
+	result := throttleResult{
 		Name:          row.Name,
 		Workload:      row.Workload,
 		QoS:           row.QoS,
@@ -69,46 +156,8 @@ func readThrottle(path string) (throttleResult, error) {
 	if len(row.Samples) == 0 {
 		return result, nil
 	}
-	result.CPUMax = row.Samples[0].CPUMax
-	var first, last map[string]uint64
-	var lastTime time.Time
-	for i, s := range row.Samples {
-		weight, e := parseWeight(s.CPUWeight)
-		if e != nil {
-			return throttleResult{}, e
-		}
-		if i == 0 {
-			result.CPUWeight = weight
-		}
-		at, e := time.Parse(time.RFC3339Nano, s.Timestamp)
-		if e != nil || i > 0 && !at.After(lastTime) {
-			return throttleResult{}, errors.New("invalid sample timestamp order")
-		}
-		stat, e := parseCPUStat(strings.ReplaceAll(s.CPUStat, `\n`, "\n"))
-		if e != nil {
-			return throttleResult{}, e
-		}
-		for _, key := range []string{fieldNrPeriods, nrThrottledField, throttledUsecField} {
-			if _, ok := stat[key]; !ok {
-				return throttleResult{}, fmt.Errorf("missing counter %s", key)
-			}
-			if i > 0 && stat[key] < last[key] {
-				return throttleResult{}, fmt.Errorf("counter reset: %s", key)
-			}
-		}
-		if i == 0 {
-			first = stat
-		} else {
-			result.Intervals = append(result.Intervals, throttleInterval{At: s.Timestamp, Seconds: at.Sub(lastTime).Seconds(), Events: stat[nrThrottledField] - last[nrThrottledField], Usec: stat[throttledUsecField] - last[throttledUsecField]})
-		}
-		last = stat
-		lastTime = at
-	}
-	result.Events = last[nrThrottledField] - first[nrThrottledField]
-	result.Periods = last[fieldNrPeriods] - first[fieldNrPeriods]
-	result.Usec = last[throttledUsecField] - first[throttledUsecField]
-	if result.Events > result.Periods {
-		return throttleResult{}, errors.New("throttled periods exceed total")
+	if err := applyThrottleSamples(row.Samples, &result); err != nil {
+		return throttleResult{}, err
 	}
 	return result, nil
 }

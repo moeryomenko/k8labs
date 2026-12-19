@@ -153,6 +153,39 @@ func expectedWeight(m int64) uint64 {
 	return 1 + (shares-2)*9999/262142
 }
 
+func validGroupIdentity(g *group, key string, seen, paths, ids map[string]bool) bool {
+	return g.Namespace != "" && g.Pod != "" && g.Container != "" && g.ID != "" &&
+		!seen[key] && !paths[g.Path] && !ids[g.ID] &&
+		strings.HasPrefix(g.Path, "/sys/fs/cgroup/") &&
+		filepath.Clean(g.Path) == g.Path
+}
+
+func validGroupBasics(g *group, req, lim int64, reqErr, limErr error) bool {
+	return reqErr == nil && limErr == nil && (g.Limit == nil || (lim > 0 && req <= lim)) &&
+		g.Weight != nil && g.Period != nil && *g.Period >= 1000 && *g.Period <= 1_000_000
+}
+
+func validGroupAccounting(g *group) bool {
+	return g.Usage != nil && g.Periods != nil && g.Throttled != nil
+}
+
+func validateGroupAllocation(g *group, req, lim int64) bool {
+	valid := *g.Weight == expectedWeight(req) && *g.Throttled <= *g.Periods
+	switch {
+	case g.Limit == nil:
+		valid = valid && g.Quota == nil
+	case lim <= 0 || lim > 1<<40:
+		valid = false
+	default:
+		quota := uint64(lim) * (*g.Period) / 1000
+		if quota < 1000 {
+			quota = 1000
+		}
+		valid = valid && g.Quota != nil && *g.Quota == quota
+	}
+	return valid
+}
+
 func groupGate(gs []group) result {
 	r := result{Scope: "offline supplied observations", Passed: true, Checks: []check{}}
 	if len(gs) == 0 || len(gs) > 10000 {
@@ -166,40 +199,39 @@ func groupGate(gs []group) result {
 		g := &gs[i]
 		name := g.Namespace + "/" + g.Pod + "/" + g.Container
 		key := name + "/" + g.ID
-		valid := g.Namespace != "" && g.Pod != "" && g.Container != "" && g.ID != "" && !seen[key] && !paths[g.Path] &&
-			!ids[g.ID] &&
-			strings.HasPrefix(g.Path, "/sys/fs/cgroup/") &&
-			filepath.Clean(g.Path) == g.Path
+		valid := validGroupIdentity(g, key, seen, paths, ids)
 		seen[key] = true
 		paths[g.Path] = true
 		ids[g.ID] = true
-		req, e1 := milliCPU(g.Request)
-		lim, e2 := milliCPU(g.Limit)
-		valid = valid && e1 == nil && e2 == nil && (g.Limit == nil || (lim > 0 && req <= lim)) && g.Weight != nil &&
-			g.Period != nil &&
-			*g.Period >= 1000 &&
-			*g.Period <= 1_000_000 &&
-			g.Usage != nil &&
-			g.Periods != nil &&
-			g.Throttled != nil
+		req, reqErr := milliCPU(g.Request)
+		lim, limErr := milliCPU(g.Limit)
+		valid = valid && validGroupBasics(g, req, lim, reqErr, limErr)
+		valid = valid && validGroupAccounting(g)
 		if valid {
-			valid = *g.Weight == expectedWeight(req) && *g.Throttled <= *g.Periods
-			switch {
-			case g.Limit == nil:
-				valid = valid && g.Quota == nil
-			case lim <= 0 || lim > 1<<40:
-				valid = false
-			default:
-				quota := uint64(lim) * (*g.Period) / 1000
-				if quota < 1000 {
-					quota = 1000
-				}
-				valid = valid && g.Quota != nil && *g.Quota == quota
-			}
+			valid = validateGroupAllocation(g, req, lim)
 		}
 		r.add(name, valid, "identity, CPU request weight, limit quota and cpu.stat")
 	}
 	return r
+}
+
+func evaluateObservation(kind string, raw []byte) (result, error) {
+	switch kind {
+	case "environment":
+		var e environment
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return result{}, err
+		}
+		return envGate(e), nil
+	case "cgroups":
+		var g []group
+		if err := json.Unmarshal(raw, &g); err != nil {
+			return result{}, err
+		}
+		return groupGate(g), nil
+	default:
+		return result{}, errors.New("invalid observation kind")
+	}
 }
 
 func run(args []string, out io.Writer) error {
@@ -217,22 +249,9 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var res result
-	switch *kind {
-	case "environment":
-		var e environment
-		if err := json.Unmarshal(raw, &e); err != nil {
-			return err
-		}
-		res = envGate(e)
-	case "cgroups":
-		var g []group
-		if err := json.Unmarshal(raw, &g); err != nil {
-			return err
-		}
-		res = groupGate(g)
-	default:
-		return errors.New("invalid observation kind")
+	res, err := evaluateObservation(*kind, raw)
+	if err != nil {
+		return err
 	}
 	if err := json.NewEncoder(out).Encode(res); err != nil {
 		return err

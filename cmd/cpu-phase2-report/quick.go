@@ -144,6 +144,29 @@ func parseCPUStat(raw string) (map[string]uint64, error) {
 	return out, nil
 }
 
+func writeQuickRow(b *strings.Builder, row *quickExperiment) error {
+	if err := writeQuickIdentity(b, row); err != nil {
+		return err
+	}
+	baseline, final, e := snapshots(
+		row.Baseline,
+		row.Final,
+		[]string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField},
+	)
+	if e != nil {
+		return e
+	}
+	if baseline == nil || final == nil {
+		fmt.Fprintln(b, "  Cgroup data: unavailable")
+		return nil
+	}
+	if err := writeCounterDeltas(b, row, baseline, final); err != nil {
+		return err
+	}
+	fmt.Fprintf(b, "  Samples: %d\n", len(row.Samples))
+	return nil
+}
+
 func quickReport(path string, out io.Writer) error {
 	raw, err := evidencefile.ReadJSON(path, 8<<20)
 	if err != nil {
@@ -160,26 +183,9 @@ func quickReport(path string, out io.Writer) error {
 	fmt.Fprintln(&b, "CPU LIMITS RESEARCH - PHASE 2 RESULTS (historical evidence)")
 	fmt.Fprintln(&b, "UNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established.")
 	for i := range rows {
-		row := &rows[i]
-		if err := writeQuickIdentity(&b, row); err != nil {
+		if err := writeQuickRow(&b, &rows[i]); err != nil {
 			return err
 		}
-		baseline, final, e := snapshots(
-			row.Baseline,
-			row.Final,
-			[]string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField},
-		)
-		if e != nil {
-			return e
-		}
-		if baseline == nil || final == nil {
-			fmt.Fprintln(&b, "  Cgroup data: unavailable")
-			continue
-		}
-		if err := writeCounterDeltas(&b, row, baseline, final); err != nil {
-			return err
-		}
-		fmt.Fprintf(&b, "  Samples: %d\n", len(row.Samples))
 	}
 	n, e := io.WriteString(out, b.String())
 	if e == nil && n != b.Len() {

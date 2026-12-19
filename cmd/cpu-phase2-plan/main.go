@@ -54,6 +54,40 @@ func (l *list) Set(v string) error {
 	return nil
 }
 
+func validWorkloadPod(p *core.Pod, name string) bool {
+	return p.APIVersion == "v1" && p.Kind == "Pod" && p.Name == name && p.Namespace == "cpu-limits-research" &&
+		len(p.Spec.Containers) == 1 &&
+		len(p.Spec.InitContainers) == 0 &&
+		len(p.Spec.EphemeralContainers) == 0 &&
+		p.Labels["workload-type"] != "" &&
+		p.Labels["qos-class"] != ""
+}
+
+func planManifest(root, name string) (workload, error) {
+	raw, err := evidencefile.ReadBeneath(root, name+".yaml", 1<<20)
+	if err != nil {
+		return workload{}, err
+	}
+	data, err := yaml.YAMLToJSONStrict(raw)
+	if err != nil {
+		return workload{}, err
+	}
+	var p core.Pod
+	if err := json.Unmarshal(data, &p); err != nil {
+		return workload{}, err
+	}
+	if !validWorkloadPod(&p, name) {
+		return workload{}, fmt.Errorf("invalid workload manifest %s", name)
+	}
+	w, err := validateWorkloadContainer(&p)
+	if err != nil {
+		return workload{}, err
+	}
+	sum := sha256.Sum256(raw)
+	w.ManifestSHA256 = hex.EncodeToString(sum[:])
+	return w, nil
+}
+
 func plan(root string, names []string) ([]workload, error) {
 	if len(names) == 0 {
 		names = append([]string(nil), availableWorkloads()...)
@@ -69,32 +103,10 @@ func plan(root string, names []string) ([]workload, error) {
 			return nil, fmt.Errorf("invalid or duplicate workload %q", name)
 		}
 		seen[name] = true
-		raw, err := evidencefile.ReadBeneath(root, name+".yaml", 1<<20)
+		w, err := planManifest(root, name)
 		if err != nil {
 			return nil, err
 		}
-		data, err := yaml.YAMLToJSONStrict(raw)
-		if err != nil {
-			return nil, err
-		}
-		var p core.Pod
-		if err := json.Unmarshal(data, &p); err != nil {
-			return nil, err
-		}
-		if p.APIVersion != "v1" || p.Kind != "Pod" || p.Name != name || p.Namespace != "cpu-limits-research" ||
-			len(p.Spec.Containers) != 1 ||
-			len(p.Spec.InitContainers) != 0 ||
-			len(p.Spec.EphemeralContainers) != 0 ||
-			p.Labels["workload-type"] == "" ||
-			p.Labels["qos-class"] == "" {
-			return nil, fmt.Errorf("invalid workload manifest %s", name)
-		}
-		w, wErr := validateWorkloadContainer(&p)
-		if wErr != nil {
-			return nil, wErr
-		}
-		sum := sha256.Sum256(raw)
-		w.ManifestSHA256 = hex.EncodeToString(sum[:])
 		out = append(out, w)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

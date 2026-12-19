@@ -27,32 +27,44 @@ func md(s string) string {
 		Replace(s)
 }
 
-func guide(dir string, out io.Writer) error {
+func readGuideEvidence(path string) (guideEvidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return guideEvidence{}, err
+	}
+	var row guideEvidence
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return guideEvidence{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if row.ID == "" || row.Workload == "" || row.QoS == "" || !validQualification(row.Qualification) {
+		return guideEvidence{}, errors.New("missing evidence identity")
+	}
+	return row, nil
+}
+
+func loadGuideRows(dir string) ([]guideEvidence, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var rows []guideEvidence
 	for _, p := range paths {
 		if filepath.Base(p) == summaryJsonFile {
 			continue
 		}
-		raw, e := evidencefile.ReadJSON(p, 8<<20)
-		if e != nil {
-			return e
-		}
-		var row guideEvidence
-		if e = json.Unmarshal(raw, &row); e != nil {
-			return fmt.Errorf("%s: %w", p, e)
-		}
-		if row.ID == "" || row.Workload == "" || row.QoS == "" || !validQualification(row.Qualification) {
-			return errors.New("missing evidence identity")
+		row, err := readGuideEvidence(p)
+		if err != nil {
+			return nil, err
 		}
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		return errors.New("no individual Phase 2 evidence")
+		return nil, errors.New("no individual Phase 2 evidence")
 	}
+	return rows, nil
+}
+
+func sortGuideRows(rows []guideEvidence) {
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
 		if a.Workload != b.Workload {
@@ -63,60 +75,94 @@ func guide(dir string, out io.Writer) error {
 		}
 		return a.ID < b.ID
 	})
+}
+
+func guideBaseColumns(r *guideEvidence) (duration, exit, rate string, err error) {
+	duration, exit, rate = statusUnavailable, statusUnavailable, statusUnavailable
+	if r.Duration != nil {
+		if *r.Duration <= 0 {
+			return "", "", "", errors.New("invalid duration")
+		}
+		duration = fmt.Sprintf("%.1f", *r.Duration)
+	}
+	if r.Exit != nil {
+		exit = strconv.Itoa(*r.Exit)
+	}
+	if m := stress.FindStringSubmatch(r.Logs); m != nil {
+		v, parseErr := strconv.ParseFloat(m[5], 64)
+		if parseErr != nil {
+			return "", "", "", parseErr
+		}
+		rate = fmt.Sprintf("%.2f", v)
+	}
+	return duration, exit, rate, nil
+}
+
+func guideCounterDeltas(id string, before, after map[string]uint64) (map[string]uint64, error) {
+	delta := map[string]uint64{}
+	for _, key := range []string{fieldNrPeriods, nrThrottledField, throttledUsecField} {
+		a, aok := before[key]
+		z, zok := after[key]
+		if !aok || !zok || z < a {
+			return nil, fmt.Errorf("%s: missing or reset %s", id, key)
+		}
+		delta[key] = z - a
+	}
+	if delta[nrThrottledField] > delta[fieldNrPeriods] {
+		return nil, errors.New("throttled periods exceed total")
+	}
+	return delta, nil
+}
+
+func guideCgroupColumns(r *guideEvidence) (periods, throttled string, err error) {
+	periods, throttled = statusUnavailable, statusUnavailable
+	baseline, final, err := snapshots(
+		r.BaselineCgroup,
+		r.FinalCgroup,
+		[]string{fieldNrPeriods, nrThrottledField, throttledUsecField},
+	)
+	if err != nil {
+		return "", "", err
+	}
+	if baseline == nil || final == nil {
+		return periods, throttled, nil
+	}
+	before, err := parseCPUStat(baseline.CPUStat)
+	if err != nil {
+		return "", "", err
+	}
+	after, err := parseCPUStat(final.CPUStat)
+	if err != nil {
+		return "", "", err
+	}
+	delta, err := guideCounterDeltas(r.ID, before, after)
+	if err != nil {
+		return "", "", err
+	}
+	periods = fmt.Sprintf("%d/%d", delta[nrThrottledField], delta[fieldNrPeriods])
+	throttled = fmt.Sprintf("%.3f", float64(delta[throttledUsecField])/1e6)
+	return periods, throttled, nil
+}
+
+func guide(dir string, out io.Writer) error {
+	rows, err := loadGuideRows(dir)
+	if err != nil {
+		return err
+	}
+	sortGuideRows(rows)
 	var b strings.Builder
 	b.WriteString(
 		"# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nUNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. This guide summarizes supplied experiment inputs. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n",
 	)
 	for i := range rows {
 		r := &rows[i]
-		duration, exit, rate, periods, throttled := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
-		if r.Duration != nil {
-			if *r.Duration <= 0 {
-				return errors.New("invalid duration")
-			}
-			duration = fmt.Sprintf("%.1f", *r.Duration)
+		duration, exit, rate, err := guideBaseColumns(r)
+		if err != nil {
+			return err
 		}
-		if r.Exit != nil {
-			exit = strconv.Itoa(*r.Exit)
-		}
-		if m := stress.FindStringSubmatch(r.Logs); m != nil {
-			v, e := strconv.ParseFloat(m[5], 64)
-			if e != nil {
-				return e
-			}
-			rate = fmt.Sprintf("%.2f", v)
-		}
-		baseline, final, e := snapshots(
-			r.BaselineCgroup,
-			r.FinalCgroup,
-			[]string{fieldNrPeriods, nrThrottledField, throttledUsecField},
-		)
-		if e != nil {
-			return e
-		}
-		if baseline != nil && final != nil {
-			before, e := parseCPUStat(baseline.CPUStat)
-			if e != nil {
-				return e
-			}
-			after, e := parseCPUStat(final.CPUStat)
-			if e != nil {
-				return e
-			}
-			delta := map[string]uint64{}
-			for _, key := range []string{fieldNrPeriods, nrThrottledField, throttledUsecField} {
-				a, aok := before[key]
-				z, zok := after[key]
-				if !aok || !zok || z < a {
-					return fmt.Errorf("%s: missing or reset %s", r.ID, key)
-				}
-				delta[key] = z - a
-			}
-			if delta[nrThrottledField] > delta[fieldNrPeriods] {
-				return errors.New("throttled periods exceed total")
-			}
-			periods = fmt.Sprintf("%d/%d", delta[nrThrottledField], delta[fieldNrPeriods])
-			throttled = fmt.Sprintf("%.3f", float64(delta[throttledUsecField])/1e6)
+		periods, throttled, err := guideCgroupColumns(r)
+		if err != nil {
+			return err
 		}
 		fmt.Fprintf(
 			&b,
