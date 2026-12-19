@@ -39,71 +39,109 @@ func Inspect(dir string) (Inspection, error) {
 		return Inspection{}, err
 	}
 	defer root.Close()
-	descPath := filepath.Join(dir, "descriptor.json")
-	d, err := evidence.ReadDescriptor(descPath)
+	return inspectRoot(dir, root)
+}
+
+func inspectRoot(dir string, root *os.Root) (Inspection, error) {
+	d, desc, fixture, err := readInspectionInputs(dir, root)
 	if err != nil {
 		return Inspection{}, err
 	}
-	if filepath.Clean(d.Directory) != dir || filepath.Clean(d.Fixture) != filepath.Join(dir, "fixture.json") {
-		return Inspection{}, errors.New("descriptor path mismatch")
-	}
-	desc, err := root.ReadFile("descriptor.json")
+	bindingHash, err := verifyInspectionBinding(root, &d, fixture)
 	if err != nil {
 		return Inspection{}, err
 	}
-	design, err := root.ReadFile("design.json")
-	if err != nil || evidence.Hash(design) != d.DesignHash {
-		return Inspection{}, errors.New("design digest mismatch")
-	}
-	fixture, err := root.ReadFile("fixture.json")
-	if err != nil || evidence.Hash(fixture) != d.FixtureHash {
-		return Inspection{}, errors.New("fixture digest mismatch")
-	}
-	sim, err := placement.PrepareSimulation(fixture)
+	a, err := readInspectionAttempt(root)
 	if err != nil {
 		return Inspection{}, err
 	}
-	expected := binding.Simulated(d.DesignHash, d.FixtureHash, sim.Workers)
-	bound, bindingHash, err := binding.Freeze(expected)
+	out, err := inspectAttemptIdentity(&d, bindingHash, &a)
 	if err != nil {
 		return Inspection{}, err
-	}
-	actual, err := root.ReadFile("binding.json")
-	if err != nil || !bytes.Equal(actual, bound) {
-		return Inspection{}, errors.New("binding mismatch")
-	}
-	raw, err := root.ReadFile("attempt.json")
-	if err != nil {
-		return Inspection{}, err
-	}
-	var a attempt.Attempt
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return Inspection{}, err
-	}
-	var extra any
-	if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Inspection{}, errors.New("trailing attempt data")
-	}
-	if err := attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil {
-		return Inspection{}, err
-	}
-	out, outErr := inspectAttemptIdentity(&d, bindingHash, &a)
-	if outErr != nil {
-		return Inspection{}, outErr
 	}
 	if a.State != statusComplete {
 		return out, nil
 	}
-	report, reportErr := readVerifiedReport(dir, root, d)
-	if reportErr != nil {
-		return Inspection{}, reportErr
+	report, err := readVerifiedReport(dir, root, d)
+	if err != nil {
+		return Inspection{}, err
 	}
 	if err := validateReport(report, evidence.Hash(desc)); err != nil {
 		return Inspection{}, err
 	}
 	return inspectCellManifests(root, d, fixture, out)
+}
+
+func readInspectionInputs(
+	dir string,
+	root *os.Root,
+) (descriptor evidence.Descriptor, desc, fixture []byte, err error) {
+	descPath := filepath.Join(dir, "descriptor.json")
+	d, err := evidence.ReadDescriptor(descPath)
+	if err != nil {
+		return evidence.Descriptor{}, nil, nil, err
+	}
+	if filepath.Clean(d.Directory) != dir || filepath.Clean(d.Fixture) != filepath.Join(dir, "fixture.json") {
+		return evidence.Descriptor{}, nil, nil, errors.New("descriptor path mismatch")
+	}
+	desc, err = root.ReadFile("descriptor.json")
+	if err != nil {
+		return evidence.Descriptor{}, nil, nil, err
+	}
+	if err := verifyRootFileDigest(root, "design.json", d.DesignHash, "design digest mismatch"); err != nil {
+		return evidence.Descriptor{}, nil, nil, err
+	}
+	fixture, err = root.ReadFile("fixture.json")
+	if err != nil || evidence.Hash(fixture) != d.FixtureHash {
+		return evidence.Descriptor{}, nil, nil, errors.New("fixture digest mismatch")
+	}
+	return d, desc, fixture, nil
+}
+
+func verifyRootFileDigest(root *os.Root, name, want, message string) error {
+	data, err := root.ReadFile(name)
+	if err != nil || evidence.Hash(data) != want {
+		return errors.New(message)
+	}
+	return nil
+}
+
+func verifyInspectionBinding(root *os.Root, d *evidence.Descriptor, fixture []byte) (string, error) {
+	sim, err := placement.PrepareSimulation(fixture)
+	if err != nil {
+		return "", err
+	}
+	expected := binding.Simulated(d.DesignHash, d.FixtureHash, sim.Workers)
+	bound, bindingHash, err := binding.Freeze(expected)
+	if err != nil {
+		return "", err
+	}
+	actual, err := root.ReadFile("binding.json")
+	if err != nil || !bytes.Equal(actual, bound) {
+		return "", errors.New("binding mismatch")
+	}
+	return bindingHash, nil
+}
+
+func readInspectionAttempt(root *os.Root) (attempt.Attempt, error) {
+	raw, err := root.ReadFile("attempt.json")
+	if err != nil {
+		return attempt.Attempt{}, err
+	}
+	var a attempt.Attempt
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return attempt.Attempt{}, err
+	}
+	var extra any
+	if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return attempt.Attempt{}, errors.New("trailing attempt data")
+	}
+	if err := attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil {
+		return attempt.Attempt{}, err
+	}
+	return a, nil
 }
 
 func inspectAttemptIdentity(d *evidence.Descriptor, bindingHash string, a *attempt.Attempt) (Inspection, error) {
