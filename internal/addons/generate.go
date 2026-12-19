@@ -54,6 +54,53 @@ type crs struct {
 	} `yaml:"spec"`
 }
 
+type addonWalker struct {
+	dir       string
+	input     *os.Root
+	recursive bool
+	keys      map[string]bool
+	entries   []entry
+}
+
+func (w *addonWalker) walk(path string, d fs.DirEntry, err error) error {
+	if err != nil {
+		return err
+	}
+	if path != w.dir && d.IsDir() {
+		if !w.recursive {
+			return filepath.SkipDir
+		}
+	}
+	if d.IsDir() {
+		return nil
+	}
+	if !d.Type().IsRegular() {
+		return fmt.Errorf("nonregular addon input %s", path)
+	}
+	if filepath.Ext(path) != ".yaml" {
+		return nil
+	}
+	return w.add(path)
+}
+
+func (w *addonWalker) add(path string) error {
+	relative, err := filepath.Rel(w.dir, path)
+	if err != nil {
+		return err
+	}
+	key := strings.ReplaceAll(filepath.ToSlash(relative), "/", "--")
+	if w.keys[key] {
+		return fmt.Errorf("duplicate canonical key %s", key)
+	}
+	w.keys[key] = true
+	data, err := w.input.ReadFile(relative)
+	if err != nil {
+		return err
+	}
+	w.entries = append(w.entries, entry{key: key, data: data, size: base64.StdEncoding.EncodedLen(len(data))})
+	return nil
+}
+
 func discover(root, addon string, recursive bool) ([]entry, error) {
 	dir := filepath.Join(root, addon)
 	input, err := os.OpenRoot(dir)
@@ -61,46 +108,14 @@ func discover(root, addon string, recursive bool) ([]entry, error) {
 		return nil, err
 	}
 	defer func() { _ = input.Close() }()
-	var entries []entry
-	keys := map[string]bool{}
-	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if path != dir && d.IsDir() && !recursive {
-			return filepath.SkipDir
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("nonregular addon input %s", path)
-		}
-		if filepath.Ext(path) != ".yaml" {
-			return nil
-		}
-		relative, e := filepath.Rel(dir, path)
-		if e != nil {
-			return e
-		}
-		key := strings.ReplaceAll(filepath.ToSlash(relative), "/", "--")
-		if keys[key] {
-			return fmt.Errorf("duplicate canonical key %s", key)
-		}
-		keys[key] = true
-		data, e := input.ReadFile(relative)
-		if e != nil {
-			return e
-		}
-		entries = append(entries, entry{key: key, data: data, size: base64.StdEncoding.EncodedLen(len(data))})
-		return nil
-	})
-	if err != nil {
+	walker := &addonWalker{dir: dir, input: input, recursive: recursive, keys: map[string]bool{}}
+	if err := filepath.WalkDir(dir, walker.walk); err != nil {
 		return nil, err
 	}
-	if len(entries) == 0 {
+	if len(walker.entries) == 0 {
 		return nil, fmt.Errorf("no YAML files under %s", dir)
 	}
+	entries := walker.entries
 	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
 	return entries, nil
 }
