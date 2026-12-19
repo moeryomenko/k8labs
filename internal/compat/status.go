@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -16,13 +18,20 @@ import (
 	"github.com/moeryomenko/k8labs/internal/config"
 )
 
+const (
+	statusStateAbsent             = "absent"
+	statusStateKindUp             = "kind-up"
+	statusStateWorkloadUp         = "workload-up"
+	statusStateWorkloadUnverified = "workload-unverified"
+)
+
 type statusFacts struct {
-	Kind       bool `json:"kind_present"`
-	API        bool `json:"api_reachable"`
-	CAPI       bool `json:"capi_ready"`
-	Workload   bool `json:"workload_applied"`
-	Ready      int  `json:"nodes_ready"`
-	Expected   int  `json:"nodes_expected"`
+	Kind       bool `json:"kind-present"`
+	API        bool `json:"api-reachable"`
+	CAPI       bool `json:"capi-ready"`
+	Workload   bool `json:"workload-applied"`
+	Ready      int  `json:"nodes-ready"`
+	Expected   int  `json:"nodes-expected"`
 	ReadyKnown bool `json:"nodes_ready_known"`
 }
 
@@ -163,12 +172,11 @@ func clusterStatusLive(
 func readKindClusterFacts(ctx context.Context, tool, managementName string) (statusFacts, error) {
 	listing, err := readKind(ctx, tool)
 	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			msg := fmt.Sprintf("failed to run %#q: No such file or directory (os error 2)", tool)
-			return statusFacts{}, fmt.Errorf("command error: %s\n  caused by: %s", msg, msg)
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return statusFacts{}, nil
 		}
 
-		return statusFacts{}, fmt.Errorf("kind inventory unavailable: %w", err)
+		return statusFacts{}, kindInventoryError(tool, err)
 	}
 
 	var facts statusFacts
@@ -180,6 +188,30 @@ func readKindClusterFacts(ctx context.Context, tool, managementName string) (sta
 	}
 
 	return facts, nil
+}
+
+func kindInventoryError(tool string, err error) error {
+	reason := ""
+
+	switch {
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
+		reason = "No such file or directory (os error 2)"
+	case errors.Is(err, fs.ErrPermission),
+		errors.Is(err, syscall.EACCES),
+		errors.Is(err, syscall.EPERM),
+		errors.Is(err, syscall.EISDIR):
+		reason = "Permission denied (os error 13)"
+	case errors.Is(err, syscall.ENOEXEC):
+		reason = "Exec format error (os error 8)"
+	}
+
+	if reason != "" {
+		msg := fmt.Sprintf("failed to run %#q: %s", tool, reason)
+
+		return fmt.Errorf("command error: %s\n  caused by: %s", msg, msg)
+	}
+
+	return fmt.Errorf("kind inventory unavailable: %w", err)
 }
 
 func inspectKindStatus(
@@ -251,7 +283,7 @@ func statusSnapshots(c config.Config, cwd, name string) (paths []string, current
 
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
-		return nil, nil, err
+		return nil, nil, errors.New(snapshotReadError(dir, err))
 	}
 
 	snapshots := []string{}
@@ -283,7 +315,7 @@ func readStatusCurrent(store, name, dir string, snapshots []string) (*string, er
 			return nil, nil
 		}
 
-		return nil, err
+		return nil, errors.New(snapshotReadError(link, err))
 	}
 
 	if info.Mode()&os.ModeSymlink == 0 {
@@ -292,19 +324,30 @@ func readStatusCurrent(store, name, dir string, snapshots []string) (*string, er
 
 	target, err := os.Readlink(link)
 	if err != nil {
-		return nil, err
+		return nil, errors.New(snapshotReadError(link, err))
 	}
 
-	var current *string
+	return statusCurrentTarget(link, dir, target, snapshots), nil
+}
 
-	id := filepath.Base(target)
+func statusCurrentTarget(link, dir, target string, snapshots []string) *string {
+	resolved := target
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(filepath.Dir(link), resolved)
+	}
+
+	resolved = filepath.Clean(resolved)
+	id := filepath.Base(resolved)
+
 	for _, v := range snapshots {
-		if v == id && filepath.Clean(filepath.Join(store, name, target)) == filepath.Join(dir, id) {
-			current = &id
+		if v == id && resolved == filepath.Join(dir, id) {
+			current := v
+
+			return &current
 		}
 	}
 
-	return current, nil
+	return nil
 }
 
 func renderClusterStatus(cmd *cobra.Command, report clusterStatusReport) error {
@@ -336,9 +379,9 @@ func encodeClusterStatusJSON(cmd *cobra.Command, report clusterStatusReport) err
 }
 
 func printClusterStatusText(cmd *cobra.Command, report clusterStatusReport) error {
-	nodeStatus := "readiness unknown"
-	if report.Facts.ReadyKnown {
-		nodeStatus = fmt.Sprintf("%d/%d Ready", report.Facts.Ready, report.Facts.Expected)
+	nodeStatus := fmt.Sprintf("%d/%d Ready", report.Facts.Ready, report.Facts.Expected)
+	if report.Facts.Workload && !report.Facts.ReadyKnown {
+		nodeStatus = "readiness unknown"
 	}
 
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "cluster %s: %s\n  context: %s\n  Kind cluster: %s\n  management apiserver: %s\n  CAPI controllers: %s\n  workload cluster: %s\n  workload nodes: %s\n", report.Cluster, report.State, report.Context, presence(report.Facts.Kind, "present", "absent"), presence(report.Facts.API, "reachable", "unreachable"), presence(report.Facts.CAPI, "ready", "not ready"), presence(report.Facts.Workload, "applied", "not applied"), nodeStatus); err != nil {
@@ -382,15 +425,15 @@ func printClusterSnapshots(cmd *cobra.Command, nodes *string, snapshots []string
 }
 
 func classifyClusterState(facts statusFacts) string {
-	state := "absent"
+	state := statusStateAbsent
 	if facts.Kind {
-		state = "kind-up"
+		state = statusStateKindUp
 	}
 
 	if facts.CAPI && facts.Workload {
-		state = "workload-unverified"
+		state = statusStateWorkloadUnverified
 		if facts.ReadyKnown {
-			state = "workload-up"
+			state = statusStateWorkloadUp
 		}
 	}
 

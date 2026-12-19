@@ -2,11 +2,13 @@ package compat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -26,8 +28,15 @@ import (
 	"github.com/moeryomenko/k8labs/internal/execx"
 )
 
+const statusRESTUnsupportedCredentials = "executable and auth-provider credentials are not allowed"
+
 func readKind(ctx context.Context, tool string) ([]byte, error) {
 	p, err := exec.LookPath(tool)
+	if err != nil {
+		return nil, err
+	}
+
+	p, err = filepath.Abs(p)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +61,7 @@ func readKind(ctx context.Context, tool string) ([]byte, error) {
 }
 
 func explicitREST(path, contextName string) (*rest.Config, error) {
-	cfg, err := clientcmd.LoadFromFile(path)
+	cfg, err := loadExplicitKubeconfig(path)
 	if err != nil {
 		return nil, err
 	}
@@ -86,10 +95,27 @@ func explicitREST(path, contextName string) (*rest.Config, error) {
 	return rc, nil
 }
 
+func loadExplicitKubeconfig(path string) (*clientcmdapi.Config, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read kubeconfig %s: %w", path, err)
+	}
+
+	if info.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("kubeconfig must not be a symlink")
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("kubeconfig must be a regular file")
+	}
+
+	return clientcmd.LoadFromFile(path)
+}
+
 func validateRESTAuthInfos(cfg *clientcmdapi.Config) error {
 	for _, auth := range cfg.AuthInfos {
 		if auth.Exec != nil || auth.AuthProvider != nil {
-			return fmt.Errorf("executable and auth-provider credentials are not allowed")
+			return errors.New(statusRESTUnsupportedCredentials)
 		}
 	}
 
@@ -139,10 +165,15 @@ func readPlanes(
 
 	facts.Kind = true
 
-	clients, ctx, cancel, err := openManagementPlane(ctx, mgmt, contextName)
+	clients, ctx, cancel, reachable, err := openManagementPlane(ctx, mgmt, contextName)
 	if err != nil {
 		return facts, err
 	}
+
+	if !reachable {
+		return facts, nil
+	}
+
 	defer cancel()
 
 	facts.API = true
@@ -170,9 +201,9 @@ func readPlanes(
 		return facts, err
 	}
 
-	ready, known := verifyMachineNodes(ctx, clients.dyn, clusterResource, work, cluster, namespace, name, expected)
-	if !known {
-		return facts, nil
+	ready, known, err := verifyMachineNodes(ctx, clients.dyn, clusterResource, work, cluster, namespace, name, expected)
+	if err != nil || !known {
+		return facts, err
 	}
 
 	facts.Ready, facts.ReadyKnown = ready, true
@@ -189,24 +220,29 @@ type planeClients struct {
 func openManagementPlane(
 	ctx context.Context,
 	mgmt, contextName string,
-) (planeClients, context.Context, context.CancelFunc, error) {
+) (planeClients, context.Context, context.CancelFunc, bool, error) {
 	cfg, err := explicitREST(mgmt, contextName)
 	if err != nil {
-		return planeClients{}, nil, nil, err
+		return planeClients{}, nil, nil, false, err
 	}
 
 	clients, err := newPlaneClients(cfg)
 	if err != nil {
-		return planeClients{}, nil, nil, err
+		return planeClients{}, nil, nil, false, err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	if _, err = clients.client.Discovery().ServerVersion(); err != nil {
 		cancel()
-		return planeClients{}, nil, nil, fmt.Errorf("management API unavailable: %w", err)
+
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return planeClients{}, nil, nil, false, ctx.Err()
+		}
+
+		return planeClients{}, nil, nil, false, nil
 	}
 
-	return clients, ctx, cancel, nil
+	return clients, timeoutCtx, cancel, true, nil
 }
 
 func newPlaneClients(cfg *rest.Config) (planeClients, error) {
@@ -415,7 +451,7 @@ func verifyMachineNodes(
 	cluster *unstructured.Unstructured,
 	namespace, name string,
 	expected int,
-) (int, bool) {
+) (readyCount int, knownResult bool, errResult error) {
 	machineResource := dyn.Resource(schema.GroupVersionResource{
 		Group: "cluster.x-k8s.io", Version: "v1beta2", Resource: "machines",
 	}).Namespace(namespace)
@@ -423,28 +459,41 @@ func verifyMachineNodes(
 
 	machines, err := machineResource.List(ctx, selector)
 	if err != nil {
-		return 0, false
+		return 0, false, machineListError(err)
 	}
 
-	ready, known := matchingNodes(ctx, work, machines.Items, name, expected)
-	if !known {
-		return 0, false
+	ready, known, err := matchingNodesChecked(ctx, work, machines.Items, name, expected)
+	if err != nil || !known {
+		return 0, false, err
 	}
 
 	again, err := machineResource.List(ctx, selector)
-	if err != nil || len(again.Items) != len(machines.Items) {
-		return 0, false
+	if err != nil {
+		return 0, false, machineListError(err)
+	}
+
+	if len(again.Items) != len(machines.Items) {
+		return 0, false, nil
 	}
 
 	if !machinesFresh(machines.Items, again.Items) {
-		return 0, false
+		return 0, false, nil
 	}
 
-	if !clusterStillCurrent(ctx, clusterResource, cluster, name) {
-		return 0, false
+	current, err := clusterStillCurrent(ctx, clusterResource, cluster, name)
+	if err != nil || !current {
+		return 0, false, err
 	}
 
-	return ready, true
+	return ready, true, nil
+}
+
+func machineListError(err error) error {
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+
+	return fmt.Errorf("list workload machines: %w", err)
 }
 
 func machinesFresh(initial, again []unstructured.Unstructured) bool {
@@ -473,15 +522,23 @@ func clusterStillCurrent(
 	clusterResource dynamic.ResourceInterface,
 	cluster *unstructured.Unstructured,
 	name string,
-) bool {
+) (bool, error) {
 	current, err := clusterResource.Get(ctx, name, metav1.GetOptions{})
-	if err != nil || current.GetUID() != cluster.GetUID() ||
-		current.GetResourceVersion() != cluster.GetResourceVersion() ||
-		current.GetDeletionTimestamp() != nil {
-		return false
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, fmt.Errorf("re-read workload cluster %s: %w", name, err)
 	}
 
-	return true
+	if current.GetUID() != cluster.GetUID() ||
+		current.GetResourceVersion() != cluster.GetResourceVersion() ||
+		current.GetDeletionTimestamp() != nil {
+		return false, nil
+	}
+
+	return true, nil
 }
 
 func endpointMatches(cluster *unstructured.Unstructured, server string) bool {
@@ -527,8 +584,20 @@ func matchingNodes(
 	cluster string,
 	expected int,
 ) (int, bool) {
+	ready, known, _ := matchingNodesChecked(ctx, client, machines, cluster, expected)
+
+	return ready, known
+}
+
+func matchingNodesChecked(
+	ctx context.Context,
+	client kubernetes.Interface,
+	machines []unstructured.Unstructured,
+	cluster string,
+	expected int,
+) (readyCount int, knownResult bool, errResult error) {
 	if expected <= 0 || len(machines) != expected {
-		return 0, false
+		return 0, false, nil
 	}
 
 	state := &nodeMatchState{
@@ -544,9 +613,9 @@ func matchingNodes(
 
 	state.now = time.Now()
 	for _, m := range machines {
-		n, obs, ok := state.matchMachine(ctx, m)
-		if !ok {
-			return 0, false
+		n, obs, ok, err := state.matchMachine(ctx, m)
+		if err != nil || !ok {
+			return 0, false, err
 		}
 
 		ready += n
@@ -557,36 +626,45 @@ func matchingNodes(
 	}
 
 	if controlPlanes != 1 {
-		return 0, false
+		return 0, false, nil
 	}
 
-	return ready, true
+	return ready, true, nil
 }
 
 func (s *nodeMatchState) matchMachine(
 	ctx context.Context,
 	m unstructured.Unstructured,
-) (int, machineObservation, bool) {
+) (readyCount int, observed machineObservation, okResult bool, errResult error) {
 	obs, ok := observeMachine(m, s.cluster, s.providers, s.names, s.machineUIDs)
 	if !ok {
-		return 0, machineObservation{}, false
+		return 0, machineObservation{}, false, nil
 	}
 
 	node, err := s.client.CoreV1().Nodes().Get(ctx, obs.nodeName, metav1.GetOptions{})
-	if err != nil || !s.acceptNode(node, obs) {
-		return 0, machineObservation{}, false
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return 0, machineObservation{}, false, nil
+		}
+
+		return 0, machineObservation{}, false, fmt.Errorf("read workload node %s: %w", obs.nodeName, err)
+	}
+
+	if !s.acceptNode(node, obs) {
+		return 0, machineObservation{}, false, nil
 	}
 
 	ready, ok := nodeReadyCount(node, s.now)
 	if !ok {
-		return 0, machineObservation{}, false
+		return 0, machineObservation{}, false, nil
 	}
 
-	if !nodeStillCurrent(ctx, s.client, obs.nodeName, node) {
-		return 0, machineObservation{}, false
+	current, err := nodeStillCurrent(ctx, s.client, obs.nodeName, node)
+	if err != nil || !current {
+		return 0, machineObservation{}, false, err
 	}
 
-	return ready, obs, true
+	return ready, obs, true, nil
 }
 
 func observeMachine(
@@ -740,12 +818,20 @@ func nodeStillCurrent(
 	client kubernetes.Interface,
 	nodeName string,
 	node *corev1.Node,
-) bool {
+) (bool, error) {
 	current, err := client.CoreV1().Nodes().Get(ctx, nodeName, metav1.GetOptions{})
-	if err != nil || current.UID != node.UID || current.ResourceVersion != node.ResourceVersion ||
-		current.DeletionTimestamp != nil {
-		return false
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, fmt.Errorf("re-read workload node %s: %w", nodeName, err)
 	}
 
-	return true
+	if current.UID != node.UID || current.ResourceVersion != node.ResourceVersion ||
+		current.DeletionTimestamp != nil {
+		return false, nil
+	}
+
+	return true, nil
 }
