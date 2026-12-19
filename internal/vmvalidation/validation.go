@@ -167,29 +167,16 @@ func verifyPinnedInput(ctx context.Context, path, expected string, f *os.File, i
 // A zero process exit alone never constitutes boot evidence.
 func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessResult, cleanupResult error) {
 	var zero ProcessResult
-	if err := validateQualificationInputs(ctx, in, run); err != nil {
+	if err := validateQualifiedEnvironment(ctx, in, run); err != nil {
 		return zero, err
-	}
-	resolved, err := filepath.EvalSymlinks(in.TempRoot)
-	if err != nil || resolved != in.TempRoot {
-		return zero, errors.New("temporary root contains a link")
-	}
-	tmp, err := filepath.EvalSymlinks(os.TempDir())
-	if err != nil {
-		return zero, err
-	}
-	rel, err := filepath.Rel(tmp, resolved)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return zero, errors.New("temporary root outside system temp")
 	}
 	binary, err := openInput(ctx, in.Binary, in.BinarySHA256)
 	if err != nil {
 		return zero, err
 	}
 	defer func() { cleanupResult = errors.Join(cleanupResult, binary.Close()) }()
-	binaryInfo, err := binary.Stat()
-	if err != nil || binaryInfo.Mode().Perm()&0o111 == 0 {
-		return zero, errors.New("pinned binary is not executable")
+	if err := validateExecutableBinary(binary); err != nil {
+		return zero, err
 	}
 	firmware, err := openInput(ctx, in.Firmware, in.FirmwareSHA256)
 	if err != nil {
@@ -201,18 +188,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 		return zero, err
 	}
 	defer func() { cleanupResult = errors.Join(cleanupResult, raw.Close()) }()
-	info, err := raw.Stat()
-	if err != nil || info.Size() == 0 || info.Size()%512 != 0 {
-		return zero, errors.New("invalid raw disk geometry")
-	}
-	var magic [4]byte
-	if _, err = io.ReadFull(raw, magic[:]); err != nil {
-		return zero, err
-	}
-	if string(magic[:]) == "QFI\xfb" {
-		return zero, errors.New("QCOW2 is not a Cloud Hypervisor raw disk")
-	}
-	if _, err = raw.Seek(0, io.SeekStart); err != nil {
+	if err := validateRawDisk(raw); err != nil {
 		return zero, err
 	}
 	workspace, err := os.MkdirTemp(in.TempRoot, "vm-validation-")
@@ -220,27 +196,103 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 		return zero, err
 	}
 	defer func() { cleanupResult = errors.Join(cleanupResult, os.RemoveAll(workspace)) }()
-	copyInput := func(source *os.File, name, expected string, mode os.FileMode) (string, error) {
-		return stageQualifiedInput(ctx, workspace, source, name, expected, mode)
-	}
-	binaryCopy, err := copyInput(binary, "cloud-hypervisor", in.BinarySHA256, 0o700)
+	binaryCopy, firmwareCopy, disk, err := stageQualificationInputs(ctx, workspace, binary, firmware, raw, in)
 	if err != nil {
 		return zero, err
 	}
-	firmwareCopy, err := copyInput(firmware, "firmware.fd", in.FirmwareSHA256, 0o600)
-	if err != nil {
-		return zero, err
+	return finishQualifiedRun(ctx, in, run, workspace, binaryCopy, firmwareCopy, disk)
+}
+
+func validateQualifiedEnvironment(ctx context.Context, in Inputs, run Runner) error {
+	if err := validateQualificationInputs(ctx, in, run); err != nil {
+		return err
 	}
-	disk, err := copyInput(raw, "disk.raw", in.RawSHA256, 0o600)
-	if err != nil {
-		return zero, err
+	resolved, err := filepath.EvalSymlinks(in.TempRoot)
+	if err != nil || resolved != in.TempRoot {
+		return errors.New("temporary root contains a link")
 	}
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(tmp, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return errors.New("temporary root outside system temp")
+	}
+	return nil
+}
+
+func validateExecutableBinary(binary *os.File) error {
+	binaryInfo, err := binary.Stat()
+	if err != nil || binaryInfo.Mode().Perm()&0o111 == 0 {
+		return errors.New("pinned binary is not executable")
+	}
+	return nil
+}
+
+func validateRawDisk(raw *os.File) error {
+	info, err := raw.Stat()
+	if err != nil || info.Size() == 0 || info.Size()%512 != 0 {
+		return errors.New("invalid raw disk geometry")
+	}
+	var magic [4]byte
+	if _, err = io.ReadFull(raw, magic[:]); err != nil {
+		return err
+	}
+	if string(magic[:]) == "QFI\xfb" {
+		return errors.New("QCOW2 is not a Cloud Hypervisor raw disk")
+	}
+	_, err = raw.Seek(0, io.SeekStart)
+	return err
+}
+
+func stageQualificationInputs(
+	ctx context.Context,
+	workspace string,
+	binary, firmware, raw *os.File,
+	in Inputs,
+) (binaryCopy, firmwareCopy, disk string, err error) {
+	binaryCopy, err = stageQualifiedInput(ctx, workspace, binary, "cloud-hypervisor", in.BinarySHA256, 0o700)
+	if err != nil {
+		return "", "", "", err
+	}
+	firmwareCopy, err = stageQualifiedInput(ctx, workspace, firmware, "firmware.fd", in.FirmwareSHA256, 0o600)
+	if err != nil {
+		return "", "", "", err
+	}
+	disk, err = stageQualifiedInput(ctx, workspace, raw, "disk.raw", in.RawSHA256, 0o600)
+	if err != nil {
+		return "", "", "", err
+	}
+	return binaryCopy, firmwareCopy, disk, nil
+}
+
+func finishQualifiedRun(
+	ctx context.Context,
+	in Inputs,
+	run Runner,
+	workspace, binaryCopy, firmwareCopy, disk string,
+) (ProcessResult, error) {
 	if err := in.Fence.Check(ctx); err != nil {
-		return zero, err
+		return ProcessResult{}, err
 	}
+	request, token, err := buildQualificationRequest(workspace, binaryCopy, firmwareCopy, disk)
+	if err != nil {
+		return ProcessResult{}, err
+	}
+	bounded, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	result, err := run(bounded, request)
+	if err != nil {
+		return result, err
+	}
+	return validateQualifiedResult(token, bounded, result)
+}
+
+func buildQualificationRequest(workspace, binaryCopy, firmwareCopy, disk string) (Request, string, error) {
 	var nonce [16]byte
-	if _, err = rand.Read(nonce[:]); err != nil {
-		return zero, err
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return Request{}, "", err
 	}
 	token := hex.EncodeToString(nonce[:])
 	request := Request{
@@ -260,13 +312,7 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 			"path=" + disk + ",image_type=raw",
 		},
 	}
-	bounded, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	result, err := run(bounded, request)
-	if err != nil {
-		return result, err
-	}
-	return validateQualifiedResult(token, bounded, result)
+	return request, token, nil
 }
 
 func stageQualifiedInput(
