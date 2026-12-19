@@ -44,14 +44,12 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		return nil, err
 	}
 	defer func() { result = errors.Join(result, root.Close()) }()
-	for _, n := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots")} {
-		st, e := root.Lstat(n)
-		if e != nil {
-			return nil, e
-		}
-		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("invalid snapshot directory")
-		}
+	return planRetentionAtRoot(ctx, p, root)
+}
+
+func planRetentionAtRoot(ctx context.Context, p RetentionRequest, root *os.Root) (planned []string, result error) {
+	if err := validateRetentionDirectories(p, root); err != nil {
+		return nil, err
 	}
 	release, err := ownership.Acquire(
 		ctx,
@@ -65,16 +63,54 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		return nil, err
 	}
 	defer release()
-	actual, err := p.ObserveOwner(ctx)
+	if err := verifyRetentionOwnerAndFence(ctx, p); err != nil {
+		return nil, err
+	}
+	pinned, err := observeRetentionPinned(ctx, p)
 	if err != nil {
 		return nil, err
 	}
+	current, err := readRetentionCurrent(root, p.Cluster)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := root.OpenRoot(filepath.Join(p.Cluster, "snapshots"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { result = errors.Join(result, dir.Close()) }()
+	snapshots, err := scanRetentionSnapshots(p, dir, pinned, current)
+	if err != nil {
+		return nil, err
+	}
+	return validateRetentionReferences(p, pinned, current, snapshots)
+}
+
+func validateRetentionDirectories(p RetentionRequest, root *os.Root) error {
+	for _, n := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots")} {
+		st, err := root.Lstat(n)
+		if err != nil {
+			return err
+		}
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("invalid snapshot directory")
+		}
+	}
+	return nil
+}
+
+func verifyRetentionOwnerAndFence(ctx context.Context, p RetentionRequest) error {
+	actual, err := p.ObserveOwner(ctx)
+	if err != nil {
+		return err
+	}
 	if err := p.Owner.Match(actual); err != nil {
-		return nil, err
+		return err
 	}
-	if err := p.Fence(ctx); err != nil {
-		return nil, err
-	}
+	return p.Fence(ctx)
+}
+
+func observeRetentionPinned(ctx context.Context, p RetentionRequest) (map[string]bool, error) {
 	pins, err := p.ObservePinned(ctx)
 	if err != nil {
 		return nil, err
@@ -83,28 +119,55 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 	for _, id := range pins {
 		pinned[id] = true
 	}
-	current := ""
-	name := filepath.Join(p.Cluster, "current")
-	if st, e := root.Lstat(name); e == nil {
-		if st.Mode()&os.ModeSymlink == 0 {
-			return nil, fmt.Errorf("current is not a symlink")
-		}
-		target, e := root.Readlink(name)
-		if e != nil {
-			return nil, e
-		}
-		if e := validCurrentTarget(target); e != nil {
-			return nil, e
-		}
-		current = filepath.Base(target)
-	} else if !os.IsNotExist(e) {
-		return nil, e
+	return pinned, nil
+}
+
+func readRetentionCurrent(root *os.Root, cluster string) (string, error) {
+	name := filepath.Join(cluster, "current")
+	st, err := root.Lstat(name)
+	if os.IsNotExist(err) {
+		return "", nil
 	}
-	dir, err := root.OpenRoot(filepath.Join(p.Cluster, "snapshots"))
+	if err != nil {
+		return "", err
+	}
+	if st.Mode()&os.ModeSymlink == 0 {
+		return "", fmt.Errorf("current is not a symlink")
+	}
+	target, err := root.Readlink(name)
+	if err != nil {
+		return "", err
+	}
+	if err := validCurrentTarget(target); err != nil {
+		return "", err
+	}
+	return filepath.Base(target), nil
+}
+
+func scanRetentionSnapshots(
+	p RetentionRequest,
+	dir *os.Root,
+	pinned map[string]bool,
+	current string,
+) ([]lab.Snapshot, error) {
+	entries, err := readRetentionEntries(dir)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { result = errors.Join(result, dir.Close()) }()
+	var snapshots []lab.Snapshot
+	for _, entry := range entries {
+		id := entry.Name()
+		item, err := readRetentionSnapshot(p, dir, id, pinned, current)
+		if err != nil {
+			return nil, err
+		}
+		snapshots = append(snapshots, item)
+		delete(pinned, id)
+	}
+	return snapshots, nil
+}
+
+func readRetentionEntries(dir *os.Root) ([]os.DirEntry, error) {
 	f, err := dir.Open(".")
 	if err != nil {
 		return nil, err
@@ -114,76 +177,115 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 	if err != nil {
 		return nil, err
 	}
-	var snapshots []lab.Snapshot
-	for _, entry := range entries {
-		id := entry.Name()
-		if _, e := time.Parse("2006-01-02T15-04-05Z", id); e != nil {
-			return nil, fmt.Errorf("unknown snapshot entry %s", id)
-		}
-		st, e := dir.Lstat(id)
-		if e != nil {
-			return nil, e
-		}
-		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("snapshot is not a real directory")
-		}
-		snap, e := dir.OpenRoot(id)
-		if e != nil {
-			return nil, e
-		}
-		file, e := snap.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-		if e != nil {
-			return nil, errors.Join(e, snap.Close())
-		}
-		info, e := file.Stat()
-		if e != nil || !info.Mode().IsRegular() {
-			return nil, errors.Join(fmt.Errorf("invalid metadata file"), e, file.Close(), snap.Close())
-		}
-		raw, e := io.ReadAll(io.LimitReader(file, (4<<20)+1))
-		e = errors.Join(e, file.Close())
-		if e != nil || len(raw) > 4<<20 {
-			return nil, errors.Join(fmt.Errorf("invalid metadata size"), e, snap.Close())
-		}
-		var metadata Metadata
-		if e = decode(raw, &metadata); e != nil {
-			return nil, errors.Join(e, snap.Close())
-		}
-		if metadata.SchemaVersion != 2 || metadata.ID != id || metadata.Cluster != p.Cluster ||
-			metadata.Status != statusComplete {
-			return nil, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
-		}
-		if e = validateNested(metadata); e != nil {
-			return nil, errors.Join(e, snap.Close())
-		}
-		if e = verifyRoot(snap, metadata); e != nil {
-			return nil, errors.Join(e, snap.Close())
-		}
-		if e = checkPublishedFiles(snap, metadata); e != nil {
-			return nil, errors.Join(e, snap.Close())
-		}
-		journalFile, e := snap.OpenFile(metadata.Paths.Journal, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-		if e != nil {
-			return nil, errors.Join(e, snap.Close())
-		}
-		journalData, e := io.ReadAll(io.LimitReader(journalFile, (4<<20)+1))
-		e = errors.Join(e, journalFile.Close())
-		if e != nil || len(journalData) > 4<<20 {
-			return nil, errors.Join(fmt.Errorf("invalid snapshot journal"), e, snap.Close())
-		}
-		var journal Journal
-		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id ||
-			journal.Cluster != p.Cluster ||
-			journal.Phase != statusComplete {
-			return nil, errors.Join(fmt.Errorf("snapshot journal incomplete"), e, snap.Close())
-		}
-		item, itemErr := readSnapshotDependencies(pinned, current, id, snap, &metadata)
-		if itemErr != nil {
-			return nil, itemErr
-		}
-		snapshots = append(snapshots, item)
-		delete(pinned, id)
+	return entries, nil
+}
+
+func readRetentionSnapshot(
+	p RetentionRequest,
+	dir *os.Root,
+	id string,
+	pinned map[string]bool,
+	current string,
+) (lab.Snapshot, error) {
+	if _, err := time.Parse("2006-01-02T15-04-05Z", id); err != nil {
+		return lab.Snapshot{}, fmt.Errorf("unknown snapshot entry %s", id)
 	}
-	return validateRetentionReferences(p, pinned, current, snapshots)
+	st, err := dir.Lstat(id)
+	if err != nil {
+		return lab.Snapshot{}, err
+	}
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return lab.Snapshot{}, fmt.Errorf("snapshot is not a real directory")
+	}
+	snap, err := dir.OpenRoot(id)
+	if err != nil {
+		return lab.Snapshot{}, err
+	}
+	metadata, err := readRetentionSnapshotMetadata(p, snap, id)
+	if err != nil {
+		return lab.Snapshot{}, err
+	}
+	if _, err := readRetentionSnapshotJournal(p, snap, id, metadata); err != nil {
+		return lab.Snapshot{}, err
+	}
+	return readSnapshotDependencies(pinned, current, id, snap, &metadata)
+}
+
+func readRetentionSnapshotMetadata(p RetentionRequest, snap *os.Root, id string) (Metadata, error) {
+	raw, err := readRetentionMetadataDocument(snap)
+	if err != nil {
+		return Metadata{}, err
+	}
+	var metadata Metadata
+	if err = decode(raw, &metadata); err != nil {
+		return Metadata{}, errors.Join(err, snap.Close())
+	}
+	if !validRetentionMetadata(p, id, metadata) {
+		return Metadata{}, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
+	}
+	if err = validateNested(metadata); err != nil {
+		return Metadata{}, errors.Join(err, snap.Close())
+	}
+	if err = verifyRoot(snap, metadata); err != nil {
+		return Metadata{}, errors.Join(err, snap.Close())
+	}
+	if err = checkPublishedFiles(snap, metadata); err != nil {
+		return Metadata{}, errors.Join(err, snap.Close())
+	}
+	return metadata, nil
+}
+
+func readRetentionMetadataDocument(snap *os.Root) ([]byte, error) {
+	file, err := snap.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errors.Join(err, snap.Close())
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errors.Join(fmt.Errorf("invalid metadata file"), err, file.Close(), snap.Close())
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, (4<<20)+1))
+	err = errors.Join(err, file.Close())
+	if err != nil || len(raw) > 4<<20 {
+		return nil, errors.Join(fmt.Errorf("invalid metadata size"), err, snap.Close())
+	}
+	return raw, nil
+}
+
+func validRetentionMetadata(p RetentionRequest, id string, metadata Metadata) bool {
+	return metadata.SchemaVersion == 2 && metadata.ID == id && metadata.Cluster == p.Cluster &&
+		metadata.Status == statusComplete
+}
+
+func readRetentionSnapshotJournal(
+	p RetentionRequest,
+	snap *os.Root,
+	id string,
+	metadata Metadata,
+) (Journal, error) {
+	journalFile, err := snap.OpenFile(
+		metadata.Paths.Journal,
+		os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK,
+		0,
+	)
+	if err != nil {
+		return Journal{}, errors.Join(err, snap.Close())
+	}
+	journalData, err := io.ReadAll(io.LimitReader(journalFile, (4<<20)+1))
+	err = errors.Join(err, journalFile.Close())
+	if err != nil || len(journalData) > 4<<20 {
+		return Journal{}, errors.Join(fmt.Errorf("invalid snapshot journal"), err, snap.Close())
+	}
+	var journal Journal
+	if err = decode(journalData, &journal); err != nil || !validRetentionJournal(p, id, journal) {
+		return Journal{}, errors.Join(fmt.Errorf("snapshot journal incomplete"), err, snap.Close())
+	}
+	return journal, nil
+}
+
+func validRetentionJournal(p RetentionRequest, id string, journal Journal) bool {
+	return journal.SchemaVersion == 1 && journal.Snapshot == id && journal.Cluster == p.Cluster &&
+		journal.Phase == statusComplete
 }
 
 func validateRetentionScope(ctx context.Context, p RetentionRequest) error {

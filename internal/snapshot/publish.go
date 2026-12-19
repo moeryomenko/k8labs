@@ -45,32 +45,16 @@ func PublishStaged(ctx context.Context, p PublicationRequest) error {
 }
 
 func publishStaged(ctx context.Context, p PublicationRequest, fault func(string) error) (result error) {
-	if err := validatePublicationRequest(ctx, &p); err != nil {
+	if err := validatePublication(ctx, &p); err != nil {
 		return err
-	}
-	if err := validatePublicationIdentity(&p); err != nil {
-		return err
-	}
-	resolved, err := filepath.EvalSymlinks(p.Store)
-	if err != nil {
-		return err
-	}
-	if resolved != filepath.Clean(p.Store) {
-		return fmt.Errorf("snapshot store contains symlink")
 	}
 	root, err := os.OpenRoot(p.Store)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, root.Close()) }()
-	for _, name := range []string{p.Cluster, filepath.Join(p.Cluster, "staging"), filepath.Join(p.Cluster, "snapshots")} {
-		info, err := root.Lstat(name)
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("snapshot path is not a real directory: %s", name)
-		}
+	if err := validatePublicationDirectories(&p, root); err != nil {
+		return err
 	}
 	stage, err := root.OpenRoot(filepath.Join(p.Cluster, "staging"))
 	if err != nil {
@@ -90,6 +74,49 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		_, _, _, err = inspect(ctx)
 		return err
 	}
+	if err := publishStagedLeased(ctx, &p, fault, stage, dest, inspect); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validatePublication(ctx context.Context, p *PublicationRequest) error {
+	if err := validatePublicationRequest(ctx, p); err != nil {
+		return err
+	}
+	if err := validatePublicationIdentity(p); err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(p.Store)
+	if err != nil {
+		return err
+	}
+	if resolved != filepath.Clean(p.Store) {
+		return fmt.Errorf("snapshot store contains symlink")
+	}
+	return nil
+}
+
+func validatePublicationDirectories(p *PublicationRequest, root *os.Root) error {
+	for _, name := range []string{p.Cluster, filepath.Join(p.Cluster, "staging"), filepath.Join(p.Cluster, "snapshots")} {
+		info, err := root.Lstat(name)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("snapshot path is not a real directory: %s", name)
+		}
+	}
+	return nil
+}
+
+func publishStagedLeased(
+	ctx context.Context,
+	p *PublicationRequest,
+	fault func(string) error,
+	stage, dest *os.Root,
+	inspect func(context.Context) (ownership.Identity, bool, json.RawMessage, error),
+) error {
 	release, err := ownership.Acquire(
 		ctx,
 		p.LeaseDir,
@@ -102,6 +129,23 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		return err
 	}
 	defer release()
+	if err := verifyPublicationOwner(ctx, p); err != nil {
+		return err
+	}
+	known, err := publicationIntentKnown(p)
+	if err != nil {
+		return err
+	}
+	if !known {
+		if err := checkUnpublishedDestination(p, dest); err != nil {
+			return err
+		}
+	}
+	effect := makePublicationEffect(p, fault, stage, dest, inspect)
+	return stepPublication(ctx, effect)
+}
+
+func verifyPublicationOwner(ctx context.Context, p *PublicationRequest) error {
 	owner, err := p.ObserveOwner(ctx)
 	if err != nil {
 		return err
@@ -109,31 +153,35 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 	if err := p.Owner.Match(owner); err != nil {
 		return err
 	}
-	if err := p.Fence(ctx); err != nil {
-		return err
-	}
+	return p.Fence(ctx)
+}
+
+func publicationIntentKnown(p *PublicationRequest) (bool, error) {
 	records, dirty, err := (ownership.Store{Path: p.JournalPath}).Read()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if dirty {
-		return fmt.Errorf("publication journal is dirty")
+		return false, fmt.Errorf("publication journal is dirty")
 	}
-	known := false
 	for i := range records {
-		record := &records[i]
-		if record.Key == p.OperationKey {
-			known = true
+		if records[i].Key == p.OperationKey {
+			return true, nil
 		}
 	}
-	if !known {
-		if _, err = dest.Lstat(p.ID); err == nil {
-			return fmt.Errorf("published snapshot already exists without matching intent")
-		} else if !os.IsNotExist(err) {
-			return err
-		}
+	return false, nil
+}
+
+func checkUnpublishedDestination(p *PublicationRequest, dest *os.Root) error {
+	if _, err := dest.Lstat(p.ID); err == nil {
+		return fmt.Errorf("published snapshot already exists without matching intent")
+	} else if !os.IsNotExist(err) {
+		return err
 	}
-	effect := makePublicationEffect(&p, fault, stage, dest, inspect)
+	return nil
+}
+
+func stepPublication(ctx context.Context, effect reconcile.OwnedEffect) error {
 	done, err := effect.Step(ctx)
 	if err != nil {
 		return err
@@ -268,38 +316,19 @@ func inspectPublication(
 	verify func(r *os.Root) error,
 	ctx context.Context,
 ) (identity ownership.Identity, done bool, data json.RawMessage, result error) {
-	owner, err := p.ObserveOwner(ctx)
+	owner, err := observePublicationOwner(ctx, &p)
 	if err != nil {
 		return owner, false, nil, err
 	}
-	if err := p.Owner.Match(owner); err != nil {
+	if err := validatePublicationPath(dest, p.ID, "published"); err != nil {
 		return owner, false, nil, err
 	}
-	if info, e := dest.Lstat(p.ID); e == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
-		return owner, false, nil, fmt.Errorf("published path is not a real directory")
-	} else if e != nil && !os.IsNotExist(e) {
-		return owner, false, nil, e
+	if err := validatePublicationPath(stage, p.ID, "staging"); err != nil {
+		return owner, false, nil, err
 	}
-	if info, e := stage.Lstat(p.ID); e == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
-		return owner, false, nil, fmt.Errorf("staging path is not a real directory")
-	} else if e != nil && !os.IsNotExist(e) {
-		return owner, false, nil, e
-	}
-	published, err := dest.OpenRoot(p.ID)
-	if err == nil {
-		defer func() { result = errors.Join(result, published.Close()) }()
-		if err := verify(published); err != nil {
-			return owner, false, nil, err
-		}
-		if candidate, e := stage.OpenRoot(p.ID); e == nil {
-			return owner, false, nil, errors.Join(fmt.Errorf("ambiguous staging and published paths"), candidate.Close())
-		} else if !os.IsNotExist(e) {
-			return owner, false, nil, e
-		}
-		if err := syncPublicationDirectories(p.DryRun, stage, dest); err != nil {
-			return owner, false, nil, err
-		}
-		return owner, true, json.RawMessage(`{"published":true}`), nil
+	opened, done, data, err := inspectPublishedPath(p, stage, dest, verify)
+	if opened {
+		return owner, done, data, err
 	}
 	if !os.IsNotExist(err) {
 		return owner, false, nil, err
@@ -313,6 +342,64 @@ func inspectPublication(
 		return owner, false, nil, err
 	}
 	return owner, false, json.RawMessage(`{"staged":true}`), nil
+}
+
+func observePublicationOwner(ctx context.Context, p *PublicationRequest) (ownership.Identity, error) {
+	owner, err := p.ObserveOwner(ctx)
+	if err != nil {
+		return owner, err
+	}
+	if err := p.Owner.Match(owner); err != nil {
+		return owner, err
+	}
+	return owner, nil
+}
+
+func validatePublicationPath(root *os.Root, id, label string) error {
+	info, err := root.Lstat(id)
+	if err == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s path is not a real directory", label)
+		}
+		return nil
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func inspectPublishedPath(
+	p PublicationRequest,
+	stage, dest *os.Root,
+	verify func(r *os.Root) error,
+) (opened, done bool, data json.RawMessage, result error) {
+	published, err := dest.OpenRoot(p.ID)
+	if err != nil {
+		return false, false, nil, err
+	}
+	defer func() { result = errors.Join(result, published.Close()) }()
+	if err := verify(published); err != nil {
+		return true, false, nil, err
+	}
+	if err := checkStagingAbsent(p, stage); err != nil {
+		return true, false, nil, err
+	}
+	if err := syncPublicationDirectories(p.DryRun, stage, dest); err != nil {
+		return true, false, nil, err
+	}
+	return true, true, json.RawMessage(`{"published":true}`), nil
+}
+
+func checkStagingAbsent(p PublicationRequest, stage *os.Root) error {
+	candidate, err := stage.OpenRoot(p.ID)
+	if err == nil {
+		return errors.Join(fmt.Errorf("ambiguous staging and published paths"), candidate.Close())
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func syncPublicationDirectories(dryRun bool, stage, dest *os.Root) error {

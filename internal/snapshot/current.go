@@ -33,30 +33,91 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if err := validateCurrentScope(ctx, &p); err != nil {
 		return err
 	}
-	digest, err := hex.DecodeString(p.PlanSHA256)
-	if err != nil || len(digest) != 32 {
-		return fmt.Errorf("invalid plan digest")
-	}
-	resolved, err := filepath.EvalSymlinks(p.Store)
-	if err != nil {
+	if err := validateCurrentPlanDigest(&p); err != nil {
 		return err
 	}
-	if resolved != filepath.Clean(p.Store) {
-		return fmt.Errorf("snapshot store contains symlink")
-	}
-	root, err := os.OpenRoot(p.Store)
+	root, err := openCurrentRoot(p)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, root.Close()) }()
+	return switchCurrentWithRoot(ctx, &p, root)
+}
+
+func validateCurrentPlanDigest(p *CurrentRequest) error {
+	digest, err := hex.DecodeString(p.PlanSHA256)
+	if err != nil || len(digest) != 32 {
+		return fmt.Errorf("invalid plan digest")
+	}
+	return nil
+}
+
+func openCurrentRoot(p CurrentRequest) (*os.Root, error) {
+	resolved, err := filepath.EvalSymlinks(p.Store)
+	if err != nil {
+		return nil, err
+	}
+	if resolved != filepath.Clean(p.Store) {
+		return nil, fmt.Errorf("snapshot store contains symlink")
+	}
+	return os.OpenRoot(p.Store)
+}
+
+func validateCurrentDirectories(root *os.Root, p *CurrentRequest) error {
 	for _, n := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots"), filepath.Join(p.Cluster, "snapshots", p.ID)} {
-		st, e := root.Lstat(n)
-		if e != nil {
-			return e
+		st, err := root.Lstat(n)
+		if err != nil {
+			return err
 		}
 		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("snapshot path is not a real directory: %s", n)
 		}
+	}
+	return nil
+}
+
+func verifyCurrentOwnerAndFence(ctx context.Context, p *CurrentRequest) error {
+	actual, err := p.ObserveOwner(ctx)
+	if err != nil {
+		return err
+	}
+	if err := p.Owner.Match(actual); err != nil {
+		return err
+	}
+	return p.Fence(ctx)
+}
+
+func readCurrentBefore(p *CurrentRequest, root *os.Root) (string, ownership.Store, error) {
+	before, err := readCurrentPointer(*p, root)
+	if err != nil {
+		return "", ownership.Store{}, err
+	}
+	store := ownership.Store{Path: p.JournalPath}
+	records, dirty, err := store.Read()
+	if err != nil {
+		return "", ownership.Store{}, err
+	}
+	if dirty {
+		return "", ownership.Store{}, fmt.Errorf("current journal is dirty")
+	}
+	for i := range records {
+		r := &records[i]
+		if r.Key == p.OperationKey {
+			var b struct {
+				Current string `json:"current"`
+			}
+			if err := json.Unmarshal(r.Before, &b); err != nil {
+				return "", ownership.Store{}, err
+			}
+			before = b.Current
+		}
+	}
+	return before, store, nil
+}
+
+func switchCurrentWithRoot(ctx context.Context, p *CurrentRequest, root *os.Root) error {
+	if err := validateCurrentDirectories(root, p); err != nil {
+		return err
 	}
 	release, err := ownership.Acquire(
 		ctx,
@@ -70,66 +131,19 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		return err
 	}
 	defer release()
-	actual, err := p.ObserveOwner(ctx)
+	if err := verifyCurrentOwnerAndFence(ctx, p); err != nil {
+		return err
+	}
+	before, store, err := readCurrentBefore(p, root)
 	if err != nil {
 		return err
-	}
-	if err := p.Owner.Match(actual); err != nil {
-		return err
-	}
-	if err := p.Fence(ctx); err != nil {
-		return err
-	}
-	read := func() (string, error) { return readCurrentPointer(p, root) }
-	before, err := read()
-	if err != nil {
-		return err
-	}
-	store := ownership.Store{Path: p.JournalPath}
-	records, dirty, err := store.Read()
-	if err != nil {
-		return err
-	}
-	if dirty {
-		return fmt.Errorf("current journal is dirty")
-	}
-	for i := range records {
-		r := &records[i]
-		if r.Key == p.OperationKey {
-			var b struct {
-				Current string `json:"current"`
-			}
-			if err := json.Unmarshal(r.Before, &b); err != nil {
-				return err
-			}
-			before = b.Current
-		}
 	}
 	b, _ := json.Marshal(struct {
 		Current string `json:"current"`
 	}{before})
 	conditions, _ := json.Marshal(struct{ Target, Plan string }{p.ID, p.PlanSHA256})
 	target := "snapshots/" + p.ID
-	inspect := func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-		owner, e := p.ObserveOwner(ctx)
-		if e != nil {
-			return owner, false, nil, e
-		}
-		if e := p.Owner.Match(owner); e != nil {
-			return owner, false, nil, e
-		}
-		if e := p.VerifyInventory(ctx, p.ID); e != nil {
-			return owner, false, nil, e
-		}
-		current, e := read()
-		if e != nil {
-			return owner, false, nil, e
-		}
-		data, _ := json.Marshal(struct {
-			Current string `json:"current"`
-		}{current})
-		return owner, current == target, data, nil
-	}
+	state := &currentSwitch{p: p, root: root, before: before, target: target}
 	effect := reconcile.OwnedEffect{
 		Journal: store,
 		Record: ownership.Record{
@@ -139,50 +153,85 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 			Before:        b,
 			Preconditions: conditions,
 		},
-		Inspect: inspect,
-		Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			now, e := read()
-			if e != nil {
-				return nil, e
-			}
-			if now != before {
-				return nil, fmt.Errorf("current changed since observation")
-			}
-			var nonce [16]byte
-			if _, e = rand.Read(nonce[:]); e != nil {
-				return nil, e
-			}
-			tmp := filepath.Join(p.Cluster, ".current-"+hex.EncodeToString(nonce[:]))
-			if e := root.Symlink(target, tmp); e != nil {
-				return nil, e
-			}
-			if e = root.Rename(tmp, filepath.Join(p.Cluster, "current")); e != nil {
-				return nil, errors.Join(e, root.Remove(tmp))
-			}
-			d, e := root.Open(p.Cluster)
-			if e != nil {
-				return nil, e
-			}
-			e = errors.Join(d.Sync(), d.Close())
-			if e != nil {
-				return nil, e
-			}
-			return json.RawMessage(`{"switched":true}`), nil
-		},
+		Inspect: state.inspect,
+		Apply:   state.apply,
 	}
 	for range 2 {
-		done, e := effect.Step(ctx)
-		if e != nil {
-			return e
+		done, err := effect.Step(ctx)
+		if err != nil {
+			return err
 		}
 		if done {
 			return nil
 		}
 	}
 	return fmt.Errorf("current switch was not verified")
+}
+
+type currentSwitch struct {
+	p      *CurrentRequest
+	root   *os.Root
+	before string
+	target string
+}
+
+func (s *currentSwitch) inspect(
+	ctx context.Context,
+) (owner ownership.Identity, done bool, data json.RawMessage, err error) {
+	owner, err = s.p.ObserveOwner(ctx)
+	if err != nil {
+		return owner, false, nil, err
+	}
+	if err := s.p.Owner.Match(owner); err != nil {
+		return owner, false, nil, err
+	}
+	if err := s.p.VerifyInventory(ctx, s.p.ID); err != nil {
+		return owner, false, nil, err
+	}
+	current, readErr := readCurrentPointer(*s.p, s.root)
+	if readErr != nil {
+		return owner, false, nil, readErr
+	}
+	data, _ = json.Marshal(struct {
+		Current string `json:"current"`
+	}{current})
+	return owner, current == s.target, data, nil
+}
+
+func (s *currentSwitch) apply(ctx context.Context, _ string) (json.RawMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	now, err := readCurrentPointer(*s.p, s.root)
+	if err != nil {
+		return nil, err
+	}
+	if now != s.before {
+		return nil, fmt.Errorf("current changed since observation")
+	}
+	var nonce [16]byte
+	if _, err = rand.Read(nonce[:]); err != nil {
+		return nil, err
+	}
+	tmp := filepath.Join(s.p.Cluster, ".current-"+hex.EncodeToString(nonce[:]))
+	if err := s.root.Symlink(s.target, tmp); err != nil {
+		return nil, err
+	}
+	if err := s.root.Rename(tmp, filepath.Join(s.p.Cluster, "current")); err != nil {
+		return nil, errors.Join(err, s.root.Remove(tmp))
+	}
+	if err := syncCurrentDirectory(s.root, s.p.Cluster); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(`{"switched":true}`), nil
+}
+
+func syncCurrentDirectory(root *os.Root, name string) error {
+	d, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 func validateCurrentScope(ctx context.Context, p *CurrentRequest) error {

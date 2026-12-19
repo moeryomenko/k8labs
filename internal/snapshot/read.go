@@ -298,9 +298,7 @@ func validateNested(m Metadata) error {
 func ReadPublished(store, cluster, id string) (metadata Metadata, journal Journal, result error) {
 	var m Metadata
 	var j Journal
-	if id == "" || filepath.Base(id) != id || id == "." || id == ".." || cluster == "" ||
-		filepath.Base(cluster) != cluster ||
-		cluster == ".." {
+	if invalidPublishedIdentity(id, cluster) {
 		return m, j, fmt.Errorf("invalid snapshot identity")
 	}
 	outer, err := os.OpenRoot(store)
@@ -313,47 +311,69 @@ func ReadPublished(store, cluster, id string) (metadata Metadata, journal Journa
 		return m, j, err
 	}
 	defer func() { result = errors.Join(result, root.Close()) }()
-	read := func(name string) (data []byte, result error) {
-		f, e := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-		if e != nil {
-			return nil, e
-		}
-		defer func() { result = errors.Join(result, f.Close()) }()
-		st, e := f.Stat()
-		if e != nil {
-			return nil, e
-		}
-		if !st.Mode().IsRegular() {
-			return nil, fmt.Errorf("not a regular snapshot file: %s", name)
-		}
-		return io.ReadAll(io.LimitReader(f, 4<<20))
-	}
-	b, err := read("metadata.json")
+	return readPublishedRoot(cluster, id, root)
+}
+
+func invalidPublishedIdentity(id, cluster string) bool {
+	return id == "" || filepath.Base(id) != id || id == "." || id == ".." || cluster == "" ||
+		filepath.Base(cluster) != cluster ||
+		cluster == ".."
+}
+
+func readPublishedRoot(cluster, id string, root *os.Root) (m Metadata, j Journal, err error) {
+	b, err := readPublishedFile(root, "metadata.json")
 	if err != nil {
 		return m, j, err
 	}
 	if err := decode(b, &m); err != nil {
 		return m, j, err
 	}
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster ||
-		(m.Status != statusComplete && m.Status != statusFailed) {
-		return m, j, fmt.Errorf("invalid snapshot metadata identity")
-	}
-	if err := validateNested(m); err != nil {
+	if err := validatePublishedMetadata(cluster, id, m); err != nil {
 		return m, j, err
 	}
 	if m.Paths.Journal == "" {
 		return m, j, fmt.Errorf("missing journal path")
 	}
-	b, err = read(m.Paths.Journal)
+	b, err = readPublishedFile(root, m.Paths.Journal)
 	if err != nil {
 		return m, j, err
 	}
 	if err := decode(b, &j); err != nil {
 		return m, j, err
 	}
-	if j.SchemaVersion != 1 || j.Snapshot != id || j.Cluster != cluster || j.Phase == "" {
-		return m, j, fmt.Errorf("invalid journal identity")
+	if err := validatePublishedJournal(cluster, id, j); err != nil {
+		return m, j, err
 	}
 	return m, j, nil
+}
+
+func readPublishedFile(root *os.Root, name string) (data []byte, result error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { result = errors.Join(result, f.Close()) }()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("not a regular snapshot file: %s", name)
+	}
+	return io.ReadAll(io.LimitReader(f, 4<<20))
+}
+
+func validatePublishedMetadata(cluster, id string, m Metadata) error {
+	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster ||
+		(m.Status != statusComplete && m.Status != statusFailed) {
+		return fmt.Errorf("invalid snapshot metadata identity")
+	}
+	return validateNested(m)
+}
+
+func validatePublishedJournal(cluster, id string, j Journal) error {
+	if j.SchemaVersion != 1 || j.Snapshot != id || j.Cluster != cluster || j.Phase == "" {
+		return fmt.Errorf("invalid journal identity")
+	}
+	return nil
 }

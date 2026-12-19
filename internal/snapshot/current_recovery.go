@@ -22,8 +22,8 @@ func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
 	if err := validateCurrentRecoveryRequest(ctx, p); err != nil {
 		return err
 	}
-	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
-		return fmt.Errorf("invalid cluster")
+	if err := validateRecoveryCluster(p); err != nil {
+		return err
 	}
 	realValue, err := filepath.EvalSymlinks(p.Store)
 	if err != nil {
@@ -37,16 +37,30 @@ func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, root.Close()) }()
-	for _, name := range []string{p.Cluster, filepath.Join(p.Cluster, "snapshots")} {
-		st, e := root.Lstat(name)
-		if e != nil {
-			return e
+	if err := validateRecoveryStoreDirs(root, p.Cluster); err != nil {
+		return err
+	}
+	return recoverCurrentPointer(ctx, p, root)
+}
+
+func validateRecoveryCluster(p CurrentRequest) error {
+	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
+		return fmt.Errorf("invalid cluster")
+	}
+	return nil
+}
+
+func validateRecoveryStoreDirs(root *os.Root, cluster string) error {
+	for _, name := range []string{cluster, filepath.Join(cluster, "snapshots")} {
+		st, err := root.Lstat(name)
+		if err != nil {
+			return err
 		}
 		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("invalid store directory")
 		}
 	}
-	return recoverCurrentPointer(ctx, p, root)
+	return nil
 }
 
 func validateCurrentRecoveryRequest(ctx context.Context, p CurrentRequest) error {
