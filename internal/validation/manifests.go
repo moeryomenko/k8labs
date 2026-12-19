@@ -2,11 +2,12 @@
 package validation
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -37,53 +38,96 @@ func uniqueManifestPaths(paths []string) []string {
 	return unique
 }
 
+type identifiedManifest struct {
+	object   Object
+	document int
+}
+
+func manifestObjectsInFile(path string) ([]identifiedManifest, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	var objects []identifiedManifest
+	for doc := 1; ; doc++ {
+		var node yaml.Node
+		err = dec.Decode(&node)
+		if errors.Is(err, io.EOF) {
+			return objects, nil
+		}
+		if err != nil {
+			return objects, fmt.Errorf("%s: document %d: %w", path, doc, err)
+		}
+		obj, skip, err := parseManifestNode(path, doc, node)
+		if err != nil {
+			return objects, err
+		}
+		if skip {
+			continue
+		}
+		objects = append(objects, identifiedManifest{object: obj, document: doc})
+	}
+}
+
 // ParseManifests validates YAML document identities across all supplied files.
 // This does not claim CAPI cross-reference, topology, or admission validation.
 func ParseManifests(paths []string) ([]Object, error) {
 	var objects []Object
 	seen := map[string]bool{}
 	for _, p := range uniqueManifestPaths(paths) {
-		f, err := os.Open(p)
+		identified, err := manifestObjectsInFile(p)
 		if err != nil {
 			return nil, err
 		}
-		dec := yaml.NewDecoder(f)
-		for doc := 1; ; doc++ {
-			var node yaml.Node
-			err = dec.Decode(&node)
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				_ = f.Close()
-				return nil, fmt.Errorf("%s document %d: %w", p, doc, err)
-			}
-			obj, skip, err := parseManifestNode(p, doc, node)
-			if err != nil {
-				_ = f.Close()
-				return nil, err
-			}
-			if skip {
-				continue
-			}
+		for _, item := range identified {
+			obj := item.object
 			key := obj.Kind + "/" + obj.Metadata.Namespace + "/" + obj.Metadata.Name
 			if seen[key] {
-				_ = f.Close()
 				return nil, fmt.Errorf(
-					"%s document %d: duplicate object %s is declared more than once",
+					"%s: document %d: duplicate object %s is declared more than once",
 					p,
-					doc,
+					item.document,
 					key,
 				)
 			}
 			seen[key] = true
 			objects = append(objects, obj)
 		}
-		if err := f.Close(); err != nil {
-			return nil, err
-		}
 	}
 	return objects, nil
+}
+
+// ParseManifestSet parses every readable identity and reports duplicate
+// objects as rendered validation issues instead of aborting the scan.
+func ParseManifestSet(paths []string) ([]Object, ManifestError, error) {
+	var objects []Object
+	duplicates := ManifestError{}
+	seen := map[string]bool{}
+	for _, path := range uniqueManifestPaths(paths) {
+		identified, err := manifestObjectsInFile(path)
+		if err != nil {
+			return objects, duplicates, err
+		}
+		for _, item := range identified {
+			obj := item.object
+			objects = append(objects, obj)
+			key := obj.Kind + "\x00" + obj.Metadata.Namespace + "\x00" + obj.Metadata.Name
+			if seen[key] {
+				display := obj.Kind + " " + obj.Metadata.Name
+				duplicates = append(duplicates, fmt.Sprintf(
+					"%s: %s: %s %s is declared more than once in this manifest set; a duplicate apply would reown an object another document owns",
+					path,
+					display,
+					obj.Kind,
+					obj.Metadata.Name,
+				))
+				continue
+			}
+			seen[key] = true
+		}
+	}
+	return objects, duplicates, nil
 }
 
 func parseManifestNode(p string, doc int, node yaml.Node) (Object, bool, error) {
@@ -92,190 +136,231 @@ func parseManifestNode(p string, doc int, node yaml.Node) (Object, bool, error) 
 	}
 	var obj Object
 	if err := node.Decode(&obj); err != nil {
-		return Object{}, false, fmt.Errorf("%s document %d: %w", p, doc, err)
+		return Object{}, false, fmt.Errorf("%s: document %d: %w", p, doc, err)
 	}
 	if strings.TrimSpace(obj.APIVersion) == "" || strings.TrimSpace(obj.Kind) == "" ||
 		strings.TrimSpace(obj.Metadata.Name) == "" {
-		return Object{}, false, fmt.Errorf("%s document %d: missing apiVersion, kind or metadata.name", p, doc)
+		return Object{}, false, fmt.Errorf("%s: document %d: missing apiVersion, kind or metadata.name", p, doc)
 	}
 	return obj, false, nil
 }
 
-type manifestReferenceKey struct {
-	kind, name, namespace string
-}
-
-type manifestReferenceIndex struct {
-	known map[manifestReferenceKey]string
+type manifestReference struct {
+	source        sourcedObject
+	location      string
+	kind, name    string
+	apiVersion    string
+	hasAPIVersion bool
 }
 
 // CheckReferences rejects unresolved CAPI template references found in the
 // supplied object set. It is a partial offline check, not admission validation.
 func CheckReferences(paths []string) error {
-	known, objects, err := loadManifestReferences(paths)
+	objects, err := loadSourcedObjects(paths)
 	if err != nil {
 		return err
 	}
-	idx := manifestReferenceIndex{known: known}
+	known := knownObjects(objects)
+	references := collectManifestReferences(objects)
 	var issues ManifestError
-	for _, o := range objects {
-		meta, _ := o["metadata"].(map[string]any)
-		ns, _ := meta["namespace"].(string)
-		kind, _ := o[fieldKind].(string)
-		idx.walk(o, ns, kind, &issues)
+	for _, reference := range references {
+		if known[reference.kind+"\x00"+reference.name] {
+			continue
+		}
+		issues = append(issues, renderIssue(reference.source, fmt.Sprintf(
+			"%s references %s %q, which is not defined in this manifest set",
+			reference.location,
+			reference.kind,
+			reference.name,
+		)))
+	}
+	for _, reference := range references {
+		if message := referenceAPIVersionIssue(reference); message != "" {
+			issues = append(issues, renderIssue(reference.source, message))
+		}
 	}
 	if len(issues) != 0 {
-		sort.Strings(issues)
 		return issues
 	}
 	return nil
 }
 
-func loadManifestReferences(
-	paths []string,
-) (known map[manifestReferenceKey]string, objects []map[string]any, result error) {
-	known = map[manifestReferenceKey]string{}
-	for _, path := range uniqueManifestPaths(paths) {
-		if err := loadManifestReferenceObjects(path, known, &objects); err != nil {
-			return nil, nil, err
+func knownObjects(objects []sourcedObject) map[string]bool {
+	known := map[string]bool{}
+	for _, item := range objects {
+		kind, _ := item.object[fieldKind].(string)
+		name, _ := lookup(item.object, "metadata", nameKey).(string)
+		if kind != "" && name != "" {
+			known[kind+"\x00"+name] = true
 		}
 	}
-	return known, objects, nil
+	return known
 }
 
-func loadManifestReferenceObjects(
-	path string,
-	known map[manifestReferenceKey]string,
-	objects *[]map[string]any,
-) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
+func collectManifestReferences(objects []sourcedObject) []manifestReference {
+	var references []manifestReference
+	for _, item := range objects {
+		kind, _ := item.object[fieldKind].(string)
+		switch kind {
+		case kindClusterClass:
+			references = appendClusterClassReferences(item, references)
+		case kindHypervisorControlPlaneTemplate:
+			references = appendControlPlaneReference(item, references)
+		}
 	}
-	dec := yaml.NewDecoder(f)
-	for {
-		var raw map[string]any
-		err = dec.Decode(&raw)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			_ = f.Close()
-			return err
-		}
-		if len(raw) == 0 {
-			continue
-		}
-		meta, _ := raw["metadata"].(map[string]any)
-		kind, _ := raw[fieldKind].(string)
-		name, _ := meta[nameKey].(string)
-		ns, _ := meta["namespace"].(string)
-		if kind == "" || name == "" {
-			_ = f.Close()
-			return fmt.Errorf("missing object identity")
-		}
-		api, _ := raw["apiVersion"].(string)
-		if api == "" {
-			_ = f.Close()
-			return fmt.Errorf("missing apiVersion")
-		}
-		known[manifestReferenceKey{kind: kind, name: name, namespace: ns}] = api
-		*objects = append(*objects, raw)
-	}
-	return f.Close()
+	return references
 }
 
-func (idx manifestReferenceIndex) walk(v any, namespace, sourceKind string, issues *ManifestError) {
-	switch x := v.(type) {
-	case map[string]any:
-		idx.walkMap(x, namespace, sourceKind, issues)
-	case []any:
-		idx.walkSlice(x, namespace, sourceKind, issues)
+func appendClusterClassReferences(
+	item sourcedObject,
+	references []manifestReference,
+) []manifestReference {
+	for _, location := range []string{
+		"spec.infrastructure",
+		"spec.controlPlane",
+	} {
+		references = appendSectionReference(item, references, location)
 	}
+	if lookup(item.object, specKey, fieldControlPlane, "machineInfrastructure") != nil {
+		references = appendSectionReference(
+			item,
+			references,
+			"spec.controlPlane.machineInfrastructure",
+		)
+	}
+	deployments, _ := lookup(item.object, specKey, "workers", "machineDeployments").([]any)
+	for index := range deployments {
+		for _, field := range []string{"bootstrap", "infrastructure"} {
+			location := fmt.Sprintf("spec.workers.machineDeployments[%d].%s", index, field)
+			references = appendSectionReference(item, references, location)
+		}
+	}
+	return references
 }
 
-func (idx manifestReferenceIndex) walkMap(
-	x map[string]any,
-	namespace, sourceKind string,
-	issues *ManifestError,
-) {
-	for k, value := range x {
-		if k == fieldTemplateRef || k == "infrastructureRef" {
-			if err := idx.checkReference(value, namespace, sourceKind, k); err != nil {
-				*issues = append(*issues, err.Error())
+func appendSectionReference(
+	item sourcedObject,
+	references []manifestReference,
+	location string,
+) []manifestReference {
+	section, _ := lookupPath(item.object, location).(map[string]any)
+	reference, _ := section[fieldTemplateRef].(map[string]any)
+	kind, hasKind := reference[fieldKind].(string)
+	name, hasName := reference[nameKey].(string)
+	if !hasKind || !hasName {
+		return references
+	}
+	entry := manifestReference{
+		source:   item,
+		location: location + "." + fieldTemplateRef,
+		kind:     kind,
+		name:     name,
+	}
+	if apiVersion, ok := reference["apiVersion"].(string); ok {
+		entry.apiVersion = apiVersion
+		entry.hasAPIVersion = true
+	}
+	return append(references, entry)
+}
+
+func appendControlPlaneReference(
+	item sourcedObject,
+	references []manifestReference,
+) []manifestReference {
+	reference, _ := lookup(
+		item.object,
+		specKey,
+		"template",
+		specKey,
+		"machineTemplate",
+		specKey,
+		"infrastructureRef",
+	).(map[string]any)
+	kind, hasKind := reference[fieldKind].(string)
+	name, hasName := reference[nameKey].(string)
+	if !hasKind || !hasName {
+		return references
+	}
+	entry := manifestReference{
+		source:   item,
+		location: "spec.template.spec.machineTemplate.spec.infrastructureRef",
+		kind:     kind,
+		name:     name,
+	}
+	if apiVersion, ok := reference["apiVersion"].(string); ok {
+		entry.apiVersion = apiVersion
+		entry.hasAPIVersion = true
+	} else if group, ok := reference["apiGroup"].(string); ok {
+		entry.apiVersion = group + "/"
+		entry.hasAPIVersion = true
+	}
+	return append(references, entry)
+}
+
+func referenceAPIVersionIssue(reference manifestReference) string {
+	if !reference.hasAPIVersion {
+		return fmt.Sprintf("%s must name a provider apiVersion or apiGroup", reference.location)
+	}
+	group, _, hasSlash := strings.Cut(reference.apiVersion, "/")
+	if hasSlash && strings.TrimSpace(group) != "" {
+		return ""
+	}
+	return fmt.Sprintf(
+		"%s apiVersion/apiGroup %q must name a provider group, such as infrastructure.cluster.x-k8s.io/v1alpha1",
+		reference.location,
+		reference.apiVersion,
+	)
+}
+
+func lookupPath(value any, path string) any {
+	current := value
+	for _, segment := range strings.Split(path, ".") {
+		key, index, hasIndex := strings.Cut(segment, "[")
+		if hasIndex {
+			index = strings.TrimSuffix(index, "]")
+		}
+		mapping, ok := current.(map[string]any)
+		if !ok {
+			return nil
+		}
+		current, ok = mapping[key]
+		if !ok {
+			return nil
+		}
+		if hasIndex {
+			items, ok := current.([]any)
+			if !ok {
+				return nil
 			}
-		}
-		idx.walk(value, namespace, sourceKind, issues)
-	}
-}
-
-func (idx manifestReferenceIndex) walkSlice(
-	items []any,
-	namespace, sourceKind string,
-	issues *ManifestError,
-) {
-	for _, item := range items {
-		idx.walk(item, namespace, sourceKind, issues)
-	}
-}
-
-func (idx manifestReferenceIndex) checkReference(value any, namespace, sourceKind, key string) error {
-	r, ok := value.(map[string]any)
-	if !ok {
-		return fmt.Errorf("%s is not a mapping", key)
-	}
-	if inner, ok := r[fieldTemplateRef].(map[string]any); ok {
-		r = inner
-	}
-	kind, _ := r[fieldKind].(string)
-	name, _ := r[nameKey].(string)
-	if err := validateInfrastructureReference(sourceKind, key, r); err != nil {
-		return err
-	}
-	namespace = referenceNamespace(namespace, r)
-	return idx.validateReference(kind, name, namespace, r, key)
-}
-
-func referenceNamespace(namespace string, r map[string]any) string {
-	if value, ok := r["namespace"].(string); ok && value != "" {
-		return value
-	}
-	return namespace
-}
-
-func (idx manifestReferenceIndex) validateReference(
-	kind, name, namespace string,
-	r map[string]any,
-	key string,
-) error {
-	if kind == "" || name == "" {
-		return fmt.Errorf("incomplete %s", key)
-	}
-	actual, exists := idx.known[manifestReferenceKey{kind: kind, name: name, namespace: namespace}]
-	if !exists {
-		return fmt.Errorf("%s references %s %s, which is not defined in this manifest set", key, kind, name)
-	}
-	if api, ok := r["apiVersion"].(string); ok && api != actual {
-		return fmt.Errorf("reference apiVersion mismatch for %s/%s", kind, name)
-	}
-	if group, ok := r["apiGroup"].(string); ok && !strings.HasPrefix(actual, group+"/") {
-		return fmt.Errorf("reference apiGroup mismatch for %s/%s", kind, name)
-	}
-	return nil
-}
-
-func validateInfrastructureReference(sourceKind, k string, r map[string]any) error {
-	if k == "infrastructureRef" && sourceKind == kindHypervisorControlPlaneTemplate {
-		version, hasVersion := r["apiVersion"].(string)
-		if !hasVersion {
-			if group, ok := r["apiGroup"].(string); ok {
-				version = group + "/"
+			number, err := strconv.Atoi(index)
+			if err != nil || number < 0 || number >= len(items) {
+				return nil
 			}
-		}
-		group, _, ok := strings.Cut(version, "/")
-		if !ok || strings.TrimSpace(group) == "" {
-			return fmt.Errorf("%s must name a provider group", k)
+			current = items[number]
 		}
 	}
-	return nil
+	return current
+}
+
+func manifestDisplayID(object map[string]any) string {
+	kind, hasKind := object[fieldKind].(string)
+	name, hasName := lookup(object, "metadata", nameKey).(string)
+	switch {
+	case hasKind && hasName:
+		return kind + " " + name
+	case hasKind:
+		return kind
+	case hasName:
+		return "<missing kind> " + name
+	default:
+		return "<unnamed document>"
+	}
+}
+
+func renderIssue(item sourcedObject, message string) string {
+	object := manifestDisplayID(item.object)
+	if object == "" {
+		return item.path + ": " + message
+	}
+	return fmt.Sprintf("%s: %s: %s", item.path, object, message)
 }
