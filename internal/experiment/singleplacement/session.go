@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/placement"
 	"github.com/moeryomenko/k8labs/internal/experiment/preflight"
 	"github.com/moeryomenko/k8labs/internal/kube"
 	"github.com/moeryomenko/k8labs/internal/ownership"
@@ -135,77 +136,108 @@ func (s *Session) defaultScheduler(ctx context.Context) (schedulerBaseline, erro
 	return schedulerBaseline{UID: pods.Items[0].UID, SpecDigest: hex.EncodeToString(hash[:])}, nil
 }
 
+type qualificationProgress struct {
+	stage              string
+	validatedArtifacts bool
+}
+
 // Execute is an explicit disposable-cluster qualification path. Normal CLI
 // dispatch does not register it. The caller must own the environment and lease.
 func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
-	s.mu.Lock()
-	if s.started || s.closed {
-		s.mu.Unlock()
-		return summary, errors.New("qualification session already used or closed")
+	if err := s.beginExecution(); err != nil {
+		return summary, err
 	}
-	s.started = true
-	s.mu.Unlock()
-	stage := "deadline"
-	validatedArtifacts := false
-	defer func() {
-		if e := s.scheduler.Close(); e != nil {
-			err = errors.Join(err, e)
-		}
-		if err != nil {
-			if e := writeFailure(s.cfg.ArtifactDir, stage, !validatedArtifacts); e != nil {
-				err = errors.Join(err, fmt.Errorf("persist failure: %w", e))
-			}
-		}
-		if e := s.Close(); e != nil {
-			err = errors.Join(err, e)
-		}
-	}()
+	progress := qualificationProgress{stage: "deadline"}
+	defer func() { err = s.finishQualification(progress, err) }()
 	if _, ok := ctx.Deadline(); !ok {
 		return summary, errors.New("qualification requires a deadline")
 	}
-	stage = "artifacts"
-	info, err := os.Lstat(s.cfg.ArtifactDir)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return summary, errors.New("artifact directory must be an existing real directory")
+	if err := s.validateArtifactsAndAcquire(ctx, &progress); err != nil {
+		return summary, err
 	}
-	entries, err := os.ReadDir(s.cfg.ArtifactDir)
+	base, err := s.prepareBaseRun(ctx, &progress)
 	if err != nil {
 		return summary, err
 	}
-	if len(entries) != 0 {
-		return summary, errors.New("artifact directory must be empty")
+	initial, slots, cpu, err := s.evaluateCapacity(ctx, &progress)
+	if err != nil {
+		return summary, err
 	}
-	validatedArtifacts = true
-	stage = "lease"
+	bindingHash, dirtyMarker, err := s.writeBinding(&progress, initial, slots, cpu, base.WorkerBootIDs)
+	if err != nil {
+		return summary, err
+	}
+	if err := s.startAndRunScheduler(ctx, base, cpu, &progress); err != nil {
+		return summary, err
+	}
+	if err := s.restoreSchedulerAndVerify(ctx, base, initial, dirtyMarker); err != nil {
+		return summary, err
+	}
+	summary, err = s.publishSummary(bindingHash, cpu)
+	if err != nil {
+		return summary, err
+	}
+	return summary, nil
+}
+
+func (s *Session) beginExecution() error {
+	s.mu.Lock()
+	if s.started || s.closed {
+		s.mu.Unlock()
+		return errors.New("qualification session already used or closed")
+	}
+	s.started = true
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Session) finishQualification(progress qualificationProgress, err error) error {
+	if e := s.scheduler.Close(); e != nil {
+		err = errors.Join(err, e)
+	}
+	if err != nil {
+		if e := writeFailure(s.cfg.ArtifactDir, progress.stage, !progress.validatedArtifacts); e != nil {
+			err = errors.Join(err, fmt.Errorf("persist failure: %w", e))
+		}
+	}
+	if e := s.Close(); e != nil {
+		err = errors.Join(err, e)
+	}
+	return err
+}
+
+func (s *Session) validateArtifactsAndAcquire(ctx context.Context, progress *qualificationProgress) error {
+	progress.stage = "artifacts"
+	info, err := os.Lstat(s.cfg.ArtifactDir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("artifact directory must be an existing real directory")
+	}
+	entries, err := os.ReadDir(s.cfg.ArtifactDir)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return errors.New("artifact directory must be empty")
+	}
+	progress.validatedArtifacts = true
+	progress.stage = "lease"
 	release, err := ownership.Acquire(
 		ctx,
 		s.cfg.LeaseDir,
 		[]ownership.Scope{{Level: ownership.Cluster, Name: string(s.cfg.Workload.Identity.SystemNamespaceUID)}},
 	)
 	if err != nil {
-		return summary, err
+		return err
 	}
 	s.release = release
-	stage = nodesLabel
-	expected := map[string]types.UID{s.cfg.ControlPlane.Name: s.cfg.ControlPlane.UID}
-	boot := make(map[string]string)
-	names := make([]string, 0, 3)
-	for _, ref := range s.cfg.Workers {
-		if ref.Name == "" || ref.UID == "" || expected[ref.Name] != "" {
-			return summary, errors.New("invalid worker binding")
-		}
-		expected[ref.Name] = ref.UID
-		names = append(names, ref.Name)
-		node, e := s.cfg.Client.CoreV1().Nodes().Get(ctx, ref.Name, metav1.GetOptions{})
-		if e != nil {
-			return summary, e
-		}
-		if node.UID != ref.UID || node.Status.NodeInfo.BootID == "" {
-			return summary, errors.New("worker UID or boot ID mismatch")
-		}
-		boot[ref.Name] = node.Status.NodeInfo.BootID
+	return nil
+}
+
+func (s *Session) prepareBaseRun(ctx context.Context, progress *qualificationProgress) (podRun, error) {
+	expected, boot, names, err := s.collectWorkerNodes(ctx, progress)
+	if err != nil {
+		return podRun{}, err
 	}
-	sort.Strings(names)
 	base := podRun{
 		Pods:          s.cfg.Client.CoreV1().Pods(s.cfg.Namespace),
 		Namespaces:    s.cfg.Client.CoreV1().Namespaces(),
@@ -220,29 +252,77 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		ControlPlane:  s.cfg.ControlPlane.Name,
 		Image:         s.cfg.Image,
 	}
-	stage = fieldNamespace
+	if err := verifyBaseEnvironment(ctx, base, progress); err != nil {
+		return podRun{}, err
+	}
+	return base, nil
+}
+
+func (s *Session) collectWorkerNodes(
+	ctx context.Context,
+	progress *qualificationProgress,
+) (expected map[string]types.UID, boot map[string]string, names []string, err error) {
+	progress.stage = nodesLabel
+	expected = map[string]types.UID{s.cfg.ControlPlane.Name: s.cfg.ControlPlane.UID}
+	boot = make(map[string]string)
+	names = make([]string, 0, 3)
+	for _, ref := range s.cfg.Workers {
+		if ref.Name == "" || ref.UID == "" || expected[ref.Name] != "" {
+			return nil, nil, nil, errors.New("invalid worker binding")
+		}
+		expected[ref.Name] = ref.UID
+		names = append(names, ref.Name)
+		node, e := s.cfg.Client.CoreV1().Nodes().Get(ctx, ref.Name, metav1.GetOptions{})
+		if e != nil {
+			return nil, nil, nil, e
+		}
+		if node.UID != ref.UID || node.Status.NodeInfo.BootID == "" {
+			return nil, nil, nil, errors.New("worker UID or boot ID mismatch")
+		}
+		boot[ref.Name] = node.Status.NodeInfo.BootID
+	}
+	sort.Strings(names)
+	return expected, boot, names, nil
+}
+
+func verifyBaseEnvironment(ctx context.Context, base podRun, progress *qualificationProgress) error {
+	progress.stage = fieldNamespace
 	if err := base.verifyNamespace(ctx); err != nil {
-		return summary, err
+		return err
 	}
-	stage = nodesLabel
-	if err := base.verifyNodes(ctx); err != nil {
-		return summary, err
-	}
-	stage = "default-scheduler"
-	initial, err := s.defaultScheduler(ctx)
+	progress.stage = nodesLabel
+	return base.verifyNodes(ctx)
+}
+
+func (s *Session) evaluateCapacity(
+	ctx context.Context,
+	progress *qualificationProgress,
+) (initial schedulerBaseline, slots []preflight.SlotEvidence, cpu int64, err error) {
+	progress.stage = "default-scheduler"
+	initial, err = s.defaultScheduler(ctx)
 	if err != nil {
-		return summary, err
+		return schedulerBaseline{}, nil, 0, err
 	}
-	stage = capacityLabel
-	slots, err := preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
+	progress.stage = capacityLabel
+	slots, err = preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
 	if err != nil {
-		return summary, err
+		return schedulerBaseline{}, nil, 0, err
 	}
-	cpu, err := SelectCPU(slots)
+	cpu, err = SelectCPU(slots)
 	if err != nil {
-		return summary, err
+		return schedulerBaseline{}, nil, 0, err
 	}
-	stage = "binding"
+	progress.stage = "binding"
+	return initial, slots, cpu, nil
+}
+
+func (s *Session) writeBinding(
+	progress *qualificationProgress,
+	initial schedulerBaseline,
+	slots []preflight.SlotEvidence,
+	cpu int64,
+	boot map[string]string,
+) (bindingHash, dirtyMarker string, err error) {
 	binding := map[string]any{
 		"format":            "k8labs.single-placement-binding/v1",
 		"protocol":          "k8labs.disposable-kind-dynamic-cpu/v1",
@@ -263,83 +343,119 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	}
 	bindingBytes, err := json.Marshal(binding)
 	if err != nil {
-		return summary, err
+		return "", "", err
 	}
 	bindingBytes = append(bindingBytes, 10)
-	bindingHash := evidence.Hash(bindingBytes)
+	bindingHash = evidence.Hash(bindingBytes)
 	if err := evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "binding.json"), bindingBytes); err != nil {
-		return summary, err
+		return "", "", err
 	}
 	claimHash := sha256.Sum256([]byte(string(s.cfg.Workload.Identity.SystemNamespaceUID) + "\x00" + s.cfg.RunID))
 	claim := filepath.Join(s.cfg.LeaseDir, "single-placement-"+hex.EncodeToString(claimHash[:])+".json")
 	if err = evidence.WriteNewBytes(claim, bindingBytes); err != nil {
-		return summary, fmt.Errorf("run identity already claimed or cannot be persisted: %w", err)
+		return "", "", fmt.Errorf("run identity already claimed or cannot be persisted: %w", err)
 	}
 	clusterHash := sha256.Sum256([]byte(string(s.cfg.Workload.Identity.SystemNamespaceUID)))
-	dirtyMarker := filepath.Join(s.cfg.LeaseDir, "single-placement-active-"+hex.EncodeToString(clusterHash[:])+".json")
+	dirtyMarker = filepath.Join(s.cfg.LeaseDir, "single-placement-active-"+hex.EncodeToString(clusterHash[:])+".json")
 	if err = evidence.WriteNewBytes(dirtyMarker, bindingBytes); err != nil {
-		return summary, fmt.Errorf("prior qualification requires recovery: %w", err)
+		return "", "", fmt.Errorf("prior qualification requires recovery: %w", err)
 	}
-	stage = "scheduler-start"
+	progress.stage = "scheduler-start"
+	return bindingHash, dirtyMarker, nil
+}
+
+func (s *Session) startAndRunScheduler(
+	ctx context.Context,
+	base podRun,
+	cpu int64,
+	progress *qualificationProgress,
+) error {
 	if err := s.scheduler.Start(ctx); err != nil {
-		return summary, err
+		return err
 	}
-	for _, pair := range []struct{ name, scheduler string }{{leastLabel, LeastScheduler}, {valueMost, MostScheduler}} {
-		stage = pair.name
+	for _, pair := range []struct{ name, scheduler string }{
+		{leastLabel, LeastScheduler},
+		{valueMost, MostScheduler},
+	} {
+		progress.stage = pair.name
 		if err := s.scheduler.Verify(ctx); err != nil {
-			return summary, err
+			return err
 		}
-		fresh, e := preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
-		if e != nil {
-			return summary, e
-		}
-		observed, e := SelectCPU(fresh)
-		if e != nil || observed != cpu {
-			return summary, errors.New("free capacity changed before burst")
+		if err := s.verifyBurstCapacity(ctx, cpu); err != nil {
+			return err
 		}
 		dir := filepath.Join(s.cfg.ArtifactDir, pair.name)
-		if e := os.Mkdir(dir, 0o700); e != nil {
-			return summary, e
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return err
 		}
 		run := base
 		run.Scheduler = pair.scheduler
 		run.CPUMillicores = cpu
 		run.Directory = dir
 		phase, cancel := context.WithTimeout(ctx, 110*time.Second)
-		result, e := run.runPods(phase)
+		result, err := run.runPods(phase)
 		cancel()
-		if e != nil {
-			return summary, e
+		if err != nil {
+			return err
 		}
-		if result.Simulated || result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
-			return summary, errors.New("incomplete qualification result")
+		if !validQualificationResult(result) {
+			return errors.New("incomplete qualification result")
 		}
-		if e := s.scheduler.Verify(ctx); e != nil {
-			return summary, e
+		if err := s.scheduler.Verify(ctx); err != nil {
+			return err
 		}
 	}
-	stage = "restore"
+	progress.stage = "restore"
+	return nil
+}
+
+func validQualificationResult(result placement.Result) bool {
+	return !result.Simulated && result.Bound == 12 && result.Rejected == 3 && len(result.Latencies) == 12
+}
+
+func (s *Session) verifyBurstCapacity(ctx context.Context, cpu int64) error {
+	fresh, err := preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
+	if err != nil {
+		return err
+	}
+	observed, err := SelectCPU(fresh)
+	if err != nil || observed != cpu {
+		return errors.New("free capacity changed before burst")
+	}
+	return nil
+}
+
+func (s *Session) restoreSchedulerAndVerify(
+	ctx context.Context,
+	base podRun,
+	initial schedulerBaseline,
+	dirtyMarker string,
+) error {
 	if err := s.scheduler.Close(); err != nil {
-		return summary, err
+		return err
 	}
 	final, err := s.defaultScheduler(ctx)
 	if err != nil || final != initial {
-		return summary, errors.New("default scheduler changed")
+		return errors.New("default scheduler changed")
 	}
 	if err := base.verifyNamespace(ctx); err != nil {
-		return summary, err
+		return err
 	}
 	if err := base.verifyNodes(ctx); err != nil {
-		return summary, err
+		return err
 	}
 	remaining, err := base.Pods.List(ctx, metav1.ListOptions{})
 	if err != nil || len(remaining.Items) != 0 {
-		return summary, errors.New("qualification pods remain")
+		return errors.New("qualification pods remain")
 	}
 	if err = os.Remove(dirtyMarker); err != nil {
-		return summary, fmt.Errorf("clear verified active marker: %w", err)
+		return fmt.Errorf("clear verified active marker: %w", err)
 	}
-	summary = Summary{
+	return nil
+}
+
+func (s *Session) publishSummary(bindingHash string, cpu int64) (Summary, error) {
+	summary := Summary{
 		Format:                    "k8labs.single-placement-qualification/v1",
 		Protocol:                  "k8labs.disposable-kind-dynamic-cpu/v1",
 		BindingSHA256:             bindingHash,

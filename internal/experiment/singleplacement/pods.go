@@ -160,6 +160,11 @@ func (r podRun) verifyNamespace(ctx context.Context) error {
 	return nil
 }
 
+type cleanupTarget struct {
+	name  string
+	bound bool
+}
+
 // cleanupPods is safe to call with an independently bounded cleanup context.
 // Missing create replies are not adopted. A foreign, unknown or replaced UID
 // blocks deletion and leaves the durable journal unverified.
@@ -167,95 +172,135 @@ func (r podRun) cleanupPods(ctx context.Context, j *podJournal) error {
 	if err := r.verifyNamespace(ctx); err != nil {
 		return err
 	}
-	type target struct {
-		name  string
-		bound bool
+	targets, err := r.cleanupTargets(ctx, j)
+	if err != nil {
+		return err
 	}
-	var targets []target
+	sort.SliceStable(targets, func(i, j int) bool { return !targets[i].bound && targets[j].bound })
+	for _, target := range targets {
+		if err := r.deleteOwnedPod(ctx, j.Created[target.name], target.name); err != nil {
+			return err
+		}
+	}
+	return r.verifyNamespace(ctx)
+}
+
+func (r podRun) cleanupTargets(ctx context.Context, j *podJournal) ([]cleanupTarget, error) {
+	var targets []cleanupTarget
 	for _, name := range j.Names {
 		// A create with no acknowledged UID may still commit after a 404.
 		// Without a server-side fence, absence at one instant cannot prove it
 		// was never created, so keep the journal unverified.
 		if j.Created[name] == "" {
-			return fmt.Errorf("create outcome has no acknowledged UID: %s", name)
+			return nil, fmt.Errorf("create outcome has no acknowledged UID: %s", name)
 		}
 		pod, err := r.Pods.Get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
 			continue
 		}
 		if err != nil {
+			return nil, err
+		}
+		if r.uncertainPod(pod, j.Created[name]) {
+			return nil, fmt.Errorf("pod ownership or UID uncertain: %s", name)
+		}
+		targets = append(targets, cleanupTarget{name: name, bound: pod.Spec.NodeName != ""})
+	}
+	return targets, nil
+}
+
+func (r podRun) uncertainPod(pod *corev1.Pod, created types.UID) bool {
+	return pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID || pod.UID == "" ||
+		created == "" || created != pod.UID
+}
+
+func (r podRun) deleteOwnedPod(ctx context.Context, uid types.UID, name string) error {
+	if err := r.deletePodWithRetry(ctx, uid, name); err != nil {
+		return err
+	}
+	return r.waitForPodGone(ctx, uid, name)
+}
+
+func (r podRun) deletePodWithRetry(ctx context.Context, uid types.UID, name string) error {
+	for {
+		if err := r.verifyNamespace(ctx); err != nil {
 			return err
 		}
-		if pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID || pod.UID == "" ||
-			j.Created[name] == "" ||
-			j.Created[name] != pod.UID {
-			return fmt.Errorf("pod ownership or UID uncertain: %s", name)
+		pod, err := r.Pods.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
 		}
-		targets = append(targets, target{name: name, bound: pod.Spec.NodeName != ""})
-	}
-	sort.SliceStable(targets, func(i, j int) bool { return !targets[i].bound && targets[j].bound })
-	for _, target := range targets {
-		name := target.name
-		uid := j.Created[name]
-		for {
-			if err := r.verifyNamespace(ctx); err != nil {
-				return err
-			}
-			pod, err := r.Pods.Get(ctx, name, metav1.GetOptions{})
-			if apierrors.IsNotFound(err) {
-				break
-			}
-			if err != nil {
-				return err
-			}
-			if pod.UID != uid || pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID {
-				return fmt.Errorf("pod ownership or UID changed: %s", name)
-			}
-			rv, zero := pod.ResourceVersion, int64(0)
-			if rv == "" {
-				return errors.New("missing pod resource version")
-			}
-			err = r.Pods.Delete(
-				ctx,
-				name,
-				metav1.DeleteOptions{
-					GracePeriodSeconds: &zero,
-					Preconditions:      &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
-				},
-			)
-			if apierrors.IsConflict(err) {
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(100 * time.Millisecond):
-				}
-				continue
-			}
-			if err != nil && !apierrors.IsNotFound(err) {
-				return err
-			}
-			break
+		if err != nil {
+			return err
 		}
-		for {
-			current, e := r.Pods.Get(ctx, name, metav1.GetOptions{})
-			if apierrors.IsNotFound(e) {
-				break
-			}
-			if e != nil {
-				return e
-			}
-			if current.UID != uid || current.Labels[fixture.RunLabel] != r.RunID ||
-				current.Labels[fixture.OwnerLabel] != r.OwnerID {
-				return fmt.Errorf("pod replaced while deleting %s", name)
-			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(100 * time.Millisecond):
-			}
+		if !r.ownedPod(pod, uid) {
+			return fmt.Errorf("pod ownership or UID changed: %s", name)
+		}
+		retry, err := r.deletePodPreconditions(ctx, name, uid, pod)
+		if err != nil {
+			return err
+		}
+		if !retry {
+			return nil
 		}
 	}
-	return r.verifyNamespace(ctx)
+}
+
+func (r podRun) ownedPod(pod *corev1.Pod, uid types.UID) bool {
+	return pod.UID == uid && pod.Labels[fixture.RunLabel] == r.RunID &&
+		pod.Labels[fixture.OwnerLabel] == r.OwnerID
+}
+
+func (r podRun) deletePodPreconditions(
+	ctx context.Context,
+	name string,
+	uid types.UID,
+	pod *corev1.Pod,
+) (bool, error) {
+	rv, zero := pod.ResourceVersion, int64(0)
+	if rv == "" {
+		return false, errors.New("missing pod resource version")
+	}
+	err := r.Pods.Delete(
+		ctx,
+		name,
+		metav1.DeleteOptions{
+			GracePeriodSeconds: &zero,
+			Preconditions:      &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
+		},
+	)
+	if apierrors.IsConflict(err) {
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		return true, nil
+	}
+	if err != nil && !apierrors.IsNotFound(err) {
+		return false, err
+	}
+	return false, nil
+}
+
+func (r podRun) waitForPodGone(ctx context.Context, uid types.UID, name string) error {
+	for {
+		current, e := r.Pods.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(e) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		if !r.ownedPod(current, uid) {
+			return fmt.Errorf("pod replaced while deleting %s", name)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (r podRun) journal(j podJournal) error {
@@ -265,31 +310,67 @@ func (r podRun) journal(j podJournal) error {
 // runPods opens the actual watch before submitting each Pod once. The durable
 // journal precedes all creates and is retained on uncertain cleanup.
 func (r podRun) runPods(ctx context.Context) (result placement.Result, err error) {
-	if r.Pods == nil || r.Namespaces == nil || r.CPUMillicores < 1 || len(r.Workers) != 3 || !filepath.IsAbs(r.Directory) {
-		return result, errors.New("invalid pod run")
-	}
-	if err := r.verifyNamespace(ctx); err != nil {
+	if err := r.validatePodRun(ctx); err != nil {
 		return result, err
 	}
-	if err := r.verifyNodes(ctx); err != nil {
-		return result, err
-	}
-	list, err := r.Pods.List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return result, err
-	}
-	if len(list.Items) != 0 {
-		return result, errors.New("qualification namespace not empty")
-	}
-	names := make([]string, 15)
-	for i := range names {
-		names[i] = fmt.Sprintf("placement-%02d", i+1)
-	}
+	names := plannedPodNames()
 	stream, err := podwatch.Start(ctx, r.Pods, r.Namespace, names)
 	if err != nil {
 		return result, err
 	}
 	defer stream.Close()
+	j, err := r.initializePodJournal(names)
+	if err != nil {
+		return result, err
+	}
+	defer func() { err = r.finishCleanup(&j, err) }()
+	if err := r.createPods(ctx, &j, names); err != nil {
+		return result, err
+	}
+	if err := stream.Bind(j.Created); err != nil {
+		return result, err
+	}
+	return r.observe(ctx, stream, names, j.Created)
+}
+
+func (r podRun) validatePodRun(ctx context.Context) error {
+	if r.invalidPodRunConfig() {
+		return errors.New("invalid pod run")
+	}
+	if err := r.verifyNamespace(ctx); err != nil {
+		return err
+	}
+	if err := r.verifyNodes(ctx); err != nil {
+		return err
+	}
+	return r.verifyNoPods(ctx)
+}
+
+func (r podRun) invalidPodRunConfig() bool {
+	return r.Pods == nil || r.Namespaces == nil || r.CPUMillicores < 1 || len(r.Workers) != 3 ||
+		!filepath.IsAbs(r.Directory)
+}
+
+func (r podRun) verifyNoPods(ctx context.Context) error {
+	list, err := r.Pods.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return err
+	}
+	if len(list.Items) != 0 {
+		return errors.New("qualification namespace not empty")
+	}
+	return nil
+}
+
+func plannedPodNames() []string {
+	names := make([]string, 15)
+	for i := range names {
+		names[i] = fmt.Sprintf("placement-%02d", i+1)
+	}
+	return names
+}
+
+func (r podRun) initializePodJournal(names []string) (podJournal, error) {
 	j := podJournal{
 		Namespace:    r.Namespace,
 		NamespaceUID: r.NamespaceUID,
@@ -301,82 +382,87 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 	}
 	marker, err := json.Marshal(j)
 	if err != nil {
-		return result, err
+		return podJournal{}, err
 	}
 	if err := evidence.WriteNewBytes(filepath.Join(r.Directory, "pods-intent.json"), append(marker, 10)); err != nil {
-		return result, err
+		return podJournal{}, err
 	}
 	if err := r.journal(j); err != nil {
-		return result, err
+		return podJournal{}, err
 	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		defer cancel()
-		if e := r.cleanupPods(cleanup, &j); e != nil {
-			err = errors.Join(err, fmt.Errorf("cleanup unverified: %w", e))
-			return
-		}
-		j.CleanupVerified = true
-		if e := r.journal(j); e != nil {
-			err = errors.Join(err, fmt.Errorf("record cleanup: %w", e))
-		}
-	}()
+	return j, nil
+}
+
+func (r podRun) finishCleanup(j *podJournal, err error) error {
+	cleanup, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	if e := r.cleanupPods(cleanup, j); e != nil {
+		return errors.Join(err, fmt.Errorf("cleanup unverified: %w", e))
+	}
+	j.CleanupVerified = true
+	if e := r.journal(*j); e != nil {
+		return errors.Join(err, fmt.Errorf("record cleanup: %w", e))
+	}
+	return err
+}
+
+func (r podRun) createPods(ctx context.Context, j *podJournal, names []string) error {
 	for _, name := range names {
 		if err := r.verifyNamespace(ctx); err != nil {
-			return result, err
+			return err
 		}
 		j.Names = append(j.Names, name)
-		if err := r.journal(j); err != nil {
-			return result, err
+		if err := r.journal(*j); err != nil {
+			return err
 		}
-		pod := &corev1.Pod{
-			Name:      name,
-			Namespace: r.Namespace,
-			Labels:    map[string]string{fixture.RunLabel: r.RunID, fixture.OwnerLabel: r.OwnerID},
-			Spec: corev1.PodSpec{
-				SchedulerName:                 r.Scheduler,
-				AutomountServiceAccountToken:  new(false),
-				RestartPolicy:                 corev1.RestartPolicyNever,
-				TerminationGracePeriodSeconds: new(int64(0)),
-				Affinity:                      workerAffinity(r.Workers),
-				Containers: []corev1.Container{
-					{
-						Name:            "pause",
-						Image:           r.Image,
-						ImagePullPolicy: corev1.PullNever,
-						Resources: corev1.ResourceRequirements{
-							Requests: corev1.ResourceList{
-								corev1.ResourceCPU:    *resource.NewMilliQuantity(r.CPUMillicores, resource.DecimalSI),
-								corev1.ResourceMemory: *resource.NewQuantity(MemoryBytes, resource.BinarySI),
-							},
+		created, e := r.Pods.Create(ctx, r.plannedPod(name), metav1.CreateOptions{})
+		if apierrors.IsAlreadyExists(e) {
+			j.Names = j.Names[:len(j.Names)-1]
+			if saveErr := r.journal(*j); saveErr != nil {
+				return errors.Join(e, saveErr)
+			}
+			return fmt.Errorf("create %s conflicted: %w", name, e)
+		}
+		if e != nil {
+			return fmt.Errorf("create %s uncertain: %w", name, e)
+		}
+		if created.UID == "" {
+			return errors.New("create returned no UID")
+		}
+		j.Created[name] = created.UID
+		if err := r.journal(*j); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r podRun) plannedPod(name string) *corev1.Pod {
+	return &corev1.Pod{
+		Name:      name,
+		Namespace: r.Namespace,
+		Labels:    map[string]string{fixture.RunLabel: r.RunID, fixture.OwnerLabel: r.OwnerID},
+		Spec: corev1.PodSpec{
+			SchedulerName:                 r.Scheduler,
+			AutomountServiceAccountToken:  new(false),
+			RestartPolicy:                 corev1.RestartPolicyNever,
+			TerminationGracePeriodSeconds: new(int64(0)),
+			Affinity:                      workerAffinity(r.Workers),
+			Containers: []corev1.Container{
+				{
+					Name:            "pause",
+					Image:           r.Image,
+					ImagePullPolicy: corev1.PullNever,
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{
+							corev1.ResourceCPU:    *resource.NewMilliQuantity(r.CPUMillicores, resource.DecimalSI),
+							corev1.ResourceMemory: *resource.NewQuantity(MemoryBytes, resource.BinarySI),
 						},
 					},
 				},
 			},
-		}
-		created, e := r.Pods.Create(ctx, pod, metav1.CreateOptions{})
-		if apierrors.IsAlreadyExists(e) {
-			j.Names = j.Names[:len(j.Names)-1]
-			if saveErr := r.journal(j); saveErr != nil {
-				return result, errors.Join(e, saveErr)
-			}
-			return result, fmt.Errorf("create %s conflicted: %w", name, e)
-		}
-		if e != nil {
-			return result, fmt.Errorf("create %s uncertain: %w", name, e)
-		}
-		if created.UID == "" {
-			return result, errors.New("create returned no UID")
-		}
-		j.Created[name] = created.UID
-		if err := r.journal(j); err != nil {
-			return result, err
-		}
+		},
 	}
-	if err := stream.Bind(j.Created); err != nil {
-		return result, err
-	}
-	return r.observe(ctx, stream, names, j.Created)
 }
 
 func workerAffinity(workers []string) *corev1.Affinity {
@@ -398,6 +484,12 @@ func workerAffinity(workers []string) *corev1.Affinity {
 	}
 }
 
+type observeWindow struct {
+	start        time.Time
+	last         time.Time
+	observations []placement.Observation
+}
+
 func (r podRun) observe(
 	ctx context.Context,
 	stream *podwatch.Session,
@@ -405,92 +497,171 @@ func (r podRun) observe(
 	uids map[string]types.UID,
 ) (placement.Result, error) {
 	states := make(map[string]corev1.Pod)
-	var observations []placement.Observation
-	var start, last time.Time
+	var window observeWindow
 	for {
-		wait := 500 * time.Millisecond
-		if !last.IsZero() {
-			remaining := time.Until(last.Add(500 * time.Millisecond))
-			if remaining <= 0 {
-				wait = time.Nanosecond
-			} else if remaining < wait {
-				wait = remaining
-			}
-		}
-		poll, cancel := context.WithTimeout(ctx, wait)
-		event, err := stream.Next(poll)
-		cancel()
-		if err == nil {
-			states[event.Pod.Name] = event.Pod
-		} else if !errors.Is(err, context.DeadlineExceeded) {
+		if err := ingestEvent(ctx, stream, pollWait(window.last), states); err != nil {
 			return placement.Result{}, err
 		}
-		if ctx.Err() != nil {
-			return placement.Result{}, ctx.Err()
-		}
-		ready := len(states) == len(names)
-		counts := map[string]int{}
-		for _, worker := range r.Workers {
-			counts[worker] = 0
-		}
-		bound, boundErr := countReadyBindings(r, names, states, ready, counts)
-		if boundErr != nil {
-			return placement.Result{}, boundErr
-		}
-		if bound != 12 {
-			ready = false
-		}
-		for _, n := range counts {
-			if n != 4 {
-				ready = false
-			}
+		ready, err := r.checkReady(names, states, &window)
+		if err != nil {
+			return placement.Result{}, err
 		}
 		if !ready {
-			if !start.IsZero() {
-				return placement.Result{}, errors.New("readiness or placement changed during stable window")
-			}
-			start = time.Time{}
-			last = time.Time{}
-			observations = nil
 			continue
 		}
-		var snapshot []placement.Pod
-		for _, name := range names {
-			b, e := json.Marshal(states[name])
-			if e != nil {
-				return placement.Result{}, e
-			}
-			var pod placement.Pod
-			if e := json.Unmarshal(b, &pod); e != nil {
-				return placement.Result{}, e
-			}
-			snapshot = append(snapshot, pod)
+		snapshot, skip, err := snapshotForWindow(&window, names, states)
+		if err != nil {
+			return placement.Result{}, err
 		}
-		if e := placement.ValidateCapacityRejectionsWithControlPlane(snapshot); e != nil {
-			if !start.IsZero() {
-				return placement.Result{}, fmt.Errorf("rejection changed during stable window: %w", e)
-			}
+		if skip {
 			continue
 		}
-		now := time.Now()
-		if start.IsZero() {
-			start = now
+		done, err := recordObservation(ctx, r, &window, snapshot)
+		if err != nil {
+			return placement.Result{}, err
 		}
-		if !last.IsZero() && now.Sub(last) > time.Second {
-			return placement.Result{}, errors.New("observation sampling gap")
+		if done {
+			return writePlacementEvidence(r, names, uids, states, window.observations)
 		}
-		if last.IsZero() || now.Sub(last) >= 500*time.Millisecond {
-			if e := r.verifyNodes(ctx); e != nil {
-				return placement.Result{}, e
-			}
-			observations = append(observations, placement.Observation{At: now.Sub(start), Pods: snapshot})
-			last = now
-		}
-		if len(observations) < 2 || observations[len(observations)-1].At-observations[0].At < 10*time.Second {
-			continue
-		}
-		return writePlacementEvidence(r, names, uids, states, observations)
 	}
+}
+
+func pollWait(last time.Time) time.Duration {
+	wait := 500 * time.Millisecond
+	if !last.IsZero() {
+		remaining := time.Until(last.Add(500 * time.Millisecond))
+		if remaining <= 0 {
+			wait = time.Nanosecond
+		} else if remaining < wait {
+			wait = remaining
+		}
+	}
+	return wait
+}
+
+func nextWatchEvent(ctx context.Context, stream *podwatch.Session, wait time.Duration) (podwatch.Event, error) {
+	poll, cancel := context.WithTimeout(ctx, wait)
+	event, err := stream.Next(poll)
+	cancel()
+	return event, err
+}
+
+func ingestEvent(
+	ctx context.Context,
+	stream *podwatch.Session,
+	wait time.Duration,
+	states map[string]corev1.Pod,
+) error {
+	event, err := nextWatchEvent(ctx, stream, wait)
+	if err == nil {
+		states[event.Pod.Name] = event.Pod
+	} else if !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return ctx.Err()
+}
+
+func (r podRun) checkReady(
+	names []string,
+	states map[string]corev1.Pod,
+	window *observeWindow,
+) (bool, error) {
+	ready, err := r.readyState(names, states)
+	if err != nil {
+		return false, err
+	}
+	if !ready {
+		if !window.start.IsZero() {
+			return false, errors.New("readiness or placement changed during stable window")
+		}
+		window.start, window.last, window.observations = time.Time{}, time.Time{}, nil
+	}
+	return ready, nil
+}
+
+func (r podRun) readyState(names []string, states map[string]corev1.Pod) (bool, error) {
+	ready := len(states) == len(names)
+	counts := make(map[string]int, len(r.Workers))
+	for _, worker := range r.Workers {
+		counts[worker] = 0
+	}
+	bound, err := countReadyBindings(r, names, states, ready, counts)
+	if err != nil {
+		return false, err
+	}
+	if bound != 12 {
+		ready = false
+	}
+	for _, n := range counts {
+		if n != 4 {
+			ready = false
+		}
+	}
+	return ready, nil
+}
+
+func snapshotForWindow(
+	window *observeWindow,
+	names []string,
+	states map[string]corev1.Pod,
+) (snapshot []placement.Pod, skip bool, err error) {
+	snapshot, err = podSnapshots(names, states)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := placement.ValidateCapacityRejectionsWithControlPlane(snapshot); err != nil {
+		if !window.start.IsZero() {
+			return nil, false, fmt.Errorf("rejection changed during stable window: %w", err)
+		}
+		return nil, true, nil
+	}
+	return snapshot, false, nil
+}
+
+func podSnapshots(names []string, states map[string]corev1.Pod) ([]placement.Pod, error) {
+	var snapshot []placement.Pod
+	for _, name := range names {
+		b, e := json.Marshal(states[name])
+		if e != nil {
+			return nil, e
+		}
+		var pod placement.Pod
+		if e := json.Unmarshal(b, &pod); e != nil {
+			return nil, e
+		}
+		snapshot = append(snapshot, pod)
+	}
+	return snapshot, nil
+}
+
+func recordObservation(
+	ctx context.Context,
+	r podRun,
+	window *observeWindow,
+	snapshot []placement.Pod,
+) (bool, error) {
+	now := time.Now()
+	if window.start.IsZero() {
+		window.start = now
+	}
+	if !window.last.IsZero() && now.Sub(window.last) > time.Second {
+		return false, errors.New("observation sampling gap")
+	}
+	if window.last.IsZero() || now.Sub(window.last) >= 500*time.Millisecond {
+		if err := r.verifyNodes(ctx); err != nil {
+			return false, err
+		}
+		window.observations = append(
+			window.observations,
+			placement.Observation{At: now.Sub(window.start), Pods: snapshot},
+		)
+		window.last = now
+	}
+	if len(window.observations) < 2 ||
+		window.observations[len(window.observations)-1].At-window.observations[0].At < 10*time.Second {
+		return false, nil
+	}
+	return true, nil
 }
 
 func countReadyBindings(
