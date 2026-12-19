@@ -53,9 +53,45 @@ func optionalMetricsDefinition() map[string]dto.MetricType {
 // It does not establish source freshness, authorization or capture continuity.
 func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, error) {
 	requiredMetrics, optionalMetrics := requiredMetricsDefinition(), optionalMetricsDefinition()
-	if len(raw) == 0 || len(raw) > 8<<20 || at.IsZero() {
-		return nil, errors.New("invalid exposition or timestamp")
+	if err := validateExpositionInput(raw, at); err != nil {
+		return nil, err
 	}
+	expected, err := expectedMetricLabels(id)
+	if err != nil {
+		return nil, err
+	}
+	families, err := parseExpositionFamilies(raw)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string]bool{}
+	var rows []MetricRow
+	for name, family := range families {
+		typ, known := expositionFamilyType(name, requiredMetrics, optionalMetrics)
+		if !known {
+			continue
+		}
+		familyRows, err := processExpositionFamily(name, family, typ, expected, found, at)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, familyRows...)
+	}
+	if err := validateRequiredExpositionMetrics(requiredMetrics, found); err != nil {
+		return nil, err
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Metric < rows[j].Metric })
+	return rows, nil
+}
+
+func validateExpositionInput(raw []byte, at time.Time) error {
+	if len(raw) == 0 || len(raw) > 8<<20 || at.IsZero() {
+		return errors.New("invalid exposition or timestamp")
+	}
+	return nil
+}
+
+func expectedMetricLabels(id MetricIdentity) (map[string]string, error) {
 	expected := map[string]string{
 		"cell_id":   id.CellID,
 		"pod_uid":   id.PodUID,
@@ -71,84 +107,124 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 			return nil, errors.New("incomplete metric identity")
 		}
 	}
+	return expected, nil
+}
+
+func parseExpositionFamilies(raw []byte) (map[string]*dto.MetricFamily, error) {
 	parser := expfmt.NewTextParser(model.LegacyValidation)
 	families, err := parser.TextToMetricFamilies(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("invalid exposition: %w", err)
 	}
-	found := map[string]bool{}
+	return families, nil
+}
+
+func expositionFamilyType(
+	name string,
+	requiredMetrics, optionalMetrics map[string]dto.MetricType,
+) (dto.MetricType, bool) {
+	typ, required := requiredMetrics[name]
+	if required {
+		return typ, true
+	}
+	typ, optional := optionalMetrics[name]
+	return typ, optional
+}
+
+func processExpositionFamily(
+	name string,
+	family *dto.MetricFamily,
+	typ dto.MetricType,
+	expected map[string]string,
+	found map[string]bool,
+	at time.Time,
+) ([]MetricRow, error) {
+	if family.GetType() != typ {
+		return nil, fmt.Errorf("unexpected metric type for %s", name)
+	}
 	var rows []MetricRow
-	for name, family := range families {
-		typ, required := requiredMetrics[name]
-		if !required {
-			var ok bool
-			typ, ok = optionalMetrics[name]
-			if !ok {
-				continue
-			}
+	for _, sample := range family.Metric {
+		row, matched, err := processExpositionSample(name, typ, sample, expected, found, at)
+		if err != nil {
+			return nil, err
 		}
-		if family.GetType() != typ {
-			return nil, fmt.Errorf("unexpected metric type for %s", name)
-		}
-		for _, sample := range family.Metric {
-			labels := map[string]string{}
-			if err := collectMetricLabels(sample, labels); err != nil {
-				return nil, err
-			}
-			match := true
-			for k, v := range expected {
-				if labels[k] != v {
-					match = false
-					break
-				}
-			}
-			if !match {
-				continue
-			}
-			if found[name] {
-				return nil, fmt.Errorf("ambiguous metric %s", name)
-			}
-			value, valueErr := readMetricValue(name, typ, sample)
-			if valueErr != nil {
-				return nil, valueErr
-			}
-			encoded, err := json.Marshal(labels)
-			if err != nil {
-				return nil, err
-			}
-			unit := "count"
-			switch name {
-			case "container_cpu_usage_seconds_total",
-				"container_cpu_cfs_throttled_seconds_total",
-				"container_pressure_cpu_waiting_seconds_total",
-				"k8labs_cgroup_cpu_usage_seconds_total":
-				unit = "seconds"
-			case "container_memory_working_set_bytes":
-				unit = "bytes"
-			case "k8labs_cgroup_cpu_max_quota", "k8labs_cgroup_cpu_max_period":
-				unit = "microseconds"
-			}
-			rows = append(
-				rows,
-				MetricRow{
-					at.UTC().Format(time.RFC3339Nano),
-					"collector",
-					name,
-					strconv.FormatFloat(value, 'g', -1, 64),
-					unit,
-					string(encoded),
-				},
-			)
-			found[name] = true
+		if matched {
+			rows = append(rows, row)
 		}
 	}
+	return rows, nil
+}
+
+func processExpositionSample(
+	name string,
+	typ dto.MetricType,
+	sample *dto.Metric,
+	expected map[string]string,
+	found map[string]bool,
+	at time.Time,
+) (MetricRow, bool, error) {
+	labels := map[string]string{}
+	if err := collectMetricLabels(sample, labels); err != nil {
+		return MetricRow{}, false, err
+	}
+	if !metricLabelsMatch(labels, expected) {
+		return MetricRow{}, false, nil
+	}
+	if found[name] {
+		return MetricRow{}, false, fmt.Errorf("ambiguous metric %s", name)
+	}
+	value, valueErr := readMetricValue(name, typ, sample)
+	if valueErr != nil {
+		return MetricRow{}, false, valueErr
+	}
+	encoded, err := json.Marshal(labels)
+	if err != nil {
+		return MetricRow{}, false, err
+	}
+	row := MetricRow{
+		at.UTC().Format(time.RFC3339Nano),
+		"collector",
+		name,
+		strconv.FormatFloat(value, 'g', -1, 64),
+		metricUnit(name),
+		string(encoded),
+	}
+	found[name] = true
+	return row, true, nil
+}
+
+func metricLabelsMatch(labels, expected map[string]string) bool {
+	for k, v := range expected {
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func metricUnit(name string) string {
+	unit := "count"
+	switch name {
+	case "container_cpu_usage_seconds_total",
+		"container_cpu_cfs_throttled_seconds_total",
+		"container_pressure_cpu_waiting_seconds_total",
+		"k8labs_cgroup_cpu_usage_seconds_total":
+		unit = "seconds"
+	case "container_memory_working_set_bytes":
+		unit = "bytes"
+	case "k8labs_cgroup_cpu_max_quota", "k8labs_cgroup_cpu_max_period":
+		unit = "microseconds"
+	}
+	return unit
+}
+
+func validateRequiredExpositionMetrics(requiredMetrics map[string]dto.MetricType, found map[string]bool) error {
 	for name := range requiredMetrics {
 		if !found[name] {
-			return nil, fmt.Errorf("missing required metric %s", name)
+			return fmt.Errorf("missing required metric %s", name)
 		}
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Metric < rows[j].Metric })
-	return rows, nil
+	return nil
 }
 
 func collectMetricLabels(sample *dto.Metric, labels map[string]string) error {
