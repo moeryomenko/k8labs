@@ -48,39 +48,52 @@ func writeCSV[T any](path string, rows []T) (err error) {
 	w := csv.NewWriter(f)
 	w.UseCRLF = true
 	typ := reflect.TypeOf(rows[0])
-	header := make([]string, typ.NumField())
-	for i := range header {
-		header[i] = strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]
-	}
+	header := jsonFieldNames(typ)
 	if err := w.Write(header); err != nil {
 		return err
 	}
 	for _, r := range rows {
-		v := reflect.ValueOf(r)
-		record := make([]string, len(header))
-		for i := range record {
-			x := v.Field(i)
-			if x.Kind() == reflect.Pointer {
-				if x.IsNil() {
-					continue
-				}
-				x = x.Elem()
-			}
-			switch x.Kind() {
-			case reflect.String:
-				record[i] = x.String()
-			case reflect.Int:
-				record[i] = strconv.FormatInt(x.Int(), 10)
-			case reflect.Float64:
-				record[i] = strconv.FormatFloat(x.Float(), 102, -1, 64)
-			}
-		}
-		if err := w.Write(record); err != nil {
+		if err := w.Write(csvRecord(reflect.ValueOf(r), len(header))); err != nil {
 			return err
 		}
 	}
 	w.Flush()
 	return w.Error()
+}
+
+func jsonFieldNames(typ reflect.Type) []string {
+	header := make([]string, typ.NumField())
+	for i := range header {
+		header[i] = strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]
+	}
+	return header
+}
+
+func csvRecord(v reflect.Value, fields int) []string {
+	record := make([]string, fields)
+	for i := range record {
+		record[i] = formatCSVField(v.Field(i))
+	}
+	return record
+}
+
+func formatCSVField(x reflect.Value) string {
+	if x.Kind() == reflect.Pointer {
+		if x.IsNil() {
+			return ""
+		}
+		x = x.Elem()
+	}
+	switch x.Kind() {
+	case reflect.String:
+		return x.String()
+	case reflect.Int:
+		return strconv.FormatInt(x.Int(), 10)
+	case reflect.Float64:
+		return strconv.FormatFloat(x.Float(), 102, -1, 64)
+	default:
+		return ""
+	}
 }
 
 func historicalRows[T any](rows []T) ([]map[string]any, error) {
@@ -272,20 +285,9 @@ func writeScenarioFindings(m *metadata, r *modes.Result, only string, b *strings
 }
 
 func run(matrix, meta, output string) error {
-	mr, e := os.ReadFile(matrix)
+	info, mr, br, e := loadModesInput(matrix, meta)
 	if e != nil {
 		return e
-	}
-	br, e := os.ReadFile(meta)
-	if e != nil {
-		return e
-	}
-	var info metadata
-	if e := json.Unmarshal(br, &info); e != nil {
-		return e
-	}
-	if info.RunID == "" || info.Node == "" || info.Kernel == "" || info.Duration == nil || info.Warmup == nil {
-		return errors.New("missing run metadata")
 	}
 	rows, parsed, e := modes.Parse(mr, br)
 	if e != nil {
@@ -298,9 +300,56 @@ func run(matrix, meta, output string) error {
 	result.Synthetic = false
 	result.Scope = "historical-unverified"
 	result.CampaignEligible = false
+	return writeModesOutputs(output, info, result)
+}
+
+func loadModesInput(
+	matrix, meta string,
+) (resultInfo metadata, matrixData, metaData []byte, resultErr error) {
+	mr, e := os.ReadFile(matrix)
+	if e != nil {
+		return metadata{}, nil, nil, e
+	}
+	br, e := os.ReadFile(meta)
+	if e != nil {
+		return metadata{}, nil, nil, e
+	}
+	var info metadata
+	if e := json.Unmarshal(br, &info); e != nil {
+		return metadata{}, nil, nil, e
+	}
+	if !validModesMetadata(&info) {
+		return metadata{}, nil, nil, errors.New("missing run metadata")
+	}
+	return info, mr, br, nil
+}
+
+func validModesMetadata(info *metadata) bool {
+	return info.RunID != "" && info.Node != "" && info.Kernel != "" && info.Duration != nil && info.Warmup != nil
+}
+
+func writeModesOutputs(output string, info metadata, result modes.Result) error {
 	if e := os.MkdirAll(output, 0o755); e != nil {
 		return e
 	}
+	if e := writeModesCSVs(output, result); e != nil {
+		return e
+	}
+	summary, e := modesSummary(info, result)
+	if e != nil {
+		return e
+	}
+	raw, e := json.MarshalIndent(summary, "", "  ")
+	if e != nil {
+		return e
+	}
+	if e := os.WriteFile(filepath.Join(output, "summary.json"), append(raw, 10), 0o600); e != nil {
+		return e
+	}
+	return writeModesReports(output, info, result)
+}
+
+func writeModesCSVs(output string, result modes.Result) error {
 	if e := writeCSV(filepath.Join(output, "shares.csv"), result.Shares); e != nil {
 		return e
 	}
@@ -308,23 +357,25 @@ func run(matrix, meta, output string) error {
 		return e
 	}
 	if len(result.Pods) > 0 {
-		if e := writeCSV(filepath.Join(output, "pods.csv"), result.Pods); e != nil {
-			return e
-		}
+		return writeCSV(filepath.Join(output, "pods.csv"), result.Pods)
 	}
+	return nil
+}
+
+func modesSummary(info metadata, result modes.Result) (map[string]any, error) {
 	wide, e := historicalRows(result.Shares)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	metrics, e := historicalRows(result.Metrics)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	pods, e := historicalRows(result.Pods)
 	if e != nil {
-		return e
+		return nil, e
 	}
-	summary := map[string]any{
+	return map[string]any{
 		"run_id":            info.RunID,
 		"node":              info.Node,
 		"kernel":            info.Kernel,
@@ -342,14 +393,10 @@ func run(matrix, meta, output string) error {
 		"pods":              pods,
 		"scope":             result.Scope,
 		"campaign_eligible": false,
-	}
-	raw, e := json.MarshalIndent(summary, "", "  ")
-	if e != nil {
-		return e
-	}
-	if e := os.WriteFile(filepath.Join(output, "summary.json"), append(raw, 10), 0o600); e != nil {
-		return e
-	}
+	}, nil
+}
+
+func writeModesReports(output string, info metadata, result modes.Result) error {
 	if e := os.WriteFile(filepath.Join(output, "summary.md"), []byte(report(info, result, "")), 0o600); e != nil {
 		return e
 	}
