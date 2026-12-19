@@ -91,7 +91,7 @@ make verify
 
 The verification script runs Go tests, race tests, synthetic smoke and frozen CLI
 fixtures; Go downloads verified dependencies as needed. The standalone comparison is
-`scripts/go-cli-parity.sh /absolute/path/to/k8labs`: it checks 63 historical
+`scripts/go-cli-parity.sh /absolute/path/to/k8labs`: it checks 105 historical
 fixture cases, three corrected image JSON results and invalid snapshot ID
 rejection. See [GO-EXPERIMENTS.md](docs/GO-EXPERIMENTS.md) for synthetic
 examples and their limits.

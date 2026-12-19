@@ -102,5 +102,53 @@ if "${go_cli}" --quiet snapshot verify proof >"${work}/invalid.out" 2>"${work}/i
 "${go_cli}" --quiet snapshot verify >"${work}/again.out" 2>"${work}/again.err" || failures=$((failures+1))
 (cd "${snapshot}" && sha256sum capi.json etcd.db journal.json kind.yaml metadata.json) >"${work}/after.sha256"
 if ! diff -u "${work}/before.sha256" "${work}/after.sha256"; then printf 'FAIL: snapshot files changed during idle handoff\n' >&2; failures=$((failures+1)); fi
-if [[ ${case_no} -ne 63 ]]; then printf 'FAIL: expected 63 golden checks, got %d\n' "${case_no}" >&2; failures=$((failures+1)); fi
+# Extended offline parity fixtures: populated caches, snapshot states, images.
+"${work}/cliparity" cache-fixture "${work}"
+"${work}/cliparity" snapshot-fixture "${work}"
+"${work}/cliparity" image-fixture "${work}"
+compare --quiet --config "${work}/cache/valid.yaml" cache verify
+compare --quiet --config "${work}/cache/valid.yaml" cache verify --output json
+compare --quiet --json --config "${work}/cache/valid.yaml" cache verify
+compare --quiet --config "${work}/cache/missing-artifact.yaml" cache verify
+compare --quiet --config "${work}/cache/corrupt-artifact.yaml" cache verify
+compare --quiet --config "${work}/cache/missing-metadata.yaml" cache verify
+compare --quiet --config "${work}/cache/mismatch-inventory.yaml" cache verify
+compare --quiet --config "${work}/cache/mismatch-inventory.yaml" cache verify --output json
+compare --quiet --config "${work}/cache/bad-oci.yaml" cache verify
+compare --quiet --config "${work}/cache/bad-complete.yaml" cache verify
+compare_failure --quiet --config "${work}/cache/missing-lock.yaml" cache verify
+compare_failure --quiet --cluster missing cache prune
+compare_failure --quiet --cluster missing cache populate
+compare cache verify --output bogus
+compare --quiet --config "${work}/snapshots/valid.yaml" snapshot verify
+compare --quiet --json --config "${work}/snapshots/valid.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/valid.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/valid.yaml" snapshot list --output json
+compare_failure --quiet --config "${work}/snapshots/damaged.yaml" snapshot verify
+compare_failure --quiet --json --config "${work}/snapshots/damaged.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/damaged.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/incomplete.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/failed-status.yaml" snapshot list --output json
+compare_failure --quiet --config "${work}/snapshots/missing-file.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/missing-metadata.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/missing-journal.yaml" snapshot list --output json
+compare_failure --quiet --config "${work}/snapshots/unrecorded.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/multi.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/dangling-overlay.yaml" snapshot list
+compare snapshot list --output bogus
+compare --quiet --config "${work}/images/present.yaml" image list
+compare --quiet --config "${work}/images/present.yaml" image status
+compare --quiet --config "${work}/images/partial.yaml" image status
+compare_failure --quiet --config "${work}/images/missing.yaml" image list
+compare --quiet --config "${work}/images/missing.yaml" image status
+compare_failure --quiet --config "${work}/negative/cidr.yaml" cluster list
+compare_failure --quiet --config "${work}/negative/gateway.yaml" cluster list
+compare_failure --quiet --config "${work}/negative/dns.yaml" cluster list
+compare_failure --quiet --config "${work}/negative/cidr.yaml" cache verify
+compare cluster status --output bogus
+compare image list --output bogus
+compare image status --output bogus
+if "${go_cli}" --quiet --config "${work}/images/nonregular.yaml" image list >"${work}/nonregular.out" 2>"${work}/nonregular.err"; then printf 'FAIL: non-regular image accepted\n' >&2; failures=$((failures+1)); elif [[ -s "${work}/nonregular.out" ]] || ! grep -q 'not a regular file' "${work}/nonregular.err"; then printf 'FAIL: non-regular image rejection is unsafe\n' >&2; failures=$((failures+1)); else printf 'PASS: non-regular image rejected\n'; fi
+if ! "${go_cli}" --quiet --config "${work}/snapshots/dangling-current.yaml" snapshot list >"${work}/dangling.out" 2>"${work}/dangling.err" || ! grep -q 'dangling' "${work}/dangling.out" || [[ ! -L "${work}/snapshots/dangling-current/store/k8labs/current" ]]; then printf 'FAIL: dangling current link was not preserved\n' >&2; failures=$((failures+1)); else printf 'PASS: dangling current link preserved\n'; fi
+if [[ ${case_no} -ne 105 ]]; then printf 'FAIL: expected 105 golden checks, got %d\n' "${case_no}" >&2; failures=$((failures+1)); fi
 if (( failures )); then printf '%d parity case(s) failed\n' "${failures}" >&2; exit 1; fi

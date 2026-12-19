@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func TestGoldenComparisonRejectsMismatch(t *testing.T) {
@@ -16,7 +18,7 @@ func TestGoldenComparisonRejectsMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := filepath.Join(dir, "expected")
-	if err = os.WriteFile(fixture, []byte(strings.Repeat(string(b)+"\n", 63)), 0o600); err != nil {
+	if err = os.WriteFile(fixture, []byte(strings.Repeat(string(b)+"\n", 105)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(dir, "go.norm.out"), []byte("hello "+dir), 0o600); err != nil {
@@ -37,6 +39,49 @@ func TestGoldenComparisonRejectsMismatch(t *testing.T) {
 	args[5] = "different"
 	if err = check(args); err == nil {
 		t.Fatal("wrong args accepted")
+	}
+}
+
+func TestFixtureGeneratorsCreateExpectedTrees(t *testing.T) {
+	t.Chdir(filepath.Join("..", ".."))
+	work := t.TempDir()
+	if err := cacheFixture([]string{work}); err != nil {
+		t.Fatal(err)
+	}
+	lockBytes, err := os.ReadFile(filepath.Join(work, "cache", "lock.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = lockfile.Validate(lockBytes); err != nil {
+		t.Fatalf("generated lock rejected: %v", err)
+	}
+	digest, err := lockfile.Digest(lockBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(work, "cache", "roots", "valid", "locks", digest, "complete.json")); err != nil {
+		t.Fatalf("valid cache generation missing: %v", err)
+	}
+	if err = snapshotFixture([]string{work}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(
+		work,
+		"snapshots",
+		"valid",
+		"store",
+		"k8labs",
+		"snapshots",
+		"2100-01-01T00-00-00Z",
+		"metadata.json",
+	)); err != nil {
+		t.Fatalf("snapshot fixture missing: %v", err)
+	}
+	if err = imageFixture([]string{work}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(work, "images", "present-imgs", "base.qcow2")); err != nil {
+		t.Fatalf("image fixture missing: %v", err)
 	}
 }
 
