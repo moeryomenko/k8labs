@@ -12,11 +12,81 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/config"
 	"github.com/moeryomenko/k8labs/internal/validation"
 )
+
+const (
+	addonsDirFlag = "addons-dir"
+	manifestFlag  = "manifest"
+	pathValueName = "PATH"
+)
+
+type legacyPathError struct {
+	flag      string
+	valueName string
+}
+
+func (e legacyPathError) Error() string {
+	return fmt.Sprintf(
+		"error: a value is required for '--%s <%s>' but none was supplied\n\nFor more information, try '--help'.",
+		e.flag,
+		e.valueName,
+	)
+}
+
+type legacyPathValue struct {
+	value     *string
+	flag      string
+	valueName string
+}
+
+func (v *legacyPathValue) String() string { return *v.value }
+
+func (v *legacyPathValue) Set(value string) error {
+	if value == "" {
+		return legacyPathError{flag: v.flag, valueName: v.valueName}
+	}
+
+	*v.value = value
+
+	return nil
+}
+func (*legacyPathValue) Type() string { return "string" }
+
+func validationPathFlag(f *pflag.FlagSet, flag, valueName, usage string) {
+	target := ""
+	f.Var(&legacyPathValue{value: &target, flag: flag, valueName: valueName}, flag, usage)
+}
+
+func installValidationPathErrors(root *cobra.Command) {
+	previous := root.FlagErrorFunc()
+	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		if pathErr, ok := errors.AsType[legacyPathError](err); ok {
+			return previous(c, pathErr)
+		}
+
+		if required, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
+			if pathErr, ok := validationPathRequired(required.GetSpecifiedName()); ok {
+				return previous(c, pathErr)
+			}
+		}
+
+		return previous(c, err)
+	})
+}
+
+func validationPathRequired(flag string) (legacyPathError, bool) {
+	switch flag {
+	case addonsDirFlag, manifestFlag:
+		return legacyPathError{flag: flag, valueName: pathValueName}, true
+	default:
+		return legacyPathError{}, false
+	}
+}
 
 type manifestReport struct {
 	Cluster  string   `json:"cluster"`
@@ -67,14 +137,11 @@ func printManifest(cmd *cobra.Command, report manifestReport) error {
 }
 
 func printJSON(cmd *cobra.Command, value any) error {
-	b, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
 
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(b))
-
-	return err
+	return encoder.Encode(value)
 }
 
 func wantsJSON(cmd *cobra.Command) bool {
@@ -253,7 +320,7 @@ func validateConfigured(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	override, _ := cmd.Flags().GetString("manifest")
+	override, _ := cmd.Flags().GetString(manifestFlag)
 	deep, _ := cmd.Flags().GetBool("deep")
 	imageRoot := validationImageRoot(v.config.Global.BaseImage, v.cwd)
 	names := sortedClusterNames(v.config.Clusters)
@@ -546,8 +613,8 @@ func validatorAddons(
 		return "", nil
 	}
 
-	addon, _ := cmd.Flags().GetString("addons-dir")
-	if addon != "" || cmd.Flags().Changed("addons-dir") {
+	addon, _ := cmd.Flags().GetString(addonsDirFlag)
+	if addon != "" || cmd.Flags().Changed(addonsDirFlag) {
 		return resolveLegacyPath(addon, env.base)
 	}
 

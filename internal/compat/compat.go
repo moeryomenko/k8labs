@@ -159,6 +159,7 @@ func writeCompatibilityList(cmd *cobra.Command, entries []listEntry, output stri
 // absent until their complete behavior and safety contracts have been ported.
 func Register(root *cobra.Command) {
 	installOutputErrors(root)
+	installValidationPathErrors(root)
 
 	if root.PersistentFlags().Lookup("config") == nil {
 		root.PersistentFlags().String("config", "", "path to configuration")
@@ -210,9 +211,9 @@ func Register(root *cobra.Command) {
 
 	validator := &cobra.Command{Use: commandValidate, Args: cobra.NoArgs, RunE: validateConfigured}
 	validator.PersistentFlags().Bool("deep", false, "check host inputs")
-	validator.PersistentFlags().String("addons-dir", "", "addon manifests")
+	validationPathFlag(validator.PersistentFlags(), addonsDirFlag, pathValueName, "addon manifests")
 	outputFlag(validator.PersistentFlags())
-	validator.Flags().String("manifest", "", "manifest path")
+	validationPathFlag(validator.Flags(), manifestFlag, pathValueName, "manifest path")
 	validator.AddCommand(&cobra.Command{Use: "manifests [paths...]", Args: cobra.ArbitraryArgs, RunE: validateManifests})
 	root.AddCommand(validator)
 }

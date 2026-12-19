@@ -411,7 +411,16 @@ func sequenceNodeToValue(
 	return values, nil
 }
 
+const (
+	utf8BOM               = "\xef\xbb\xbf"
+	bomManifestDiagnostic = "document 2: did not find expected <document start> at line 2 column 1"
+)
+
 func parseFileDocuments(path string, raw []byte) ([]manifestDocument, ManifestError) {
+	if bytes.HasPrefix(raw, []byte(utf8BOM)) {
+		return nil, ManifestError{fmt.Sprintf("%s: %s", path, bomManifestDiagnostic)}
+	}
+
 	parser := yamlDocumentParser{path: path, decoder: yaml.NewDecoder(bytes.NewReader(raw))}
 
 	var (
