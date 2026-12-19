@@ -152,25 +152,60 @@ func TestAgentStartReinstallAndNetworkTeardownFailClosed(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("XDG_STATE_HOME", home)
 
+	lockPath, err := filepath.Abs("../../versions.lock.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source, err := os.ReadFile("../../k8labs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := filepath.Join(t.TempDir(), "k8labs.yaml")
+	body := strings.Replace(string(source), "lock_file: versions.lock.yaml", "lock_file: "+lockPath, 1)
+
+	if err = os.WriteFile(config, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	p := &fakeProbes{}
 
 	for _, tc := range []struct {
-		name string
-		args []string
-		want string
+		name     string
+		args     []string
+		dryRun   string
+		liveWant string
 	}{
-		{"agent reinstall", []string{commandAgent, commandStart, "--reinstall"}, "dry-run: agent start (no changes)\n"},
-		{"network teardown", []string{networkCommand, commandTeardown}, "dry-run: network teardown (no changes)\n"},
-		{"forced network teardown", []string{networkCommand, commandTeardown, "--force"}, "dry-run: network teardown (no changes)\n"},
+		{
+			// Reinstall follows the legacy order: the read-only cache preflight
+			// runs before settings checks, then dispatch still gates the mutation.
+			name:     "agent reinstall",
+			args:     []string{commandAgent, commandStart, "--reinstall"},
+			dryRun:   "dry-run: agent start (no changes)\n",
+			liveWant: "agent error: verified management cache required",
+		},
+		{
+			name:     "network teardown",
+			args:     []string{networkCommand, commandTeardown},
+			dryRun:   "dry-run: network teardown (no changes)\n",
+			liveWant: networkTeardownGated,
+		},
+		{
+			name:     "forced network teardown",
+			args:     []string{networkCommand, commandTeardown, forceFlagName},
+			dryRun:   "dry-run: network teardown (no changes)\n",
+			liveWant: networkTeardownGated,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, err := execute(t, p, append([]string{dryRunFlag}, tc.args...)...)
-			if err != nil || out != tc.want {
+			out, err := execute(t, p, append([]string{dryRunFlag, configFlagName, config}, tc.args...)...)
+			if err != nil || out != tc.dryRun {
 				t.Fatalf("dry run: %q, %v", out, err)
 			}
 
-			out, err = execute(t, p, tc.args...)
-			if err == nil || !strings.Contains(err.Error(), "not yet supported") || out != "" {
+			out, err = execute(t, p, append([]string{configFlagName, config}, tc.args...)...)
+			if err == nil || !strings.Contains(err.Error(), tc.liveWant) || out != "" {
 				t.Fatalf("live command: %q, %v", out, err)
 			}
 		})

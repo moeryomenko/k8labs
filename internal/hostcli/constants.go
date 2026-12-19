@@ -4,6 +4,8 @@ const (
 	commandAgent    = "agent"
 	commandBuild    = "build"
 	commandImage    = "image"
+	commandInstall  = "install"
+	commandSetup    = "setup"
 	jsonFormat      = "json"
 	commandStart    = "start"
 	commandTable    = "table"

@@ -412,22 +412,22 @@ func registerOperationalCommands(timing TimingFunc, agent, network *cobra.Comman
 	for _, item := range []struct {
 		parent *cobra.Command
 		name   string
-	}{{agent, "install"}, {agent, commandStart}, {network, "setup"}, {network, commandTeardown}} {
+	}{{agent, commandInstall}, {agent, commandStart}, {network, commandSetup}, {network, commandTeardown}} {
 		name := item.name
 
 		cmd := &cobra.Command{Use: name, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 			if !flagBool(c, "dry-run") {
-				return fmt.Errorf("%s %s is not yet supported", c.Parent().Name(), name)
+				return runOperationalMutation(c, name)
 			}
 
 			return preview(c)
 		}}
 		switch name {
-		case "install":
+		case commandInstall:
 			cmd.Flags().Bool("force-tls", false, "regenerate TLS")
 		case commandStart:
 			cmd.Flags().Bool("reinstall", false, "reinstall first")
-		case "setup", commandTeardown:
+		case commandSetup, commandTeardown:
 			cmd.Flags().Bool("force", false, "force operation")
 		}
 
