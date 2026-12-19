@@ -90,13 +90,11 @@ func ParseCPUStat(raw string, at float64) (CgroupSample, error) {
 }
 
 func DeriveCPUMetrics(before, after CgroupSample, limit int) (CPUMetrics, error) {
-	elapsed := after.AtSeconds - before.AtSeconds
-	if !finite(elapsed) || elapsed <= 0 || limit < 1 {
-		return CPUMetrics{}, errors.New("invalid cgroup time or limit")
+	elapsed, err := validateCgroupElapsed(before, after, limit)
+	if err != nil {
+		return CPUMetrics{}, err
 	}
-	if after.UsageUsec < before.UsageUsec || after.ThrottledUsec < before.ThrottledUsec ||
-		after.Periods < before.Periods ||
-		after.ThrottledPeriods < before.ThrottledPeriods {
+	if cgroupCountersDecreased(before, after) {
 		return CPUMetrics{}, errors.New("cgroup counters decreased; container may have been replaced")
 	}
 	usage := float64(after.UsageUsec-before.UsageUsec) / elapsed / 1000
@@ -117,4 +115,18 @@ func DeriveCPUMetrics(before, after CgroupSample, limit int) (CPUMetrics, error)
 		PeriodsThrottled:     float64(after.ThrottledPeriods - before.ThrottledPeriods),
 		ElapsedSeconds:       elapsed,
 	}, nil
+}
+
+func validateCgroupElapsed(before, after CgroupSample, limit int) (float64, error) {
+	elapsed := after.AtSeconds - before.AtSeconds
+	if !finite(elapsed) || elapsed <= 0 || limit < 1 {
+		return 0, errors.New("invalid cgroup time or limit")
+	}
+	return elapsed, nil
+}
+
+func cgroupCountersDecreased(before, after CgroupSample) bool {
+	return after.UsageUsec < before.UsageUsec || after.ThrottledUsec < before.ThrottledUsec ||
+		after.Periods < before.Periods ||
+		after.ThrottledPeriods < before.ThrottledPeriods
 }

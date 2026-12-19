@@ -47,85 +47,114 @@ func Measure(
 	slo SLO,
 	threshold float64,
 ) (result CellResult, err error) {
-	if backend == nil || cell.ID == "" || cell.Mix == "" || cell.LimitMillicores < 1 || cell.RequestMillicores < 1 ||
-		cell.RequestMillicores > cell.LimitMillicores {
-		return result, errors.New("invalid cell or backend")
-	}
-	if err := validateSLO(slo, threshold); err != nil {
+	if err := validateMeasureInputs(ctx, backend, cell, slo, threshold); err != nil {
 		return result, err
 	}
-	if _, ok := ctx.Deadline(); !ok {
-		return result, errors.New("measurement requires a deadline")
-	}
-	if err := ctx.Err(); err != nil {
+	defer func() { err = cleanupMeasure(ctx, backend, cell, err) }()
+	identity, reached, err := establishCell(ctx, backend, cell)
+	if err != nil {
 		return result, err
 	}
-	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		if cleanupErr := backend.Cleanup(cleanupCtx, cell); cleanupErr != nil {
-			err = errors.Join(err, fmt.Errorf("cleanup: %w", cleanupErr))
-		}
-	}()
-	if err := backend.Prepare(ctx, cell); err != nil {
+	before, load, after, err := sampleCell(ctx, backend, cell, identity)
+	if err != nil {
 		return result, err
 	}
-	if err := ctx.Err(); err != nil {
+	cpu, err := DeriveCPUMetrics(before, after, cell.LimitMillicores)
+	if err != nil {
 		return result, err
 	}
-	identity, e := backend.Ready(ctx, cell)
-	if e != nil {
-		return result, e
-	}
-	if err := ctx.Err(); err != nil {
+	obs, err := ObservationFrom(load, cpu, &reached)
+	if err != nil {
 		return result, err
 	}
-	if identity.PodName == "" || identity.PodUID == "" || identity.Node == "" ||
-		identity.NodeCapacityMillicores < cell.LimitMillicores {
-		return result, errors.New("invalid workload identity or node capacity")
-	}
-	reached, e := backend.Warm(ctx, cell, identity)
-	if e != nil {
-		return result, e
-	}
-	if !reached {
-		return result, errors.New("target did not become reachable")
-	}
-	if err := ctx.Err(); err != nil {
+	outcome, reason, err := Verdict(obs, slo, nil, threshold)
+	if err != nil {
 		return result, err
-	}
-	before, e := backend.Sample(ctx, identity)
-	if e != nil {
-		return result, e
-	}
-	if err := ctx.Err(); err != nil {
-		return result, err
-	}
-	load, e := backend.Load(ctx, cell, identity)
-	if e != nil {
-		return result, e
-	}
-	if err := ctx.Err(); err != nil {
-		return result, err
-	}
-	after, e := backend.Sample(ctx, identity)
-	if e != nil {
-		return result, e
-	}
-	if err := ctx.Err(); err != nil {
-		return result, err
-	}
-	cpu, e := DeriveCPUMetrics(before, after, cell.LimitMillicores)
-	if e != nil {
-		return result, e
-	}
-	obs, e := ObservationFrom(load, cpu, &reached)
-	if e != nil {
-		return result, e
-	}
-	outcome, reason, e := Verdict(obs, slo, nil, threshold)
-	if e != nil {
-		return result, e
 	}
 	return CellResult{Cell: cell, Identity: identity, Outcome: outcome, Reason: reason, Load: load, CPU: cpu}, nil
+}
+
+func validateMeasureInputs(ctx context.Context, backend CellBackend, cell Cell, slo SLO, threshold float64) error {
+	if backend == nil || cell.ID == "" || cell.Mix == "" || cell.LimitMillicores < 1 || cell.RequestMillicores < 1 ||
+		cell.RequestMillicores > cell.LimitMillicores {
+		return errors.New("invalid cell or backend")
+	}
+	if err := validateSLO(slo, threshold); err != nil {
+		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("measurement requires a deadline")
+	}
+	return ctx.Err()
+}
+
+func cleanupMeasure(ctx context.Context, backend CellBackend, cell Cell, err error) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if cleanupErr := backend.Cleanup(cleanupCtx, cell); cleanupErr != nil {
+		return errors.Join(err, fmt.Errorf("cleanup: %w", cleanupErr))
+	}
+	return err
+}
+
+func establishCell(ctx context.Context, backend CellBackend, cell Cell) (Identity, bool, error) {
+	if err := backend.Prepare(ctx, cell); err != nil {
+		return Identity{}, false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Identity{}, false, err
+	}
+	identity, err := backend.Ready(ctx, cell)
+	if err != nil {
+		return Identity{}, false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Identity{}, false, err
+	}
+	if invalidWorkloadIdentity(identity, cell) {
+		return Identity{}, false, errors.New("invalid workload identity or node capacity")
+	}
+	reached, err := backend.Warm(ctx, cell, identity)
+	if err != nil {
+		return Identity{}, false, err
+	}
+	if !reached {
+		return Identity{}, false, errors.New("target did not become reachable")
+	}
+	if err := ctx.Err(); err != nil {
+		return Identity{}, false, err
+	}
+	return identity, reached, nil
+}
+
+func invalidWorkloadIdentity(identity Identity, cell Cell) bool {
+	return identity.PodName == "" || identity.PodUID == "" || identity.Node == "" ||
+		identity.NodeCapacityMillicores < cell.LimitMillicores
+}
+
+func sampleCell(
+	ctx context.Context,
+	backend CellBackend,
+	cell Cell,
+	identity Identity,
+) (before CgroupSample, load LoadReport, after CgroupSample, err error) {
+	before, err = backend.Sample(ctx, identity)
+	if err != nil {
+		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
+	}
+	load, err = backend.Load(ctx, cell, identity)
+	if err != nil {
+		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
+	}
+	after, err = backend.Sample(ctx, identity)
+	if err != nil {
+		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
+	}
+	return before, load, after, ctx.Err()
 }

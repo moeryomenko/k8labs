@@ -56,32 +56,44 @@ func validSurrogates(raw []byte) error {
 		if raw[i] != '\\' {
 			continue
 		}
-		i++
-		if i >= len(raw) {
-			return errors.New("invalid JSON escape")
-		}
-		if raw[i] != 'u' {
-			continue
-		}
-		if i+4 >= len(raw) {
-			return errors.New("invalid unicode escape")
-		}
-		v, err := strconv.ParseUint(string(raw[i+1:i+5]), 16, 16)
+		next, err := checkJSONEscape(raw, i)
 		if err != nil {
-			return errors.New("invalid unicode escape")
+			return err
 		}
-		i += 4
-		if v >= 0xdc00 && v <= 0xdfff {
-			return errors.New("unpaired unicode surrogate")
-		}
-		if v >= 0xd800 && v <= 0xdbff {
-			if err := validateSurrogatePair(raw, i); err != nil {
-				return err
-			}
-			i += 6
-		}
+		i = next
 	}
 	return nil
+}
+
+func checkJSONEscape(raw []byte, i int) (int, error) {
+	i++
+	if i >= len(raw) {
+		return i, errors.New("invalid JSON escape")
+	}
+	if raw[i] != 'u' {
+		return i, nil
+	}
+	if i+4 >= len(raw) {
+		return i, errors.New("invalid unicode escape")
+	}
+	v, err := strconv.ParseUint(string(raw[i+1:i+5]), 16, 16)
+	if err != nil {
+		return i, errors.New("invalid unicode escape")
+	}
+	return checkUnicodeEscape(raw, i+4, v)
+}
+
+func checkUnicodeEscape(raw []byte, next int, v uint64) (int, error) {
+	if v >= 0xdc00 && v <= 0xdfff {
+		return next, errors.New("unpaired unicode surrogate")
+	}
+	if v >= 0xd800 && v <= 0xdbff {
+		if err := validateSurrogatePair(raw, next); err != nil {
+			return next, err
+		}
+		return next + 6, nil
+	}
+	return next, nil
 }
 
 func validateSurrogatePair(raw []byte, i int) error {
@@ -109,45 +121,61 @@ func decodeValue(d *json.Decoder, depth int) (any, error) {
 	}
 	switch delim {
 	case '{':
-		object := map[string]any{}
-		for d.More() {
-			t, err := d.Token()
-			if err != nil {
-				return nil, err
-			}
-			key, ok := t.(string)
-			if !ok {
-				return nil, errors.New("invalid object key")
-			}
-			if _, exists := object[key]; exists {
-				return nil, fmt.Errorf("duplicate key %q", key)
-			}
-			value, err := decodeValue(d, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			object[key] = value
-		}
-		if _, err := d.Token(); err != nil {
-			return nil, err
-		}
-		return object, nil
+		return decodeObject(d, depth)
 	case '[':
-		var array []any
-		for d.More() {
-			value, err := decodeValue(d, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			array = append(array, value)
-		}
-		if _, err := d.Token(); err != nil {
-			return nil, err
-		}
-		return array, nil
+		return decodeArray(d, depth)
 	default:
 		return nil, errors.New("invalid JSON delimiter")
 	}
+}
+
+func decodeObject(d *json.Decoder, depth int) (map[string]any, error) {
+	object := map[string]any{}
+	for d.More() {
+		key, err := decodeKey(d, object)
+		if err != nil {
+			return nil, err
+		}
+		value, err := decodeValue(d, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		object[key] = value
+	}
+	if _, err := d.Token(); err != nil {
+		return nil, err
+	}
+	return object, nil
+}
+
+func decodeKey(d *json.Decoder, object map[string]any) (string, error) {
+	t, err := d.Token()
+	if err != nil {
+		return "", err
+	}
+	key, ok := t.(string)
+	if !ok {
+		return "", errors.New("invalid object key")
+	}
+	if _, exists := object[key]; exists {
+		return "", fmt.Errorf("duplicate key %q", key)
+	}
+	return key, nil
+}
+
+func decodeArray(d *json.Decoder, depth int) ([]any, error) {
+	var array []any
+	for d.More() {
+		value, err := decodeValue(d, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		array = append(array, value)
+	}
+	if _, err := d.Token(); err != nil {
+		return nil, err
+	}
+	return array, nil
 }
 
 // CanonicalJSON uses the legacy sorted ASCII JSON encoding, including Python float formatting.
@@ -164,58 +192,74 @@ func writeCanonical(w *bytes.Buffer, value any) error {
 	case nil:
 		w.WriteString("null")
 	case bool:
-		if v {
-			w.WriteString("true")
-		} else {
-			w.WriteString("false")
-		}
+		writeCanonicalBool(w, v)
 	case string:
 		writeString(w, v)
 	case json.Number:
-		text := v.String()
-		if !strings.ContainsAny(text, ".eE") {
-			integer, err := strconv.ParseInt(text, 10, 64)
-			if err != nil {
-				return errors.New("integer out of range")
-			}
-			w.WriteString(strconv.FormatInt(integer, 10))
-			return nil
-		}
-		if err := writeCanonicalNumber(w, text); err != nil {
-			return err
-		}
+		return writeCanonicalJSONNumber(w, v)
 	case map[string]any:
-		keys := make([]string, 0, len(v))
-		for k := range v {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		w.WriteByte('{')
-		for i, key := range keys {
-			if i > 0 {
-				w.WriteByte(',')
-			}
-			writeString(w, key)
-			w.WriteByte(':')
-			if err := writeCanonical(w, v[key]); err != nil {
-				return err
-			}
-		}
-		w.WriteByte('}')
+		return writeCanonicalObject(w, v)
 	case []any:
-		w.WriteByte('[')
-		for i, item := range v {
-			if i > 0 {
-				w.WriteByte(',')
-			}
-			if err := writeCanonical(w, item); err != nil {
-				return err
-			}
-		}
-		w.WriteByte(']')
+		return writeCanonicalArray(w, v)
 	default:
 		return fmt.Errorf("unsupported JSON value %T", value)
 	}
+	return nil
+}
+
+func writeCanonicalBool(w *bytes.Buffer, v bool) {
+	if v {
+		w.WriteString("true")
+		return
+	}
+	w.WriteString("false")
+}
+
+func writeCanonicalJSONNumber(w *bytes.Buffer, v json.Number) error {
+	text := v.String()
+	if strings.ContainsAny(text, ".eE") {
+		return writeCanonicalNumber(w, text)
+	}
+	integer, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		return errors.New("integer out of range")
+	}
+	w.WriteString(strconv.FormatInt(integer, 10))
+	return nil
+}
+
+func writeCanonicalObject(w *bytes.Buffer, v map[string]any) error {
+	keys := make([]string, 0, len(v))
+	for k := range v {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	w.WriteByte('{')
+	for i, key := range keys {
+		if i > 0 {
+			w.WriteByte(',')
+		}
+		writeString(w, key)
+		w.WriteByte(':')
+		if err := writeCanonical(w, v[key]); err != nil {
+			return err
+		}
+	}
+	w.WriteByte('}')
+	return nil
+}
+
+func writeCanonicalArray(w *bytes.Buffer, v []any) error {
+	w.WriteByte('[')
+	for i, item := range v {
+		if i > 0 {
+			w.WriteByte(',')
+		}
+		if err := writeCanonical(w, item); err != nil {
+			return err
+		}
+	}
+	w.WriteByte(']')
 	return nil
 }
 
