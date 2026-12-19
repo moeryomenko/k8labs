@@ -35,60 +35,144 @@ func validateConfigNode(node *yaml.Node, typ reflect.Type, path []string) error 
 	}
 }
 
-func hasDuplicateConfigKeys(node *yaml.Node) bool {
+func normalizeClusterMapKeys(root *yaml.Node) {
+	if root == nil || root.Kind != yaml.MappingNode {
+		return
+	}
+
+	for index := 0; index+1 < len(root.Content); index += 2 {
+		key, value := root.Content[index], root.Content[index+1]
+		if key.Kind == yaml.ScalarNode && key.Tag == yamlStringTag && key.Value == "clusters" &&
+			value.Kind == yaml.MappingNode {
+			normalizeClusterEntries(value)
+		}
+	}
+}
+
+func normalizeClusterEntries(mapping *yaml.Node) {
+	last := map[string]int{}
+	content := mapping.Content
+
+	for index := 0; index+1 < len(content); index += 2 {
+		key := content[index]
+		if key.Kind != yaml.ScalarNode || key.Tag == yamlMergeTag {
+			continue
+		}
+
+		converted := *key
+		converted.Tag = yamlStringTag
+		converted.Style = 0
+		converted.Anchor = ""
+		converted.Alias = nil
+		content[index] = &converted
+		last[converted.Value] = index
+	}
+
+	filtered := make([]*yaml.Node, 0, len(content))
+	for index := 0; index+1 < len(content); index += 2 {
+		key := content[index]
+		if key.Kind == yaml.ScalarNode && key.Tag == yamlStringTag && last[key.Value] != index {
+			continue
+		}
+
+		filtered = append(filtered, key, content[index+1])
+	}
+
+	mapping.Content = filtered
+}
+
+func sanitizeBuildUnknownKeys(root *yaml.Node) {
+	global := findConfigMappingValue(root, legacyGlobalKey)
+
+	build := findConfigMappingValue(global, legacyBuildKey)
+	if build == nil || build.Kind != yaml.MappingNode {
+		return
+	}
+
+	sanitizeBuildMapping(build)
+}
+
+func findConfigMappingValue(node *yaml.Node, keyName string) *yaml.Node {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return nil
+	}
+
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key := node.Content[index]
+		if key.Kind == yaml.ScalarNode && key.Tag == yamlStringTag && key.Value == keyName {
+			return node.Content[index+1]
+		}
+	}
+
+	return nil
+}
+
+func sanitizeBuildMapping(mapping *yaml.Node) {
+	known := map[string]bool{
+		"bake_image": true, "template_dir": true, "only": true,
+		"var_file": true, legacyPrepareKey: true,
+	}
+
+	lastUnknown := map[string]int{}
+
+	for index := 0; index+1 < len(mapping.Content); index += 2 {
+		key, value := mapping.Content[index], mapping.Content[index+1]
+		if key.Kind != yaml.ScalarNode || known[key.Value] {
+			continue
+		}
+
+		sanitizeDuplicateKeys(value)
+
+		lastUnknown[key.Value] = index
+	}
+
+	filtered := make([]*yaml.Node, 0, len(mapping.Content))
+	for index := 0; index+1 < len(mapping.Content); index += 2 {
+		key := mapping.Content[index]
+		if key.Kind == yaml.ScalarNode && !known[key.Value] && lastUnknown[key.Value] != index {
+			continue
+		}
+
+		filtered = append(filtered, mapping.Content[index], mapping.Content[index+1])
+	}
+
+	mapping.Content = filtered
+}
+
+func sanitizeDuplicateKeys(node *yaml.Node) {
 	if node == nil {
-		return false
+		return
 	}
 
 	switch node.Kind {
-	case yaml.DocumentNode, yaml.SequenceNode:
-		for _, child := range node.Content {
-			if hasDuplicateConfigKeys(child) {
-				return true
+	case yaml.MappingNode:
+		last := map[string]int{}
+
+		for index := 0; index+1 < len(node.Content); index += 2 {
+			key := node.Content[index]
+			sanitizeDuplicateKeys(node.Content[index+1])
+
+			if key.Kind == yaml.ScalarNode {
+				last[key.Value] = index
 			}
 		}
-	case yaml.MappingNode:
-		return configMappingHasDuplicates(node)
-	}
 
-	return false
-}
+		filtered := make([]*yaml.Node, 0, len(node.Content))
+		for index := 0; index+1 < len(node.Content); index += 2 {
+			key := node.Content[index]
+			if key.Kind == yaml.ScalarNode && last[key.Value] != index {
+				continue
+			}
 
-func configMappingHasDuplicates(node *yaml.Node) bool {
-	seen := map[string]bool{}
-
-	for index := 0; index+1 < len(node.Content); index += 2 {
-		key, value := node.Content[index], node.Content[index+1]
-
-		identity := configKeyIdentity(key)
-		if seen[identity] {
-			return true
+			filtered = append(filtered, key, node.Content[index+1])
 		}
 
-		seen[identity] = true
-
-		if hasDuplicateConfigKeys(key) || hasDuplicateConfigKeys(value) {
-			return true
+		node.Content = filtered
+	case yaml.SequenceNode, yaml.DocumentNode:
+		for _, child := range node.Content {
+			sanitizeDuplicateKeys(child)
 		}
 	}
-
-	return false
-}
-
-func configKeyIdentity(node *yaml.Node) string {
-	for node != nil && node.Kind == yaml.AliasNode {
-		node = node.Alias
-	}
-
-	if node == nil {
-		return ""
-	}
-
-	if node.Kind == yaml.ScalarNode {
-		return node.Tag + "\x00" + node.Value
-	}
-
-	return fmt.Sprintf("%d\x00%d:%d", node.Kind, node.Line, node.Column)
 }
 
 func decodeConfigDocument(data []byte) (*yaml.Node, error) {
@@ -118,6 +202,9 @@ func normalizeConfigDocument(root *yaml.Node) (*yaml.Node, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+
+	normalizeClusterMapKeys(normalized)
+	sanitizeBuildUnknownKeys(normalized)
 
 	encoded, err := yaml.Marshal(normalized)
 	if err != nil {
@@ -236,8 +323,12 @@ func validateConfigStruct(node *yaml.Node, typ reflect.Type, path []string) erro
 
 	for index := 0; index+1 < len(node.Content); index += 2 {
 		key, value := node.Content[index], node.Content[index+1]
-		if key.Tag == "!!merge" {
+		if key.Tag == yamlMergeTag {
 			return fmt.Errorf("unsupported merge key")
+		}
+
+		if err := validateConfigMappingKey(key); err != nil {
+			return err
 		}
 
 		field, ok := configFieldByTag(typ, key.Value)
@@ -260,8 +351,12 @@ func validateConfigMap(node *yaml.Node, typ reflect.Type) error {
 
 	for index := 0; index+1 < len(node.Content); index += 2 {
 		key, value := node.Content[index], node.Content[index+1]
-		if key.Tag == "!!merge" {
+		if key.Tag == yamlMergeTag {
 			return fmt.Errorf("unsupported merge key")
+		}
+
+		if key.Kind != yaml.ScalarNode {
+			return fmt.Errorf("invalid configuration mapping key")
 		}
 
 		if err := validateConfigNode(value, typ.Elem(), append([]string(nil), "*")); err != nil {
@@ -281,6 +376,14 @@ func validateConfigSlice(node *yaml.Node, typ reflect.Type) error {
 		if err := validateConfigNode(item, typ.Elem(), []string{"[]"}); err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+func validateConfigMappingKey(key *yaml.Node) error {
+	if key == nil || key.Kind != yaml.ScalarNode || key.Tag != yamlStringTag {
+		return fmt.Errorf("invalid configuration mapping key")
 	}
 
 	return nil
@@ -489,7 +592,7 @@ func applyNullString(node *yaml.Node, value reflect.Value, path []string) {
 	}
 
 	if isOptionalConfigPath(path) {
-		if len(path) == 3 && path[0] == "global" && path[1] == "build" && path[2] == "prepare" {
+		if len(path) == 3 && path[0] == legacyGlobalKey && path[1] == legacyBuildKey && path[2] == legacyPrepareKey {
 			value.SetString("")
 		}
 
@@ -509,8 +612,8 @@ func isOptionalConfigPath(path []string) bool {
 		return len(path) == 1
 	case "management":
 		return len(path) == 2 && path[1] == "cache_root"
-	case "global":
-		return len(path) == 3 && path[1] == "build" && path[2] == "prepare"
+	case legacyGlobalKey:
+		return len(path) == 3 && path[1] == legacyBuildKey && path[2] == legacyPrepareKey
 	case "clusters":
 		return isOptionalClusterPath(path)
 	default:

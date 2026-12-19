@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -20,7 +21,12 @@ const (
 	legacyTimeoutsKey    = "timeouts"
 	legacyConcurrencyKey = "concurrency"
 	legacyOnDownSnapshot = "snapshot"
+	legacyGlobalKey      = "global"
+	legacyBuildKey       = "build"
+	legacyPrepareKey     = "prepare"
 	yamlNullTag          = "!!null"
+	yamlStringTag        = "!!str"
+	yamlMergeTag         = "!!merge"
 )
 
 type Config struct {
@@ -256,10 +262,6 @@ func parseConfigDocument(data []byte) (document *yaml.Node, normalized []byte, f
 		return nil, nil, nil, err
 	}
 
-	if hasDuplicateConfigKeys(document) {
-		return nil, nil, nil, fmt.Errorf("duplicate configuration key")
-	}
-
 	document, normalized, err = normalizeConfigDocument(document)
 	if err != nil {
 		return nil, nil, nil, err
@@ -337,7 +339,7 @@ func validateRawTopNumbers(fields map[string]any) error {
 		return err
 	}
 
-	if global, ok := fields["global"].(map[string]any); ok {
+	if global, ok := fields[legacyGlobalKey].(map[string]any); ok {
 		if err := requireRawIntegersAt(
 			global,
 			[]string{legacyTimeoutsKey, "default"},
@@ -694,35 +696,17 @@ func validateDefaultClusterConfig(c Config, names []string, p *ValidationError) 
 
 // Discover searches upward unless explicit names a file. It does not create paths.
 func Discover(explicit, start string) (Config, string, error) {
-	path := explicit
-	if path == "" {
-		dir, err := filepath.Abs(start)
-		if err != nil {
-			return Config{}, "", err
-		}
-
-		for {
-			candidate := JoinPath(dir, "k8labs.yaml")
-			if st, err := os.Stat(candidate); err == nil && st.Mode().IsRegular() {
-				path = candidate
-				break
-			}
-
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				return Config{}, "", fmt.Errorf(
-					"configuration error: invalid %s\n  - no k8labs.yaml found in %s or any parent directory; pass --config or create one",
-					start,
-					start,
-				)
-			}
-
-			dir = parent
-		}
+	path, err := discoverConfigPath(explicit, start)
+	if err != nil {
+		return Config{}, "", err
 	}
 
 	b, err := os.ReadFile(path)
 	if err != nil {
+		return Config{}, path, fmt.Errorf("configuration error: failed to read %s", path)
+	}
+
+	if !utf8.Valid(b) {
 		return Config{}, path, fmt.Errorf("configuration error: failed to read %s", path)
 	}
 
@@ -736,6 +720,39 @@ func Discover(explicit, start string) (Config, string, error) {
 	}
 
 	return c, path, nil
+}
+
+func discoverConfigPath(explicit, start string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return "", err
+	}
+
+	return searchConfigUpwards(dir, start)
+}
+
+func searchConfigUpwards(dir, start string) (string, error) {
+	for {
+		candidate := JoinPath(dir, "k8labs.yaml")
+		if st, err := os.Stat(candidate); err == nil && st.Mode().IsRegular() {
+			return candidate, nil
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf(
+				"configuration error: invalid %s\n  - no k8labs.yaml found in %s or any parent directory; pass --config or create one",
+				start,
+				start,
+			)
+		}
+
+		dir = parent
+	}
 }
 
 // JoinPath joins a legacy relative path to a base without cleaning the result.
