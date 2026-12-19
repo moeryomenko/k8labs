@@ -28,7 +28,10 @@ const (
 	restorePathKindRecreate = "kind-recreate"
 )
 
-const zeroKeepError = "--keep must be greater than zero; use `snapshot delete <id>` to remove a specific snapshot"
+const (
+	defaultRetentionKeep = 3
+	zeroKeepError        = "validation error: --keep must be greater than zero; use `snapshot delete <id>` to remove a specific snapshot"
+)
 
 const (
 	jsonPreviewUnavailable    = "JSON preview unavailable"

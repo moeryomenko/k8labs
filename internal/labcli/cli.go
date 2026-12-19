@@ -313,11 +313,21 @@ func describeLifecycleDecision(
 	case "snapshot delete":
 		decision = "Snapshot: " + args[0]
 	case "snapshot prune":
-		keep := previewRetention(c, cluster.Retention.Keep)
+		keep := previewRetention(c, configuredRetention(cfg, cluster))
 		decision = fmt.Sprintf("Retention: %d; eligible snapshots unknown until inventory", keep)
 	}
 
 	return decision
+}
+
+// configuredRetention mirrors the legacy retention policy: the global
+// snapshots.retention.keep applies unless the cluster names a non-default keep.
+func configuredRetention(cfg config.Config, cluster config.Cluster) uint64 {
+	if cluster.Retention.Keep != defaultRetentionKeep {
+		return cluster.Retention.Keep
+	}
+
+	return cfg.Snapshots.Retention.Keep
 }
 
 func previewRetention(c *cobra.Command, configured uint64) uint64 {
