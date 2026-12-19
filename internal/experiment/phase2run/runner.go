@@ -127,27 +127,56 @@ func validCPU(maximum, weight string) bool {
 // evidence is always marked unqualified and cannot authorize a live campaign.
 func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence, error) {
 	var zero Evidence
-	if ctx == nil || adapter == nil || n < 2 || n > 10000 || !valid(req.ExperimentID) || !valid(req.WorkloadName) ||
-		!valid(req.WorkloadType) ||
-		!valid(req.QoS) ||
-		!valid(req.Identity.RunID) ||
-		!valid(req.Identity.PodUID) ||
-		!valid(req.Identity.PodName) ||
-		!valid(req.Identity.Node) ||
-		!valid(req.Identity.Container) {
-		return zero, errors.New("invalid collection request")
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		return zero, errors.New("collection requires deadline")
+	if err := validateCollectionRequest(ctx, adapter, req, n); err != nil {
+		return zero, err
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
+	state := collectionState{}
+	runErr := beginCollection(ctx, req, adapter)
+	if runErr == nil {
+		runErr = collectCaptureSamples(ctx, req, n, adapter, &state)
+	}
+	var completion Completion
+	if runErr == nil {
+		completion, runErr = completeCollection(ctx, req, adapter)
+	}
+	if err := ctx.Err(); err != nil {
+		runErr = errors.Join(runErr, err)
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	runErr = cleanupCollection(cleanupCtx, ctx, req, adapter, runErr)
+	if runErr != nil {
+		return zero, runErr
+	}
+	return buildCollectionEvidence(req, completion, state.snapshots), nil
+}
+
+func validateCollectionRequest(ctx context.Context, adapter Adapter, req Request, n int) error {
+	if ctx == nil || adapter == nil || n < 2 || n > 10000 {
+		return errors.New("invalid collection request")
+	}
+	if !validCollectionLabels(req) || !validCollectionIdentity(req.Identity) {
+		return errors.New("invalid collection request")
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("collection requires deadline")
+	}
+	return nil
+}
+
+func validCollectionLabels(req Request) bool {
+	return valid(req.ExperimentID) && valid(req.WorkloadName) && valid(req.WorkloadType) && valid(req.QoS)
+}
+
+func validCollectionIdentity(id Identity) bool {
+	return valid(id.RunID) && valid(id.PodUID) && valid(id.PodName) && valid(id.Node) && valid(id.Container)
+}
+
+func beginCollection(ctx context.Context, req Request, adapter Adapter) error {
 	beginErr := adapter.Begin(ctx, req)
-	var snapshots []Snapshot
-	var before time.Time
-	var previous map[string]uint64
-	var previousCPU map[string]int64
 	var runErr error
 	if beginErr != nil {
 		runErr = fmt.Errorf("begin: %w", beginErr)
@@ -155,119 +184,216 @@ func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence
 	if err := ctx.Err(); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
-	for i := 0; i < n && runErr == nil; i++ {
-		if err := adapter.Fence(ctx, req.Identity); err != nil {
-			runErr = fmt.Errorf("fence before capture: %w", err)
-			break
+	return runErr
+}
+
+type collectionState struct {
+	snapshots   []Snapshot
+	before      time.Time
+	previous    map[string]uint64
+	previousCPU map[string]int64
+}
+
+func collectCaptureSamples(
+	ctx context.Context,
+	req Request,
+	n int,
+	adapter Adapter,
+	state *collectionState,
+) error {
+	for i := 0; i < n; i++ {
+		if err := captureCollectionSample(ctx, req, i, adapter, state); err != nil {
+			return err
 		}
-		if err := ctx.Err(); err != nil {
-			runErr = err
-			break
-		}
-		s, err := adapter.Capture(ctx, req.Identity, i)
-		if err != nil {
-			runErr = err
-			break
-		}
-		if s.Identity != req.Identity {
-			runErr = errors.New("capture identity changed")
-			break
-		}
-		at, err := time.Parse(time.RFC3339Nano, s.Timestamp)
-		if err != nil || (!before.IsZero() && !at.After(before)) {
-			runErr = errors.New("capture times not strictly increasing")
-			break
-		}
-		stats, err := cgroupstats.Parse(strings.NewReader(s.CPUStat))
-		if err != nil {
-			runErr = err
-			break
-		}
-		if stats["nr_throttled"] > stats["nr_periods"] {
-			runErr = errors.New("throttled periods exceed total")
-			break
-		}
-		if previous != nil {
-			for key, v := range stats {
-				if v < previous[key] {
-					runErr = errors.New("counter regressed")
-					break
-				}
-			}
-		}
-		if runErr != nil {
-			break
-		}
-		if !validCPU(s.CPUMax, s.CPUWeight) || len(s.NodeCPU) == 0 {
-			runErr = errors.New("missing cgroup or node evidence")
-			break
-		}
-		if len(snapshots) > 0 && (s.CPUMax != snapshots[0].CPUMax || s.CPUWeight != snapshots[0].CPUWeight) {
-			runErr = errors.New("cgroup parameters changed")
-			break
-		}
-		for _, key := range []string{"user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"} {
-			if _, ok := s.NodeCPU[key]; !ok {
-				runErr = errors.New("missing node counter")
-				break
-			}
-		}
-		if runErr != nil {
-			break
-		}
-		copyCPU := make(map[string]int64, len(s.NodeCPU))
-		for key, value := range s.NodeCPU {
-			if key == "" || value < 0 {
-				runErr = errors.New("invalid node counter")
-				break
-			}
-			if previousCPU != nil {
-				old, ok := previousCPU[key]
-				if !ok || value < old {
-					runErr = errors.New("node counters changed or regressed")
-					break
-				}
-			}
-			copyCPU[key] = value
-		}
-		if previousCPU != nil && len(copyCPU) != len(previousCPU) {
-			runErr = errors.New("node counter set changed")
-		}
-		if runErr != nil {
-			break
-		}
-		s.NodeCPU = copyCPU
-		if err := adapter.Fence(ctx, req.Identity); err != nil {
-			runErr = fmt.Errorf("fence after capture: %w", err)
-			break
-		}
-		if err := ctx.Err(); err != nil {
-			runErr = err
-			break
-		}
-		before = at
-		previous = stats
-		previousCPU = copyCPU
-		snapshots = append(snapshots, s)
 	}
-	var completion Completion
-	if runErr == nil {
-		if err := adapter.Fence(ctx, req.Identity); err != nil {
-			runErr = err
-		} else if err := ctx.Err(); err != nil {
-			runErr = err
-		} else {
-			completion, runErr = adapter.Complete(ctx, req.Identity)
-			if runErr == nil && completion.ExitCode == nil {
-				runErr = errors.New("completion exit code missing")
-			}
-		}
+	return nil
+}
+
+func captureCollectionSample(
+	ctx context.Context,
+	req Request,
+	i int,
+	adapter Adapter,
+	state *collectionState,
+) error {
+	s, err := captureOneSnapshot(ctx, req, adapter, i)
+	if err != nil {
+		return err
+	}
+	at, stats, copyCPU, err := validateCapturedSample(&s, state)
+	if err != nil {
+		return err
+	}
+	return finishCapturedSample(ctx, req, adapter, state, &s, at, stats, copyCPU)
+}
+
+func captureOneSnapshot(ctx context.Context, req Request, adapter Adapter, i int) (Snapshot, error) {
+	if err := adapter.Fence(ctx, req.Identity); err != nil {
+		return Snapshot{}, fmt.Errorf("fence before capture: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		runErr = errors.Join(runErr, err)
+		return Snapshot{}, err
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
+	s, err := adapter.Capture(ctx, req.Identity, i)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if s.Identity != req.Identity {
+		return Snapshot{}, errors.New("capture identity changed")
+	}
+	return s, nil
+}
+
+func validateCapturedSample(
+	s *Snapshot,
+	state *collectionState,
+) (at time.Time, stats map[string]uint64, copyCPU map[string]int64, err error) {
+	at, err = parseCaptureTimestamp(s.Timestamp, state.before)
+	if err != nil {
+		return time.Time{}, nil, nil, err
+	}
+	stats, err = parseCaptureCPUStats(s.CPUStat)
+	if err != nil {
+		return time.Time{}, nil, nil, err
+	}
+	if err := validateCounterProgress(stats, state.previous); err != nil {
+		return time.Time{}, nil, nil, err
+	}
+	if err := validateCaptureCgroupParams(*s, state.snapshots); err != nil {
+		return time.Time{}, nil, nil, err
+	}
+	if err := validateRequiredNodeCounters(s.NodeCPU); err != nil {
+		return time.Time{}, nil, nil, err
+	}
+	copyCPU, err = validateAndCopyNodeCounters(state.previousCPU, s.NodeCPU)
+	if err != nil {
+		return time.Time{}, nil, nil, err
+	}
+	s.NodeCPU = copyCPU
+	return at, stats, copyCPU, nil
+}
+
+func parseCaptureTimestamp(timestamp string, before time.Time) (time.Time, error) {
+	at, err := time.Parse(time.RFC3339Nano, timestamp)
+	if err != nil || (!before.IsZero() && !at.After(before)) {
+		return time.Time{}, errors.New("capture times not strictly increasing")
+	}
+	return at, nil
+}
+
+func parseCaptureCPUStats(cpuStat string) (map[string]uint64, error) {
+	stats, err := cgroupstats.Parse(strings.NewReader(cpuStat))
+	if err != nil {
+		return nil, err
+	}
+	if stats["nr_throttled"] > stats["nr_periods"] {
+		return nil, errors.New("throttled periods exceed total")
+	}
+	return stats, nil
+}
+
+func validateCounterProgress(stats, previous map[string]uint64) error {
+	if previous == nil {
+		return nil
+	}
+	for key, v := range stats {
+		if v < previous[key] {
+			return errors.New("counter regressed")
+		}
+	}
+	return nil
+}
+
+func validateCaptureCgroupParams(s Snapshot, snapshots []Snapshot) error {
+	if !validCPU(s.CPUMax, s.CPUWeight) || len(s.NodeCPU) == 0 {
+		return errors.New("missing cgroup or node evidence")
+	}
+	if len(snapshots) > 0 && (s.CPUMax != snapshots[0].CPUMax || s.CPUWeight != snapshots[0].CPUWeight) {
+		return errors.New("cgroup parameters changed")
+	}
+	return nil
+}
+
+func validateRequiredNodeCounters(nodeCPU map[string]int64) error {
+	for _, key := range []string{"user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"} {
+		if _, ok := nodeCPU[key]; !ok {
+			return errors.New("missing node counter")
+		}
+	}
+	return nil
+}
+
+func validateAndCopyNodeCounters(
+	previousCPU, nodeCPU map[string]int64,
+) (map[string]int64, error) {
+	copyCPU := make(map[string]int64, len(nodeCPU))
+	var err error
+	for key, value := range nodeCPU {
+		if key == "" || value < 0 {
+			err = errors.New("invalid node counter")
+			break
+		}
+		if previousCPU != nil {
+			old, ok := previousCPU[key]
+			if !ok || value < old {
+				err = errors.New("node counters changed or regressed")
+				break
+			}
+		}
+		copyCPU[key] = value
+	}
+	if previousCPU != nil && len(copyCPU) != len(previousCPU) {
+		err = errors.New("node counter set changed")
+	}
+	return copyCPU, err
+}
+
+func finishCapturedSample(
+	ctx context.Context,
+	req Request,
+	adapter Adapter,
+	state *collectionState,
+	s *Snapshot,
+	at time.Time,
+	stats map[string]uint64,
+	copyCPU map[string]int64,
+) error {
+	if err := adapter.Fence(ctx, req.Identity); err != nil {
+		return fmt.Errorf("fence after capture: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	state.before = at
+	state.previous = stats
+	state.previousCPU = copyCPU
+	state.snapshots = append(state.snapshots, *s)
+	return nil
+}
+
+func completeCollection(ctx context.Context, req Request, adapter Adapter) (Completion, error) {
+	if err := adapter.Fence(ctx, req.Identity); err != nil {
+		return Completion{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Completion{}, err
+	}
+	completion, runErr := adapter.Complete(ctx, req.Identity)
+	if runErr != nil {
+		return Completion{}, runErr
+	}
+	if completion.ExitCode == nil {
+		return Completion{}, errors.New("completion exit code missing")
+	}
+	return completion, nil
+}
+
+func cleanupCollection(
+	cleanupCtx, ctx context.Context,
+	req Request,
+	adapter Adapter,
+	runErr error,
+) error {
 	clean, err := adapter.Cleanup(cleanupCtx, req.Identity)
 	if err != nil {
 		runErr = errors.Join(runErr, fmt.Errorf("cleanup: %w", err))
@@ -280,9 +406,10 @@ func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence
 	if err := ctx.Err(); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
-	if runErr != nil {
-		return zero, runErr
-	}
+	return runErr
+}
+
+func buildCollectionEvidence(req Request, completion Completion, snapshots []Snapshot) Evidence {
 	first, last := snapshots[0], snapshots[len(snapshots)-1]
 	start, _ := time.Parse(time.RFC3339Nano, first.Timestamp)
 	end, _ := time.Parse(time.RFC3339Nano, last.Timestamp)
@@ -315,5 +442,5 @@ func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence
 		Samples:        rows,
 		ExitCode:       *completion.ExitCode,
 		Logs:           completion.Logs,
-	}, nil
+	}
 }
