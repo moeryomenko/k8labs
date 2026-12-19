@@ -73,72 +73,11 @@ func checkPayload(raw []byte) error {
 	raw = bytes.TrimSpace(raw)
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	var value func(string, int) (int, error)
-	value = func(field string, depth int) (int, error) {
-		if depth > 128 {
-			return 0, errors.New("payload nesting exceeds limit")
-		}
-		token, err := decoder.Token()
-		if err != nil {
-			return 0, err
-		}
-		if token == nil {
-			return 0, errors.New("null evidence value")
-		}
-		if field == "synthetic" {
-			if v, ok := token.(bool); !ok || v {
-				return 0, errors.New("synthetic payload provenance")
-			}
-		}
-		if field == "phase" {
-			if v, ok := token.(string); !ok || v != modeConfirmatory {
-				return 0, errors.New("non-confirmatory payload provenance")
-			}
-		}
-		if delim, ok := token.(json.Delim); ok {
-			switch delim {
-			case '{':
-				seen := map[string]bool{}
-				for decoder.More() {
-					keyToken, e := decoder.Token()
-					if e != nil {
-						return 0, e
-					}
-					key, ok := keyToken.(string)
-					if !ok || seen[key] {
-						return 0, errors.New("duplicate or invalid payload field")
-					}
-					seen[key] = true
-					if _, e = value(key, depth+1); e != nil {
-						return 0, e
-					}
-				}
-				if _, e := decoder.Token(); e != nil {
-					return 0, e
-				}
-				return len(seen), nil
-			case '[':
-				count := 0
-				for decoder.More() {
-					if _, e := value("", depth+1); e != nil {
-						return 0, e
-					}
-					count++
-				}
-				if _, e := decoder.Token(); e != nil {
-					return 0, e
-				}
-				return count, nil
-			default:
-				return 0, errors.New("invalid payload structure")
-			}
-		}
-		return 1, nil
-	}
 	if len(raw) == 0 || raw[0] != '{' {
 		return errors.New("evidence payload must be a nonempty object")
 	}
-	count, err := value("", 0)
+	checker := payloadChecker{decoder: decoder}
+	count, err := checker.value("", 0)
 	if err != nil {
 		return err
 	}
@@ -149,6 +88,91 @@ func checkPayload(raw []byte) error {
 		return errors.New("trailing payload data")
 	}
 	return nil
+}
+
+type payloadChecker struct {
+	decoder *json.Decoder
+}
+
+func (c *payloadChecker) value(field string, depth int) (int, error) {
+	if depth > 128 {
+		return 0, errors.New("payload nesting exceeds limit")
+	}
+	token, err := c.decoder.Token()
+	if err != nil {
+		return 0, err
+	}
+	if token == nil {
+		return 0, errors.New("null evidence value")
+	}
+	if err := validatePayloadToken(field, token); err != nil {
+		return 0, err
+	}
+	if delim, ok := token.(json.Delim); ok {
+		return c.valueDelimiter(delim, depth)
+	}
+	return 1, nil
+}
+
+func validatePayloadToken(field string, token json.Token) error {
+	if field == "synthetic" {
+		if v, ok := token.(bool); !ok || v {
+			return errors.New("synthetic payload provenance")
+		}
+	}
+	if field == "phase" {
+		if v, ok := token.(string); !ok || v != modeConfirmatory {
+			return errors.New("non-confirmatory payload provenance")
+		}
+	}
+	return nil
+}
+
+func (c *payloadChecker) valueDelimiter(delim json.Delim, depth int) (int, error) {
+	switch delim {
+	case '{':
+		return c.object(depth)
+	case '[':
+		return c.array(depth)
+	default:
+		return 0, errors.New("invalid payload structure")
+	}
+}
+
+func (c *payloadChecker) object(depth int) (int, error) {
+	seen := map[string]bool{}
+	for c.decoder.More() {
+		keyToken, e := c.decoder.Token()
+		if e != nil {
+			return 0, e
+		}
+		key, ok := keyToken.(string)
+		if !ok || seen[key] {
+			return 0, errors.New("duplicate or invalid payload field")
+		}
+		seen[key] = true
+		if _, e = c.value(key, depth+1); e != nil {
+			return 0, e
+		}
+	}
+	if _, e := c.decoder.Token(); e != nil {
+		return 0, e
+	}
+	return len(seen), nil
+}
+
+func (c *payloadChecker) array(depth int) (int, error) {
+	count := 0
+	for c.decoder.More() {
+		if _, e := c.value("", depth+1); e != nil {
+			return 0, e
+		}
+		count++
+	}
+	if _, e := c.decoder.Token(); e != nil {
+		return 0, e
+	}
+	return count, nil
 }
 
 // ParseConfirmatoryEvidence rejects ambiguous JSON before decoding the

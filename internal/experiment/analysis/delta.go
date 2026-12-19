@@ -64,44 +64,11 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 	if controlErr != nil {
 		return DeltaResult{}, controlErr
 	}
-	type key struct{ block, arm string }
-	groups := map[key][]float64{}
-	seen := map[struct {
-		key
-		rep int
-	}]bool{}
-	blocks := map[string]bool{}
-	for _, r := range rows {
-		if r.Scenario != s.Scenario || r.Group != s.Group {
-			continue
-		}
-		if invalidDeltaRowIdentity(control, treatment, r) {
-			return DeltaResult{}, errors.New("invalid delta row identity")
-		}
-		k := key{r.Block, r.Arm}
-		id := struct {
-			key
-			rep int
-		}{k, r.Repetition}
-		if seen[id] {
-			return DeltaResult{}, errors.New("duplicate repetition")
-		}
-		seen[id] = true
-		blocks[r.Block] = true
-		v, ok := r.Metrics[s.Metric]
-		if !ok {
-			continue
-		}
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return DeltaResult{}, errors.New("non-finite metric")
-		}
-		groups[k] = append(groups[k], v)
+	groups, blocks, groupsErr := collectDeltaGroups(rows, s, control, treatment)
+	if groupsErr != nil {
+		return DeltaResult{}, groupsErr
 	}
-	names := []string{}
-	for b := range blocks {
-		names = append(names, b)
-	}
-	sort.Strings(names)
+	names := sortedDeltaBlocks(blocks)
 	result := DeltaResult{
 		Control:   control,
 		Treatment: treatment,
@@ -110,19 +77,7 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		Decision:  "missing",
 		Status:    "INCONCLUSIVE",
 	}
-	for _, b := range names {
-		a, z := groups[key{b, control}], groups[key{b, treatment}]
-		if len(a) == 0 || len(z) == 0 {
-			result.Missing = append(result.Missing, b)
-			continue
-		}
-		av, zv := median(a), median(z)
-		if (av <= 0 || zv <= 0) && s.Expected != modeDescriptive {
-			result.Missing = append(result.Missing, b)
-			continue
-		}
-		result.Pairs = append(result.Pairs, DeltaPair{b, av, zv})
-	}
+	appendDeltaPairs(&result, names, groups, control, treatment, s.Expected)
 	if len(result.Pairs) == 0 {
 		if s.Expected == modeDescriptive {
 			result.Status = modeDescriptive
@@ -131,42 +86,141 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 	}
 	logs, loggable := initializeDeltaSummary(s, &result)
 	if loggable {
-		mean := 0.0
-		for _, x := range logs {
-			mean += x
-		}
-		mean /= float64(len(logs))
-		ratio := math.Exp(mean)
-		rng := newPythonRandom(seed)
-		samples := make([]float64, resamples)
-		resampleDeltaLogs(logs, rng, samples)
-		sort.Float64s(samples)
-		lo, hi := math.Exp(samples[int(.025*float64(resamples-1))]), math.Exp(samples[int(.975*float64(resamples-1))])
-		oriented, orientedLo, orientedHi := ratio, lo, hi
-		if s.Direction == "lower" {
-			oriented, orientedLo, orientedHi = 1/ratio, 1/hi, 1/lo
-		}
-		result.Ratio = new(ratio)
-		result.OrientedRatio = new(oriented)
-		result.CILow = new(lo)
-		result.CIHigh = new(hi)
-		if s.Expected != modeDescriptive && len(result.Pairs) >= 3 {
-			switch {
-			case s.Direction == equivalentLabel && orientedLo >= .95 && orientedHi <= 1.05:
-				result.Decision = equivalentLabel
-			case s.Direction == equivalentLabel && (orientedLo > 1.05 || orientedHi < .95):
-				result.Decision = "different"
-			case s.Direction != equivalentLabel && orientedLo > 1 && oriented > 1.05:
-				result.Decision = "improved"
-			case s.Direction != equivalentLabel && orientedHi < 1 && oriented < .95:
-				result.Decision = "regressed"
-			case s.Direction != equivalentLabel && orientedLo >= .95 && orientedHi <= 1.05:
-				result.Decision = equivalentLabel
-			}
-			setDeltaStatus(s, &result)
-		}
+		summarizeDelta(s, &result, logs, seed, resamples)
 	}
 	return result, nil
+}
+
+type deltaKey struct{ block, arm string }
+
+type deltaObservation struct {
+	key deltaKey
+	rep int
+}
+
+func collectDeltaGroups(
+	rows []DeltaRow,
+	s DeltaSpec,
+	control, treatment string,
+) (groups map[deltaKey][]float64, blocks map[string]bool, err error) {
+	groups = map[deltaKey][]float64{}
+	seen := map[deltaObservation]bool{}
+	blocks = map[string]bool{}
+	for _, r := range rows {
+		if r.Scenario != s.Scenario || r.Group != s.Group {
+			continue
+		}
+		if invalidDeltaRowIdentity(control, treatment, r) {
+			return nil, nil, errors.New("invalid delta row identity")
+		}
+		k := deltaKey{r.Block, r.Arm}
+		id := deltaObservation{k, r.Repetition}
+		if seen[id] {
+			return nil, nil, errors.New("duplicate repetition")
+		}
+		seen[id] = true
+		blocks[r.Block] = true
+		v, ok := r.Metrics[s.Metric]
+		if !ok {
+			continue
+		}
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, nil, errors.New("non-finite metric")
+		}
+		groups[k] = append(groups[k], v)
+	}
+	return groups, blocks, nil
+}
+
+func sortedDeltaBlocks(blocks map[string]bool) []string {
+	names := make([]string, 0, len(blocks))
+	for b := range blocks {
+		names = append(names, b)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func appendDeltaPairs(
+	result *DeltaResult,
+	names []string,
+	groups map[deltaKey][]float64,
+	control, treatment, expected string,
+) {
+	for _, b := range names {
+		a, z := groups[deltaKey{b, control}], groups[deltaKey{b, treatment}]
+		if len(a) == 0 || len(z) == 0 {
+			result.Missing = append(result.Missing, b)
+			continue
+		}
+		av, zv := median(a), median(z)
+		if (av <= 0 || zv <= 0) && expected != modeDescriptive {
+			result.Missing = append(result.Missing, b)
+			continue
+		}
+		result.Pairs = append(result.Pairs, DeltaPair{b, av, zv})
+	}
+}
+
+func summarizeDelta(s DeltaSpec, result *DeltaResult, logs []float64, seed uint32, resamples int) {
+	mean := 0.0
+	for _, x := range logs {
+		mean += x
+	}
+	mean /= float64(len(logs))
+	ratio := math.Exp(mean)
+	rng := newPythonRandom(seed)
+	samples := make([]float64, resamples)
+	resampleDeltaLogs(logs, rng, samples)
+	sort.Float64s(samples)
+	lo, hi := math.Exp(samples[int(.025*float64(resamples-1))]), math.Exp(samples[int(.975*float64(resamples-1))])
+	oriented, orientedLo, orientedHi := ratio, lo, hi
+	if s.Direction == "lower" {
+		oriented, orientedLo, orientedHi = 1/ratio, 1/hi, 1/lo
+	}
+	result.Ratio = new(ratio)
+	result.OrientedRatio = new(oriented)
+	result.CILow = new(lo)
+	result.CIHigh = new(hi)
+	if s.Expected != modeDescriptive && len(result.Pairs) >= 3 {
+		applyDeltaDecision(s, result, oriented, orientedLo, orientedHi)
+	}
+}
+
+func applyDeltaDecision(s DeltaSpec, result *DeltaResult, oriented, orientedLo, orientedHi float64) {
+	switch {
+	case deltaEquivalentWithin(s, orientedLo, orientedHi):
+		result.Decision = equivalentLabel
+	case deltaEquivalentOutside(s, orientedLo, orientedHi):
+		result.Decision = "different"
+	case deltaImproved(s, oriented, orientedLo):
+		result.Decision = "improved"
+	case deltaRegressed(s, oriented, orientedHi):
+		result.Decision = "regressed"
+	case deltaNonInferiorEquivalent(s, orientedLo, orientedHi):
+		result.Decision = equivalentLabel
+	}
+	setDeltaStatus(s, result)
+}
+
+func deltaEquivalentWithin(s DeltaSpec, lo, hi float64) bool {
+	return s.Direction == equivalentLabel && lo >= .95 && hi <= 1.05
+}
+
+func deltaEquivalentOutside(s DeltaSpec, lo, hi float64) bool {
+	return s.Direction == equivalentLabel && (lo > 1.05 || hi < .95)
+}
+
+func deltaImproved(s DeltaSpec, oriented, lo float64) bool {
+	return s.Direction != equivalentLabel && lo > 1 && oriented > 1.05
+}
+
+func deltaRegressed(s DeltaSpec, oriented, hi float64) bool {
+	return s.Direction != equivalentLabel && hi < 1 && oriented < .95
+}
+
+func deltaNonInferiorEquivalent(s DeltaSpec, lo, hi float64) bool {
+	return s.Direction != equivalentLabel && lo >= .95 && hi <= 1.05
 }
 
 func initializeDeltaSummary(s DeltaSpec, result *DeltaResult) ([]float64, bool) {

@@ -69,84 +69,114 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	for _, f := range families {
 		start := len(out)
 		for _, workload := range names {
-			c := Contrast{
-				Family:            f.name,
-				Workload:          workload,
-				Metric:            throughputMetric,
-				Control:           f.control,
-				Treatment:         f.treatment,
-				Condition:         f.condition,
-				Margin:            f.margin,
-				PlannedFamilySize: f.size,
-				PairedBlocks:      []string{},
-				MissingBlocks:     []string{},
-				Decision:          "incomplete",
-			}
-			ctrl := map[string]*float64{}
-			treat := map[string]*float64{}
-			lower := false
-			selectedMetric := ""
-			for i := range cells {
-				cell := &cells[i]
-				if cell.Workload != workload || cell.Condition != f.condition {
-					continue
-				}
-				if cell.Policy != f.control && cell.Policy != f.treatment {
-					continue
-				}
-				value := cell.Throughput
-				metric := throughputMetric
-				if f.name == valueThrottleGap {
-					metric = throttledPeriodRatioMetric
-					value = cell.ThrottledRatio
-				} else if (workload == valueIoBound || workload == hybridMode) && cell.Latency != nil {
-					metric = latencyP99Metric
-					value = cell.Latency
-					lower = true
-				}
-				if selectedMetric != "" && selectedMetric != metric {
-					return nil, errors.New("mixed outcome metrics in paired contrast")
-				}
-				selectedMetric, c.Metric = metric, metric
-				if cell.Policy == f.control {
-					ctrl[cell.BlockID] = value
-				}
-				if cell.Policy == f.treatment {
-					treat[cell.BlockID] = value
-				}
-			}
-			blockset := map[string]bool{}
-			for k := range ctrl {
-				blockset[k] = true
-			}
-			for k := range treat {
-				blockset[k] = true
-			}
-			logs, logsErr := collectPairedLogRatios(&c, ctrl, treat, lower, blockset)
-			if logsErr != nil {
-				return nil, logsErr
-			}
-			if len(c.MissingBlocks) == 0 && len(logs) >= 3 {
-				if err := calculateContrastInterval(phase, synthetic, &c, logs); err != nil {
-					return nil, err
-				}
+			c, err := buildContrast(cells, phase, synthetic, f, workload)
+			if err != nil {
+				return nil, err
 			}
 			out = append(out, c)
 		}
-		order := []int{}
-		for i := start; i < len(out); i++ {
-			if out[i].PValue != nil {
-				order = append(order, i)
-			}
-		}
-		sort.SliceStable(order, func(i, j int) bool { return *out[order[i]].PValue < *out[order[j]].PValue })
-		stopped := false
-		for rank, index := range order {
-			c := &out[index]
-			stopped = applyHolmDecision(f, stopped, rank, c)
-		}
+		applyFamilyHolm(out, start, f)
 	}
 	return out, nil
+}
+
+func buildContrast(cells []Cell, phase string, synthetic bool, f family, workload string) (Contrast, error) {
+	c := Contrast{
+		Family:            f.name,
+		Workload:          workload,
+		Metric:            throughputMetric,
+		Control:           f.control,
+		Treatment:         f.treatment,
+		Condition:         f.condition,
+		Margin:            f.margin,
+		PlannedFamilySize: f.size,
+		PairedBlocks:      []string{},
+		MissingBlocks:     []string{},
+		Decision:          "incomplete",
+	}
+	ctrl, treat, lower, err := collectContrastValues(&c, cells, f, workload)
+	if err != nil {
+		return Contrast{}, err
+	}
+	blockset := map[string]bool{}
+	for k := range ctrl {
+		blockset[k] = true
+	}
+	for k := range treat {
+		blockset[k] = true
+	}
+	logs, err := collectPairedLogRatios(&c, ctrl, treat, lower, blockset)
+	if err != nil {
+		return Contrast{}, err
+	}
+	if len(c.MissingBlocks) == 0 && len(logs) >= 3 {
+		if err := calculateContrastInterval(phase, synthetic, &c, logs); err != nil {
+			return Contrast{}, err
+		}
+	}
+	return c, nil
+}
+
+func collectContrastValues(
+	c *Contrast,
+	cells []Cell,
+	f family,
+	workload string,
+) (ctrl, treat map[string]*float64, lower bool, err error) {
+	ctrl = map[string]*float64{}
+	treat = map[string]*float64{}
+	selectedMetric := ""
+	for i := range cells {
+		cell := &cells[i]
+		if cell.Workload != workload || cell.Condition != f.condition {
+			continue
+		}
+		if !policyInFamily(cell.Policy, f) {
+			continue
+		}
+		metric, value, cellLower := contrastMetric(cell, f, workload)
+		if selectedMetric != "" && selectedMetric != metric {
+			return nil, nil, false, errors.New("mixed outcome metrics in paired contrast")
+		}
+		selectedMetric, c.Metric = metric, metric
+		lower = lower || cellLower
+		if cell.Policy == f.control {
+			ctrl[cell.BlockID] = value
+		}
+		if cell.Policy == f.treatment {
+			treat[cell.BlockID] = value
+		}
+	}
+	return ctrl, treat, lower, nil
+}
+
+func policyInFamily(policy string, f family) bool {
+	return policy == f.control || policy == f.treatment
+}
+
+func contrastMetric(cell *Cell, f family, workload string) (metric string, value *float64, lower bool) {
+	if f.name == valueThrottleGap {
+		return throttledPeriodRatioMetric, cell.ThrottledRatio, false
+	}
+	if (workload == valueIoBound || workload == hybridMode) && cell.Latency != nil {
+		return latencyP99Metric, cell.Latency, true
+	}
+	return throughputMetric, cell.Throughput, false
+}
+
+func applyFamilyHolm(out []Contrast, start int, f family) {
+	order := []int{}
+	for i := start; i < len(out); i++ {
+		if out[i].PValue != nil {
+			order = append(order, i)
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool { return *out[order[i]].PValue < *out[order[j]].PValue })
+	stopped := false
+	for rank, index := range order {
+		c := &out[index]
+		stopped = applyHolmDecision(f, stopped, rank, c)
+	}
 }
 
 func collectPairedLogRatios(

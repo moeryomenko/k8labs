@@ -22,6 +22,11 @@ type CgroupMapping struct {
 	ContainerMax    string `json:"container_cpu_max"`
 }
 
+type mappingGroup struct {
+	workload, policy string
+}
+type mappingValues map[string]map[string]bool
+
 // MapCgroups joins one phase by run, block and cell; unknown or mixed rows fail.
 func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]CgroupMapping, error) {
 	if phase != modePilot && phase != phaseConfirmatory {
@@ -53,6 +58,39 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 	if err != nil {
 		return nil, err
 	}
+	cells, err := collectMappingCells(b, phase)
+	if err != nil {
+		return nil, err
+	}
+	if len(cells) == 0 {
+		return nil, errors.New("missing mapping cells")
+	}
+	groups, config, err := collectMappingGroups(rows, phase, cells)
+	if err != nil {
+		return nil, err
+	}
+	ordered := orderedMappingGroups(groups)
+	out := make([]CgroupMapping, 0, len(ordered))
+	for _, g := range ordered {
+		d, v := config[g], groups[g]
+		out = append(
+			out,
+			CgroupMapping{
+				g.workload,
+				g.policy,
+				d.Request,
+				d.Limit,
+				formatCgroupValues(v["pod_slice.cpu.weight"]),
+				formatCgroupMax(v, "pod_slice"),
+				formatCgroupValues(v["container_leaf.cpu.weight"]),
+				formatCgroupMax(v, "container_leaf"),
+			},
+		)
+	}
+	return out, nil
+}
+
+func collectMappingCells(b []map[string]string, phase string) (map[key]design.Cell, error) {
 	known := map[string]design.Cell{}
 	for _, d := range design.Cells() {
 		known[d.ID] = d
@@ -71,87 +109,89 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 		run = k.run
 		cells[k] = d
 	}
-	if len(cells) == 0 {
-		return nil, errors.New("missing mapping cells")
-	}
-	type group struct{ workload, policy string }
-	type values map[string]map[string]bool
-	groups := map[group]values{}
-	config := map[group]design.Cell{}
+	return cells, nil
+}
+
+func collectMappingGroups(
+	rows []map[string]string,
+	phase string,
+	cells map[key]design.Cell,
+) (groups map[mappingGroup]mappingValues, config map[mappingGroup]design.Cell, err error) {
+	groups = map[mappingGroup]mappingValues{}
+	config = map[mappingGroup]design.Cell{}
 	for _, r := range rows {
 		d, ok := cells[rowKey(r)]
 		if !ok {
-			return nil, errors.New("cgroup references unknown cell")
+			return nil, nil, errors.New("cgroup references unknown cell")
 		}
 		if p, ok := r[fieldPhase]; ok && p != phase {
-			return nil, errors.New("mixed phase")
+			return nil, nil, errors.New("mixed phase")
 		}
 		if invalidCgroupWindow(r) {
 			continue
 		}
-		if r["key"] != valueCpuWeight && r["key"] != valueCpuMaxQuota && r["key"] != cpuMaxPeriodField {
+		if !trackedCgroupKey(r["key"]) {
 			continue
 		}
 		if err := validateCgroupParameter(r); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		g := group{d.Workload, d.Policy}
+		g := mappingGroup{d.Workload, d.Policy}
 		config[g] = d
-		if groups[g] == nil {
-			groups[g] = values{}
-		}
-		field := r["level"] + "." + r["key"]
-		if groups[g][field] == nil {
-			groups[g][field] = map[string]bool{}
-		}
-		groups[g][field][r[valueField]] = true
+		recordMappingGroup(groups, g, r)
 	}
-	ordered := make([]group, 0, len(groups))
+	return groups, config, nil
+}
+
+func trackedCgroupKey(key string) bool {
+	return key == valueCpuWeight || key == valueCpuMaxQuota || key == cpuMaxPeriodField
+}
+
+func recordMappingGroup(groups map[mappingGroup]mappingValues, g mappingGroup, r map[string]string) {
+	if groups[g] == nil {
+		groups[g] = mappingValues{}
+	}
+	field := r["level"] + "." + r["key"]
+	if groups[g][field] == nil {
+		groups[g][field] = map[string]bool{}
+	}
+	groups[g][field][r[valueField]] = true
+}
+
+func orderedMappingGroups(groups map[mappingGroup]mappingValues) []mappingGroup {
+	ordered := make([]mappingGroup, 0, len(groups))
 	for g := range groups {
 		ordered = append(ordered, g)
 	}
-	sort.Slice(ordered, func(i, j int) bool {
-		if ordered[i].workload != ordered[j].workload {
-			return ordered[i].workload < ordered[j].workload
-		}
-		return ordered[i].policy < ordered[j].policy
-	})
-	value := func(v map[string]bool) string {
-		if len(v) == 0 {
-			return "not recorded"
-		}
-		list := make([]string, 0, len(v))
-		for x := range v {
-			list = append(list, x)
-		}
-		sort.Strings(list)
-		return strings.Join(list, ", ")
+	sort.Slice(ordered, func(i, j int) bool { return mappingGroupLess(ordered[i], ordered[j]) })
+	return ordered
+}
+
+func mappingGroupLess(a, b mappingGroup) bool {
+	if a.workload != b.workload {
+		return a.workload < b.workload
 	}
-	maxValue := func(v values, level string) string {
-		q, p := v[level+".cpu.max.quota"], v[level+".cpu.max.period"]
-		if len(q) == 0 || len(p) == 0 {
-			return "not recorded"
-		}
-		return value(q) + " " + value(p)
+	return a.policy < b.policy
+}
+
+func formatCgroupValues(v map[string]bool) string {
+	if len(v) == 0 {
+		return "not recorded"
 	}
-	out := make([]CgroupMapping, 0, len(ordered))
-	for _, g := range ordered {
-		d, v := config[g], groups[g]
-		out = append(
-			out,
-			CgroupMapping{
-				g.workload,
-				g.policy,
-				d.Request,
-				d.Limit,
-				value(v["pod_slice.cpu.weight"]),
-				maxValue(v, "pod_slice"),
-				value(v["container_leaf.cpu.weight"]),
-				maxValue(v, "container_leaf"),
-			},
-		)
+	list := make([]string, 0, len(v))
+	for x := range v {
+		list = append(list, x)
 	}
-	return out, nil
+	sort.Strings(list)
+	return strings.Join(list, ", ")
+}
+
+func formatCgroupMax(v mappingValues, level string) string {
+	q, p := v[level+".cpu.max.quota"], v[level+".cpu.max.period"]
+	if len(q) == 0 || len(p) == 0 {
+		return "not recorded"
+	}
+	return formatCgroupValues(q) + " " + formatCgroupValues(p)
 }
 
 func validateMappingCell(

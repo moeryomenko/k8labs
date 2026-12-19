@@ -137,11 +137,48 @@ func AnalyzeHistoricalFactorial(rows []FactorialRow, required map[[2]string]int)
 	return analyzeFactorial(rows, required, true)
 }
 
+type factorialAnalyzer struct {
+	historical  bool
+	required    map[[2]string]int
+	result      FactorialResult
+	comparisons []comparison
+}
+
+type factorialMode struct {
+	policy, contrast, family string
+	effect                   float64
+}
+
 func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historical bool) (FactorialResult, error) {
 	groups, groupsErr := groupFactorialObservations(rows, historical)
 	if groupsErr != nil {
 		return FactorialResult{}, groupsErr
 	}
+	a := &factorialAnalyzer{
+		historical: historical,
+		required:   required,
+		result: FactorialResult{
+			Verdicts:           []FactorialVerdict{},
+			Skipped:            []FactorialSkip{},
+			BootstrapAvailable: true,
+		},
+		comparisons: []comparison{},
+	}
+	for _, k := range sortedFactorialKeys(groups) {
+		if err := a.analyzeGroup(k, groups[k]); err != nil {
+			return a.result, err
+		}
+	}
+	if err := a.applyFamilySizes(); err != nil {
+		return FactorialResult{}, err
+	}
+	for i := range a.comparisons {
+		a.result.Verdicts = append(a.result.Verdicts, a.comparisons[i].FactorialVerdict)
+	}
+	return a.result, nil
+}
+
+func sortedFactorialKeys(groups map[groupKey]map[string]map[string]map[string]float64) []groupKey {
 	keys := make([]groupKey, 0, len(groups))
 	for k := range groups {
 		keys = append(keys, k)
@@ -152,233 +189,316 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 		}
 		return keys[i].workload < keys[j].workload
 	})
-	result := FactorialResult{Verdicts: []FactorialVerdict{}, Skipped: []FactorialSkip{}, BootstrapAvailable: true}
-	cs := []comparison{}
-	for _, k := range keys {
-		byArm := groups[k]
-		control := byArm["eevdf"]
-		if control == nil {
-			if !historical {
-				return result, fmt.Errorf("missing control for %s", k.workload)
-			}
-			result.Skipped = append(
-				result.Skipped,
-				FactorialSkip{Workload: k.workload, Metric: k.metric, Reason: "no control arm"},
-			)
+	return keys
+}
+
+func (a *factorialAnalyzer) analyzeGroup(k groupKey, byArm map[string]map[string]map[string]float64) error {
+	control := byArm["eevdf"]
+	if control == nil {
+		if !a.historical {
+			return fmt.Errorf("missing control for %s", k.workload)
+		}
+		a.result.Skipped = append(
+			a.result.Skipped,
+			FactorialSkip{Workload: k.workload, Metric: k.metric, Reason: "no control arm"},
+		)
+		return nil
+	}
+	arms := factorialArms(byArm)
+	lower := lowerIsBetter(k, k.direction == "lower-is-better")
+	throttle := strings.Contains(strings.ToLower(k.metric), "throttl")
+	allPolicies := factorialPolicies(byArm)
+	for _, arm := range arms {
+		a.analyzeArm(k, arm, byArm[arm], control, allPolicies, lower, throttle)
+	}
+	return nil
+}
+
+func factorialArms(byArm map[string]map[string]map[string]float64) []string {
+	arms := make([]string, 0, len(byArm))
+	for arm := range byArm {
+		if arm != "eevdf" {
+			arms = append(arms, arm)
+		}
+	}
+	sort.Strings(arms)
+	return arms
+}
+
+func factorialPolicies(byArm map[string]map[string]map[string]float64) map[string]bool {
+	allPolicies := map[string]bool{}
+	for _, p := range byArm {
+		for name := range p {
+			allPolicies[name] = true
+		}
+	}
+	return allPolicies
+}
+
+func (a *factorialAnalyzer) analyzeArm(
+	k groupKey,
+	arm string,
+	policies, control map[string]map[string]float64,
+	allPolicies map[string]bool,
+	lower, throttle bool,
+) {
+	capable := supportsBandwidthControl(a.historical, arm)
+	if throttle && !capable {
+		a.result.Skipped = append(
+			a.result.Skipped,
+			FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "scheduler cannot honour cpu.max"},
+		)
+		return
+	}
+	for _, mode := range factorialModes(a.historical, control, policies, allPolicies, capable, throttle) {
+		a.analyzeMode(k, arm, mode, policies, control, lower)
+	}
+}
+
+func factorialModes(
+	historical bool,
+	control, policies map[string]map[string]float64,
+	allPolicies map[string]bool,
+	capable, throttle bool,
+) []factorialMode {
+	if throttle {
+		policy := selectHistoricalPolicy(historical, allPolicies, modeLimited)
+		return []factorialMode{{policy, fieldThrottling, fieldThrottling, 0.1}}
+	}
+	modes := []factorialMode{}
+	if !historical || (control[modeUnlimited] != nil && policies[modeUnlimited] != nil) {
+		modes = append(modes, factorialMode{modeUnlimited, "performance", schedulerUnlimitedLabel, 0.05})
+	} else if len(allPolicies) <= 1 {
+		for _, name := range sortedPolicyNames(policies) {
+			modes = append(modes, factorialMode{name, "performance", schedulerUnlimitedLabel, .05})
+		}
+	}
+	if supportsBandwidthComparison(historical, control, policies, capable) {
+		modes = append(modes, factorialMode{"", performanceInteractionLabel, "quota_interaction", 0.05})
+	}
+	return modes
+}
+
+func sortedPolicyNames(m map[string]map[string]float64) []string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func sortedBlockNames(m map[string]float64) []string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (a *factorialAnalyzer) analyzeMode(
+	k groupKey,
+	arm string,
+	mode factorialMode,
+	policies, control map[string]map[string]float64,
+	lower bool,
+) {
+	policy := mode.policy
+	if mode.contrast == performanceInteractionLabel {
+		policy = modeUnlimited
+	}
+	names := sortedBlockNames(control[policy])
+	logs := factorialLogs(names, mode, policies, control, lower)
+	if len(logs) < 3 {
+		skip := FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "fewer than 3 paired blocks"}
+		if a.historical {
+			n := len(logs)
+			skip.SharedBlocks = &n
+		}
+		a.result.Skipped = append(a.result.Skipped, skip)
+		return
+	}
+	n := len(logs)
+	c := buildFactorialComparison(k, arm, mode, logs)
+	if a.required[[2]string{k.workload, k.metric}] > n {
+		c.Decision = "incomplete"
+		a.result.Verdicts = append(a.result.Verdicts, c.FactorialVerdict)
+		return
+	}
+	c.scores = [3]float64{
+		score(c.mean, c.se),
+		score(c.mean-math.Log(1-mode.effect), c.se),
+		score(c.mean-math.Log(1+mode.effect), c.se),
+	}
+	if c.Descriptive {
+		c.Decision = modeDescriptive
+	}
+	a.comparisons = append(a.comparisons, c)
+}
+
+func factorialLogs(
+	names []string,
+	mode factorialMode,
+	policies, control map[string]map[string]float64,
+	lower bool,
+) []float64 {
+	logs := []float64{}
+	for _, name := range names {
+		var x float64
+		var ok bool
+		if mode.contrast == performanceInteractionLabel {
+			x, ok = interactionLog(name, policies, control, lower)
+		} else {
+			x, ok = contrastLog(name, mode.policy, policies, control, lower)
+		}
+		if !ok {
 			continue
 		}
-		arms := make([]string, 0, len(byArm))
-		for arm := range byArm {
-			if arm != "eevdf" {
-				arms = append(arms, arm)
-			}
-		}
-		sort.Strings(arms)
-		lower := k.direction == "lower-is-better"
-		lower = lowerIsBetter(k, lower)
-		throttle := strings.Contains(strings.ToLower(k.metric), "throttl")
-		allPolicies := map[string]bool{}
-		for _, p := range byArm {
-			for name := range p {
-				allPolicies[name] = true
-			}
-		}
-		for _, arm := range arms {
-			policies := byArm[arm]
-			capable := supportsBandwidthControl(historical, arm)
-			if throttle && !capable {
-				result.Skipped = append(
-					result.Skipped,
-					FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "scheduler cannot honour cpu.max"},
-				)
-				continue
-			}
-			modes := []struct {
-				policy, contrast, family string
-				effect                   float64
-			}{}
-			if throttle {
-				policy := modeLimited
-				policy = selectHistoricalPolicy(historical, allPolicies, policy)
-				modes = append(modes, struct {
-					policy, contrast, family string
-					effect                   float64
-				}{policy, fieldThrottling, fieldThrottling, 0.1})
-			} else {
-				if !historical || (control[modeUnlimited] != nil && policies[modeUnlimited] != nil) {
-					modes = append(modes, struct {
-						policy, contrast, family string
-						effect                   float64
-					}{modeUnlimited, "performance", schedulerUnlimitedLabel, 0.05})
-				} else if len(allPolicies) <= 1 {
-					names := []string{}
-					for name := range policies {
-						names = append(names, name)
-					}
-					sort.Strings(names)
-					for _, name := range names {
-						modes = append(modes, struct {
-							policy, contrast, family string
-							effect                   float64
-						}{name, "performance", schedulerUnlimitedLabel, .05})
-					}
-				}
-				if supportsBandwidthComparison(historical, control, policies, capable) {
-					modes = append(modes, struct {
-						policy, contrast, family string
-						effect                   float64
-					}{"", performanceInteractionLabel, "quota_interaction", 0.05})
-				}
-			}
-			for _, mode := range modes {
-				names := []string{}
-				policy := mode.policy
-				if mode.contrast == performanceInteractionLabel {
-					policy = modeUnlimited
-				}
-				for name := range control[policy] {
-					names = append(names, name)
-				}
-				sort.Strings(names)
-				logs := []float64{}
-				for _, name := range names {
-					if mode.contrast == performanceInteractionLabel {
-						cu, cok := control[modeUnlimited][name]
-						cl, lok := control[modeLimited][name]
-						au, aok := policies[modeUnlimited][name]
-						al, bok := policies[modeLimited][name]
-						if !cok || !lok || !aok || !bok {
-							continue
-						}
-						x := math.Log(al/cl) - math.Log(au/cu)
-						if lower {
-							x = -x
-						}
-						logs = append(logs, x)
-					} else {
-						a, ok := policies[mode.policy][name]
-						c, cok := control[mode.policy][name]
-						if !ok || !cok {
-							continue
-						}
-						x := math.Log(a / c)
-						if lower {
-							x = -x
-						}
-						logs = append(logs, x)
-					}
-				}
-				if len(logs) < 3 {
-					skip := FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "fewer than 3 paired blocks"}
-					if historical {
-						n := len(logs)
-						skip.SharedBlocks = &n
-					}
-					result.Skipped = append(result.Skipped, skip)
-					continue
-				}
-				n := len(logs)
-				mean := 0.0
-				for _, v := range logs {
-					mean += v
-				}
-				mean /= float64(n)
-				variance := 0.0
-				for _, v := range logs {
-					variance += (v - mean) * (v - mean)
-				}
-				se := math.Sqrt(variance / float64(n-1) / float64(n))
-				half := tCritical(0.975, n-1) * se
-				rng := newPythonRandom(20261015)
-				resamples := make([]float64, 10000)
-				resampleFactorialLogs(logs, n, rng, resamples)
-				sort.Float64s(resamples)
-				bootLow := math.Exp(resamples[249])
-				bootHigh := math.Exp(resamples[9749])
-				bandLow := math.Log(1 - mode.effect)
-				bandHigh := math.Log(1 + mode.effect)
-				c := comparison{
-					Workload:      k.workload,
-					Metric:        k.metric,
-					Scheduler:     arm,
-					Policy:        mode.policy,
-					Contrast:      mode.contrast,
-					Family:        mode.family,
-					Blocks:        n,
-					Ratio:         math.Exp(mean),
-					CILow:         math.Exp(mean - half),
-					CIHigh:        math.Exp(mean + half),
-					BootstrapLow:  bootLow,
-					BootstrapHigh: bootHigh,
-					Decision:      statusInconclusive,
-					Effect:        mode.effect,
-					Descriptive:   false,
-					mean:          mean,
-					se:            se,
-					df:            n - 1,
-				}
-				if required[[2]string{k.workload, k.metric}] > n {
-					c.Decision = "incomplete"
-					result.Verdicts = append(result.Verdicts, c.FactorialVerdict)
-					continue
-				}
-				c.scores = [3]float64{score(mean, se), score(mean-bandLow, se), score(mean-bandHigh, se)}
-				if c.Descriptive {
-					c.Decision = modeDescriptive
-				}
-				cs = append(cs, c)
-			}
-		}
+		logs = append(logs, x)
 	}
+	return logs
+}
+
+func interactionLog(name string, policies, control map[string]map[string]float64, lower bool) (float64, bool) {
+	cu, cok := control[modeUnlimited][name]
+	cl, lok := control[modeLimited][name]
+	au, aok := policies[modeUnlimited][name]
+	al, bok := policies[modeLimited][name]
+	if !cok || !lok || !aok || !bok {
+		return 0, false
+	}
+	x := math.Log(al/cl) - math.Log(au/cu)
+	if lower {
+		x = -x
+	}
+	return x, true
+}
+
+func contrastLog(name, policy string, policies, control map[string]map[string]float64, lower bool) (float64, bool) {
+	a, ok := policies[policy][name]
+	c, cok := control[policy][name]
+	if !ok || !cok {
+		return 0, false
+	}
+	x := math.Log(a / c)
+	if lower {
+		x = -x
+	}
+	return x, true
+}
+
+func buildFactorialComparison(k groupKey, arm string, mode factorialMode, logs []float64) comparison {
+	n := len(logs)
+	mean := 0.0
+	for _, v := range logs {
+		mean += v
+	}
+	mean /= float64(n)
+	variance := 0.0
+	for _, v := range logs {
+		variance += (v - mean) * (v - mean)
+	}
+	se := math.Sqrt(variance / float64(n-1) / float64(n))
+	half := tCritical(0.975, n-1) * se
+	rng := newPythonRandom(20261015)
+	resamples := make([]float64, 10000)
+	resampleFactorialLogs(logs, n, rng, resamples)
+	sort.Float64s(resamples)
+	bootLow := math.Exp(resamples[249])
+	bootHigh := math.Exp(resamples[9749])
+	return comparison{
+		FactorialVerdict: FactorialVerdict{
+			Workload:      k.workload,
+			Metric:        k.metric,
+			Scheduler:     arm,
+			Policy:        mode.policy,
+			Contrast:      mode.contrast,
+			Family:        mode.family,
+			Blocks:        n,
+			Ratio:         math.Exp(mean),
+			CILow:         math.Exp(mean - half),
+			CIHigh:        math.Exp(mean + half),
+			BootstrapLow:  bootLow,
+			BootstrapHigh: bootHigh,
+			Decision:      statusInconclusive,
+			Effect:        mode.effect,
+			Descriptive:   false,
+		},
+		mean: mean,
+		se:   se,
+		df:   n - 1,
+	}
+}
+
+func (a *factorialAnalyzer) applyFamilySizes() error {
 	sizes := map[string]int{schedulerUnlimitedLabel: 25, "quota_interaction": 10, fieldThrottling: 20}
 	for family, size := range sizes {
-		indices := []int{}
-		for i := range cs {
-			c := &cs[i]
-			if c.Family == family && !c.Descriptive && c.Decision != "incomplete" {
-				indices = append(indices, i)
-			}
+		if err := applyFamilyDecisions(a.comparisons, family, size); err != nil {
+			return err
 		}
-		if len(indices) > size {
-			return FactorialResult{}, fmt.Errorf("more contrasts than declared family %s", family)
-		}
-		for _, equiv := range []bool{false, true} {
-			sort.Slice(indices, func(i, j int) bool {
-				a, b := cs[indices[i]], cs[indices[j]]
-				if equiv {
-					return math.Min(a.scores[1], -a.scores[2]) > math.Min(b.scores[1], -b.scores[2])
-				}
-				return math.Abs(a.scores[0]) > math.Abs(b.scores[0])
-			})
-			for pos, index := range indices {
-				c := &cs[index]
-				value := math.Abs(c.scores[0])
-				sided := 2.0
-				if equiv {
-					value = math.Min(c.scores[1], -c.scores[2])
-					sided = 1
-				}
-				if value < tCritical(1-0.05/(sided*float64(size-pos)), c.df) {
-					break
-				}
-				switch {
-				case equiv:
-					if c.Decision == statusInconclusive {
-						c.Decision = equivalentLabel
-					}
-				case c.mean >= math.Log(1+c.Effect):
-					c.Decision = "improvement"
-				case c.mean <= -math.Log(1+c.Effect):
-					c.Decision = "regression"
-				}
+	}
+	return nil
+}
+
+func applyFamilyDecisions(cs []comparison, family string, size int) error {
+	indices := factorialFamilyIndices(cs, family)
+	if len(indices) > size {
+		return fmt.Errorf("more contrasts than declared family %s", family)
+	}
+	for _, equiv := range []bool{false, true} {
+		sortFamilyIndices(cs, indices, equiv)
+		for pos, index := range indices {
+			if applyFamilyDecision(&cs[index], equiv, size, pos) {
+				break
 			}
 		}
 	}
+	return nil
+}
+
+func factorialFamilyIndices(cs []comparison, family string) []int {
+	indices := []int{}
 	for i := range cs {
 		c := &cs[i]
-		result.Verdicts = append(result.Verdicts, c.FactorialVerdict)
+		if c.Family == family && !c.Descriptive && c.Decision != "incomplete" {
+			indices = append(indices, i)
+		}
 	}
-	return result, nil
+	return indices
+}
+
+func sortFamilyIndices(cs []comparison, indices []int, equiv bool) {
+	sort.Slice(indices, func(i, j int) bool {
+		a, b := cs[indices[i]], cs[indices[j]]
+		if equiv {
+			return math.Min(a.scores[1], -a.scores[2]) > math.Min(b.scores[1], -b.scores[2])
+		}
+		return math.Abs(a.scores[0]) > math.Abs(b.scores[0])
+	})
+}
+
+func applyFamilyDecision(c *comparison, equiv bool, size, pos int) bool {
+	value := math.Abs(c.scores[0])
+	sided := 2.0
+	if equiv {
+		value = math.Min(c.scores[1], -c.scores[2])
+		sided = 1
+	}
+	if value < tCritical(1-0.05/(sided*float64(size-pos)), c.df) {
+		return true
+	}
+	switch {
+	case equiv:
+		if c.Decision == statusInconclusive {
+			c.Decision = equivalentLabel
+		}
+	case c.mean >= math.Log(1+c.Effect):
+		c.Decision = "improvement"
+	case c.mean <= -math.Log(1+c.Effect):
+		c.Decision = "regression"
+	}
+	return false
 }
 
 func resampleFactorialLogs(logs []float64, n int, rng *pythonRandom, resamples []float64) {

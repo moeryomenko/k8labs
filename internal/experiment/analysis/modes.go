@@ -33,43 +33,75 @@ func ModeShares(rows []ModeRow) ([]ModeShare, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("missing mode rows")
 	}
-	type group struct {
-		scenario, mode, kind, parent string
-		rep                          int
+	totals, indexed, totalsErr := collectModeUsage(rows)
+	if totalsErr != nil {
+		return nil, totalsErr
 	}
-	type item struct {
-		group
-		name string
+	shares, sharesErr := computeModeShares(indexed, totals)
+	if sharesErr != nil {
+		return nil, sharesErr
 	}
-	totals := map[group]int64{}
-	indexed := map[item]int64{}
+	result, resultErr := buildModeShares(shares)
+	if resultErr != nil {
+		return nil, resultErr
+	}
+	sort.Slice(result, func(i, j int) bool {
+		a, b := result[i], result[j]
+		return modeShareLess(a, b)
+	})
+	return result, nil
+}
+
+type modeGroup struct {
+	scenario, mode, kind, parent string
+	rep                          int
+}
+
+type modeItem struct {
+	modeGroup
+	name string
+}
+
+func collectModeUsage(
+	rows []ModeRow,
+) (totals map[modeGroup]int64, indexed map[modeItem]int64, err error) {
+	totals = map[modeGroup]int64{}
+	indexed = map[modeItem]int64{}
 	for _, r := range rows {
 		if err := validateModeRow(r); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		parent := ""
 		if r.Kind == childLabel {
 			parent = r.Parent
 		}
-		k := group{r.Scenario, r.Mode, r.Kind, parent, r.Repetition}
-		id := item{k, r.Group}
+		k := modeGroup{r.Scenario, r.Mode, r.Kind, parent, r.Repetition}
+		id := modeItem{k, r.Group}
 		if _, ok := indexed[id]; ok {
-			return nil, errors.New("duplicate mode row")
+			return nil, nil, errors.New("duplicate mode row")
 		}
 		indexed[id] = r.UsageUS
 		if r.UsageUS > math.MaxInt64-totals[k] {
-			return nil, errors.New("usage overflow")
+			return nil, nil, errors.New("usage overflow")
 		}
 		totals[k] += r.UsageUS
 	}
-	shares := map[item]float64{}
+	return totals, indexed, nil
+}
+
+func computeModeShares(indexed map[modeItem]int64, totals map[modeGroup]int64) (map[modeItem]float64, error) {
+	shares := map[modeItem]float64{}
 	for id, v := range indexed {
-		denom := totals[id.group]
+		denom := totals[id.modeGroup]
 		if denom <= 0 {
 			return nil, fmt.Errorf("zero group usage")
 		}
 		shares[id] = float64(v) / float64(denom)
 	}
+	return shares, nil
+}
+
+func buildModeShares(shares map[modeItem]float64) ([]ModeShare, error) {
 	result := make([]ModeShare, 0, len(shares))
 	for id, value := range shares {
 		base := id
@@ -93,10 +125,6 @@ func ModeShares(rows []ModeRow) ([]ModeShare, error) {
 			},
 		)
 	}
-	sort.Slice(result, func(i, j int) bool {
-		a, b := result[i], result[j]
-		return modeShareLess(a, b)
-	})
 	return result, nil
 }
 

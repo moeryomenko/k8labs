@@ -100,69 +100,13 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 	if !completePilotBlocks(cells) {
 		result.Status = "FAIL"
 	}
-	namesSet := map[string]bool{}
-	for i := range cells {
-		c := &cells[i]
-		namesSet[c.Workload] = true
-	}
-	names := []string{}
-	for n := range namesSet {
-		names = append(names, n)
-	}
-	sort.Strings(names)
+	names := sampleWorkloadNames(cells)
 	for _, f := range families {
 		for _, name := range names {
-			entry := SizingScenario{
-				Family:            f.name,
-				Workload:          name,
-				Control:           f.control,
-				Treatment:         f.treatment,
-				Condition:         f.condition,
-				Margin:            f.margin,
-				PlannedFamilySize: f.size,
-				PairedBlocks:      []string{},
-				MissingBlocks:     []string{},
-				Power:             .9,
-				SDUpperConfidence: .95,
-				Status:            "incomplete",
+			entry, logs, err := buildSizingScenario(cells, f, name)
+			if err != nil {
+				return SizingResult{}, err
 			}
-			ctrl := map[string]float64{}
-			treat := map[string]float64{}
-			lower := false
-			selectedMetric := ""
-			for i := range cells {
-				c := &cells[i]
-				if c.Workload != name || c.Condition != f.condition {
-					continue
-				}
-				if c.Policy != f.control && c.Policy != f.treatment {
-					continue
-				}
-				v := c.Throughput
-				metric := throughputMetric
-				if f.name == valueThrottleGap {
-					metric = throttledPeriodRatioMetric
-					v = c.ThrottledRatio
-				} else if (name == valueIoBound || name == hybridMode) && c.Latency != nil {
-					metric = latencyP99Metric
-					v = c.Latency
-					lower = true
-				}
-				if selectedMetric != "" && selectedMetric != metric {
-					return SizingResult{}, errors.New("mixed outcome metrics in paired sizing")
-				}
-				selectedMetric = metric
-				if v == nil || *v <= 0 {
-					continue
-				}
-				switch c.Policy {
-				case f.control:
-					ctrl[c.BlockID] = *v
-				case f.treatment:
-					treat[c.BlockID] = *v
-				}
-			}
-			logs := collectSizingLogRatios(&entry, ctrl, treat, lower)
 			if len(entry.MissingBlocks) > 0 || len(logs) < 3 {
 				result.Status = "FAIL"
 				result.Scenarios = append(result.Scenarios, entry)
@@ -175,6 +119,82 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 		}
 	}
 	return result, nil
+}
+
+func sampleWorkloadNames(cells []Cell) []string {
+	namesSet := map[string]bool{}
+	for i := range cells {
+		c := &cells[i]
+		namesSet[c.Workload] = true
+	}
+	names := make([]string, 0, len(namesSet))
+	for n := range namesSet {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func buildSizingScenario(cells []Cell, f family, name string) (SizingScenario, []float64, error) {
+	entry := SizingScenario{
+		Family:            f.name,
+		Workload:          name,
+		Control:           f.control,
+		Treatment:         f.treatment,
+		Condition:         f.condition,
+		Margin:            f.margin,
+		PlannedFamilySize: f.size,
+		PairedBlocks:      []string{},
+		MissingBlocks:     []string{},
+		Power:             .9,
+		SDUpperConfidence: .95,
+		Status:            "incomplete",
+	}
+	ctrl := map[string]float64{}
+	treat := map[string]float64{}
+	lower := false
+	selectedMetric := ""
+	for i := range cells {
+		c := &cells[i]
+		if !sizingCellMatches(c, f, name) {
+			continue
+		}
+		metric, v, cellLower := sizingCellValue(c, f, name)
+		if selectedMetric != "" && selectedMetric != metric {
+			return SizingScenario{}, nil, errors.New("mixed outcome metrics in paired sizing")
+		}
+		selectedMetric = metric
+		lower = lower || cellLower
+		if v == nil || *v <= 0 {
+			continue
+		}
+		recordSizingValue(c, *v, f, ctrl, treat)
+	}
+	logs := collectSizingLogRatios(&entry, ctrl, treat, lower)
+	return entry, logs, nil
+}
+
+func sizingCellMatches(c *Cell, f family, name string) bool {
+	return (c.Workload == name && c.Condition == f.condition) && (c.Policy == f.control || c.Policy == f.treatment)
+}
+
+func sizingCellValue(c *Cell, f family, name string) (metric string, value *float64, lower bool) {
+	if f.name == valueThrottleGap {
+		return throttledPeriodRatioMetric, c.ThrottledRatio, false
+	}
+	if (name == valueIoBound || name == hybridMode) && c.Latency != nil {
+		return latencyP99Metric, c.Latency, true
+	}
+	return throughputMetric, c.Throughput, false
+}
+
+func recordSizingValue(c *Cell, value float64, f family, ctrl, treat map[string]float64) {
+	if c.Policy == f.control {
+		ctrl[c.BlockID] = value
+	}
+	if c.Policy == f.treatment {
+		treat[c.BlockID] = value
+	}
 }
 
 func estimateRequiredBlocks(f family, entry *SizingScenario, logs []float64) error {

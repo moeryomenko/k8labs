@@ -144,19 +144,35 @@ type unit struct {
 }
 
 func Parse(raw, metaRaw []byte) ([]Row, Meta, error) {
+	meta, err := parseModesMeta(metaRaw)
+	if err != nil {
+		return nil, meta, err
+	}
+	rows, err := parseModeRows(raw)
+	if err != nil {
+		return nil, meta, err
+	}
+	return rows, meta, nil
+}
+
+func parseModesMeta(metaRaw []byte) (Meta, error) {
 	var meta Meta
 	var metaFields map[string]json.RawMessage
 	if err := json.Unmarshal(metaRaw, &metaFields); err != nil {
-		return nil, meta, err
+		return meta, err
 	}
 	for _, key := range []string{"run_id", "node", "kernel", fieldCpus, "reps", "modes", "scenarios", "rows", "duration_s", "warmup_s"} {
 		if value, ok := metaFields[key]; !ok || string(value) == nullText {
-			return nil, meta, fmt.Errorf("missing metadata %s", key)
+			return meta, fmt.Errorf("missing metadata %s", key)
 		}
 	}
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
-		return nil, meta, err
+		return meta, err
 	}
+	return meta, nil
+}
+
+func parseModeRows(raw []byte) ([]Row, error) {
 	var rows []Row
 	s := bufio.NewScanner(bytes.NewReader(raw))
 	s.Buffer(make([]byte, 4096), 1<<20)
@@ -164,25 +180,33 @@ func Parse(raw, metaRaw []byte) ([]Row, Meta, error) {
 		if len(bytes.TrimSpace(s.Bytes())) == 0 {
 			continue
 		}
-		var row Row
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(s.Bytes(), &fields); err != nil {
-			return nil, meta, err
-		}
-		for _, key := range []string{"scenario", "mode", fieldGroup, "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", fieldCpus} {
-			if value, ok := fields[key]; !ok || string(value) == nullText {
-				return nil, meta, fmt.Errorf("missing row %s", key)
-			}
-		}
-		if err := json.Unmarshal(s.Bytes(), &row); err != nil {
-			return nil, meta, err
+		row, err := parseModeRow(s.Bytes())
+		if err != nil {
+			return nil, err
 		}
 		rows = append(rows, row)
 	}
 	if err := s.Err(); err != nil {
-		return nil, meta, err
+		return nil, err
 	}
-	return rows, meta, nil
+	return rows, nil
+}
+
+func parseModeRow(line []byte) (Row, error) {
+	var row Row
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(line, &fields); err != nil {
+		return row, err
+	}
+	for _, key := range []string{"scenario", "mode", fieldGroup, "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", fieldCpus} {
+		if value, ok := fields[key]; !ok || string(value) == nullText {
+			return row, fmt.Errorf("missing row %s", key)
+		}
+	}
+	if err := json.Unmarshal(line, &row); err != nil {
+		return row, err
+	}
+	return row, nil
 }
 
 type key struct {
@@ -244,19 +268,40 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 	if err := validateModesAndScenarios(meta, scenarios, validModes, modeSet, scenarioSet); err != nil {
 		return Result{}, err
 	}
-	index := make(map[key]Row)
-	first := make(map[key]Row)
+	index, first, err := buildMatrixRows(rows, meta, scenarios, modeSet, scenarioSet)
+	if err != nil {
+		return Result{}, err
+	}
+	shares := make(map[key]float64)
+	if err := calculateObservedShares(meta, scenarios, index, shares); err != nil {
+		return Result{}, err
+	}
+	result := Result{Synthetic: true, Scope: "synthetic", Shares: []Share{}, Pods: []PodShare{}, Metrics: []Metric{}}
+	if err := appendScenarioMetrics(meta, scenarios, modeSet, index, first, shares, &result); err != nil {
+		return Result{}, err
+	}
+	return result, nil
+}
+
+func buildMatrixRows(
+	rows []Row,
+	meta Meta,
+	scenarios map[string][]unit,
+	modeSet, scenarioSet map[string]bool,
+) (index, first map[key]Row, err error) {
+	index = make(map[key]Row)
+	first = make(map[key]Row)
 	for i := range rows {
 		row := &rows[i]
 		if invalidRowIdentity(row, meta, modeSet, scenarioSet) || invalidRowMeasurements(row) {
-			return Result{}, errors.New("invalid matrix row")
+			return nil, nil, errors.New("invalid matrix row")
 		}
 		k := key{row.Scenario, row.Mode, row.Group, row.Rep}
 		if _, ok := index[k]; ok {
-			return Result{}, errors.New("duplicate matrix row")
+			return nil, nil, errors.New("duplicate matrix row")
 		}
 		if !knownScenarioUnit(row, scenarios[row.Scenario]) && !isQoSChild(row) {
-			return Result{}, fmt.Errorf("unrecognized matrix unit %s", row.Group)
+			return nil, nil, fmt.Errorf("unrecognized matrix unit %s", row.Group)
 		}
 		index[k] = *row
 		firstKey := key{row.Scenario, row.Mode, "", row.Rep}
@@ -264,232 +309,313 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 			first[firstKey] = *row
 		}
 	}
-	shares := make(map[key]float64)
-	if err := calculateObservedShares(meta, scenarios, index, shares); err != nil {
-		return Result{}, err
-	}
-	result := Result{Synthetic: true, Scope: "synthetic", Shares: []Share{}, Pods: []PodShare{}, Metrics: []Metric{}}
+	return index, first, nil
+}
+
+func appendScenarioMetrics(
+	meta Meta,
+	scenarios map[string][]unit,
+	modeSet map[string]bool,
+	index, first map[key]Row,
+	shares map[key]float64,
+	result *Result,
+) error {
 	for _, scenario := range meta.Scenarios {
+		units := scenarios[scenario]
 		for _, mode := range meta.Modes {
-			units := scenarios[scenario]
-			effective := make(map[string]float64)
-			var total float64
-			total = accumulateEffectiveWeights(meta, mode, units, effective, total)
-			for _, u := range units {
-				var values, ratios, throughput, perThread []float64
-				for rep := 1; rep <= meta.Reps; rep++ {
-					k := key{scenario, mode, u.name, rep}
-					v := shares[k]
-					values = append(values, v)
-					if modeSet["smp"] {
-						baseline := shares[key{scenario, "smp", u.name, rep}]
-						if baseline > 0 {
-							ratios = append(ratios, v/baseline)
-						}
-					}
-					row := index[k]
-					if row.Iterations > 0 {
-						throughput = append(throughput, float64(row.Iterations)/row.Elapsed)
-						perThread = append(perThread, float64(row.Iterations)/row.Elapsed/float64(row.Threads))
-					}
-				}
-				mean, sd := meanSD(values)
-				rm, rs := meanSD(ratios)
-				tm, ts := meanSD(throughput)
-				pm, ps := meanSD(perThread)
-				s := Share{
-					Scenario:               scenario,
-					Mode:                   mode,
-					Group:                  u.name,
-					Kind:                   u.kind,
-					Weight:                 u.weight,
-					Threads:                u.threads,
-					ShareMeanPct:           rounded(mean*100, 3),
-					ShareSDPct:             rounded(sd*100, 3),
-					ShareN:                 len(values),
-					PerTaskMeanPct:         rounded(mean*100/float64(u.threads), 3),
-					PerTaskSDPct:           rounded(sd*100/float64(u.threads), 3),
-					IterationsPerS:         rounded(tm, 1),
-					IterationsPerSSD:       rounded(ts, 1),
-					IterationsPerThreadS:   rounded(pm, 1),
-					IterationsPerThreadSSD: rounded(ps, 1),
-				}
-				if scenario == modeQuota && u.name == modeLimited {
-					s.CPUMax = "50000 100000"
-				}
-				if scenario != modeQuota && scenario != fieldLatency {
-					expected := effective[u.name] / total
-					s.ExpectedPct = new(rounded(expected*100, 3))
-					s.DeltaPP = new(rounded((mean-expected)*100, 3))
-					s.PerTaskExpectedPct = new(rounded(expected*100/float64(u.threads), 3))
-				}
-				if len(ratios) > 0 {
-					s.RelativeToSMP = new(rounded(rm, 4))
-					s.RelativeToSMPSD = new(rounded(rs, 4))
-				}
-				result.Shares = append(result.Shares, s)
-				var expectedShare, expectedTask *float64
-				note := "quota-capped; no mode expectation"
-				if scenario != modeQuota && scenario != fieldLatency {
-					expected := effective[u.name] / total * 100
-					expectedShare = &expected
-					task := expected / float64(u.threads)
-					expectedTask = &task
-					note = "idealized full-concurrency model"
-				}
-				result.Metrics = append(
-					result.Metrics,
-					metric(
-						scenario,
-						mode,
-						u.name,
-						u.kind,
-						"",
-						u.weight,
-						u.threads,
-						s.CPUMax,
-						"cpu_share_pct",
-						scale(values, 100),
-						"percent",
-						expectedShare,
-						note,
-					),
-					metric(
-						scenario,
-						mode,
-						u.name,
-						u.kind,
-						"",
-						u.weight,
-						u.threads,
-						s.CPUMax,
-						"per_task_share_pct",
-						scale(values, 100/float64(u.threads)),
-						"percent",
-						expectedTask,
-						"CPU share divided by the group's thread count",
-					),
-				)
-				if len(ratios) > 0 {
-					one := 1.0
-					result.Metrics = append(
-						result.Metrics,
-						metric(
-							scenario,
-							mode,
-							u.name,
-							u.kind,
-							"",
-							u.weight,
-							u.threads,
-							s.CPUMax,
-							"relative_to_smp",
-							ratios,
-							"ratio",
-							&one,
-							"paired by repetition against the smp baseline",
-						),
-					)
-				}
-				if len(throughput) > 0 {
-					result.Metrics = append(
-						result.Metrics,
-						metric(
-							scenario,
-							mode,
-							u.name,
-							u.kind,
-							"",
-							u.weight,
-							u.threads,
-							s.CPUMax,
-							"iterations_per_s",
-							throughput,
-							"iterations/s",
-							nil,
-							"",
-						),
-						metric(
-							scenario,
-							mode,
-							u.name,
-							u.kind,
-							"",
-							u.weight,
-							u.threads,
-							s.CPUMax,
-							"iterations_per_thread_s",
-							perThread,
-							"iterations/s/thread",
-							nil,
-							"",
-						),
-					)
-				}
-			}
-			var switches []float64
-			for rep := 1; rep <= meta.Reps; rep++ {
-				row := first[key{scenario, mode, "", rep}]
-				switches = append(switches, float64(row.ContextSwitches)/row.Elapsed)
-			}
-			result.Metrics = append(
-				result.Metrics,
-				metric(
-					scenario,
-					mode,
-					"",
-					"scenario",
-					"",
-					0,
-					0,
-					"",
-					"ctxt_per_s",
-					switches,
-					"context switches/s",
-					nil,
-					"whole-node counter during the measurement window",
-				),
-			)
-			if scenario == valueQosNested {
-				var qos []float64
-				for rep := 1; rep <= meta.Reps; rep++ {
-					base := shares[key{scenario, mode, valueQosGuaranteed, rep}]
-					if base > 0 {
-						qos = append(qos, shares[key{scenario, mode, qosBurstableLabel, rep}]/base)
-					}
-				}
-				if len(qos) > 0 {
-					expected := effective[qosBurstableLabel] / effective[valueQosGuaranteed]
-					result.Metrics = append(
-						result.Metrics,
-						metric(
-							scenario,
-							mode,
-							"qos-burstable/qos-guaranteed",
-							"scenario",
-							"",
-							0,
-							0,
-							"",
-							"qos_ratio",
-							qos,
-							"ratio",
-							&expected,
-							"QoS-class CPU ratio",
-						),
-					)
-				}
-				if err := appendQoSPodMetrics(meta, index, &result, scenario, mode); err != nil {
-					return Result{}, err
-				}
-			}
-			appendQuotaMetrics(meta, index, &result, scenario, mode)
-			if err := appendLatencyMetrics(meta, index, &result, scenario, mode); err != nil {
-				return Result{}, err
+			if err := appendModeMetrics(meta, units, scenario, mode, modeSet, index, first, shares, result); err != nil {
+				return err
 			}
 		}
 	}
-	return result, nil
+	return nil
+}
+
+func appendModeMetrics(
+	meta Meta,
+	units []unit,
+	scenario, mode string,
+	modeSet map[string]bool,
+	index, first map[key]Row,
+	shares map[key]float64,
+	result *Result,
+) error {
+	effective := make(map[string]float64)
+	var total float64
+	total = accumulateEffectiveWeights(meta, mode, units, effective, total)
+	for _, u := range units {
+		appendUnitMetrics(meta, scenario, mode, u, effective, total, modeSet, index, shares, result)
+	}
+	appendSwitchMetrics(meta, scenario, mode, first, result)
+	if scenario == valueQosNested {
+		if err := appendQoSMetrics(meta, scenario, mode, effective, shares, index, result); err != nil {
+			return err
+		}
+	}
+	appendQuotaMetrics(meta, index, result, scenario, mode)
+	if err := appendLatencyMetrics(meta, index, result, scenario, mode); err != nil {
+		return err
+	}
+	return nil
+}
+
+func appendUnitMetrics(
+	meta Meta,
+	scenario, mode string,
+	u unit,
+	effective map[string]float64,
+	total float64,
+	modeSet map[string]bool,
+	index map[key]Row,
+	shares map[key]float64,
+	result *Result,
+) {
+	values, ratios, throughput, perThread := collectUnitSeries(meta, scenario, mode, u, modeSet, index, shares)
+	s := buildShare(scenario, mode, u, values, ratios, throughput, perThread, effective, total)
+	result.Shares = append(result.Shares, s)
+	expectedShare, expectedTask, note := expectedUnitMetrics(scenario, u, effective, total)
+	result.Metrics = append(
+		result.Metrics,
+		metric(
+			scenario,
+			mode,
+			u.name,
+			u.kind,
+			"",
+			u.weight,
+			u.threads,
+			s.CPUMax,
+			"cpu_share_pct",
+			scale(values, 100),
+			"percent",
+			expectedShare,
+			note,
+		),
+		metric(
+			scenario,
+			mode,
+			u.name,
+			u.kind,
+			"",
+			u.weight,
+			u.threads,
+			s.CPUMax,
+			"per_task_share_pct",
+			scale(values, 100/float64(u.threads)),
+			"percent",
+			expectedTask,
+			"CPU share divided by the group's thread count",
+		),
+	)
+	if len(ratios) > 0 {
+		one := 1.0
+		result.Metrics = append(
+			result.Metrics,
+			metric(
+				scenario,
+				mode,
+				u.name,
+				u.kind,
+				"",
+				u.weight,
+				u.threads,
+				s.CPUMax,
+				"relative_to_smp",
+				ratios,
+				"ratio",
+				&one,
+				"paired by repetition against the smp baseline",
+			),
+		)
+	}
+	if len(throughput) > 0 {
+		result.Metrics = append(
+			result.Metrics,
+			metric(
+				scenario,
+				mode,
+				u.name,
+				u.kind,
+				"",
+				u.weight,
+				u.threads,
+				s.CPUMax,
+				"iterations_per_s",
+				throughput,
+				"iterations/s",
+				nil,
+				"",
+			),
+			metric(
+				scenario,
+				mode,
+				u.name,
+				u.kind,
+				"",
+				u.weight,
+				u.threads,
+				s.CPUMax,
+				"iterations_per_thread_s",
+				perThread,
+				"iterations/s/thread",
+				nil,
+				"",
+			),
+		)
+	}
+}
+
+func collectUnitSeries(
+	meta Meta,
+	scenario, mode string,
+	u unit,
+	modeSet map[string]bool,
+	index map[key]Row,
+	shares map[key]float64,
+) (values, ratios, throughput, perThread []float64) {
+	for rep := 1; rep <= meta.Reps; rep++ {
+		k := key{scenario, mode, u.name, rep}
+		v := shares[k]
+		values = append(values, v)
+		if modeSet["smp"] {
+			baseline := shares[key{scenario, "smp", u.name, rep}]
+			if baseline > 0 {
+				ratios = append(ratios, v/baseline)
+			}
+		}
+		row := index[k]
+		if row.Iterations > 0 {
+			throughput = append(throughput, float64(row.Iterations)/row.Elapsed)
+			perThread = append(perThread, float64(row.Iterations)/row.Elapsed/float64(row.Threads))
+		}
+	}
+	return values, ratios, throughput, perThread
+}
+
+func buildShare(
+	scenario, mode string,
+	u unit,
+	values, ratios, throughput, perThread []float64,
+	effective map[string]float64,
+	total float64,
+) Share {
+	mean, sd := meanSD(values)
+	rm, rs := meanSD(ratios)
+	tm, ts := meanSD(throughput)
+	pm, ps := meanSD(perThread)
+	s := Share{
+		Scenario:               scenario,
+		Mode:                   mode,
+		Group:                  u.name,
+		Kind:                   u.kind,
+		Weight:                 u.weight,
+		Threads:                u.threads,
+		ShareMeanPct:           rounded(mean*100, 3),
+		ShareSDPct:             rounded(sd*100, 3),
+		ShareN:                 len(values),
+		PerTaskMeanPct:         rounded(mean*100/float64(u.threads), 3),
+		PerTaskSDPct:           rounded(sd*100/float64(u.threads), 3),
+		IterationsPerS:         rounded(tm, 1),
+		IterationsPerSSD:       rounded(ts, 1),
+		IterationsPerThreadS:   rounded(pm, 1),
+		IterationsPerThreadSSD: rounded(ps, 1),
+	}
+	if scenario == modeQuota && u.name == modeLimited {
+		s.CPUMax = "50000 100000"
+	}
+	if scenario != modeQuota && scenario != fieldLatency {
+		expected := effective[u.name] / total
+		s.ExpectedPct = new(rounded(expected*100, 3))
+		s.DeltaPP = new(rounded((mean-expected)*100, 3))
+		s.PerTaskExpectedPct = new(rounded(expected*100/float64(u.threads), 3))
+	}
+	if len(ratios) > 0 {
+		s.RelativeToSMP = new(rounded(rm, 4))
+		s.RelativeToSMPSD = new(rounded(rs, 4))
+	}
+	return s
+}
+
+func expectedUnitMetrics(
+	scenario string,
+	u unit,
+	effective map[string]float64,
+	total float64,
+) (expectedShare, expectedTask *float64, note string) {
+	note = "quota-capped; no mode expectation"
+	if scenario != modeQuota && scenario != fieldLatency {
+		expected := effective[u.name] / total * 100
+		expectedShare = &expected
+		task := expected / float64(u.threads)
+		expectedTask = &task
+		note = "idealized full-concurrency model"
+	}
+	return expectedShare, expectedTask, note
+}
+
+func appendSwitchMetrics(meta Meta, scenario, mode string, first map[key]Row, result *Result) {
+	var switches []float64
+	for rep := 1; rep <= meta.Reps; rep++ {
+		row := first[key{scenario, mode, "", rep}]
+		switches = append(switches, float64(row.ContextSwitches)/row.Elapsed)
+	}
+	result.Metrics = append(
+		result.Metrics,
+		metric(
+			scenario,
+			mode,
+			"",
+			"scenario",
+			"",
+			0,
+			0,
+			"",
+			"ctxt_per_s",
+			switches,
+			"context switches/s",
+			nil,
+			"whole-node counter during the measurement window",
+		),
+	)
+}
+
+func appendQoSMetrics(
+	meta Meta,
+	scenario, mode string,
+	effective map[string]float64,
+	shares map[key]float64,
+	index map[key]Row,
+	result *Result,
+) error {
+	var qos []float64
+	for rep := 1; rep <= meta.Reps; rep++ {
+		base := shares[key{scenario, mode, valueQosGuaranteed, rep}]
+		if base > 0 {
+			qos = append(qos, shares[key{scenario, mode, qosBurstableLabel, rep}]/base)
+		}
+	}
+	if len(qos) > 0 {
+		expected := effective[qosBurstableLabel] / effective[valueQosGuaranteed]
+		result.Metrics = append(
+			result.Metrics,
+			metric(
+				scenario,
+				mode,
+				"qos-burstable/qos-guaranteed",
+				"scenario",
+				"",
+				0,
+				0,
+				"",
+				"qos_ratio",
+				qos,
+				"ratio",
+				&expected,
+				"QoS-class CPU ratio",
+			),
+		)
+	}
+	return appendQoSPodMetrics(meta, index, result, scenario, mode)
 }
 
 func invalidRowIdentity(row *Row, meta Meta, modes, scenarios map[string]bool) bool {
