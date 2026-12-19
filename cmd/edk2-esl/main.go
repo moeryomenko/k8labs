@@ -17,35 +17,41 @@ func main() {
 		fmt.Fprintln(os.Stderr, "--certificate and --output are required")
 		os.Exit(2)
 	}
-	raw, err := firmware.ReadCertificate(*cert)
-	var blob []byte
-	if err == nil {
-		blob, err = firmware.SignatureList([][]byte{raw})
-	}
-	if err == nil {
-		err = os.WriteFile(*output, blob, 0o600)
-	}
-	if err == nil {
-		fmt.Println("wrote", *output)
-	}
-	if err == nil && *header != "" {
-		var text string
-		text, err = firmware.Header(
-			[]firmware.NamedList{
-				{Name: "K8LABS_PK_ESL", Blob: blob},
-				{Name: "K8LABS_KEK_ESL", Blob: blob},
-				{Name: "K8LABS_DB_ESL", Blob: blob},
-			},
-		)
-		if err == nil {
-			err = os.WriteFile(*header, []byte(text), 0o600)
-		}
-		if err == nil {
-			fmt.Println("wrote", *header)
-		}
-	}
-	if err != nil {
+	if err := generate(*cert, *output, *header); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func generate(cert, output, header string) error {
+	raw, err := firmware.ReadCertificate(cert)
+	if err != nil {
+		return err
+	}
+	blob, err := firmware.SignatureList([][]byte{raw})
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(output, blob, 0o600); err != nil {
+		return err
+	}
+	fmt.Println("wrote", output)
+	if header == "" {
+		return nil
+	}
+	text, err := firmware.Header(
+		[]firmware.NamedList{
+			{Name: "K8LABS_PK_ESL", Blob: blob},
+			{Name: "K8LABS_KEK_ESL", Blob: blob},
+			{Name: "K8LABS_DB_ESL", Blob: blob},
+		},
+	)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(header, []byte(text), 0o600); err != nil {
+		return err
+	}
+	fmt.Println("wrote", header)
+	return nil
 }

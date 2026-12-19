@@ -95,89 +95,109 @@ func SHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+type privateKeyScanner struct {
+	root     string
+	input    *os.Root
+	ignored  map[string]bool
+	binary   map[string]bool
+	markers  [][]byte
+	findings []string
+}
+
 func ScanPrivateKeys(root string) ([]string, error) {
 	input, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = input.Close() }()
-	findings := []string{}
-	ignored := map[string]bool{
-		".git":          true,
-		".venv":         true,
-		"build":         true,
-		"__pycache__":   true,
-		".pytest_cache": true,
-		".ruff_cache":   true,
-		"node_modules":  true,
-	}
-	binary := map[string]bool{
-		".png":   true,
-		".jpg":   true,
-		".jpeg":  true,
-		".gif":   true,
-		".ico":   true,
-		".qcow2": true,
-		".raw":   true,
-		".fd":    true,
-		".efi":   true,
-		".rpm":   true,
-	}
 	markers := make([][]byte, 0, 5)
 	for _, p := range []string{"", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED "} {
 		markers = append(markers, []byte("-----BEGIN "+p+"PRIVATE KEY-----"))
 	}
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if path != root && d.IsDir() && ignored[d.Name()] {
-			return filepath.SkipDir
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("linked scan input: %s", path)
-		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("nonregular scan input: %s", path)
-		}
-		if binary[strings.ToLower(filepath.Ext(path))] {
-			return nil
-		}
-		relative, e := filepath.Rel(root, path)
-		if e != nil {
-			return e
-		}
-		f, e := input.Open(relative)
-		if e != nil {
-			return e
-		}
-		defer func() { _ = f.Close() }()
-		data, e := io.ReadAll(io.LimitReader(f, (16<<20)+1))
-		if e != nil {
-			return e
-		}
-		prefix := data
-		if len(prefix) > 1024 {
-			prefix = prefix[:1024]
-		}
-		if bytes.IndexByte(prefix, 0) >= 0 {
-			return nil
-		}
-		if len(data) > 16<<20 {
-			return fmt.Errorf("file too large to scan: %s", path)
-		}
-		for _, marker := range markers {
-			if bytes.Contains(data, marker) {
-				findings = append(findings, "private key material found in "+path)
-				break
-			}
-		}
+	scanner := &privateKeyScanner{
+		root:  root,
+		input: input,
+		ignored: map[string]bool{
+			".git":          true,
+			".venv":         true,
+			"build":         true,
+			"__pycache__":   true,
+			".pytest_cache": true,
+			".ruff_cache":   true,
+			"node_modules":  true,
+		},
+		binary: map[string]bool{
+			".png":   true,
+			".jpg":   true,
+			".jpeg":  true,
+			".gif":   true,
+			".ico":   true,
+			".qcow2": true,
+			".raw":   true,
+			".fd":    true,
+			".efi":   true,
+			".rpm":   true,
+		},
+		markers:  markers,
+		findings: []string{},
+	}
+	err = filepath.WalkDir(root, scanner.walk)
+	return scanner.findings, err
+}
+
+func (s *privateKeyScanner) walk(path string, d fs.DirEntry, err error) error {
+	if err != nil {
+		return err
+	}
+	if path != s.root && d.IsDir() && s.ignored[d.Name()] {
+		return filepath.SkipDir
+	}
+	if d.IsDir() {
 		return nil
-	})
-	return findings, err
+	}
+	if d.Type()&os.ModeSymlink != 0 {
+		return fmt.Errorf("linked scan input: %s", path)
+	}
+	if !d.Type().IsRegular() {
+		return fmt.Errorf("nonregular scan input: %s", path)
+	}
+	if s.binary[strings.ToLower(filepath.Ext(path))] {
+		return nil
+	}
+	return s.scanFile(path)
+}
+
+func (s *privateKeyScanner) scanFile(path string) error {
+	relative, e := filepath.Rel(s.root, path)
+	if e != nil {
+		return e
+	}
+	f, e := s.input.Open(relative)
+	if e != nil {
+		return e
+	}
+	defer func() { _ = f.Close() }()
+	data, e := io.ReadAll(io.LimitReader(f, (16<<20)+1))
+	if e != nil {
+		return e
+	}
+	prefix := data
+	if len(prefix) > 1024 {
+		prefix = prefix[:1024]
+	}
+	if bytes.IndexByte(prefix, 0) >= 0 {
+		return nil
+	}
+	if len(data) > 16<<20 {
+		return fmt.Errorf("file too large to scan: %s", path)
+	}
+	for _, marker := range s.markers {
+		if bytes.Contains(data, marker) {
+			s.findings = append(s.findings, "private key material found in "+path)
+			break
+		}
+	}
+	return nil
 }
 
 func Check(manifestPath, root string) ([]string, error) {
