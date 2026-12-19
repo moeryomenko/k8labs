@@ -157,18 +157,9 @@ func ValidateDisks(want ownership.Identity, expected, actual []Disk) error {
 	if len(expected) == 0 || len(expected) != len(actual) {
 		return fmt.Errorf("disk inventory mismatch")
 	}
-	set := map[string]ownership.Identity{}
-	for _, d := range expected {
-		if d.ID == "" {
-			return fmt.Errorf("empty disk ID")
-		}
-		if _, ok := set[d.ID]; ok {
-			return fmt.Errorf("duplicate expected disk")
-		}
-		if err := want.Match(d.Owner); err != nil {
-			return fmt.Errorf("expected disk owner: %w", err)
-		}
-		set[d.ID] = d.Owner
+	set, err := expectedDiskOwners(want, expected)
+	if err != nil {
+		return err
 	}
 	for _, d := range actual {
 		owner, ok := set[d.ID]
@@ -184,6 +175,23 @@ func ValidateDisks(want ownership.Identity, expected, actual []Disk) error {
 		return fmt.Errorf("missing disk")
 	}
 	return nil
+}
+
+func expectedDiskOwners(want ownership.Identity, expected []Disk) (map[string]ownership.Identity, error) {
+	set := map[string]ownership.Identity{}
+	for _, d := range expected {
+		if d.ID == "" {
+			return nil, fmt.Errorf("empty disk ID")
+		}
+		if _, ok := set[d.ID]; ok {
+			return nil, fmt.Errorf("duplicate expected disk")
+		}
+		if err := want.Match(d.Owner); err != nil {
+			return nil, fmt.Errorf("expected disk owner: %w", err)
+		}
+		set[d.ID] = d.Owner
+	}
+	return set, nil
 }
 
 type Snapshot struct {

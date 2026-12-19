@@ -36,137 +36,193 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 	if err := validateLabExecutor(&e); err != nil {
 		return err
 	}
-	var rg reconcile.Goal
+	rg, err := reconcileGoal(goal)
+	if err != nil {
+		return err
+	}
+	driver := e.newDriver(goal)
+	return driver.Run(ctx, rg, e.PlanDigest)
+}
+
+func reconcileGoal(goal Goal) (reconcile.Goal, error) {
+	var zero reconcile.Goal
 	switch goal {
 	case Up:
-		rg = reconcile.Up
+		return reconcile.Up, nil
 	case Down:
-		rg = reconcile.Down
+		return reconcile.Down, nil
 	case Restore:
-		rg = reconcile.Restore
+		return reconcile.Restore, nil
 	default:
-		return fmt.Errorf("unsupported lifecycle goal")
+		return zero, fmt.Errorf("unsupported lifecycle goal")
 	}
-	driver := reconcile.Driver{Lock: func(ctx context.Context) (func(), error) {
-		return ownership.Acquire(
-			ctx,
-			e.LeaseDir,
-			[]ownership.Scope{
-				{Level: ownership.Host, Name: e.Owner.Installation},
-				{Level: ownership.Cluster, Name: e.Owner.ClusterUID},
-			},
-		)
-	}, Observe: func(ctx context.Context, _ reconcile.Goal) (reconcile.Observation, error) {
-		if err := validateLabJournal(&e); err != nil {
-			return reconcile.Observation{}, err
-		}
-		o, err := e.Adapter.Observe(ctx, goal)
-		if err != nil {
-			return reconcile.Observation{}, err
-		}
-		if goal == Restore || goal == Up && o.NamedSnapshot != "" {
-			if err := ValidateRestore(e.Owner, o); err != nil {
-				return reconcile.Observation{}, err
-			}
-		}
-		if goal == Down && (o.SnapshotPublished || o.DisksReleased) {
-			if err := ValidatePublication(e.Owner, e.PlanDigest, o); err != nil {
-				return reconcile.Observation{}, err
-			}
-		}
-		d, err := Decide(goal, e.Owner, o)
-		if err != nil {
-			return reconcile.Observation{}, err
-		}
-		switch d {
-		case Noop:
-			return reconcile.Observation{Done: true}, nil
-		case Incomplete:
-			return reconcile.Observation{}, fmt.Errorf("restore is incomplete")
-		case Create, Publish, Release, Recover:
-			return reconcile.Observation{Selected: string(d)}, nil
-		default:
-			return reconcile.Observation{}, fmt.Errorf("unsupported decision %s", d)
-		}
-	}}
-	for _, d := range []Decision{Create, Publish, Release, Recover} {
-		decision := d
-		driver.Actions = append(
-			driver.Actions,
-			reconcile.Action{
-				ID: string(decision),
-				Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) {
-					fresh, err := e.Adapter.Observe(ctx, goal)
-					if err != nil {
-						return reconcile.Result{}, err
-					}
-					if goal == Restore || goal == Up && fresh.NamedSnapshot != "" {
-						if err := ValidateRestore(e.Owner, fresh); err != nil {
-							return reconcile.Result{}, err
-						}
-					}
-					if goal == Down && (fresh.SnapshotPublished || fresh.DisksReleased) {
-						if err := ValidatePublication(e.Owner, e.PlanDigest, fresh); err != nil {
-							return reconcile.Result{}, err
-						}
-					}
-					now, err := Decide(goal, e.Owner, fresh)
-					if err != nil {
-						return reconcile.Result{}, err
-					}
-					if now != decision {
-						return reconcile.Result{}, fmt.Errorf("lifecycle decision changed before effect")
-					}
-					before, conditions, err := e.Adapter.Intent(ctx, decision)
-					if err != nil {
-						return reconcile.Result{}, err
-					}
-					if !nonEmptyObject(before) || !nonEmptyObject(conditions) {
-						return reconcile.Result{}, fmt.Errorf("invalid before-image or preconditions")
-					}
-					wrapped, err := json.Marshal(struct {
-						PlanDigest string             `json:"plan_sha256"`
-						Owner      ownership.Identity `json:"owner"`
-						Adapter    json.RawMessage    `json:"adapter"`
-					}{e.PlanDigest, e.Owner, conditions})
-					if err != nil {
-						return reconcile.Result{}, err
-					}
-					effect := reconcile.OwnedEffect{
-						Journal: ownership.Store{Path: e.JournalPath},
-						Record: ownership.Record{
-							Key:           e.OperationKey + "/" + string(decision),
-							Action:        string(decision),
-							Owner:         e.Owner,
-							Before:        before,
-							Preconditions: wrapped,
-						},
-						Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-							return e.Adapter.InspectEffect(ctx, decision)
-						},
-						Apply: func(ctx context.Context, key string) (json.RawMessage, error) {
-							return e.Adapter.ApplyEffect(ctx, decision, key)
-						},
-					}
-					done, err := effect.Step(ctx)
-					if err != nil {
-						return reconcile.Result{}, err
-					}
-					if !done {
-						done, err = effect.Step(ctx)
-						if err != nil {
-							return reconcile.Result{}, err
-						}
-						if !done {
-							return reconcile.Result{}, fmt.Errorf("effect not verified")
-						}
-					}
-					return reconcile.Result{}, nil
-				},
-			},
-		)
+}
+
+func (e Executor) newDriver(goal Goal) reconcile.Driver {
+	driver := reconcile.Driver{
+		Lock: e.acquire,
+		Observe: func(ctx context.Context, _ reconcile.Goal) (reconcile.Observation, error) {
+			return e.observe(ctx, goal)
+		},
 	}
-	return driver.Run(ctx, rg, e.PlanDigest)
+	for _, decision := range []Decision{Create, Publish, Release, Recover} {
+		decision := decision
+		driver.Actions = append(driver.Actions, e.actionFor(goal, decision))
+	}
+	return driver
+}
+
+func (e Executor) acquire(ctx context.Context) (func(), error) {
+	return ownership.Acquire(
+		ctx,
+		e.LeaseDir,
+		[]ownership.Scope{
+			{Level: ownership.Host, Name: e.Owner.Installation},
+			{Level: ownership.Cluster, Name: e.Owner.ClusterUID},
+		},
+	)
+}
+
+func (e Executor) observe(ctx context.Context, goal Goal) (reconcile.Observation, error) {
+	if err := validateLabJournal(&e); err != nil {
+		return reconcile.Observation{}, err
+	}
+	o, err := e.Adapter.Observe(ctx, goal)
+	if err != nil {
+		return reconcile.Observation{}, err
+	}
+	if err := validateObservation(goal, e.Owner, e.PlanDigest, o); err != nil {
+		return reconcile.Observation{}, err
+	}
+	d, err := Decide(goal, e.Owner, o)
+	if err != nil {
+		return reconcile.Observation{}, err
+	}
+	return observationForDecision(d)
+}
+
+func validateObservation(goal Goal, owner ownership.Identity, planDigest string, o Observation) error {
+	if goal == Restore || goal == Up && o.NamedSnapshot != "" {
+		return ValidateRestore(owner, o)
+	}
+	if goal == Down && (o.SnapshotPublished || o.DisksReleased) {
+		return ValidatePublication(owner, planDigest, o)
+	}
+	return nil
+}
+
+func observationForDecision(d Decision) (reconcile.Observation, error) {
+	switch d {
+	case Noop:
+		return reconcile.Observation{Done: true}, nil
+	case Incomplete:
+		return reconcile.Observation{}, fmt.Errorf("restore is incomplete")
+	case Create, Publish, Release, Recover:
+		return reconcile.Observation{Selected: string(d)}, nil
+	default:
+		return reconcile.Observation{}, fmt.Errorf("unsupported decision %s", d)
+	}
+}
+
+func (e Executor) actionFor(goal Goal, decision Decision) reconcile.Action {
+	return reconcile.Action{
+		ID: string(decision),
+		Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) {
+			return e.runAction(ctx, goal, decision)
+		},
+	}
+}
+
+func (e Executor) runAction(ctx context.Context, goal Goal, decision Decision) (reconcile.Result, error) {
+	effect, err := e.actionEffect(ctx, goal, decision)
+	if err != nil {
+		return reconcile.Result{}, err
+	}
+	if err := stepLabEffect(ctx, effect); err != nil {
+		return reconcile.Result{}, err
+	}
+	return reconcile.Result{}, nil
+}
+
+func (e Executor) actionEffect(
+	ctx context.Context,
+	goal Goal,
+	decision Decision,
+) (reconcile.OwnedEffect, error) {
+	if err := e.verifyActionDecision(ctx, goal, decision); err != nil {
+		return reconcile.OwnedEffect{}, err
+	}
+	before, conditions, err := e.Adapter.Intent(ctx, decision)
+	if err != nil {
+		return reconcile.OwnedEffect{}, err
+	}
+	if !nonEmptyObject(before) || !nonEmptyObject(conditions) {
+		return reconcile.OwnedEffect{}, fmt.Errorf("invalid before-image or preconditions")
+	}
+	wrapped, err := json.Marshal(struct {
+		PlanDigest string             `json:"plan_sha256"`
+		Owner      ownership.Identity `json:"owner"`
+		Adapter    json.RawMessage    `json:"adapter"`
+	}{e.PlanDigest, e.Owner, conditions})
+	if err != nil {
+		return reconcile.OwnedEffect{}, err
+	}
+	return e.ownedEffect(decision, before, wrapped), nil
+}
+
+func (e Executor) verifyActionDecision(ctx context.Context, goal Goal, decision Decision) error {
+	fresh, err := e.Adapter.Observe(ctx, goal)
+	if err != nil {
+		return err
+	}
+	if err := validateObservation(goal, e.Owner, e.PlanDigest, fresh); err != nil {
+		return err
+	}
+	now, err := Decide(goal, e.Owner, fresh)
+	if err != nil {
+		return err
+	}
+	if now != decision {
+		return fmt.Errorf("lifecycle decision changed before effect")
+	}
+	return nil
+}
+
+func (e Executor) ownedEffect(decision Decision, before, wrapped json.RawMessage) reconcile.OwnedEffect {
+	return reconcile.OwnedEffect{
+		Journal: ownership.Store{Path: e.JournalPath},
+		Record: ownership.Record{
+			Key:           e.OperationKey + "/" + string(decision),
+			Action:        string(decision),
+			Owner:         e.Owner,
+			Before:        before,
+			Preconditions: wrapped,
+		},
+		Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+			return e.Adapter.InspectEffect(ctx, decision)
+		},
+		Apply: func(ctx context.Context, key string) (json.RawMessage, error) {
+			return e.Adapter.ApplyEffect(ctx, decision, key)
+		},
+	}
+}
+
+func stepLabEffect(ctx context.Context, effect reconcile.OwnedEffect) error {
+	done, err := effect.Step(ctx)
+	if err != nil {
+		return err
+	}
+	if done {
+		return nil
+	}
+	done, err = effect.Step(ctx)
+	if err != nil {
+		return err
+	}
+	if !done {
+		return fmt.Errorf("effect not verified")
+	}
+	return nil
 }
 
 func validateLabJournal(e *Executor) error {
