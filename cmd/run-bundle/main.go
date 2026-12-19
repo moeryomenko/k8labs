@@ -68,55 +68,117 @@ func writeJSON(root *os.Root, path string, v any) error {
 }
 
 func run(root, id, lock string, probe bool) error {
-	raw, e := os.ReadFile(lock)
+	canonical, digest, e := loadRunLock(lock)
 	if e != nil {
 		return e
 	}
-	if e := lockfile.Validate(raw); e != nil {
-		return e
-	}
-	canonical, e := lockfile.Canonical(raw)
+	id, e = resolveRunID(id)
 	if e != nil {
 		return e
-	}
-	digest, e := lockfile.Digest(raw)
-	if e != nil {
-		return e
-	}
-	if id == "" {
-		var random [6]byte
-		if _, e = rand.Read(random[:]); e != nil {
-			return e
-		}
-		id = time.Now().UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(random[:])
-	}
-	if id == "." || id == ".." || filepath.Base(id) != id || strings.ContainsAny(id, "/\\\x00") {
-		return fmt.Errorf("invalid run id")
 	}
 	dir := filepath.Join(root, id)
-	if e := os.MkdirAll(root, 0o700); e != nil {
-		return e
-	}
-	base, e := os.OpenRoot(root)
+	base, bundle, e := openRunBundle(root, id)
 	if e != nil {
 		return e
 	}
 	defer func() { _ = base.Close() }()
-	if e := base.Mkdir(id, 0o700); e != nil {
+	defer func() { _ = bundle.Close() }()
+	if e := writeBundle(bundle, canonical, id, lock, digest, probe); e != nil {
 		return e
+	}
+	_, e = fmt.Println(dir)
+	return e
+}
+
+func loadRunLock(lock string) (canonicalData []byte, digestValue string, resultErr error) {
+	raw, e := os.ReadFile(lock)
+	if e != nil {
+		return nil, "", e
+	}
+	if e := lockfile.Validate(raw); e != nil {
+		return nil, "", e
+	}
+	canonical, e := lockfile.Canonical(raw)
+	if e != nil {
+		return nil, "", e
+	}
+	digest, e := lockfile.Digest(raw)
+	if e != nil {
+		return nil, "", e
+	}
+	return canonical, digest, nil
+}
+
+func resolveRunID(id string) (string, error) {
+	if id == "" {
+		var random [6]byte
+		if _, e := rand.Read(random[:]); e != nil {
+			return "", e
+		}
+		id = time.Now().UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(random[:])
+	}
+	if !validRunID(id) {
+		return "", fmt.Errorf("invalid run id")
+	}
+	return id, nil
+}
+
+func validRunID(id string) bool {
+	return id != "." && id != ".." && filepath.Base(id) == id && !strings.ContainsAny(id, "/\\\x00")
+}
+
+func openRunBundle(root, id string) (resultBase, resultBundle *os.Root, resultErr error) {
+	if e := os.MkdirAll(root, 0o700); e != nil {
+		return nil, nil, e
+	}
+	base, e := os.OpenRoot(root)
+	if e != nil {
+		return nil, nil, e
+	}
+	if e := base.Mkdir(id, 0o700); e != nil {
+		_ = base.Close()
+		return nil, nil, e
 	}
 	bundle, e := base.OpenRoot(id)
 	if e != nil {
-		return e
+		_ = base.Close()
+		return nil, nil, e
 	}
-	defer func() { _ = bundle.Close() }()
+	return base, bundle, nil
+}
+
+func writeBundle(
+	bundle *os.Root,
+	canonical []byte,
+	id, lock, digest string,
+	probe bool,
+) error {
 	if e := bundle.WriteFile("lock.yaml", canonical, 0o600); e != nil {
 		return e
 	}
 	if e := writeJSON(bundle, "environment.json", redacted(os.Environ())); e != nil {
 		return e
 	}
-	record := map[string]any{
+	record := newRunRecord(id, digest)
+	if probe {
+		command, code, e := probeLock(lock)
+		if e != nil {
+			return e
+		}
+		record["commands"] = []any{command}
+		state := "PASS"
+		if code != 0 {
+			state = "FAIL"
+		}
+		record["probes"] = []any{map[string]any{"name": "lock", "status": state}}
+	}
+	record["status"] = "complete"
+	record["finished_at"] = now()
+	return writeJSON(bundle, "run.json", record)
+}
+
+func newRunRecord(id, digest string) map[string]any {
+	return map[string]any{
 		"schema_version": 1,
 		"run_id":         id,
 		"lock_sha256":    digest,
@@ -126,44 +188,31 @@ func run(root, id, lock string, probe bool) error {
 		"probes":         []any{},
 		"status":         "created",
 	}
-	if probe {
-		argv := []string{"go", "run", "./cmd/lock", "--lock", lock}
-		// #nosec G204 -- The probe is fixed to go run cmd/lock; lock is a caller-selected argument.
-		cmd := exec.Command(argv[0], argv[1:]...)
-		var stdout, stderr tail
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		err := cmd.Run()
-		code := 0
-		if err != nil {
-			if ex, ok := errors.AsType[*exec.ExitError](err); ok {
-				code = ex.ExitCode()
-			} else {
-				return err
-			}
+}
+
+func probeLock(lock string) (resultRecord map[string]any, returnCode int, resultErr error) {
+	argv := []string{"go", "run", "./cmd/lock", "--lock", lock}
+	// #nosec G204 -- The probe is fixed to go run cmd/lock; lock is a caller-selected argument.
+	cmd := exec.Command(argv[0], argv[1:]...)
+	var stdout, stderr tail
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		if ex, ok := errors.AsType[*exec.ExitError](err); ok {
+			code = ex.ExitCode()
+		} else {
+			return nil, 0, err
 		}
-		record["commands"] = []any{
-			map[string]any{
-				"argv":       argv,
-				"returncode": code,
-				"stdout":     string(stdout.data),
-				"stderr":     string(stderr.data),
-				"timestamp":  now(),
-			},
-		}
-		state := "PASS"
-		if code != 0 {
-			state = "FAIL"
-		}
-		record["probes"] = []any{map[string]any{"name": "lock", "status": state}}
 	}
-	record["status"] = "complete"
-	record["finished_at"] = now()
-	if e := writeJSON(bundle, "run.json", record); e != nil {
-		return e
-	}
-	_, e = fmt.Println(dir)
-	return e
+	return map[string]any{
+		"argv":       argv,
+		"returncode": code,
+		"stdout":     string(stdout.data),
+		"stderr":     string(stderr.data),
+		"timestamp":  now(),
+	}, code, nil
 }
 
 func main() {
