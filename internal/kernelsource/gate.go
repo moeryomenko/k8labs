@@ -217,15 +217,23 @@ func gitHead(ctx context.Context, root string) (string, error) {
 	defer cancel()
 	out, err := exec.CommandContext(bounded, "git", "-C", root, "rev-parse", "HEAD").Output()
 	if err == nil {
-		head := strings.TrimSpace(string(out))
-		if regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(head) {
-			return head, nil
-		}
-		return "", errors.New("invalid HEAD")
+		return validateGitHead(string(out), "invalid HEAD")
 	}
 	if bounded.Err() != nil {
 		return "", bounded.Err()
 	}
+	return readGitHeadFile(root)
+}
+
+func validateGitHead(raw, invalidError string) (string, error) {
+	head := strings.TrimSpace(raw)
+	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(head) {
+		return "", errors.New(invalidError)
+	}
+	return head, nil
+}
+
+func readGitHeadFile(root string) (string, error) {
 	gitDir, err := os.OpenRoot(filepath.Join(root, ".git"))
 	if err != nil {
 		return "", err
@@ -237,30 +245,38 @@ func gitHead(ctx context.Context, root string) (string, error) {
 	}
 	head := strings.TrimSpace(string(data))
 	if ref, ok := strings.CutPrefix(head, "ref:"); ok {
-		ref = strings.TrimSpace(ref)
-		if !strings.HasPrefix(ref, "refs/") || strings.Contains(ref, "..") || filepath.Clean(ref) != ref {
-			return "", errors.New("invalid Git ref")
-		}
-		data, err = gitDir.ReadFile(ref)
-		if err == nil {
-			head = strings.TrimSpace(string(data))
-		} else {
-			packed, e := gitDir.ReadFile("packed-refs")
-			if e != nil {
-				return "", e
-			}
-			head = ""
-			for _, line := range strings.Split(string(packed), "\n") {
-				fields := strings.Fields(line)
-				if len(fields) == 2 && fields[1] == ref {
-					head = fields[0]
-					break
-				}
-			}
+		head, err = resolveGitRef(gitDir, ref)
+		if err != nil {
+			return "", err
 		}
 	}
-	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(head) {
-		return "", errors.New("unreadable Git HEAD")
+	return validateGitHead(head, "unreadable Git HEAD")
+}
+
+func resolveGitRef(gitDir *os.Root, rawRef string) (string, error) {
+	ref := strings.TrimSpace(rawRef)
+	if !strings.HasPrefix(ref, "refs/") || strings.Contains(ref, "..") || filepath.Clean(ref) != ref {
+		return "", errors.New("invalid Git ref")
 	}
-	return head, nil
+	data, err := gitDir.ReadFile(ref)
+	if err == nil {
+		return strings.TrimSpace(string(data)), nil
+	}
+	packed, err := gitDir.ReadFile("packed-refs")
+	if err != nil {
+		return "", err
+	}
+	return packedGitRef(string(packed), ref), nil
+}
+
+func packedGitRef(packed, ref string) string {
+	head := ""
+	for _, line := range strings.Split(packed, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == ref {
+			head = fields[0]
+			break
+		}
+	}
+	return head
 }
