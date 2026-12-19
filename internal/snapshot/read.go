@@ -39,11 +39,11 @@ type Metadata struct {
 	Etcd          json.RawMessage `json:"etcd"`
 	Kind          json.RawMessage `json:"kind"`
 	KindPKI       json.RawMessage `json:"kind_pki"`
-	RestorePath   string          `json:"restore_path"`
+	RestorePath   string          `json:"restore_path,omitempty"`
 	Files         []File          `json:"files"`
-	VMDisks       json.RawMessage `json:"vm_disks"`
-	Dependencies  json.RawMessage `json:"dependencies"`
-	Restores      json.RawMessage `json:"restores"`
+	VMDisks       json.RawMessage `json:"vm_disks,omitempty"`
+	Dependencies  json.RawMessage `json:"dependencies,omitempty"`
+	Restores      json.RawMessage `json:"restores,omitempty"`
 	Note          *string         `json:"note"`
 }
 type Journal struct {
@@ -77,51 +77,43 @@ func decode(data []byte, target any) error {
 }
 
 func ReadMetadata(path string) (Metadata, error) {
-	var m Metadata
-
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return m, err
+		return Metadata{}, err
 	}
 
-	if err := decode(b, &m); err != nil {
-		return m, err
+	m, err := DecodeMetadata(b)
+	if err != nil {
+		return m, fmt.Errorf("invalid snapshot metadata %s: %w", path, err)
 	}
 
-	if invalidMetadataIdentity(&m) || len(m.Kind) == 0 {
-		return m, fmt.Errorf("invalid snapshot v2 metadata")
-	}
-
-	if err := validateNested(m); err != nil {
+	if err := ValidateMetadata(m); err != nil {
 		return m, err
 	}
 
 	return m, nil
 }
 
-func invalidMetadataIdentity(m *Metadata) bool {
-	return m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" ||
-		(m.Status != statusComplete && m.Status != statusFailed) ||
-		m.Paths.Etcd == "" ||
-		m.Paths.KindConfig == "" ||
-		m.Paths.CAPIState == "" ||
-		m.Paths.Journal == "" ||
-		len(m.Etcd) == 0
-}
-
 func ReadJournal(path string) (Journal, error) {
-	var j Journal
-
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return j, err
+		return Journal{}, err
 	}
 
-	if err := decode(b, &j); err != nil {
-		return j, err
+	j, err := DecodeJournal(b)
+	if err != nil {
+		return j, fmt.Errorf("invalid journal %s: %w", path, err)
 	}
 
-	if j.SchemaVersion != 1 || j.Snapshot == "" || j.Cluster == "" || j.Phase == "" {
+	if j.SchemaVersion != 1 {
+		return j, fmt.Errorf(
+			"journal %s has schema_version %d; this build requires 1",
+			path,
+			j.SchemaVersion,
+		)
+	}
+
+	if j.Snapshot == "" || j.Cluster == "" {
 		return j, fmt.Errorf("invalid snapshot journal v1")
 	}
 
@@ -147,6 +139,9 @@ func verifyRoot(root *os.Root, m Metadata) error {
 		}
 
 		seen[entry.Name] = true
+		if err := rejectSnapshotSymlinks(root, entry.Name); err != nil {
+			return fmt.Errorf("snapshot file %s: %w", entry.Name, err)
+		}
 
 		f, err := root.OpenFile(entry.Name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
@@ -168,6 +163,32 @@ func verifyRoot(root *os.Root, m Metadata) error {
 	}
 
 	return validateRequiredSnapshotFiles(m, seen)
+}
+
+func rejectSnapshotSymlinks(root *os.Root, name string) error {
+	if invalidSnapshotEntry(File{Name: name}) {
+		return fmt.Errorf("invalid snapshot file %q", name)
+	}
+
+	parts := strings.Split(filepath.ToSlash(name), "/")
+	for index, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return fmt.Errorf("invalid snapshot file %q", name)
+		}
+
+		prefix := strings.Join(parts[:index+1], "/")
+
+		info, err := root.Lstat(prefix)
+		if err != nil {
+			return err
+		}
+
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("symlink in snapshot path %s", prefix)
+		}
+	}
+
+	return nil
 }
 
 func invalidSnapshotEntry(entry File) bool {
@@ -203,21 +224,29 @@ func verifySnapshotFile(entry File, f *os.File) error {
 func validateRequiredSnapshotFiles(m Metadata, seen map[string]bool) error {
 	required := []string{m.Paths.Etcd, m.Paths.KindConfig, m.Paths.CAPIState, m.Paths.Journal}
 	if m.Paths.KindPKI != nil {
-		required = append(required, *m.Paths.KindPKI)
+		required = appendUnique(required, *m.Paths.KindPKI)
 	}
 
-	var pki struct {
-		File string `json:"file"`
+	document, err := decodeOptionalObject[kindPKIDocument](m.KindPKI)
+	if err != nil || (document != nil && (document.File == nil || *document.File == "")) {
+		return fmt.Errorf("invalid PKI metadata")
 	}
-	if len(m.KindPKI) > 0 && string(m.KindPKI) != "null" {
-		if err := json.Unmarshal(m.KindPKI, &pki); err != nil || pki.File == "" {
-			return fmt.Errorf("invalid PKI metadata")
-		}
 
-		required = append(required, pki.File)
+	if document != nil {
+		required = appendUnique(required, *document.File)
 	}
 
 	return validateSnapshotContents(m, seen, required)
+}
+
+func appendUnique(values []string, name string) []string {
+	for _, value := range values {
+		if value == name {
+			return values
+		}
+	}
+
+	return append(values, name)
 }
 
 func validateSnapshotContents(m Metadata, seen map[string]bool, required []string) error {
@@ -272,20 +301,9 @@ func VerifySnapshot(store, cluster, id string) (result error) {
 
 	defer func() { result = errors.Join(result, root.Close()) }()
 
-	file, err := root.OpenFile("metadata.json", os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	data, err := readPublishedFile(root, "metadata.json")
 	if err != nil {
 		return err
-	}
-
-	data, err := io.ReadAll(io.LimitReader(file, 4<<20))
-	closeErr := file.Close()
-
-	if err != nil {
-		return err
-	}
-
-	if closeErr != nil {
-		return closeErr
 	}
 
 	return validateSnapshotMetadata(cluster, id, root, data)
@@ -298,19 +316,16 @@ func invalidSnapshotIdentity(cluster, id string) bool {
 }
 
 func validateSnapshotMetadata(cluster, id string, root *os.Root, data []byte) error {
-	var m Metadata
-	if err := decode(data, &m); err != nil {
+	m, err := DecodeMetadata(data)
+	if err != nil {
 		return err
 	}
 
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster ||
-		(m.Status != statusComplete && m.Status != statusFailed) ||
-		len(m.Etcd) == 0 ||
-		len(m.Kind) == 0 {
+	if m.ID != id || m.Cluster != cluster {
 		return fmt.Errorf("invalid snapshot identity or metadata")
 	}
 
-	if err := validateNested(m); err != nil {
+	if err := ValidateMetadata(m); err != nil {
 		return err
 	}
 
@@ -325,7 +340,7 @@ func validateNested(m Metadata) error {
 	for _, item := range []struct {
 		data json.RawMessage
 		keys []string
-	}{{m.Etcd, []string{fileKey, "member", "peer_url", "endpoint", "revision", "keys", "size", "server_version"}}, {m.Kind, []string{"name", "node", "config_file", "config_sha256"}}} {
+	}{{m.Etcd, []string{fileKey, "member", "peer_url", "endpoint", "revision", "keys", sizeKey, "server_version"}}, {m.Kind, []string{nameKey, "node", "config_file", "config_sha256"}}} {
 		var obj map[string]json.RawMessage
 		if err := json.Unmarshal(item.data, &obj); err != nil || obj == nil {
 			return fmt.Errorf("invalid snapshot object")
@@ -380,8 +395,9 @@ func readPublishedRoot(cluster, id string, root *os.Root) (m Metadata, j Journal
 		return m, j, err
 	}
 
-	if err := decode(b, &m); err != nil {
-		return m, j, err
+	m, err = DecodeMetadata(b)
+	if err != nil {
+		return m, j, fmt.Errorf("invalid snapshot metadata: %w", err)
 	}
 
 	if err := validatePublishedMetadata(cluster, id, m); err != nil {
@@ -397,8 +413,9 @@ func readPublishedRoot(cluster, id string, root *os.Root) (m Metadata, j Journal
 		return m, j, err
 	}
 
-	if err := decode(b, &j); err != nil {
-		return m, j, err
+	j, err = DecodeJournal(b)
+	if err != nil {
+		return m, j, fmt.Errorf("invalid snapshot journal: %w", err)
 	}
 
 	if err := validatePublishedJournal(cluster, id, j); err != nil {
@@ -409,10 +426,15 @@ func readPublishedRoot(cluster, id string, root *os.Root) (m Metadata, j Journal
 }
 
 func readPublishedFile(root *os.Root, name string) (data []byte, result error) {
+	if err := rejectSnapshotSymlinks(root, name); err != nil {
+		return nil, err
+	}
+
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
+
 	defer func() { result = errors.Join(result, f.Close()) }()
 
 	st, err := f.Stat()
@@ -424,20 +446,32 @@ func readPublishedFile(root *os.Root, name string) (data []byte, result error) {
 		return nil, fmt.Errorf("not a regular snapshot file: %s", name)
 	}
 
-	return io.ReadAll(io.LimitReader(f, 4<<20))
+	data, err = io.ReadAll(io.LimitReader(f, (4<<20)+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if len(data) > 4<<20 {
+		return nil, fmt.Errorf("snapshot file exceeds size limit: %s", name)
+	}
+
+	return data, nil
 }
 
 func validatePublishedMetadata(cluster, id string, m Metadata) error {
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster ||
-		(m.Status != statusComplete && m.Status != statusFailed) {
+	if m.ID != id || m.Cluster != cluster {
 		return fmt.Errorf("invalid snapshot metadata identity")
+	}
+
+	if err := ValidateMetadata(m); err != nil {
+		return err
 	}
 
 	return validateNested(m)
 }
 
 func validatePublishedJournal(cluster, id string, j Journal) error {
-	if j.SchemaVersion != 1 || j.Snapshot != id || j.Cluster != cluster || j.Phase == "" {
+	if j.SchemaVersion != 1 || j.Snapshot != id || j.Cluster != cluster {
 		return fmt.Errorf("invalid journal identity")
 	}
 

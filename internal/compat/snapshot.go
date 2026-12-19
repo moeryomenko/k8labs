@@ -86,9 +86,11 @@ func verifySnapshotIDs(name, store string, args []string) ([]string, error) {
 
 		ids = []string{id}
 	} else {
-		entries, err := os.ReadDir(filepath.Join(store, name, "snapshots"))
+		snapDir := filepath.Join(store, name, "snapshots")
+
+		entries, err := os.ReadDir(snapDir)
 		if err != nil && !os.IsNotExist(err) {
-			return nil, err
+			return nil, errors.New(snapshotReadError(snapDir, err))
 		}
 
 		for _, entry := range entries {
@@ -157,113 +159,21 @@ func snapshotVerifyProblems(store, cluster, id string) []string {
 }
 
 func loadSnapshotMetadata(root *os.Root, path string) (metadata snapshot.Metadata, problem string) {
-	metadata = snapshot.Metadata{}
-
 	data, err := snapshotReadFile(root, snapshotMetadataName)
 	if err != nil {
 		return metadata, snapshotReadError(path, err)
 	}
 
-	if err = decodeSnapshotJSON(data, &metadata); err != nil {
+	metadata, err = snapshot.DecodeMetadata(data)
+	if err != nil {
 		return metadata, fmt.Sprintf("snapshot error: invalid snapshot metadata %s: %v", path, err)
 	}
 
-	if err = validateSnapshotMetadata(metadata); err != nil {
+	if err = snapshot.ValidateMetadata(metadata); err != nil {
 		return metadata, "snapshot error: " + err.Error()
 	}
 
 	return metadata, ""
-}
-
-func decodeSnapshotJSON(data []byte, target any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(target); err != nil {
-		return err
-	}
-
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return fmt.Errorf("trailing JSON")
-	}
-
-	return nil
-}
-
-func validateSnapshotMetadata(metadata snapshot.Metadata) error {
-	if invalidMetadataIdentity(metadata) || len(metadata.Kind) == 0 {
-		return errors.New("invalid snapshot v2 metadata")
-	}
-
-	if err := validateSnapshotNested(metadata); err != nil {
-		return err
-	}
-
-	if err := validateSnapshotRawRecords(metadata); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func invalidMetadataIdentity(metadata snapshot.Metadata) bool {
-	return metadata.SchemaVersion != 2 || metadata.ID == "" || metadata.Cluster == "" ||
-		(metadata.Status != statusComplete && metadata.Status != "failed") ||
-		metadata.Paths.Etcd == "" || metadata.Paths.KindConfig == "" ||
-		metadata.Paths.CAPIState == "" || metadata.Paths.Journal == "" ||
-		len(metadata.Etcd) == 0
-}
-
-func validateSnapshotNested(metadata snapshot.Metadata) error {
-	if metadata.KindCluster == "" || metadata.ToolVersion == "" {
-		return errors.New("missing snapshot identity")
-	}
-
-	checks := []struct {
-		data json.RawMessage
-		keys []string
-	}{
-		{metadata.Etcd, []string{"file", "member", "peer_url", "endpoint", "revision", "keys", "size", "server_version"}},
-		{metadata.Kind, []string{"name", "node", "config_file", "config_sha256"}},
-	}
-	for _, check := range checks {
-		var object map[string]json.RawMessage
-		if err := json.Unmarshal(check.data, &object); err != nil || object == nil {
-			return errors.New("invalid snapshot object")
-		}
-
-		for _, key := range check.keys {
-			if _, ok := object[key]; !ok {
-				return fmt.Errorf("missing snapshot field %s", key)
-			}
-		}
-	}
-
-	return nil
-}
-
-func validateSnapshotRawRecords(metadata snapshot.Metadata) error {
-	if hasJSONValue(metadata.KindPKI) {
-		var pki struct {
-			File string `json:"file"`
-		}
-		if err := json.Unmarshal(metadata.KindPKI, &pki); err != nil || pki.File == "" ||
-			metadata.Paths.KindPKI == nil || *metadata.Paths.KindPKI != pki.File {
-			return errors.New("invalid PKI metadata")
-		}
-	}
-
-	if hasJSONValue(metadata.VMDisks) {
-		var disks []struct {
-			File string `json:"file"`
-		}
-		if err := json.Unmarshal(metadata.VMDisks, &disks); err != nil {
-			return errors.New("invalid VM disk metadata")
-		}
-	}
-
-	return nil
 }
 
 func hasJSONValue(raw json.RawMessage) bool {
@@ -272,14 +182,13 @@ func hasJSONValue(raw json.RawMessage) bool {
 }
 
 func loadSnapshotJournal(root *os.Root, path, cluster, id string) (journal snapshot.Journal, problem string) {
-	journal = snapshot.Journal{}
-
 	data, err := snapshotReadFile(root, snapshotJournalName)
 	if err != nil {
 		return journal, snapshotReadError(path, err)
 	}
 
-	if err = decodeSnapshotJSON(data, &journal); err != nil {
+	journal, err = snapshot.DecodeJournal(data)
+	if err != nil {
 		return journal, fmt.Sprintf("snapshot error: invalid journal %s: %v", path, err)
 	}
 
@@ -291,7 +200,7 @@ func loadSnapshotJournal(root *os.Root, path, cluster, id string) (journal snaps
 		)
 	}
 
-	if journal.Snapshot == "" || journal.Cluster == "" || journal.Phase == "" ||
+	if journal.Snapshot == "" || journal.Cluster == "" ||
 		journal.Snapshot != id || journal.Cluster != cluster {
 		return journal, fmt.Sprintf("snapshot error: invalid journal %s", path)
 	}
@@ -307,8 +216,23 @@ func journalIncompleteProblem(journal snapshot.Journal) string {
 	return fmt.Sprintf(
 		"journal: phase %s at the %s step, so the snapshot was never completed",
 		journalPhaseDebug(journal.Phase),
-		journal.Current,
+		journalStepDisplay(journal.Current),
 	)
+}
+
+func journalStepDisplay(step string) string {
+	switch step {
+	case "kind_config":
+		return "kind-config"
+	case "capi_state":
+		return "capi-state"
+	case "kind_pki":
+		return "kind-pki"
+	case "vm_disks":
+		return "vm-disks"
+	default:
+		return step
+	}
 }
 
 func journalPhaseDebug(phase string) string {
@@ -403,8 +327,14 @@ func snapshotFileProblems(root *os.Root, metadata snapshot.Metadata) []string {
 	problems := []string{}
 
 	seen := map[string]bool{}
+
 	for _, file := range metadata.Files {
-		if invalidSnapshotFile(file.Name) || seen[file.Name] || file.Size == 0 {
+		if invalidSnapshotFile(file.Name) {
+			problems = append(problems, fmt.Sprintf("%s: recorded but unreadable", file.Name))
+			continue
+		}
+
+		if seen[file.Name] || file.Size == 0 {
 			problems = append(problems, fmt.Sprintf("invalid snapshot file %q", file.Name))
 			continue
 		}
@@ -465,7 +395,7 @@ func missingSnapshotInputs(metadata snapshot.Metadata, seen map[string]bool) []s
 		metadata.Paths.Journal,
 	}
 	if metadata.Paths.KindPKI != nil {
-		required = append(required, *metadata.Paths.KindPKI)
+		required = appendRequiredUnique(required, *metadata.Paths.KindPKI)
 	}
 
 	if hasJSONValue(metadata.KindPKI) {
@@ -473,7 +403,7 @@ func missingSnapshotInputs(metadata snapshot.Metadata, seen map[string]bool) []s
 			File string `json:"file"`
 		}
 		if err := json.Unmarshal(metadata.KindPKI, &pki); err == nil && pki.File != "" {
-			required = append(required, pki.File)
+			required = appendRequiredUnique(required, pki.File)
 		}
 	}
 
@@ -486,6 +416,16 @@ func missingSnapshotInputs(metadata snapshot.Metadata, seen map[string]bool) []s
 	}
 
 	return append(problems, snapshotDiskProblems(metadata, seen)...)
+}
+
+func appendRequiredUnique(values []string, name string) []string {
+	for _, value := range values {
+		if value == name {
+			return values
+		}
+	}
+
+	return append(values, name)
 }
 
 func snapshotDiskProblems(metadata snapshot.Metadata, seen map[string]bool) []string {
@@ -554,12 +494,11 @@ func printSnapshotVerification(cmd *cobra.Command, lines []verifyLine, damageErr
 }
 
 func printSnapshotVerificationJSON(cmd *cobra.Command, lines []verifyLine, damageErr error) error {
-	b, err := json.MarshalIndent(lines, "", "  ")
-	if err != nil {
-		return errors.Join(damageErr, err)
-	}
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
 
-	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+	if err := encoder.Encode(lines); err != nil {
 		return errors.Join(damageErr, err)
 	}
 

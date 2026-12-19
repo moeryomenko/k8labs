@@ -266,6 +266,10 @@ func readRetentionSnapshotMetadata(p RetentionRequest, snap *os.Root, id string)
 		return Metadata{}, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
 	}
 
+	if err = ValidateMetadata(metadata); err != nil {
+		return Metadata{}, errors.Join(err, snap.Close())
+	}
+
 	if err = validateNested(metadata); err != nil {
 		return Metadata{}, errors.Join(err, snap.Close())
 	}
@@ -339,7 +343,7 @@ func readRetentionSnapshotJournal(
 
 func validRetentionJournal(p RetentionRequest, id string, journal Journal) bool {
 	return journal.SchemaVersion == 1 && journal.Snapshot == id && journal.Cluster == p.Cluster &&
-		journal.Phase == statusComplete
+		journal.Phase == statusComplete && journal.LastCompleted == "completed"
 }
 
 func validateRetentionScope(ctx context.Context, p RetentionRequest) error {

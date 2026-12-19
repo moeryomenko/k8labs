@@ -30,9 +30,11 @@ func publicationFixture(t *testing.T) (request PublicationRequest, root string) 
 		}
 	}
 
-	journal, _ := json.Marshal(
-		Journal{SchemaVersion: 1, Snapshot: id, Cluster: "c", Phase: statusComplete, Current: "completed"},
-	)
+	journal, _ := json.Marshal(Journal{
+		SchemaVersion: 1, Snapshot: id, Cluster: "c", PID: 1, StartedAt: 1, UpdatedAt: 2,
+		Phase: statusComplete, LastCompleted: testValueCompleted, Current: testValueCompleted,
+		Steps: map[string]uint64{testValueCompleted: 2},
+	})
 	files := map[string][]byte{
 		etcdLabel:   []byte(dataLabel),
 		fieldKind:   []byte(fieldKind),
@@ -46,7 +48,7 @@ func publicationFixture(t *testing.T) (request PublicationRequest, root string) 
 		Cluster:       "c",
 		KindCluster:   fieldKind,
 		Status:        statusComplete,
-		ToolVersion:   "test",
+		ToolVersion:   testValueTest,
 		Paths:         Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName},
 		Etcd: json.RawMessage(
 			`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`,
@@ -146,7 +148,7 @@ func TestPublicationDryRunAndRejectsExtraData(t *testing.T) {
 		t.Fatal("dry run wrote journal", err)
 	}
 
-	if err := os.WriteFile(filepath.Join(stage, "extra"), []byte("preserve"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(stage, testKeyExtra), []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -155,7 +157,7 @@ func TestPublicationDryRunAndRejectsExtraData(t *testing.T) {
 		t.Fatal("unrecorded data accepted")
 	}
 
-	if _, err := os.Stat(filepath.Join(stage, "extra")); err != nil {
+	if _, err := os.Stat(filepath.Join(stage, testKeyExtra)); err != nil {
 		t.Fatal("extra data lost", err)
 	}
 }

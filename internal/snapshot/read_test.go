@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestVerifyFiles(t *testing.T) {
 	dir := t.TempDir()
 
-	b := []byte("snapshot")
+	b := []byte(testKeySnapshot)
 	if err := os.WriteFile(filepath.Join(dir, dataLabel), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +40,10 @@ func TestVerifyFiles(t *testing.T) {
 }
 
 func TestJournalVersions(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "journal.json")
-	if err := os.WriteFile(path, []byte(`{"schema_version":1,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), testJournalFile)
+
+	journal := `{"schema_version":1,"snapshot":"s","cluster":"c","pid":1,"started_at":100,"updated_at":101,"phase":"running","last_completed":"intent","current":"etcd","steps":{},"error":null}`
+	if err := os.WriteFile(path, []byte(journal), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -48,7 +51,7 @@ func TestJournalVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(path, []byte(`{"schema_version":2,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(strings.Replace(journal, `"schema_version":1`, `"schema_version":2`, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -59,8 +62,9 @@ func TestJournalVersions(t *testing.T) {
 
 func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	store := t.TempDir()
+	id := fixtureSnapshotID
 
-	dir := filepath.Join(store, "c", "snapshots", "s")
+	dir := filepath.Join(store, "c", "snapshots", id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +78,11 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 
 	m := Metadata{
 		SchemaVersion: 2,
-		ID:            "s",
+		ID:            id,
 		Cluster:       "c",
 		Status:        statusComplete,
 		KindCluster:   fieldKind,
-		ToolVersion:   "test",
+		ToolVersion:   testValueTest,
 		Paths:         Paths{Etcd: fileKey, KindConfig: fileKey, CAPIState: fileKey, Journal: fileKey},
 		Etcd: []byte(
 			`{"file":"file","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`,
@@ -96,7 +100,7 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = VerifySnapshot(store, "c", "s"); err != nil {
+	if err = VerifySnapshot(store, "c", id); err != nil {
 		t.Fatal(err)
 	}
 
@@ -117,7 +121,7 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = VerifySnapshot(store, "c", "s"); err == nil {
+	if err = VerifySnapshot(store, "c", id); err == nil {
 		t.Fatal("accepted escaping symlink")
 	}
 }

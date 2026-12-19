@@ -1,6 +1,7 @@
 package snapshot
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,6 +20,9 @@ type PinScan struct {
 	Pins     []Pin
 	Dangling []Pin
 	Problems []string
+	// Error is a fatal directory-listing failure. Inspection must stop
+	// instead of reporting a partial pin inventory.
+	Error error
 }
 
 // ScanPins inspects qcow2 files in the supplied, explicitly owned directories.
@@ -26,30 +30,45 @@ type PinScan struct {
 func ScanPins(snapshotDir string, dirs []string, ids map[string]bool) PinScan {
 	out := PinScan{Pins: []Pin{}, Dangling: []Pin{}, Problems: []string{}}
 	for _, dir := range dirs {
-		scanPinDir(&out, snapshotDir, dir, ids)
+		if err := scanPinDir(&out, snapshotDir, dir, ids); err != nil {
+			out.Error = err
+			return out
+		}
 	}
 
-	sort.Slice(out.Pins, func(i, j int) bool { return out.Pins[i].Overlay < out.Pins[j].Overlay })
+	if err := scanPinMetadata(&out, snapshotDir); err != nil {
+		out.Error = err
+		return out
+	}
+
+	sort.Slice(out.Pins, func(i, j int) bool {
+		if out.Pins[i].Snapshot != out.Pins[j].Snapshot {
+			return out.Pins[i].Snapshot < out.Pins[j].Snapshot
+		}
+
+		return out.Pins[i].Overlay < out.Pins[j].Overlay
+	})
 	sort.Slice(out.Dangling, func(i, j int) bool { return out.Dangling[i].Overlay < out.Dangling[j].Overlay })
 	sort.Strings(out.Problems)
 
 	return out
 }
 
-func scanPinDir(out *PinScan, snapshotDir, dir string, ids map[string]bool) {
+func scanPinDir(out *PinScan, snapshotDir, dir string, ids map[string]bool) error {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
-		return
+		return nil
 	}
 
 	if err != nil {
-		out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", dir, err))
-		return
+		return readFailure(dir, err)
 	}
 
 	for _, entry := range entries {
 		scanPinEntry(out, snapshotDir, dir, entry, ids)
 	}
+
+	return nil
 }
 
 func scanPinEntry(out *PinScan, snapshotDir, dir string, entry os.DirEntry, ids map[string]bool) {
@@ -61,7 +80,7 @@ func scanPinEntry(out *PinScan, snapshotDir, dir string, entry os.DirEntry, ids 
 
 	backing, err := ReadBacking(disk)
 	if err != nil {
-		out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", disk, err))
+		out.Problems = append(out.Problems, pinProblem(disk, err))
 		return
 	}
 
@@ -69,40 +88,193 @@ func scanPinEntry(out *PinScan, snapshotDir, dir string, entry os.DirEntry, ids 
 		return
 	}
 
-	rel, err := relativeBacking(snapshotDir, dir, backing)
-	if err != nil {
-		out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", disk, err))
-		return
+	snapshotID := snapshotFromBacking(backing, disk, ids)
+	if snapshotID == "" {
+		snapshotID = findSnapshotByFileName(snapshotDir, backing)
 	}
 
-	parts := strings.Split(rel, string(filepath.Separator))
-
-	pin := Pin{Overlay: disk, Backing: backing}
-	if !validPinTarget(parts) {
+	pin := Pin{Overlay: disk, Backing: backing, Snapshot: snapshotID}
+	if snapshotID == "" {
 		out.Dangling = append(out.Dangling, pin)
-		return
-	}
-
-	pin.Snapshot = parts[0]
-	if ids[pin.Snapshot] {
-		out.Pins = append(out.Pins, pin)
 	} else {
-		out.Dangling = append(out.Dangling, pin)
+		out.Pins = append(out.Pins, pin)
 	}
 }
 
-func relativeBacking(snapshotDir, dir, backing string) (string, error) {
+func pinProblem(disk string, err error) string {
+	var headerErr *qcow2HeaderError
+	if errors.As(err, &headerErr) {
+		return fmt.Sprintf("%s: snapshot error: %s", disk, headerErr.Error())
+	}
+
+	return fmt.Sprintf("%s: %s", disk, err.Error())
+}
+
+func snapshotFromBacking(backing, overlay string, ids map[string]bool) string {
+	if backing == "" {
+		return ""
+	}
+
 	resolved := backing
 	if !filepath.IsAbs(resolved) {
-		resolved = filepath.Join(dir, resolved)
+		resolved = filepath.Join(filepath.Dir(overlay), resolved)
 	}
 
-	resolved = filepath.Clean(resolved)
+	parts := splitPathParts(filepath.Clean(resolved))
+	if len(parts) < 3 || parts[len(parts)-3] != "snapshots" {
+		return ""
+	}
 
-	return filepath.Rel(snapshotDir, resolved)
+	id := parts[len(parts)-2]
+	if validSnapshotID(id) || ids[id] {
+		return id
+	}
+
+	return ""
 }
 
-func validPinTarget(parts []string) bool {
-	return len(parts) == 2 && parts[0] != ".." && strings.HasPrefix(parts[1], "vm-") &&
-		strings.HasSuffix(parts[1], ".qcow2")
+func splitPathParts(path string) []string {
+	trimmed := strings.TrimPrefix(filepath.ToSlash(path), "/")
+	if trimmed == "" {
+		return nil
+	}
+
+	return strings.Split(trimmed, "/")
+}
+
+func findSnapshotByFileName(snapshotDir, backing string) string {
+	machine := machineFromFile(backing)
+	if machine == "" {
+		return ""
+	}
+
+	file := "vm-" + machine + ".qcow2"
+
+	entries, err := os.ReadDir(snapshotDir)
+	if err != nil {
+		return ""
+	}
+
+	best := ""
+
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || !validSnapshotID(entry.Name()) {
+			continue
+		}
+
+		candidate := filepath.Join(snapshotDir, entry.Name(), file)
+
+		info, statErr := os.Lstat(candidate)
+		if statErr == nil && info.Mode().IsRegular() && entry.Name() > best {
+			best = entry.Name()
+		}
+	}
+
+	return best
+}
+
+func machineFromFile(backing string) string {
+	base := filepath.Base(backing)
+	if base == "." || base == "/" || base == "" {
+		return ""
+	}
+
+	stem := strings.TrimSuffix(base, ".qcow2")
+
+	machine := strings.TrimPrefix(stem, "vm-")
+	if machine == stem {
+		machine = strings.TrimSuffix(stem, "-root")
+	}
+
+	if machine == "" {
+		return ""
+	}
+
+	return machine
+}
+
+func scanPinMetadata(out *PinScan, snapshotDir string) error {
+	entries, err := os.ReadDir(snapshotDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+
+	if err != nil {
+		return readFailure(snapshotDir, err)
+	}
+
+	clusterDir := filepath.Dir(snapshotDir)
+
+	for _, entry := range entries {
+		id := entry.Name()
+		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || !validSnapshotID(id) {
+			continue
+		}
+
+		metadata, ok := readPinnedMetadata(snapshotDir, id)
+		if !ok {
+			continue
+		}
+
+		appendMetadataPins(out, clusterDir, metadata.Dependencies)
+	}
+
+	return nil
+}
+
+func readPinnedMetadata(snapshotDir, id string) (Metadata, bool) {
+	path := filepath.Join(snapshotDir, id, "metadata.json")
+
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return Metadata{}, false
+	}
+
+	metadata, err := ReadMetadata(path)
+	if err != nil {
+		return Metadata{}, false
+	}
+
+	return metadata, true
+}
+
+func appendMetadataPins(out *PinScan, clusterDir string, raw []byte) {
+	if len(raw) == 0 || isNull(raw) {
+		return
+	}
+
+	var dependencies []dependencyDocument
+	if err := decode(raw, &dependencies); err != nil {
+		return
+	}
+
+	for _, dependency := range dependencies {
+		appendMetadataPin(out, clusterDir, dependency)
+	}
+}
+
+func appendMetadataPin(out *PinScan, clusterDir string, dependency dependencyDocument) {
+	if dependency.Snapshot == nil || !validSnapshotID(*dependency.Snapshot) {
+		return
+	}
+
+	overlay := ""
+	if dependency.Overlay != nil {
+		overlay = *dependency.Overlay
+	}
+
+	if !filepath.IsAbs(overlay) {
+		overlay = filepath.Join(clusterDir, overlay)
+	}
+
+	machine := ""
+	if dependency.Machine != nil {
+		machine = *dependency.Machine
+	}
+
+	out.Pins = append(out.Pins, Pin{
+		Overlay:  overlay,
+		Backing:  fmt.Sprintf("snapshots/%s/vm-%s.qcow2", *dependency.Snapshot, machine),
+		Snapshot: *dependency.Snapshot,
+	})
 }

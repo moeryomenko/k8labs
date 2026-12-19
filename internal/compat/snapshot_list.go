@@ -2,6 +2,7 @@ package compat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -101,11 +102,16 @@ func buildSnapshotListReport(
 	}
 
 	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
+
 	pins := snapshot.ScanPins(
 		snapDir,
 		[]string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")},
 		ids,
 	)
+	if pins.Error != nil {
+		return snapshotListReport{}, pins.Error
+	}
+
 	nowSeconds := time.Now().Unix()
 
 	entries, err := buildSnapshotEntries(name, store, ids, current, pins, nowSeconds)
@@ -121,8 +127,10 @@ func buildSnapshotListReport(
 
 func listPublishedSnapshotIDs(snapDir string) (map[string]bool, error) {
 	items, err := os.ReadDir(snapDir)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
+	if os.IsNotExist(err) {
+		items = nil
+	} else if err != nil {
+		return nil, errors.New(snapshotReadError(snapDir, err))
 	}
 
 	ids := map[string]bool{}
@@ -153,7 +161,7 @@ func resolveCurrentSnapshot(
 		} else {
 			target, e := os.Readlink(link)
 			if e != nil {
-				return nil, "", e
+				return nil, "", errors.New(snapshotReadError(link, e))
 			}
 
 			id := filepath.Base(target)
@@ -165,7 +173,7 @@ func resolveCurrentSnapshot(
 			}
 		}
 	} else if !os.IsNotExist(e) {
-		return nil, "", e
+		return nil, "", errors.New(snapshotReadError(link, e))
 	}
 
 	return current, currentDesc, nil
@@ -195,8 +203,13 @@ func buildSnapshotEntries(
 		}
 
 		entry.Created = uint64(created)
-		entry = inspectPublishedSnapshot(name, store, now, id, entry)
-		entries = append(entries, entry)
+
+		inspected, err := inspectPublishedSnapshot(name, store, now, id, entry)
+		if err != nil {
+			return nil, err
+		}
+
+		entries = append(entries, inspected)
 	}
 
 	sort.Slice(entries, func(i, j int) bool { return entries[i].ID > entries[j].ID })
@@ -329,13 +342,17 @@ func printSnapshotListFooter(cmd *cobra.Command, report snapshotListReport) erro
 	return nil
 }
 
-func inspectPublishedSnapshot(name, store string, now uint64, id string, entry snapshotEntry) snapshotEntry {
+func inspectPublishedSnapshot(
+	name, store string,
+	now uint64,
+	id string,
+	entry snapshotEntry,
+) (snapshotEntry, error) {
 	directory := filepath.Join(store, name, "snapshots", id)
 
 	root, err := os.OpenRoot(directory)
 	if err != nil {
-		entry.Problems = append(entry.Problems, err.Error())
-		return entry
+		return entry, errors.New(snapshotReadError(directory, err))
 	}
 
 	defer func() { _ = root.Close() }()
@@ -358,7 +375,7 @@ func inspectPublishedSnapshot(name, store string, now uint64, id string, entry s
 		entry.Age = now - entry.Created
 	}
 
-	return entry
+	return entry, nil
 }
 
 func inspectSnapshotMetadata(
@@ -399,9 +416,6 @@ func inspectSnapshotMetadata(
 	entry.Problems = append(entry.Problems, fileProblems...)
 
 	entry.Verified = len(fileProblems) == 0
-	if len(metadata.Dependencies) > 0 && string(metadata.Dependencies) != "null" && string(metadata.Dependencies) != "[]" {
-		entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
-	}
 }
 
 func snapshotEntryStatus(e snapshotEntry, status string) string {
