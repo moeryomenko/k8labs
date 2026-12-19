@@ -97,26 +97,7 @@ func (e s04Env) Fence(ctx context.Context) error {
 	return nil
 }
 
-func runS04(boot, trigger string) error {
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT)
-	defer cancel()
-	bounded, stop := context.WithTimeout(ctx, 10*time.Second)
-	defer stop()
-	release, err := ownership.Acquire(bounded, "/state", []ownership.Scope{{Level: ownership.Run, Name: s04Label}})
-	if err != nil {
-		return err
-	}
-	defer release()
-	debug, err := os.OpenRoot("/sys/kernel/debug")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = debug.Close() }()
-	groups, err := os.OpenRoot(cgroupRootPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = groups.Close() }()
+func setupS04Session(boot, trigger string, debug, groups *os.Root) tuning.Session {
 	owner := ownership.Identity{
 		Installation: "disposable-kvm",
 		Network:      noneLabel,
@@ -136,18 +117,25 @@ func runS04(boot, trigger string) error {
 		},
 	}
 	env := s04Env{files: files, root: groups, owner: owner, boot: boot}
-	s := tuning.Session{
+	return tuning.Session{
 		Store:  ownership.Store{Path: "/state/" + trigger + "-journal.json"},
 		Env:    env,
 		Owner:  owner,
 		BootID: boot,
 	}
-	if err := s.Apply(bounded, "mode", tuning.Resource{Kind: tuning.Mode}, json.RawMessage(`"smp"`)); err != nil {
+}
+
+func applyS04Session(ctx context.Context, s *tuning.Session) error {
+	if err := s.Apply(ctx, "mode", tuning.Resource{Kind: tuning.Mode}, json.RawMessage(`"smp"`)); err != nil {
 		return err
 	}
-	if err := s.Apply(bounded, "group", tuning.Resource{Kind: tuning.Cgroup, Name: ownedGroup}, json.RawMessage(`"present"`)); err != nil {
+	if err := s.Apply(ctx, "group", tuning.Resource{Kind: tuning.Cgroup, Name: ownedGroup}, json.RawMessage(`"present"`)); err != nil {
 		return err
 	}
+	return nil
+}
+
+func triggerS04Interruption(ctx context.Context, trigger string) error {
 	switch trigger {
 	case s04Label:
 		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
@@ -168,22 +156,101 @@ func runS04(boot, trigger string) error {
 	default:
 		return errors.New("unknown interruption mode")
 	}
+	return nil
+}
+
+func verifyS04Journal(store ownership.Store) error {
+	records, dirty, err := store.Read()
+	if err != nil || dirty || len(records) != 2 {
+		return fmt.Errorf("journal recovery: %w", err)
+	}
+	for i := range records {
+		if records[i].Cleanup != "verified" {
+			return errors.New("cleanup not verified")
+		}
+	}
+	return nil
+}
+
+func runS04(boot, trigger string) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT)
+	defer cancel()
+	bounded, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	release, err := ownership.Acquire(bounded, "/state", []ownership.Scope{{Level: ownership.Run, Name: s04Label}})
+	if err != nil {
+		return err
+	}
+	defer release()
+	debug, err := os.OpenRoot("/sys/kernel/debug")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = debug.Close() }()
+	groups, err := os.OpenRoot(cgroupRootPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = groups.Close() }()
+	s := setupS04Session(boot, trigger, debug, groups)
+	if err := applyS04Session(bounded, &s); err != nil {
+		return err
+	}
+	if err := triggerS04Interruption(ctx, trigger); err != nil {
+		return err
+	}
 	cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	if err := s.Restore(cleanup); err != nil {
 		return err
 	}
-	records, dirty, err := s.Store.Read()
-	if err != nil || dirty || len(records) != 2 {
-		return fmt.Errorf("journal recovery: %w", err)
-	}
-	for i := range records {
-		r := &records[i]
-		if r.Cleanup != "verified" {
-			return errors.New("cleanup not verified")
+	return verifyS04Journal(s.Store)
+}
+
+func activeMode(data []byte) string {
+	active := ""
+	for _, v := range strings.Fields(string(data)) {
+		if strings.HasPrefix(v, "(") && strings.HasSuffix(v, ")") {
+			active = strings.Trim(v, "()")
 		}
 	}
-	return nil
+	return active
+}
+
+func restoreS04Baseline(path, original string) {
+	// #nosec G703 -- path is the fixed guest scheduler debugfs control.
+	if err := os.WriteFile(path, []byte(original+"\n"), 0); err != nil {
+		fail("S04 final restore: %v", err)
+	}
+	v, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(v), "("+original+")") {
+		fail("S04 final baseline verification failed")
+	}
+}
+
+func checkS04Child(kind, boot, path, other string, before []byte) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// #nosec G204 -- initPath is fixed and kind comes from the fixed child-mode list.
+	cmd := exec.CommandContext(ctx, initPath, "--"+kind, boot)
+	output, e := cmd.CombinedOutput()
+	cancel()
+	if e != nil {
+		fail("%s child: %v %s", kind, e, output)
+	}
+	current, e := os.ReadFile(path)
+	must(e)
+	if !strings.Contains(string(current), "(tasks)") {
+		fail("%s mode not restored: %q", kind, current)
+	}
+	if _, e = os.Stat("/sys/fs/cgroup/" + ownedGroup); !os.IsNotExist(e) {
+		fail("%s owned cgroup remains", kind)
+	}
+	after, e := os.ReadFile(filepath.Join(other, "cgroup.procs"))
+	must(e)
+	if !bytes.Equal(before, after) {
+		fail("%s unrelated cgroup changed", kind)
+	}
+	fmt.Printf("KVM-PASS %s\n", strings.ToUpper(kind))
 }
 
 func s04Check(boot string) {
@@ -194,53 +261,18 @@ func s04Check(boot string) {
 		return
 	}
 	must(e)
-	original := ""
-	for _, v := range strings.Fields(string(initial)) {
-		if strings.HasPrefix(v, "(") && strings.HasSuffix(v, ")") {
-			original = strings.Trim(v, "()")
-		}
-	}
+	original := activeMode(initial)
 	if original == "" {
 		fail("S04 baseline unreadable")
 	}
 	must(os.WriteFile(path, []byte("tasks\n"), 0))
-	defer func() {
-		// #nosec G703 -- path is the fixed guest scheduler debugfs control.
-		if err := os.WriteFile(path, []byte(original+"\n"), 0); err != nil {
-			fail("S04 final restore: %v", err)
-		}
-		v, err := os.ReadFile(path)
-		if err != nil || !strings.Contains(string(v), "("+original+")") {
-			fail("S04 final baseline verification failed")
-		}
-	}()
+	defer restoreS04Baseline(path, original)
 	other := "/sys/fs/cgroup/k8labs-s04-unrelated"
 	must(os.Mkdir(other, 0o755))
 	before, e := os.ReadFile(filepath.Join(other, "cgroup.procs"))
 	must(e)
 	for _, kind := range []string{s04Label, "g04"} {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		// #nosec G204 -- initPath is fixed and kind comes from the fixed child-mode list.
-		cmd := exec.CommandContext(ctx, initPath, "--"+kind, boot)
-		output, e := cmd.CombinedOutput()
-		cancel()
-		if e != nil {
-			fail("%s child: %v %s", kind, e, output)
-		}
-		current, e := os.ReadFile(path)
-		must(e)
-		if !strings.Contains(string(current), "(tasks)") {
-			fail("%s mode not restored: %q", kind, current)
-		}
-		if _, e = os.Stat("/sys/fs/cgroup/" + ownedGroup); !os.IsNotExist(e) {
-			fail("%s owned cgroup remains", kind)
-		}
-		after, e := os.ReadFile(filepath.Join(other, "cgroup.procs"))
-		must(e)
-		if !bytes.Equal(before, after) {
-			fail("%s unrelated cgroup changed", kind)
-		}
-		fmt.Printf("KVM-PASS %s\n", strings.ToUpper(kind))
+		checkS04Child(kind, boot, path, other, before)
 	}
 	must(os.Remove(other))
 }
