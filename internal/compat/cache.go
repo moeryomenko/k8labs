@@ -172,14 +172,6 @@ func populateCache(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	mirror, _ := cmd.Flags().GetString("source-dir")
-	if mirror != "" {
-		mirror = config.ExpandPath(mirror, cwd, home)
-	}
-	b, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, cwd, home))
-	if err != nil {
-		return err
-	}
 	root, _ := cmd.Flags().GetString("isolated-root")
 	if root == "" {
 		return fmt.Errorf("cache error: --isolated-root is required for local population")
@@ -188,20 +180,26 @@ func populateCache(cmd *cobra.Command, args []string) error {
 	if err := rejectActiveOverlap(c, cwd, home, root); err != nil {
 		return err
 	}
-
+	mirror, _ := cmd.Flags().GetString("source-dir")
+	if mirror != "" {
+		mirror = config.ExpandPath(mirror, cwd, home)
+	}
+	b, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, cwd, home))
+	if err != nil {
+		return err
+	}
 	return populateFromInventory(cmd, mirror, b, root)
 }
 
 func populateFromInventory(cmd *cobra.Command, mirror string, b []byte, root string) error {
-	_, err := cache.ReadInventory(b)
-	if err != nil {
-		return err
-	}
 	dry, _ := cmd.Flags().GetBool("dry-run")
 	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	force, _ := cmd.Flags().GetBool("force")
 	if force {
 		return fmt.Errorf("cache error: force replacement is not supported for immutable generations")
+	}
+	if _, err := cache.ReadInventory(b); err != nil {
+		return err
 	}
 	if dry {
 		dir, reused, err := cache.PreviewPopulation(cmd.Context(), root, mirror, b)

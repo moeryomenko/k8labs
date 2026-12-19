@@ -206,47 +206,86 @@ func (i Inventory) Verify(root string) []string {
 }
 
 func verifyInventoryMetadata(i Inventory, problems []string, r *os.Root) []string {
+	problems = verifyLockMetadata(i.Digest, problems, r)
+	problems = verifyArtifactsMetadata(i, problems, r)
+	return verifyChecksumsMetadata(i, problems, r)
+}
+
+func verifyLockMetadata(digest string, problems []string, r *os.Root) []string {
 	lockBytes, err := readFile(r, "lock.json")
-	lockSum := sha256.Sum256(lockBytes)
-	if err != nil || hex.EncodeToString(lockSum[:]) != i.Digest {
-		problems = append(problems, "invalid lock.json")
+	if err != nil {
+		return append(problems, fmt.Sprintf("invalid lock.json: %v", err))
 	}
-	expectedA := make([]artifactEntry, 0, len(i.Artifacts))
-	var checks bytes.Buffer
-	for _, a := range i.Artifacts {
-		expectedA = append(expectedA, artifactEntry(a))
-		fmt.Fprintf(&checks, "%s  %s\n", a.SHA256, a.CachePath)
-	}
-	var artifacts any
-	expectedAB, _ := json.Marshal(expectedA)
-	var expectedAV any
-	_ = json.Unmarshal(expectedAB, &expectedAV)
-	if err = readJSON(r, "artifacts.json", &artifacts); err != nil || !reflect.DeepEqual(artifacts, expectedAV) {
-		problems = append(problems, "artifacts.json does not match lock")
-	}
-	actualChecks, err := readFile(r, "checksums.txt")
-	if err != nil || !bytes.Equal(actualChecks, checks.Bytes()) {
-		problems = append(problems, "checksums.txt does not match lock")
+	sum := sha256.Sum256(lockBytes)
+	if hex.EncodeToString(sum[:]) != digest {
+		return append(problems, "invalid lock.json: lock digest mismatch")
 	}
 	return problems
 }
 
+func verifyArtifactsMetadata(i Inventory, problems []string, r *os.Root) []string {
+	expectedA := make([]artifactEntry, 0, len(i.Artifacts))
+	for _, a := range i.Artifacts {
+		expectedA = append(expectedA, artifactEntry(a))
+	}
+	var artifacts any
+	if err := readJSON(r, "artifacts.json", &artifacts); err != nil {
+		return append(problems, fmt.Sprintf("invalid artifacts.json: %v", err))
+	}
+	if !inventoryJSONMatches(artifacts, expectedA) {
+		return append(problems, "artifacts.json does not match lock")
+	}
+	return problems
+}
+
+func verifyChecksumsMetadata(i Inventory, problems []string, r *os.Root) []string {
+	var checks bytes.Buffer
+	for _, a := range i.Artifacts {
+		fmt.Fprintf(&checks, "%s  %s\n", a.SHA256, a.CachePath)
+	}
+	actualChecks, err := readFile(r, "checksums.txt")
+	if err != nil {
+		return append(problems, fmt.Sprintf("invalid checksums.txt: %v", err))
+	}
+	if !bytes.Equal(actualChecks, checks.Bytes()) {
+		return append(problems, "checksums.txt does not match lock")
+	}
+	return problems
+}
+
+func inventoryJSONMatches(actual, expected any) bool {
+	b, err := json.Marshal(expected)
+	if err != nil {
+		return false
+	}
+	var want any
+	if err := json.Unmarshal(b, &want); err != nil {
+		return false
+	}
+	return reflect.DeepEqual(actual, want)
+}
+
 func verifyImageIndex(i Inventory, problems []string, r *os.Root, expectedI []imageEntry) []string {
-	var err error
 	var images any
-	expectedIB, _ := json.Marshal(expectedI)
-	var expectedIV any
-	_ = json.Unmarshal(expectedIB, &expectedIV)
-	if err = readJSON(r, "oci-images.json", &images); err != nil || !reflect.DeepEqual(images, expectedIV) {
+	if err := readJSON(r, "oci-images.json", &images); err != nil {
+		problems = append(problems, fmt.Sprintf("invalid oci-images.json: %v", err))
+	} else if !inventoryJSONMatches(images, expectedI) {
 		problems = append(problems, "oci-images.json does not match lock")
 	}
+	return verifyCompletionMarker(i, problems, r)
+}
+
+func verifyCompletionMarker(i Inventory, problems []string, r *os.Root) []string {
 	var marker struct {
 		SchemaVersion int    `json:"schema_version"`
 		LockSHA       string `json:"lock_sha256"`
 		ArtifactCount int    `json:"artifact_count"`
 		ImageCount    int    `json:"oci_image_count"`
 	}
-	if err = readJSON(r, "complete.json", &marker); err != nil || marker.SchemaVersion != 1 ||
+	if err := readJSON(r, "complete.json", &marker); err != nil {
+		return append(problems, fmt.Sprintf("invalid complete.json: %v", err))
+	}
+	if marker.SchemaVersion != 1 ||
 		marker.LockSHA != i.Digest ||
 		marker.ArtifactCount != len(i.Artifacts) ||
 		marker.ImageCount != len(i.Images) {

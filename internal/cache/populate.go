@@ -39,6 +39,28 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 	if err := verifyPopulationDestination(root, mirror, lock, destination); err != nil {
 		return "", err
 	}
+	state, err := inspectPopulationRoot(root)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
+	}
+	output, err := populateInRoot(ctx, root, mirror, lock, i, destination)
+	if err != nil {
+		cleanupPopulationRoot(root, state)
+		return "", err
+	}
+	return output, nil
+}
+
+func populateInRoot(
+	ctx context.Context,
+	root, mirror string,
+	lock []byte,
+	i Inventory,
+	destination string,
+) (string, error) {
 	rootHandle, err := os.OpenRoot(root)
 	if err != nil {
 		return "", err
@@ -55,6 +77,67 @@ func PopulateContext(ctx context.Context, root, mirror string, lock []byte) (str
 	}
 	defer func() { _ = locks.Close() }()
 	return populateGeneration(ctx, root, mirror, lock, i, rootHandle, locks, destination)
+}
+
+type populationRootState struct {
+	rootExisted  bool
+	locksExisted bool
+	leaseExisted bool
+}
+
+func inspectPopulationRoot(root string) (populationRootState, error) {
+	var state populationRootState
+	paths := []struct {
+		path  string
+		state *bool
+	}{
+		{root, &state.rootExisted},
+		{filepath.Join(root, "locks"), &state.locksExisted},
+		{filepath.Join(root, ".populate.lock"), &state.leaseExisted},
+	}
+	for _, item := range paths {
+		existed, err := pathExists(item.path)
+		if err != nil {
+			return populationRootState{}, err
+		}
+		*item.state = existed
+	}
+	return state, nil
+}
+
+func pathExists(path string) (bool, error) {
+	_, err := os.Lstat(path)
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+// cleanupPopulationRoot removes only entries this attempt created. A published
+// or unexpected tree is left intact rather than risking unrelated data.
+func cleanupPopulationRoot(root string, state populationRootState) {
+	locks := filepath.Join(root, "locks")
+	if !state.locksExisted {
+		entries, err := os.ReadDir(locks)
+		if err != nil && !os.IsNotExist(err) {
+			return
+		}
+		if len(entries) > 0 {
+			return
+		}
+		if err == nil {
+			_ = os.Remove(locks)
+		}
+	}
+	if !state.leaseExisted {
+		_ = os.Remove(filepath.Join(root, ".populate.lock"))
+	}
+	if !state.rootExisted {
+		_ = os.Remove(root)
+	}
 }
 
 func openLocksDirectory(rootHandle *os.Root) (*os.Root, error) {
@@ -288,9 +371,6 @@ func verifyPopulationDestination(root, mirror string, lock []byte, destination s
 		return err
 	} else if _, err := os.Lstat(filepath.Join(root, ".populate.lock")); err != nil {
 		return fmt.Errorf("existing generation lacks a valid lease: %w", err)
-	}
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return err
 	}
 	return nil
 }

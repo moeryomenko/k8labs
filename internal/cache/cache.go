@@ -114,7 +114,14 @@ func validateInventoryImage(seen map[string]bool, im Image) (string, error) {
 }
 
 func safePath(p string) bool {
-	return p != "" && !filepath.IsAbs(p) && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
+	if p == "" || p == "." || filepath.IsAbs(p) || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+		return false
+	}
+	switch p {
+	case "lock.json", "artifacts.json", "oci-images.json", "checksums.txt", "complete.json":
+		return false
+	}
+	return true
 }
 func (i Inventory) Directory(root string) string { return filepath.Join(root, "locks", i.Digest) }
 
