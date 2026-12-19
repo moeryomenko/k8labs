@@ -155,50 +155,6 @@ func writeCompatibilityList(cmd *cobra.Command, entries []listEntry, output stri
 	return nil
 }
 
-// Timing emits the legacy operation timing record unless quiet mode is active.
-func Timing(cmd *cobra.Command, operation string, started time.Time) {
-	timing(cmd, operation, started)
-}
-
-func timing(cmd *cobra.Command, operation string, started time.Time) {
-	quiet, _ := cmd.Flags().GetBool("quiet")
-	if quiet {
-		return
-	}
-
-	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
-	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
-	ms := time.Since(started).Milliseconds()
-
-	if jsonMode {
-		event := struct {
-			Timestamp string `json:"timestamp"`
-			Level     string `json:"level"`
-			Fields    struct {
-				Message   string `json:"message"`
-				Operation string `json:"operation"`
-				Duration  int64  `json:"duration_ms"`
-			} `json:"fields"`
-			Target string `json:"target"`
-		}{Timestamp: stamp, Level: infoLevel, Target: "k8labs::progress::timing"}
-		event.Fields.Message = "operation finished"
-		event.Fields.Operation = operation
-		event.Fields.Duration = ms
-		b, _ := json.Marshal(event)
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
-
-		return
-	}
-
-	_, _ = fmt.Fprintf(
-		cmd.ErrOrStderr(),
-		"%s  INFO operation finished operation=%s duration_ms=%d\n",
-		stamp,
-		operation,
-		ms,
-	)
-}
-
 // Register installs qualified read-only commands. Other legacy operations remain
 // absent until their complete behavior and safety contracts have been ported.
 func Register(root *cobra.Command) {
