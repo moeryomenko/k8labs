@@ -23,7 +23,7 @@ var (
 func Validate(raw []byte) error {
 	canonical, err := Canonical(raw)
 	if err != nil {
-		return err
+		return &ParseError{Err: err}
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(canonical))
@@ -31,18 +31,22 @@ func Validate(raw []byte) error {
 
 	var m map[string]any
 	if err = decoder.Decode(&m); err != nil || m == nil {
-		return fmt.Errorf("lock must contain a mapping")
+		return &SchemaError{Err: fmt.Errorf("lock must contain a mapping")}
 	}
 
-	if err := CheckSchema(m); err != nil {
-		return err
+	if err = CheckSchema(m); err != nil {
+		return &SchemaError{Err: err}
 	}
 
 	if problems := legacyProblems(m); len(problems) != 0 {
-		return fmt.Errorf("%s", strings.Join(problems, "\n  - "))
+		return &ProblemsError{Problems: problems}
 	}
 
-	return validateOperational(m)
+	if err = validateOperational(m); err != nil {
+		return &ProblemsError{Problems: []string{err.Error()}}
+	}
+
+	return nil
 }
 
 func validateOperational(m map[string]any) error {

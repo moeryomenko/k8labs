@@ -168,20 +168,11 @@ func canonicalMappingKey(value any) (string, error) {
 func convertYAMLScalar(node *yaml.Node) (any, error) {
 	switch node.Tag {
 	case yamlNullTag:
-		return nil, nil
+		return convertYAMLNull(node)
 	case "!!bool":
-		return convertYAMLBool(node.Value), nil
+		return convertYAMLBoolScalar(node)
 	case "!!int":
-		value, matched, err := parseCanonicalInteger(node.Value)
-		if err != nil {
-			return nil, err
-		}
-
-		if matched {
-			return value, nil
-		}
-
-		return node.Value, nil
+		return convertYAMLIntScalar(node)
 	case "!!float":
 		return convertYAMLScalarFloat(node)
 	case "!!merge":
@@ -191,6 +182,68 @@ func convertYAMLScalar(node *yaml.Node) (any, error) {
 	}
 }
 
+func convertYAMLNull(node *yaml.Node) (any, error) {
+	if explicitYAMLTag(node) && !isExplicitYAMLNull(node.Value) {
+		return nil, invalidTaggedScalar(node)
+	}
+
+	return nil, nil
+}
+
+func isExplicitYAMLNull(value string) bool {
+	switch value {
+	case "~", "null", "Null", "NULL":
+		return true
+	default:
+		return false
+	}
+}
+
+func isYAMLNull(value string) bool {
+	return value == "" || isExplicitYAMLNull(value)
+}
+
+func convertYAMLBoolScalar(node *yaml.Node) (any, error) {
+	value, ok := parseYAMLBool(node.Value)
+	if ok {
+		return value, nil
+	}
+
+	if explicitYAMLTag(node) {
+		return nil, invalidTaggedScalar(node)
+	}
+
+	return node.Value, nil
+}
+
+func parseYAMLBool(value string) (parsed, ok bool) {
+	switch value {
+	case "true", "True", "TRUE":
+		return true, true
+	case "false", "False", "FALSE":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func convertYAMLIntScalar(node *yaml.Node) (any, error) {
+	value, matched, err := parseCanonicalInteger(node.Value)
+	if err != nil {
+		return nil, err
+	}
+
+	if matched {
+		return value, nil
+	}
+
+	if explicitYAMLTag(node) {
+		return nil, invalidTaggedScalar(node)
+	}
+
+	return node.Value, nil
+}
+
 func convertYAMLScalarFloat(node *yaml.Node) (any, error) {
 	if node.Style == 0 {
 		if value, matched, err := parseCanonicalInteger(node.Value); matched || err != nil {
@@ -198,7 +251,16 @@ func convertYAMLScalarFloat(node *yaml.Node) (any, error) {
 		}
 	}
 
-	return convertYAMLFloat(node.Value), nil
+	value, ok := parseCanonicalFloat(node.Value)
+	if !ok {
+		if explicitYAMLTag(node) {
+			return nil, invalidTaggedScalar(node)
+		}
+
+		return node.Value, nil
+	}
+
+	return canonicalFloatValue(value), nil
 }
 
 func convertYAMLScalarDefault(node *yaml.Node) (any, error) {
@@ -208,31 +270,64 @@ func convertYAMLScalarDefault(node *yaml.Node) (any, error) {
 		}
 	}
 
+	if isCustomYAMLTag(node) {
+		return convertCustomTaggedScalar(node)
+	}
+
 	return node.Value, nil
 }
 
-func convertYAMLBool(value string) any {
-	switch value {
-	case "true", "True", "TRUE":
-		return true
-	case "false", "False", "FALSE":
-		return false
-	default:
-		return value
-	}
+func isCustomYAMLTag(node *yaml.Node) bool {
+	return strings.HasPrefix(node.Tag, "!") && !strings.HasPrefix(node.Tag, "!!")
 }
 
-func convertYAMLFloat(raw string) any {
-	value, ok := parseCanonicalFloat(raw)
-	if !ok {
-		return raw
+func convertCustomTaggedScalar(node *yaml.Node) (any, error) {
+	if hasYAMLQuotedStyle(node) {
+		return node.Value, nil
 	}
 
+	return convertImplicitScalar(node.Value)
+}
+
+func convertImplicitScalar(raw string) (any, error) {
+	if isYAMLNull(raw) {
+		return nil, nil
+	}
+
+	if value, ok := parseYAMLBool(raw); ok {
+		return value, nil
+	}
+
+	if value, matched, err := parseCanonicalInteger(raw); matched || err != nil {
+		return value, err
+	}
+
+	if value, ok := parseCanonicalFloat(raw); ok {
+		return canonicalFloatValue(value), nil
+	}
+
+	return raw, nil
+}
+
+func canonicalFloatValue(value float64) any {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil
 	}
 
 	return value
+}
+
+func hasYAMLQuotedStyle(node *yaml.Node) bool {
+	const quoted = yaml.DoubleQuotedStyle | yaml.SingleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
+	return node.Style&quoted != 0
+}
+
+func explicitYAMLTag(node *yaml.Node) bool {
+	return node.Style&yaml.TaggedStyle != 0
+}
+
+func invalidTaggedScalar(node *yaml.Node) error {
+	return fmt.Errorf("invalid %s scalar %q", node.Tag, node.Value)
 }
 
 func parseCanonicalInteger(raw string) (value any, matched bool, err error) {
