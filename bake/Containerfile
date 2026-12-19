@@ -21,7 +21,7 @@
 #   localhost/k8labs-bake:dev \
 #   packer build -var-file=vars.pkrvars.hcl -only=cloud-hypervisor.base .
 
-FROM docker.io/hashicorp/packer:1.15.4 AS packer-stage
+FROM docker.io/hashicorp/packer:1.16.1 AS packer-stage
 
 FROM registry.fedoraproject.org/fedora:44
 
@@ -52,10 +52,10 @@ RUN curl -fsSL -o /usr/local/bin/cloud-hypervisor \
         && cloud-hypervisor --version
 
 # Build the Packer Cloud-Hypervisor plugin from its lock-pinned commit and
-# install it in the plugin layout Packer 1.15.x discovers under
+# install it in the plugin layout Packer discovers under
 # $PACKER_PLUGIN_PATH: github.com/<owner>/<name>/packer-plugin-<name>_v<version>_x<apiversion>_<os>_<arch>.
 # Fedora's golang (1.26.x) meets the plugin's go.mod requirement.
-ARG PACKER_PLUGIN_REF
+ARG PACKER_PLUGIN_REF=e902aef57dadb47f0dfe40c9a8ade9cd9fb50d2f
 ARG PLUGIN_VERSION=0.0.1
 RUN git init /tmp/ppch \
     && cd /tmp/ppch \

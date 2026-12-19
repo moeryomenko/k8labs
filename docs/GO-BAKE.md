@@ -44,6 +44,44 @@ provenance. Concurrent hostile workspace modification is outside this isolated
 adapter's trust model; the caller must own and fence the workspace throughout
 inspection and use.
 
+## Production input audit
+
+A clean checkout carries no real bake inputs under `build/` or
+`extensions/release/`. Before a bounded Packer run can be qualified, all of
+these approved inputs must be supplied and their digests independently
+recorded:
+
+- `build/fedora-cloud-base.qcow2` matching `cloud_image_checksum`
+  `28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f`;
+- a preprepared sector-aligned `build/fedora-cloud-base.raw` (the source image
+  needs its ESP expanded before use; `scripts/prepare-esp-image.sh` requires
+  `virt-resize` and `guestfish`, and this adapter deliberately does not run it);
+- `build/CLOUDHV.fd` with an approved firmware digest, distinct from the lab
+  signed firmware pin;
+- `build/cloudinit.img` and its `build/packer-ssh-key` private key;
+- `build/kernel-rpms-stock/7.3.0-65.fc46/` with all four stock kernel RPMs
+  pinned in `versions.lock.yaml`, and `build/kernel-rpms-custom/` with the
+  `7.3.0-k8labs` comparison kernel RPM. The historical kernel harness check
+  currently fails because the config fragment digest has drifted
+  (`10439acae69a6977f7e621f5b4a6368de14af04b4b14e0da824552c718e6ede8` actual
+  versus `46c58e1ac6d6a7162a38f31d42ffeda13e5820e800add2dff49dd03505b59497`
+  recorded), so a fresh reviewed build is required;
+- `build/fixtures/BigBuckBunny_320x180.mp4.zip` matching the pinned archive
+  digest and the extracted clip digest;
+- `build/uki-material` with `cert.pem` plus `key.pem` or a token store for the
+  selected PKCS#11 key; only the public `firmware/k8labs-uefi-db.crt` is in
+  the repository;
+- `extensions/release/*.raw` for the seven sysext and three confext payloads,
+  built from the pinned upstream binaries;
+- the local `localhost/k8labs-bake:dev` image built from `bake/Containerfile`.
+  The Containerfile now matches the locked Packer v1.16.1 and plugin commit,
+  but the host only has Packer v1.11.2 and the local image is absent.
+
+Because the private signing key, comparison kernel package and multiple
+digest-bound inputs are absent, no real image build is claimed. Keep the gate
+closed until the inputs are complete and a separately fenced runner passes the
+bounded adapter.
+
 Run the offline package checks with:
 
 ```sh

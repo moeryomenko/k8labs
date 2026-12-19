@@ -105,6 +105,14 @@ func TestBakeContainerInputs(t *testing.T) {
 		CloudHypervisor struct {
 			Version string `yaml:"version"`
 		} `yaml:"cloud_hypervisor"`
+		Packer struct {
+			Version string `yaml:"version"`
+		} `yaml:"packer"`
+		Plugins struct {
+			CloudHypervisor struct {
+				Commit string `yaml:"commit"`
+			} `yaml:"cloud_hypervisor"`
+		} `yaml:"plugins"`
 	}
 	if err := yaml.Unmarshal(readInput(t, "versions.lock.yaml"), &lock); err != nil {
 		t.Fatal(err)
@@ -112,6 +120,16 @@ func TestBakeContainerInputs(t *testing.T) {
 
 	if lock.CloudHypervisor.Version == "" || !strings.Contains(container, lock.CloudHypervisor.Version) {
 		t.Fatal("Cloud Hypervisor version differs from lock")
+	}
+
+	packerVersion := strings.TrimPrefix(lock.Packer.Version, "v")
+	if packerVersion == "" || !strings.Contains(container, "docker.io/hashicorp/packer:"+packerVersion) {
+		t.Fatal("Packer version differs from lock")
+	}
+
+	commit := lock.Plugins.CloudHypervisor.Commit
+	if commit == "" || !strings.Contains(container, "ARG PACKER_PLUGIN_REF="+commit) {
+		t.Fatal("bake plugin commit differs from lock")
 	}
 
 	if _, err := os.Stat(filepath.Join(repositoryRoot(t), "Taskfile.yml")); !os.IsNotExist(err) {
