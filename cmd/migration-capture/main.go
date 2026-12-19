@@ -68,75 +68,153 @@ func capture(ctx context.Context, checkout, out string, lookup revisionLookup) e
 // generate is independent of Git, so the complete artifact comparison also
 // runs in source archives without a .git directory.
 func generate(ctx context.Context, root, out string) (result error) {
-	out, err := filepath.Abs(out)
+	out, err := freshOutputPath(out)
 	if err != nil {
-		return err
-	}
-	// #nosec G703 -- The caller selects the exact new output path.
-	if _, err = os.Lstat(out); err == nil {
-		return fmt.Errorf("output already exists")
-	} else if !os.IsNotExist(err) {
 		return err
 	}
 	checkout, err := os.OpenRoot(root)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if e := checkout.Close(); e != nil {
-			result = errors.Join(result, e)
-		}
-	}()
-	raw, err := checkout.ReadFile("versions.lock.yaml")
+	defer func() { result = closeJoined(result, checkout) }()
+	artifacts, err := collectArtifacts(ctx, checkout)
 	if err != nil {
 		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	staging, cleanup, stage, err := openStaging(out)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, cleanup.Close()) }()
+	defer func() { result = closeJoined(result, stage) }()
+	if err := writeStagedArtifacts(ctx, stage, artifacts); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err = unix.Renameat2(unix.AT_FDCWD, staging, unix.AT_FDCWD, out, unix.RENAME_NOREPLACE); err != nil {
+		return fmt.Errorf("publish fresh output: %w", err)
+	}
+	cleanup.Published()
+	return nil
+}
+
+func closeJoined(result error, closer interface{ Close() error }) error {
+	if err := closer.Close(); err != nil {
+		return errors.Join(result, err)
+	}
+	return result
+}
+
+func freshOutputPath(out string) (string, error) {
+	out, err := filepath.Abs(out)
+	if err != nil {
+		return "", err
+	}
+	// #nosec G703 -- The caller selects the exact new output path.
+	if _, err = os.Lstat(out); err == nil {
+		return "", fmt.Errorf("output already exists")
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	return out, nil
+}
+
+func collectArtifacts(ctx context.Context, checkout *os.Root) (map[string][]byte, error) {
+	canonical, digest, err := readLockCanonical(checkout)
+	if err != nil {
+		return nil, err
+	}
+	artifacts := map[string][]byte{}
+	if err := addArtifactJSON(artifacts, "lock.json", map[string]any{"lock_version": 2, "canonical_json_bytes": len(canonical), "sha256": digest}); err != nil {
+		return nil, err
+	}
+	if err := addPlanArtifacts(artifacts); err != nil {
+		return nil, err
+	}
+	if err := addFindingArtifacts(ctx, artifacts); err != nil {
+		return nil, err
+	}
+	if err := addLinuxArtifacts(artifacts); err != nil {
+		return nil, err
+	}
+	if err := addCPUArtifacts(artifacts); err != nil {
+		return nil, err
+	}
+	if len(artifacts) != 22 {
+		return nil, fmt.Errorf("internal capture expected 22 files, got %d", len(artifacts))
+	}
+	return artifacts, nil
+}
+
+func readLockCanonical(checkout *os.Root) (canonicalData []byte, canonicalDigest string, resultErr error) {
+	raw, err := checkout.ReadFile("versions.lock.yaml")
+	if err != nil {
+		return nil, "", err
 	}
 	canonical, err := lockfile.Canonical(raw)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(canonical))
 	if digest != lockDigest {
-		return fmt.Errorf("lock digest differs from frozen capture")
+		return nil, "", fmt.Errorf("lock digest differs from frozen capture")
 	}
-	artifacts := map[string][]byte{}
-	addJSON := func(name string, v any) error {
-		b, e := jsonBytes(v)
-		if e == nil {
-			artifacts[name] = b
+	return canonical, digest, nil
+}
+
+func addArtifactJSON(artifacts map[string][]byte, name string, v any) error {
+	b, e := jsonBytes(v)
+	if e == nil {
+		artifacts[name] = b
+	}
+	return e
+}
+
+func addJSONMap(artifacts map[string][]byte, prefix string, values map[string]any) error {
+	for name, v := range values {
+		if err := addArtifactJSON(artifacts, prefix+name, v); err != nil {
+			return err
 		}
-		return e
 	}
-	if err := addJSON("lock.json", map[string]any{"lock_version": 2, "canonical_json_bytes": len(canonical), "sha256": digest}); err != nil {
-		return err
-	}
+	return nil
+}
+
+func addPlanArtifacts(artifacts map[string][]byte) error {
 	plans, err := syntheticgen.LegacyPlans()
 	if err != nil {
 		return err
 	}
-	for name, v := range plans {
-		if err := addJSON("plans/"+name, v); err != nil {
-			return err
-		}
-	}
+	return addJSONMap(artifacts, "plans/", plans)
+}
+
+func addFindingArtifacts(ctx context.Context, artifacts map[string][]byte) error {
 	findings, err := syntheticgen.Findings(ctx)
 	if err != nil {
 		return err
 	}
-	for name, v := range findings {
-		if err := addJSON("findings/"+name, v); err != nil {
-			return err
-		}
-	}
+	return addJSONMap(artifacts, "findings/", findings)
+}
+
+func addLinuxArtifacts(artifacts map[string][]byte) error {
 	for _, tc := range []struct {
 		name           string
 		injected, full bool
 	}{{"null", false, false}, {"injected", true, false}, {"full", true, true}} {
-		artifacts["synthetic/linux-"+tc.name+".json"], err = syntheticgen.LinuxArtifact(tc.injected, tc.full)
+		data, err := syntheticgen.LinuxArtifact(tc.injected, tc.full)
 		if err != nil {
 			return err
 		}
+		artifacts["synthetic/linux-"+tc.name+".json"] = data
 	}
+	return nil
+}
+
+func addCPUArtifacts(artifacts map[string][]byte) error {
 	cpu, err := syntheticgen.CPUArtifacts()
 	if err != nil {
 		return err
@@ -144,30 +222,26 @@ func generate(ctx context.Context, root, out string) (result error) {
 	for name, data := range cpu {
 		artifacts["synthetic/cpu-limits/"+name] = data
 	}
-	if len(artifacts) != 22 {
-		return fmt.Errorf("internal capture expected 22 files, got %d", len(artifacts))
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+	return nil
+}
+
+func openStaging(out string) (string, *tempfile.Cleanup, *os.Root, error) {
 	staging, err := os.MkdirTemp(filepath.Dir(out), ".migration-capture-")
 	if err != nil {
-		return err
+		return "", nil, nil, err
 	}
 	cleanup, err := tempfile.New(staging, true)
 	if err != nil {
-		return err
+		return "", nil, nil, err
 	}
-	defer func() { result = errors.Join(result, cleanup.Close()) }()
 	stage, err := os.OpenRoot(staging)
 	if err != nil {
-		return err
+		return "", nil, nil, errors.Join(err, cleanup.Close())
 	}
-	defer func() {
-		if e := stage.Close(); e != nil {
-			result = errors.Join(result, e)
-		}
-	}()
+	return staging, cleanup, stage, nil
+}
+
+func writeStagedArtifacts(ctx context.Context, stage *os.Root, artifacts map[string][]byte) error {
 	for name, data := range artifacts {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -180,13 +254,6 @@ func generate(ctx context.Context, root, out string) (result error) {
 			return err
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err = unix.Renameat2(unix.AT_FDCWD, staging, unix.AT_FDCWD, out, unix.RENAME_NOREPLACE); err != nil {
-		return fmt.Errorf("publish fresh output: %w", err)
-	}
-	cleanup.Published()
 	return nil
 }
 
