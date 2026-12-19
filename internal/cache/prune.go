@@ -38,26 +38,24 @@ func PruneContext(ctx context.Context, root, active string, dry bool) ([]string,
 func pruneUnderLease(ctx context.Context, root, active string, dry bool, r *os.Root) ([]string, error) {
 	defer func() { _ = r.Close() }()
 
-	lease, err := lockStore(ctx, root, !dry)
-	if err != nil && (!dry || !os.IsNotExist(err)) {
-		return nil, err
-	}
-
-	if lease != nil {
-		defer func() { _ = lease.Close() }()
-	}
-
-	stLocks, err := r.Lstat("locks")
-	if os.IsNotExist(err) {
-		return []string{}, nil
-	}
-
+	hasStore, err := hasStoreEntries(r)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := validateLockDirectory(stLocks); err != nil {
+	if !hasStore {
+		return []string{}, nil
+	}
+
+	release, err := acquirePruneLease(ctx, root, dry)
+	if err != nil {
 		return nil, err
+	}
+	defer release()
+
+	present, err := locksDirectoryPresent(r)
+	if err != nil || !present {
+		return []string{}, err
 	}
 
 	locks, err := r.OpenRoot("locks")
@@ -70,6 +68,51 @@ func pruneUnderLease(ctx context.Context, root, active string, dry bool, r *os.R
 	}
 
 	return pruneLockedGenerations(ctx, root, active, dry, locks)
+}
+
+func hasStoreEntries(r *os.Root) (bool, error) {
+	for _, name := range []string{"locks", ".populate.lock"} {
+		_, err := r.Lstat(name)
+		if err == nil {
+			return true, nil
+		}
+
+		if !os.IsNotExist(err) {
+			return false, err
+		}
+	}
+
+	return false, nil
+}
+
+func acquirePruneLease(ctx context.Context, root string, dry bool) (func(), error) {
+	lease, err := lockStore(ctx, root, !dry)
+	if err != nil {
+		if dry && os.IsNotExist(err) {
+			return func() {}, nil
+		}
+
+		return nil, err
+	}
+
+	return func() { _ = lease.Close() }, nil
+}
+
+func locksDirectoryPresent(r *os.Root) (bool, error) {
+	stLocks, err := r.Lstat("locks")
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if err := validateLockDirectory(stLocks); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 func validateLockDirectory(stLocks os.FileInfo) error {

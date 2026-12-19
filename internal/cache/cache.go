@@ -29,6 +29,27 @@ type Image struct {
 	Reference string `yaml:"reference"`
 	Platform  string `yaml:"platform"`
 }
+
+// OS returns the operating-system component of the image platform.
+func (im Image) OS() string {
+	osName, _, ok := strings.Cut(im.Platform, "/")
+	if !ok {
+		return ""
+	}
+
+	return osName
+}
+
+// Architecture returns the architecture component of the image platform.
+func (im Image) Architecture() string {
+	_, arch, ok := strings.Cut(im.Platform, "/")
+	if !ok {
+		return ""
+	}
+
+	return arch
+}
+
 type Inventory struct {
 	Digest    string
 	Artifacts []Artifact
@@ -59,44 +80,53 @@ func ReadInventory(data []byte) (Inventory, error) {
 	}
 
 	seen := map[string]bool{}
-	for _, a := range v.Artifacts {
+	if err := validateInventoryArtifacts(seen, v.Artifacts); err != nil {
+		return Inventory{}, err
+	}
+
+	images, err := validateInventoryImages(seen, v.Images)
+	if err != nil {
+		return Inventory{}, err
+	}
+
+	return Inventory{digest, v.Artifacts, images}, nil
+}
+
+func validateInventoryArtifacts(seen map[string]bool, artifacts []Artifact) error {
+	for _, a := range artifacts {
 		if err := validateInventoryArtifact(seen, a); err != nil {
-			return Inventory{}, err
+			return err
 		}
 
 		seen[a.CachePath] = true
 	}
 
-	if err := validateInventoryImages(seen, v.Images); err != nil {
-		return Inventory{}, err
-	}
-
-	return Inventory{digest, v.Artifacts, v.Images}, nil
-}
-
-func validateInventoryImages(seen map[string]bool, images []Image) error {
-	for _, im := range images {
-		dig, digErr := validateInventoryImage(seen, im)
-		if digErr != nil {
-			return digErr
-		}
-
-		if _, err := hex.DecodeString(dig); err != nil {
-			return fmt.Errorf("invalid image digest %q", im.ID)
-		}
-
-		seen[im.CachePath] = true
-	}
-
 	return nil
 }
 
+func validateInventoryImages(seen map[string]bool, images []Image) ([]Image, error) {
+	normalized := make([]Image, 0, len(images))
+
+	for _, im := range images {
+		out, err := validateInventoryImage(seen, im)
+		if err != nil {
+			return nil, err
+		}
+
+		seen[im.CachePath] = true
+
+		normalized = append(normalized, out)
+	}
+
+	return normalized, nil
+}
+
 func validateInventoryArtifact(seen map[string]bool, a Artifact) error {
-	if a.ID == "" || !safePath(a.CachePath) || seen[a.CachePath] || len(a.SHA256) != 64 {
+	if strings.TrimSpace(a.ID) == "" || !safePath(a.CachePath) || seen[a.CachePath] || len(a.SHA256) != 64 {
 		return fmt.Errorf("invalid artifact %q", a.ID)
 	}
 
-	if _, err := hex.DecodeString(a.SHA256); err != nil || strings.ToLower(a.SHA256) != a.SHA256 {
+	if !isSHA256(a.SHA256) {
 		return fmt.Errorf("invalid artifact digest %q", a.ID)
 	}
 
@@ -107,29 +137,95 @@ func validateInventoryArtifact(seen map[string]bool, a Artifact) error {
 	return nil
 }
 
+func isSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+
+	for _, character := range value {
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+
+	return true
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 func validArtifactURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
 }
 
-func validateInventoryImage(seen map[string]bool, im Image) (string, error) {
-	if im.ID == "" || !safePath(im.CachePath) || seen[im.CachePath] || !strings.Contains(im.Reference, "@sha256:") ||
-		strings.Count(im.Platform, "/") != 1 ||
-		strings.HasPrefix(im.Platform, "/") ||
-		strings.HasSuffix(im.Platform, "/") {
-		return "", fmt.Errorf("invalid image %q", im.ID)
+func validateInventoryImage(seen map[string]bool, im Image) (Image, error) {
+	if strings.TrimSpace(im.ID) == "" || !safePath(im.CachePath) || seen[im.CachePath] {
+		return Image{}, fmt.Errorf("invalid image %q", im.ID)
 	}
 
-	_, dig, _ := strings.Cut(im.Reference, "@sha256:")
-	if len(dig) != 64 || strings.ToLower(dig) != dig {
-		return "", fmt.Errorf("invalid image digest %q", im.ID)
+	reference, digest, err := normalizeImageReference(im.Reference)
+	if err != nil {
+		return Image{}, fmt.Errorf("invalid image %q", im.ID)
 	}
 
-	return dig, nil
+	if !isSHA256(digest) {
+		return Image{}, fmt.Errorf("invalid image digest %q", im.ID)
+	}
+
+	if !validPlatform(im.Platform) {
+		return Image{}, fmt.Errorf("invalid image %q", im.ID)
+	}
+
+	im.Reference = reference
+
+	return im, nil
+}
+
+func normalizeImageReference(reference string) (normalized, digest string, resultErr error) {
+	const marker = "@sha256:"
+
+	index := strings.LastIndex(reference, marker)
+	if index <= 0 || strings.Index(reference, marker) != index {
+		return "", "", fmt.Errorf("invalid image reference")
+	}
+
+	repository := stripImageTag(reference[:index])
+
+	digest = reference[index+len(marker):]
+	if repository == "" || digest == "" {
+		return "", "", fmt.Errorf("invalid image reference")
+	}
+
+	return repository + marker + digest, digest, nil
+}
+
+func stripImageTag(repository string) string {
+	slash := strings.LastIndex(repository, "/")
+	last := repository
+	prefix := ""
+
+	if slash >= 0 {
+		prefix = repository[:slash+1]
+		last = repository[slash+1:]
+	}
+
+	if colon := strings.LastIndex(last, ":"); colon >= 0 {
+		return prefix + last[:colon]
+	}
+
+	return repository
+}
+
+func validPlatform(platform string) bool {
+	osName, arch, ok := strings.Cut(platform, "/")
+	return ok && osName != "" && arch != "" && !strings.Contains(arch, "/")
 }
 
 func safePath(p string) bool {
-	if p == "" || p == "." || filepath.IsAbs(p) || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+	if strings.TrimSpace(p) == "" || p == "." || filepath.IsAbs(p) || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
 		return false
 	}
 

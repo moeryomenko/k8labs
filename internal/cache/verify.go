@@ -89,15 +89,20 @@ func readJSON(r *os.Root, p string, v any) error {
 // Problem order and wording match the historical implementation so the CLI and
 // offline cache commands report the same faults.
 func (i Inventory) Verify(root string) []string {
+	digestPath := filepath.Join("locks", i.Digest)
+	directory := filepath.Join(root, "locks", i.Digest)
+
 	outer, err := os.OpenRoot(root)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return directoryProblems(fs.ErrNotExist, directory)
+		}
+
 		return []string{err.Error()}
 	}
+
 	defer func() { _ = outer.Close() }()
 
-	digestPath := filepath.Join("locks", i.Digest)
-
-	directory := filepath.Join(root, "locks", i.Digest)
 	if err = rejectLinks(outer, digestPath); err != nil {
 		return directoryProblems(err, directory)
 	}
@@ -193,8 +198,7 @@ func verifyLockMetadata(r *os.Root, digest string, problems []string) []string {
 		return append(problems, "lock.json does not match the active lock")
 	}
 
-	sum := sha256.Sum256(data)
-	if hex.EncodeToString(sum[:]) != digest {
+	if sha256Hex(data) != digest {
 		return append(problems, "lock.json does not match the active lock: lock digest mismatch")
 	}
 

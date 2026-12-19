@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -347,6 +348,46 @@ func httpClient() *http.Client {
 	}}
 }
 
+func validOCIDigest(value string) bool {
+	if len(value) != 64 || strings.ToLower(value) != value {
+		return false
+	}
+
+	_, err := hex.DecodeString(value)
+
+	return err == nil
+}
+
+func ociCopyArgs(item store.Image, target string) ([]string, error) {
+	osName, arch := item.OS(), item.Architecture()
+	if osName == "" || arch == "" || strings.Contains(arch, "/") {
+		return nil, errors.New("invalid image platform")
+	}
+
+	repository, digest, ok := strings.Cut(item.Reference, "@sha256:")
+	if !ok || !validOCIDigest(digest) {
+		return nil, errors.New("invalid image reference")
+	}
+
+	if colon := strings.LastIndex(repository, ":"); colon > strings.LastIndex(repository, "/") {
+		repository = repository[:colon]
+	}
+
+	if repository == "" {
+		return nil, errors.New("invalid image reference")
+	}
+
+	return []string{
+		"copy",
+		"--override-os",
+		osName,
+		"--override-arch",
+		arch,
+		"docker://" + repository + "@sha256:" + digest,
+		"oci:" + target + ":" + item.ID,
+	}, nil
+}
+
 func populate(ctx context.Context, root string, raw []byte, inv store.Inventory) (string, error) {
 	mirror, err := os.MkdirTemp("", "k8labs-cache-mirror-")
 	if err != nil {
@@ -363,35 +404,29 @@ func populate(ctx context.Context, root string, raw []byte, inv store.Inventory)
 
 	for _, item := range inv.Images {
 		target := filepath.Join(mirror, item.CachePath)
-		if err := checkedDir(filepath.Dir(target)); err != nil {
+		if err := checkedDir(target); err != nil {
 			return "", err
 		}
 
-		osName, arch, ok := strings.Cut(item.Platform, "/")
-		if !ok {
-			return "", errors.New("invalid image platform")
+		args, err := ociCopyArgs(item, target)
+		if err != nil {
+			return "", err
 		}
 
-		ref, hash, _ := strings.Cut(item.Reference, "@sha256:")
-		if index := strings.LastIndex(ref, ":"); index > strings.LastIndex(ref, "/") {
-			ref = ref[:index]
-		}
-
-		cmd := exec.CommandContext(
-			ctx,
-			"skopeo",
-			"copy",
-			"--override-os",
-			osName,
-			"--override-arch",
-			arch,
-			"docker://"+ref+"@sha256:"+hash,
-			"oci:"+target+":"+item.ID,
-		)
+		cmd := exec.CommandContext(ctx, "skopeo", args...)
 
 		out, e := cmd.CombinedOutput()
 		if e != nil {
-			return "", fmt.Errorf("skopeo copy %s: %w: %s", item.ID, e, out)
+			if errors.Is(e, exec.ErrNotFound) {
+				return "", errors.New("required command not found: skopeo")
+			}
+
+			detail := strings.TrimSpace(string(out))
+			if detail == "" {
+				detail = e.Error()
+			}
+
+			return "", fmt.Errorf("command failed (skopeo %s): %s", strings.Join(args, " "), detail)
 		}
 	}
 
@@ -432,7 +467,28 @@ type metadataFile struct {
 	data []byte
 }
 
-func metadataPayload(inv store.Inventory, canonical []byte) []metadataFile {
+type metadataComplete struct {
+	Schema    int    `json:"schema_version"`
+	LockSHA   string `json:"lock_sha256"`
+	Artifacts int    `json:"artifact_count"`
+	Images    int    `json:"oci_image_count"`
+}
+
+func encodeMetadataJSON(value any) ([]byte, error) {
+	var buffer bytes.Buffer
+
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+
+	return buffer.Bytes(), nil
+}
+
+func metadataPayload(inv store.Inventory, canonical []byte) ([]metadataFile, error) {
 	aa := make([]metadataArtifact, 0, len(inv.Artifacts))
 	images := make([]metadataImage, 0, len(inv.Images))
 
@@ -452,25 +508,33 @@ func metadataPayload(inv store.Inventory, canonical []byte) []metadataFile {
 		images = append(images, metadataImage{v.ID, v.CachePath, ref + "@" + hash, hash, v.Platform})
 	}
 
-	encode := func(v any) []byte { b, _ := json.MarshalIndent(v, "", "  "); return append(b, '\n') }
+	artifactsData, err := encodeMetadataJSON(aa)
+	if err != nil {
+		return nil, err
+	}
+
+	imagesData, err := encodeMetadataJSON(images)
+	if err != nil {
+		return nil, err
+	}
+
+	completeData, err := encodeMetadataJSON(metadataComplete{
+		Schema:    1,
+		LockSHA:   inv.Digest,
+		Artifacts: len(aa),
+		Images:    len(images),
+	})
+	if err != nil {
+		return nil, err
+	}
 
 	return []metadataFile{
 		{"lock.json", canonical},
 		{"checksums.txt", []byte(checks.String())},
-		{"artifacts.json", encode(aa)},
-		{"oci-images.json", encode(images)},
-		{
-			"complete.json",
-			encode(
-				map[string]any{
-					"schema_version":  1,
-					"lock_sha256":     inv.Digest,
-					"artifact_count":  len(aa),
-					"oci_image_count": len(images),
-				},
-			),
-		},
-	}
+		{"artifacts.json", artifactsData},
+		{"oci-images.json", imagesData},
+		{"complete.json", completeData},
+	}, nil
 }
 
 func checkMetadataTarget(root *os.Root, name string) error {
@@ -530,7 +594,12 @@ func writeCacheMetadata(inv store.Inventory, dir string, canonical []byte) error
 	}
 	defer func() { _ = root.Close() }()
 
-	for _, f := range metadataPayload(inv, canonical) {
+	files, err := metadataPayload(inv, canonical)
+	if err != nil {
+		return err
+	}
+
+	for _, f := range files {
 		if err := writeMetadataFile(root, f); err != nil {
 			return err
 		}

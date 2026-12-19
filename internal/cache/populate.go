@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -460,25 +461,15 @@ func writeInventoryMetadata(i Inventory, canonical []byte, write func(name strin
 		fmt.Fprintf(&checks, "%s  %s\n", v.SHA256, v.CachePath)
 	}
 
-	images := make([]imageEntry, 0, len(i.Images))
-	for _, v := range i.Images {
-		ref, digest, _ := strings.Cut(v.Reference, "@")
-
-		slash := strings.LastIndex(ref, "/")
-		if tag := strings.LastIndex(ref, ":"); tag > slash {
-			ref = ref[:tag]
-		}
-
-		images = append(images, imageEntry{v.ID, v.CachePath, ref + "@" + digest, digest, v.Platform})
-	}
+	images := imageEntries(i.Images)
 
 	writeJSON := func(name string, value any) error {
-		b, err := json.Marshal(value)
+		data, err := encodeIndentedJSON(value)
 		if err != nil {
 			return err
 		}
 
-		return write(name, append(b, '\n'))
+		return write(name, data)
 	}
 	if err := writeJSON("artifacts.json", a); err != nil {
 		return err
@@ -502,6 +493,20 @@ func writeInventoryMetadata(i Inventory, canonical []byte, write func(name strin
 	}
 
 	return nil
+}
+
+func encodeIndentedJSON(value any) ([]byte, error) {
+	var buffer bytes.Buffer
+
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+
+	return buffer.Bytes(), nil
 }
 
 func syncDirs(root string) error {
