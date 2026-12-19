@@ -52,44 +52,103 @@ func layout(size int64) (geometry, error) {
 // rolled back. Cancellation is checked between I/O calls; a blocked reader or
 // writer must itself be interruptible by its owner.
 func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) error {
-	if ctx == nil || raw == nil || dst == nil {
-		return errors.New("context, reader and writer are required")
-	}
-	if rawSize <= 0 {
-		return errors.New("raw size must be positive, sector-aligned and at most 64 GiB")
-	}
-	g, err := layout(rawSize)
+	g, err := validateEncodeArguments(ctx, raw, rawSize, dst)
 	if err != nil {
 		return err
 	}
-	if g.l1 > math.MaxUint32 || g.refTableClusters > math.MaxUint32 {
-		return errors.New("qcow2 metadata exceeds header limits")
-	}
-	if err := ctx.Err(); err != nil {
+	offsets := calculateOffsets(g)
+	block := make([]byte, clusterSize)
+	if err := writeHeaderCluster(ctx, dst, block, rawSize, g, offsets); err != nil {
 		return err
 	}
+	if err := writeRefTable(ctx, dst, block, g, offsets); err != nil {
+		return err
+	}
+	if err := writeRefBlocks(ctx, dst, block, g); err != nil {
+		return err
+	}
+	if err := writeL1Tables(ctx, dst, block, g, offsets); err != nil {
+		return err
+	}
+	if err := writeL2Tables(ctx, dst, block, g, offsets); err != nil {
+		return err
+	}
+	if err := writeDataClusters(ctx, raw, dst, block, rawSize, g); err != nil {
+		return err
+	}
+	return checkTrailingInput(ctx, raw)
+}
+
+type layoutOffsets struct {
+	refTable, refStart, l1Start, l2Start, dataStart uint64
+}
+
+func calculateOffsets(g geometry) layoutOffsets {
 	refTable := uint64(1)
 	refStart := refTable + g.refTableClusters
 	l1Start := refStart + g.refblocks
 	l2Start := l1Start + g.l1Clusters
 	dataStart := l2Start + g.l1
-	block := make([]byte, clusterSize)
-	put32 := func(off int, v uint32) { binary.BigEndian.PutUint32(block[off:off+4], v) }
-	put64 := func(off int, v uint64) { binary.BigEndian.PutUint64(block[off:off+8], v) }
-	put32(0, 0x514649fb)
-	put32(4, 3)
-	put32(20, 16)
-	put64(24, uint64(rawSize))
-	put32(36, uint32(g.l1))
-	put64(40, l1Start*clusterSize)
-	put64(48, refTable*clusterSize)
-	put32(56, uint32(g.refTableClusters))
-	put32(96, 4)
-	put32(100, 104)
-	write := func() error { return writeQCOWCluster(ctx, dst, block) }
-	if err := write(); err != nil {
-		return err
+	return layoutOffsets{
+		refTable:  refTable,
+		refStart:  refStart,
+		l1Start:   l1Start,
+		l2Start:   l2Start,
+		dataStart: dataStart,
 	}
+}
+
+func validateEncodeArguments(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) (geometry, error) {
+	if ctx == nil || raw == nil || dst == nil {
+		return geometry{}, errors.New("context, reader and writer are required")
+	}
+	if rawSize <= 0 {
+		return geometry{}, errors.New("raw size must be positive, sector-aligned and at most 64 GiB")
+	}
+	g, err := layout(rawSize)
+	if err != nil {
+		return geometry{}, err
+	}
+	if g.l1 > math.MaxUint32 || g.refTableClusters > math.MaxUint32 {
+		return geometry{}, errors.New("qcow2 metadata exceeds header limits")
+	}
+	if err := ctx.Err(); err != nil {
+		return geometry{}, err
+	}
+	return g, nil
+}
+
+func writeHeaderCluster(
+	ctx context.Context,
+	dst io.Writer,
+	block []byte,
+	rawSize int64,
+	g geometry,
+	offsets layoutOffsets,
+) error {
+	if rawSize <= 0 {
+		return errors.New("raw size must be positive, sector-aligned and at most 64 GiB")
+	}
+	if g.l1 > math.MaxUint32 {
+		return errors.New("qcow2 metadata exceeds header limits")
+	}
+	if g.refTableClusters > math.MaxUint32 {
+		return errors.New("qcow2 metadata exceeds header limits")
+	}
+	binary.BigEndian.PutUint32(block[0:4], 0x514649fb)
+	binary.BigEndian.PutUint32(block[4:8], 3)
+	binary.BigEndian.PutUint32(block[20:24], 16)
+	binary.BigEndian.PutUint64(block[24:32], uint64(rawSize))
+	binary.BigEndian.PutUint32(block[36:40], uint32(g.l1))
+	binary.BigEndian.PutUint64(block[40:48], offsets.l1Start*clusterSize)
+	binary.BigEndian.PutUint64(block[48:56], offsets.refTable*clusterSize)
+	binary.BigEndian.PutUint32(block[56:60], uint32(g.refTableClusters))
+	binary.BigEndian.PutUint32(block[96:100], 4)
+	binary.BigEndian.PutUint32(block[100:104], 104)
+	return writeQCOWCluster(ctx, dst, block)
+}
+
+func writeRefTable(ctx context.Context, dst io.Writer, block []byte, g geometry, offsets layoutOffsets) error {
 	for c := uint64(0); c < g.refTableClusters; c++ {
 		clear(block)
 		for j := uint64(0); j < entriesPerCluster; j++ {
@@ -97,12 +156,16 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			if index >= g.refblocks {
 				break
 			}
-			binary.BigEndian.PutUint64(block[j*8:], (refStart+index)*clusterSize)
+			binary.BigEndian.PutUint64(block[j*8:], (offsets.refStart+index)*clusterSize)
 		}
-		if err := write(); err != nil {
+		if err := writeQCOWCluster(ctx, dst, block); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func writeRefBlocks(ctx context.Context, dst io.Writer, block []byte, g geometry) error {
 	for c := uint64(0); c < g.refblocks; c++ {
 		clear(block)
 		for j := uint64(0); j < refsPerCluster; j++ {
@@ -111,10 +174,14 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			}
 			binary.BigEndian.PutUint16(block[j*2:], 1)
 		}
-		if err := write(); err != nil {
+		if err := writeQCOWCluster(ctx, dst, block); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func writeL1Tables(ctx context.Context, dst io.Writer, block []byte, g geometry, offsets layoutOffsets) error {
 	for c := uint64(0); c < g.l1Clusters; c++ {
 		clear(block)
 		for j := uint64(0); j < entriesPerCluster; j++ {
@@ -122,12 +189,16 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			if index >= g.l1 {
 				break
 			}
-			binary.BigEndian.PutUint64(block[j*8:], (l2Start+index)*clusterSize|copied)
+			binary.BigEndian.PutUint64(block[j*8:], (offsets.l2Start+index)*clusterSize|copied)
 		}
-		if err := write(); err != nil {
+		if err := writeQCOWCluster(ctx, dst, block); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func writeL2Tables(ctx context.Context, dst io.Writer, block []byte, g geometry, offsets layoutOffsets) error {
 	for c := uint64(0); c < g.l1; c++ {
 		clear(block)
 		for j := uint64(0); j < entriesPerCluster; j++ {
@@ -135,12 +206,23 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 			if index >= g.data {
 				break
 			}
-			binary.BigEndian.PutUint64(block[j*8:], (dataStart+index)*clusterSize|copied)
+			binary.BigEndian.PutUint64(block[j*8:], (offsets.dataStart+index)*clusterSize|copied)
 		}
-		if err := write(); err != nil {
+		if err := writeQCOWCluster(ctx, dst, block); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func writeDataClusters(
+	ctx context.Context,
+	raw io.Reader,
+	dst io.Writer,
+	block []byte,
+	rawSize int64,
+	g geometry,
+) error {
 	remaining := rawSize
 	for c := uint64(0); c < g.data; c++ {
 		clear(block)
@@ -148,24 +230,28 @@ func Encode(ctx context.Context, raw io.Reader, rawSize int64, dst io.Writer) er
 		if remaining < n {
 			n = remaining
 		}
-		if err = readExactly(ctx, raw, block[:int(n)]); err != nil {
+		if err := readExactly(ctx, raw, block[:int(n)]); err != nil {
 			return fmt.Errorf("raw input: %w", err)
 		}
-		if err := write(); err != nil {
+		if err := writeQCOWCluster(ctx, dst, block); err != nil {
 			return err
 		}
 		remaining -= n
 	}
+	return nil
+}
+
+func checkTrailingInput(ctx context.Context, raw io.Reader) error {
 	var extra [1]byte
-	n, e := readOnce(ctx, raw, extra[:])
+	n, err := readOnce(ctx, raw, extra[:])
 	if n > 0 {
 		return errors.New("raw input has trailing data")
 	}
-	if !errors.Is(e, io.EOF) {
-		if e == nil {
+	if !errors.Is(err, io.EOF) {
+		if err == nil {
 			return io.ErrNoProgress
 		}
-		return e
+		return err
 	}
 	return nil
 }
