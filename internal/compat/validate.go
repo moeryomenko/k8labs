@@ -1085,8 +1085,7 @@ func loadValidationLock(path string) ([]byte, cache.Inventory, error) {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: failed to read %s", path)
 	}
 
-	var node yaml.Node
-	if err := yaml.Unmarshal(raw, &node); err != nil {
+	if _, err := lockfile.Canonical(raw); err != nil {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: failed to parse %s", path)
 	}
 
@@ -1151,6 +1150,10 @@ func validateLegacyLockDocument(raw []byte) ([]string, bool) {
 
 	document, ok := value.(map[string]any)
 	if !ok {
+		return nil, true
+	}
+
+	if err := lockfile.CheckSchema(document); err != nil {
 		return nil, true
 	}
 
