@@ -54,8 +54,8 @@ func loadExpectedGolden(args []string) (expected golden, index, status int, err 
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(content)), "\n")
-	if len(lines) != 105 {
-		return golden{}, 0, 0, errors.New("fixture must contain exactly 105 cases")
+	if len(lines) != fixtureCaseCount {
+		return golden{}, 0, 0, fmt.Errorf("fixture must contain exactly %d cases", fixtureCaseCount)
 	}
 
 	index, err = strconv.Atoi(args[1])
@@ -165,7 +165,21 @@ func negative(args []string) error {
 		return err
 	}
 
-	return writeNegativeFixtures(args[0], config, manifest)
+	lock, err := os.ReadFile("versions.lock.yaml")
+	if err != nil {
+		return err
+	}
+
+	directory, err := filepath.Abs(args[0])
+	if err != nil {
+		return err
+	}
+
+	if err := writeNegativeFixtures(directory, config, manifest); err != nil {
+		return err
+	}
+
+	return writeNegativeLockFixtures(directory, config, lock)
 }
 
 func writeNegativeFixtures(directory string, config, manifest []byte) error {
@@ -202,6 +216,14 @@ func writeNegativeFixtures(directory string, config, manifest []byte) error {
 		{"wrong-version", m, "version: v1.37.0", "version: v1.36.0"},
 		{"empty-selector", m, "cluster.x-k8s.io/cluster-name: k8labs", `cluster.x-k8s.io/cluster-name: ""`},
 		{"wrong-image", m, "/host-state/images/k8labs-base.qcow2", "/host-state/images/wrong.qcow2"},
+		{"default-missing", c, "default_cluster: k8labs\n", ""},
+		{"default-empty", c, "default_cluster: k8labs", `default_cluster: ""`},
+		{"retention-zero", c, "snapshots:\n  retention:\n    keep: 3", "snapshots:\n  retention:\n    keep: 0"},
+		{"replicas-zero", c, "        class: default-worker\n        replicas: 1", "        class: default-worker\n        replicas: 0"},
+		{"cp-cpu-zero", c, "    control_plane:\n      cpu: 2", "    control_plane:\n      cpu: 0"},
+		{"timeout-zero", c, "  timeouts:\n    default: 600", "  timeouts:\n    default: 0"},
+		{"namespace-empty", c, "    namespace: default", `    namespace: ""`},
+		{"manifest-missing", c, "    manifest: capi/cluster.yaml", "    manifest: capi/none.yaml"},
 	} {
 		v, e := replace(tc.source, tc.old, tc.new)
 		if e != nil {
@@ -226,6 +248,80 @@ func writeNegativeFixtures(directory string, config, manifest []byte) error {
 	for name, value := range map[string]string{"unknown": c + "\nunknown_option: true\n", "yaml": "clusters: [\n", "empty": "", "multiple": multiple} {
 		if err := write(name, value); err != nil {
 			return err
+		}
+	}
+
+	return nil
+}
+
+func writeNegativeLockFixtures(directory string, config, lock []byte) error {
+	c, l := string(config), string(lock)
+	replace := func(source, old, new string) (string, error) {
+		if !strings.Contains(source, old) {
+			return "", fmt.Errorf("fixture lock field missing: %s", old)
+		}
+
+		return strings.Replace(source, old, new, 1), nil
+	}
+
+	dest, err := os.OpenRoot(directory)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = dest.Close() }()
+
+	lockConfig, err := replace(c, "lock_file: versions.lock.yaml", "lock_file: <LOCK>")
+	if err != nil {
+		return err
+	}
+
+	for _, tc := range []struct{ name, old, new string }{
+		{"schema-v1", "schema_version: 2", "schema_version: 1"},
+		{
+			"artifact-bad-sha",
+			"    cache_path: \"provider/cluster-api-hypervisor-v0.3.17.tar.gz\"\n    sha256: \"160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4\"",
+			"    cache_path: \"provider/cluster-api-hypervisor-v0.3.17.tar.gz\"\n    sha256: \"abc\"",
+		},
+		{
+			"artifact-http",
+			"    cache_path: \"provider/cluster-api-hypervisor-v0.3.17.tar.gz\"\n    sha256: \"160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4\"\n    url: \"https://codeload.github.com/moeryomenko/cluster-api-hypervisor/tar.gz/refs/tags/v0.3.17\"",
+			"    cache_path: \"provider/cluster-api-hypervisor-v0.3.17.tar.gz\"\n    sha256: \"160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4\"\n    url: \"http://codeload.github.com/moeryomenko/cluster-api-hypervisor/tar.gz/refs/tags/v0.3.17\"",
+		},
+		{
+			"artifact-dup-path",
+			"  - id: \"cert-manager-v1.21.2-manifest\"\n    cache_path: \"manifests/cert-manager-v1.21.2.yaml\"",
+			"  - id: \"cert-manager-v1.21.2-manifest\"\n    cache_path: \"provider/cluster-api-hypervisor-v0.3.17.tar.gz\"",
+		},
+		{
+			"artifact-unsafe-path",
+			"    cache_path: \"provider/cluster-api-hypervisor-v0.3.17.tar.gz\"",
+			"    cache_path: \"../escape\"",
+		},
+		{
+			"oci-bad-ref",
+			"    reference: \"kindest/node:v1.37.0@sha256:1aac8018c42eb5d48fae5be507caaee789fc6d9b9b3f560359dd4157ac00d4f6\"",
+			"    reference: \"kindest/node:v1.37.0\"",
+		},
+		{
+			"oci-bad-platform",
+			"    reference: \"kindest/node:v1.37.0@sha256:1aac8018c42eb5d48fae5be507caaee789fc6d9b9b3f560359dd4157ac00d4f6\"\n    platform: \"linux/amd64\"",
+			"    reference: \"kindest/node:v1.37.0@sha256:1aac8018c42eb5d48fae5be507caaee789fc6d9b9b3f560359dd4157ac00d4f6\"\n    platform: \"linux\"",
+		},
+	} {
+		mutatedLock, e := replace(l, tc.old, tc.new)
+		if e != nil {
+			return e
+		}
+
+		lockPath := filepath.Join(directory, "lock-"+tc.name+".yaml")
+		if e := dest.WriteFile("lock-"+tc.name+".yaml", []byte(mutatedLock), 0o600); e != nil {
+			return e
+		}
+
+		text := strings.Replace(lockConfig, "<LOCK>", lockPath, 1)
+		if e := dest.WriteFile("lock-"+tc.name+"-config.yaml", []byte(text), 0o600); e != nil {
+			return e
 		}
 	}
 
@@ -275,27 +371,27 @@ func fixture(args []string) error {
 
 	sum := sha256.Sum256([]byte("kind: Cluster"))
 	metadata := map[string]any{
-		"schema_version": 2,
+		keySchemaVersion: 2,
 		"id":             id,
-		"cluster":        "k8labs",
+		keyCluster:       "k8labs",
 		"kind_cluster":   kindLabel,
 		"created_at":     123,
 		"status":         "complete",
 		"tool_version":   "test",
-		"paths": map[string]string{
+		keyPaths: map[string]string{
 			etcdLabel:     etcdDbFile,
 			"kind_config": kindYAMLFile,
-			"capi_state":  snapshotCAPIFile,
+			keyCAPIState:  snapshotCAPIFile,
 			"journal":     snapshotJournalFile,
 		},
 		etcdLabel: map[string]any{
-			"file":           etcdDbFile,
+			keyFile:          etcdDbFile,
 			"member":         "m",
 			"peer_url":       "p",
 			"endpoint":       "e",
 			"revision":       1,
 			"keys":           1,
-			"size":           7,
+			keySize:          7,
 			"server_version": "v",
 		},
 		kindLabel: map[string]any{
@@ -422,7 +518,7 @@ func buildCacheFixtureData() (cacheFixtureData, error) {
 	data.artifactsJSON, err = jsonLine([]map[string]string{{
 		"id":         "fixture-artifact",
 		"cache_path": "manifests/fixture.bin",
-		"sha256":     data.artifactSHA,
+		keySHA256:    data.artifactSHA,
 		"url":        "https://example.invalid/fixture.bin",
 	}})
 	if err != nil {
@@ -490,6 +586,19 @@ func cacheFixture(args []string) error {
 		"mismatch-inventory",
 		"bad-oci",
 		"bad-complete",
+		"lock-missing",
+		"checksums-bad",
+		"artifacts-extra-field",
+		"oci-metadata-wrong-ref",
+		"complete-artifact-count",
+		"layout-wrong-version",
+		"index-missing",
+		"index-two-manifests",
+		"index-wrong-digest",
+		"manifest-blob-missing",
+		"manifest-blob-corrupt",
+		"layer-missing",
+		"layer-corrupt",
 	} {
 		if err := writeCacheGeneration(root, variant, data); err != nil {
 			return err
@@ -532,7 +641,78 @@ func writeCacheGeneration(root *os.Root, variant string, data cacheFixtureData) 
 		return err
 	}
 
-	return writeCacheConfigBlob(root, base, variant, data)
+	if err := writeCacheConfigBlob(root, base, variant, data); err != nil {
+		return err
+	}
+
+	return mutateCacheGeneration(root, base, variant, data)
+}
+
+func mutateCacheGeneration(root *os.Root, base, variant string, data cacheFixtureData) error {
+	zeroDigest := strings.Repeat("0", 64)
+	ociDir := filepath.Join(base, "oci", "kind-node")
+	blobs := filepath.Join(ociDir, "blobs", keySHA256)
+
+	mutations := map[string]func() error{
+		"lock-missing": func() error { return root.Remove(filepath.Join(base, "lock.json")) },
+		"checksums-bad": func() error {
+			return writeFixtureFile(root, filepath.Join(base, "checksums.txt"), []byte("deadbeef  manifests/fixture.bin\n"))
+		},
+		"artifacts-extra-field": func() error {
+			text := strings.Replace(
+				string(data.artifactsJSON),
+				`"url":"https://example.invalid/fixture.bin"`,
+				`"url":"https://example.invalid/fixture.bin","extra":"x"`,
+				1,
+			)
+
+			return writeFixtureFile(root, filepath.Join(base, "artifacts.json"), []byte(text))
+		},
+		"oci-metadata-wrong-ref": func() error {
+			text := strings.ReplaceAll(string(data.ociImagesJSON), data.manifestHex, zeroDigest)
+
+			return writeFixtureFile(root, filepath.Join(base, "oci-images.json"), []byte(text))
+		},
+		"complete-artifact-count": func() error {
+			text := strings.Replace(string(data.completeJSON), `"artifact_count":1`, `"artifact_count":2`, 1)
+
+			return writeFixtureFile(root, filepath.Join(base, "complete.json"), []byte(text))
+		},
+		"layout-wrong-version": func() error {
+			return writeFixtureFile(root, filepath.Join(ociDir, "oci-layout"), []byte(`{"imageLayoutVersion":"2.0.0"}`))
+		},
+		"index-missing": func() error { return root.Remove(filepath.Join(ociDir, "index.json")) },
+		"index-two-manifests": func() error {
+			return writeFixtureFile(
+				root,
+				filepath.Join(ociDir, "index.json"),
+				[]byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"},{"digest":"sha256:%s"}]}`, zeroDigest, strings.Repeat("1", 64))),
+			)
+		},
+		"index-wrong-digest": func() error {
+			return writeFixtureFile(
+				root,
+				filepath.Join(ociDir, "index.json"),
+				[]byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"}]}`, zeroDigest)),
+			)
+		},
+		"manifest-blob-missing": func() error {
+			return root.Remove(filepath.Join(blobs, data.manifestHex))
+		},
+		"manifest-blob-corrupt": func() error {
+			return writeFixtureFile(root, filepath.Join(blobs, data.manifestHex), []byte("tampered"))
+		},
+		"layer-missing": func() error { return root.Remove(filepath.Join(blobs, data.layerHex)) },
+		"layer-corrupt": func() error {
+			return writeFixtureFile(root, filepath.Join(blobs, data.layerHex), []byte("tampered"))
+		},
+	}
+
+	if mutate := mutations[variant]; mutate != nil {
+		return mutate()
+	}
+
+	return nil
 }
 
 func writeCacheFixedFiles(root *os.Root, base string, data cacheFixtureData) error {
@@ -600,7 +780,7 @@ func writeCacheConfigBlob(root *os.Root, base, variant string, data cacheFixture
 		return nil
 	}
 
-	blob := filepath.Join(base, "oci", "kind-node", "blobs", "sha256", data.configHex)
+	blob := filepath.Join(base, "oci", "kind-node", "blobs", keySHA256, data.configHex)
 
 	return writeFixtureFile(root, blob, data.configBlob)
 }
@@ -611,20 +791,32 @@ type snapshotRecord struct {
 	SHA  string `json:"sha256"`
 }
 
+type snapshotOverlay struct {
+	name    string
+	content []byte
+}
+type snapshotExtraFile struct {
+	name string
+	data []byte
+}
 type snapshotSpec struct {
-	id             string
-	cluster        string
-	unix           uint64
-	phase          string
-	status         string
-	order          []string
-	files          map[string][]byte
-	diskOverride   map[string][]byte
-	omitFiles      map[string]bool
-	omitRecords    map[string]bool
-	omitMetadata   bool
-	overlayBacking string
-	currentTarget  string
+	id              string
+	cluster         string
+	unix            uint64
+	phase           string
+	status          string
+	order           []string
+	files           map[string][]byte
+	diskOverride    map[string][]byte
+	omitFiles       map[string]bool
+	omitRecords     map[string]bool
+	omitMetadata    bool
+	overlayBacking  string
+	overlays        []snapshotOverlay
+	extraFiles      []snapshotExtraFile
+	metadataMutator func(map[string]any)
+	emptyDir        bool
+	currentTarget   string
 }
 
 func newSnapshotSpec(id, cluster, phase, status string, unix uint64) *snapshotSpec {
@@ -649,6 +841,21 @@ func newSnapshotSpec(id, cluster, phase, status string, unix uint64) *snapshotSp
 	return fixture
 }
 
+func newNamedSnapshot(modify func(*snapshotSpec)) *snapshotSpec {
+	fixture := newSnapshotSpec(
+		snapshotFixtureIDOne,
+		snapshotFixtureCluster,
+		"complete",
+		"complete",
+		snapshotFixtureUnixOne,
+	)
+	if modify != nil {
+		modify(fixture)
+	}
+
+	return fixture
+}
+
 func snapshotJournalBytes(id, cluster, phase string, unix uint64) []byte {
 	return []byte(fmt.Sprintf(
 		`{"schema_version":1,"snapshot":%q,"cluster":%q,"pid":1,"started_at":%d,"updated_at":%d,"phase":%q,"last_completed":"completed","current":"completed","steps":{"completed":%d},"error":null}`,
@@ -661,8 +868,44 @@ func snapshotJournalBytes(id, cluster, phase string, unix uint64) []byte {
 	))
 }
 
+func snapshotJournalBytesWith(
+	id, cluster, phase string,
+	unix uint64,
+	changes map[string]any,
+) []byte {
+	document := map[string]any{
+		keySchemaVersion: 1,
+		"snapshot":       id,
+		keyCluster:       cluster,
+		"pid":            1,
+		"started_at":     unix,
+		"updated_at":     unix + 1,
+		"phase":          phase,
+		keyLastCompleted: keyCompleted,
+		"current":        keyCompleted,
+		"steps":          map[string]any{keyCompleted: unix + 1},
+		"error":          nil,
+	}
+	for key, value := range changes {
+		document[key] = value
+	}
+
+	encoded, _ := json.Marshal(document)
+
+	return encoded
+}
+
+func addSnapshotFile(fixture *snapshotSpec, name string, content []byte) {
+	fixture.files[name] = content
+	fixture.order = append(fixture.order, name)
+}
+
 func (fixture *snapshotSpec) write(root *os.Root, storeBase string) error {
 	snapRel := filepath.Join(storeBase, "store", fixture.cluster, "snapshots", fixture.id)
+	if fixture.emptyDir {
+		return root.MkdirAll(snapRel, 0o700)
+	}
+
 	if err := writeSnapshotFiles(root, fixture, snapRel); err != nil {
 		return err
 	}
@@ -708,6 +951,12 @@ func writeSnapshotFiles(root *os.Root, fixture *snapshotSpec, snapRel string) er
 		}
 	}
 
+	for _, extra := range fixture.extraFiles {
+		if err := writeFixtureFile(root, filepath.Join(snapRel, extra.name), extra.data); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -717,22 +966,22 @@ func writeSnapshotMetadata(root *os.Root, fixture *snapshotSpec, snapRel string)
 	}
 
 	metadata := map[string]any{
-		"schema_version": 2,
+		keySchemaVersion: 2,
 		"id":             fixture.id,
-		"cluster":        fixture.cluster,
+		keyCluster:       fixture.cluster,
 		"kind_cluster":   kindLabel,
 		"created_at":     fixture.unix,
 		"status":         fixture.status,
 		"tool_version":   "test",
-		"paths": map[string]string{
+		keyPaths: map[string]string{
 			"etcd":        etcdDbFile,
 			"kind_config": kindYAMLFile,
-			"capi_state":  snapshotCAPIFile,
+			keyCAPIState:  snapshotCAPIFile,
 			"journal":     snapshotJournalFile,
 		},
 		"etcd": map[string]any{
-			"file": etcdDbFile, "member": "m", "peer_url": "p", "endpoint": "e",
-			"revision": 1, "keys": 1, "size": 7, "server_version": "v",
+			keyFile: etcdDbFile, "member": "m", "peer_url": "p", "endpoint": "e",
+			"revision": 1, "keys": 1, keySize: 7, "server_version": "v",
 		},
 		"kind": map[string]any{
 			"name": kindLabel, "node": nodeLabel, "config_file": kindYAMLFile,
@@ -740,6 +989,9 @@ func writeSnapshotMetadata(root *os.Root, fixture *snapshotSpec, snapRel string)
 		},
 		"restore_path": etcdLabel,
 		"files":        snapshotRecords(fixture),
+	}
+	if fixture.metadataMutator != nil {
+		fixture.metadataMutator(metadata)
 	}
 
 	encoded, err := json.Marshal(metadata)
@@ -751,13 +1003,21 @@ func writeSnapshotMetadata(root *os.Root, fixture *snapshotSpec, snapRel string)
 }
 
 func writeSnapshotOverlay(root *os.Root, fixture *snapshotSpec, storeBase string) error {
-	if fixture.overlayBacking == "" {
-		return nil
+	overlayDir := filepath.Join(storeBase, "store", fixture.cluster, "overlay")
+	if fixture.overlayBacking != "" {
+		overlay := filepath.Join(overlayDir, "disk.qcow2")
+		if err := writeFixtureFile(root, overlay, qcowOverlay(fixture.overlayBacking)); err != nil {
+			return err
+		}
 	}
 
-	overlay := filepath.Join(storeBase, "store", fixture.cluster, "overlay", "disk.qcow2")
+	for _, item := range fixture.overlays {
+		if err := writeFixtureFile(root, filepath.Join(overlayDir, item.name), item.content); err != nil {
+			return err
+		}
+	}
 
-	return writeFixtureFile(root, overlay, qcowOverlay(fixture.overlayBacking))
+	return nil
 }
 
 func writeSnapshotCurrent(root *os.Root, fixture *snapshotSpec, storeBase string) error {
@@ -799,11 +1059,15 @@ func snapshotFixture(args []string) error {
 		build func() []*snapshotSpec
 	}
 
+	single := func(modify func(*snapshotSpec)) func() []*snapshotSpec {
+		return func() []*snapshotSpec {
+			return []*snapshotSpec{newNamedSnapshot(modify)}
+		}
+	}
+
 	variants := []variant{
 		{"valid", func() []*snapshotSpec {
-			return []*snapshotSpec{
-				newSnapshotSpec(snapshotFixtureIDOne, snapshotFixtureCluster, "complete", "complete", snapshotFixtureUnixOne),
-			}
+			return []*snapshotSpec{newNamedSnapshot(nil)}
 		}},
 		{"damaged", func() []*snapshotSpec {
 			fixture := newSnapshotSpec(
@@ -918,6 +1182,172 @@ func snapshotFixture(args []string) error {
 
 			return []*snapshotSpec{fixture}
 		}},
+		{"overlay-pin", single(func(fixture *snapshotSpec) {
+			fixture.overlays = append(fixture.overlays, snapshotOverlay{
+				name:    "disk.qcow2",
+				content: qcowOverlay("../snapshots/" + snapshotFixtureIDOne + "/vm-node.qcow2"),
+			})
+		})},
+		{"overlay-metadata-pin", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata["dependencies"] = []map[string]any{{
+					keyMachine: nodeLabel,
+					"overlay":  "overlay/disk.qcow2",
+					"snapshot": snapshotFixtureIDOne,
+				}}
+			}
+		})},
+		{"overlay-short-qcow", single(func(fixture *snapshotSpec) {
+			fixture.overlays = append(fixture.overlays, snapshotOverlay{
+				name: "disk.qcow2", content: []byte("QFI\xfb"),
+			})
+		})},
+		{"overlay-weird-name", single(func(fixture *snapshotSpec) {
+			fixture.overlays = append(fixture.overlays, snapshotOverlay{
+				name:    "we\"ird<&>\\name.qcow2",
+				content: qcowOverlay("../snapshots/" + snapshotFixtureIDOne + "/vm-node.qcow2"),
+			})
+		})},
+		{"orphan", single(func(fixture *snapshotSpec) {
+			fixture.extraFiles = append(fixture.extraFiles, snapshotExtraFile{
+				name: "orphan.bin", data: []byte("orphan"),
+			})
+		})},
+		{"empty-dir", func() []*snapshotSpec {
+			valid := newNamedSnapshot(nil)
+			empty := newSnapshotSpec(
+				snapshotFixtureIDTwo,
+				snapshotFixtureCluster,
+				"complete",
+				"complete",
+				snapshotFixtureUnixTwo,
+			)
+			empty.emptyDir = true
+			empty.currentTarget = "-"
+
+			return []*snapshotSpec{valid, empty}
+		}},
+		{"schema-v1", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) { metadata[keySchemaVersion] = 1 }
+		})},
+		{"schema-v3", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) { metadata[keySchemaVersion] = 3 }
+		})},
+		{"kind-cluster-empty", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) { metadata["kind_cluster"] = "" }
+		})},
+		{"files-empty", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata["files"] = []snapshotRecord{}
+			}
+		})},
+		{"files-dup", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) {
+				files := metadata["files"].([]snapshotRecord)
+				metadata["files"] = append(files, files[0])
+			}
+		})},
+		{"metadata-id-special", single(func(fixture *snapshotSpec) {
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata["id"] = "other\"<&>\\"
+			}
+		})},
+		{"pki-valid", single(func(fixture *snapshotSpec) {
+			content := []byte("pki-archive")
+			addSnapshotFile(fixture, kindPKIArchive, content)
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata[keyPaths].(map[string]string)["kind_pki"] = kindPKIArchive
+				metadata["kind_pki"] = map[string]any{
+					keyFile: kindPKIArchive, "node_ip": "10.0.0.2",
+					keyPaths: []string{"/etc/kubernetes/pki"}, keySize: len(content),
+					keySHA256: hexDigest(content), "compression": "zstd",
+				}
+			}
+		})},
+		{"pki-not-recorded", single(func(fixture *snapshotSpec) {
+			content := []byte("pki-archive")
+			addSnapshotFile(fixture, kindPKIArchive, content)
+			fixture.omitRecords[kindPKIArchive] = true
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata[keyPaths].(map[string]string)["kind_pki"] = kindPKIArchive
+				metadata["kind_pki"] = map[string]any{
+					keyFile: kindPKIArchive, "node_ip": "10.0.0.2",
+					keyPaths: []string{}, keySize: len(content), keySHA256: hexDigest(content),
+				}
+			}
+		})},
+		{"vmdisk-valid", single(func(fixture *snapshotSpec) {
+			content := []byte("disk-body")
+			addSnapshotFile(fixture, "vm-node.qcow2", content)
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata["vm_disks"] = []map[string]any{{
+					keyMachine: nodeLabel, "source": "base.qcow2", keyFile: "vm-node.qcow2",
+					"copy_mode": "reflink", keySize: len(content), keySHA256: hexDigest(content),
+				}}
+			}
+		})},
+		{"vmdisk-bad-name", single(func(fixture *snapshotSpec) {
+			content := []byte("disk-body")
+			addSnapshotFile(fixture, "vm-node.qcow2", content)
+			fixture.metadataMutator = func(metadata map[string]any) {
+				metadata["vm_disks"] = []map[string]any{{
+					keyMachine: nodeLabel, "source": "base.qcow2", keyFile: "other.qcow2",
+					"copy_mode": "reflink", keySize: len(content), keySHA256: hexDigest(content),
+				}}
+			}
+		})},
+		{"journal-phase-failed", single(func(fixture *snapshotSpec) {
+			fixture.files[snapshotJournalFile] = snapshotJournalBytesWith(
+				fixture.id,
+				fixture.cluster,
+				fixture.phase,
+				fixture.unix,
+				map[string]any{
+					"phase": "failed", "current": "kind_pki", keyLastCompleted: keyCAPIState,
+				},
+			)
+		})},
+		{"journal-complete-last-not", single(func(fixture *snapshotSpec) {
+			fixture.files[snapshotJournalFile] = snapshotJournalBytesWith(
+				fixture.id,
+				fixture.cluster,
+				fixture.phase,
+				fixture.unix,
+				map[string]any{keyLastCompleted: keyCAPIState},
+			)
+		})},
+		{"journal-schema-v2", single(func(fixture *snapshotSpec) {
+			fixture.files[snapshotJournalFile] = snapshotJournalBytesWith(
+				fixture.id,
+				fixture.cluster,
+				fixture.phase,
+				fixture.unix,
+				map[string]any{keySchemaVersion: 2},
+			)
+		})},
+		{"no-current", single(func(fixture *snapshotSpec) {
+			fixture.currentTarget = "-"
+		})},
+		{"multi-damage", func() []*snapshotSpec {
+			first := newSnapshotSpec(
+				snapshotFixtureIDOne,
+				snapshotFixtureCluster,
+				"complete",
+				"complete",
+				snapshotFixtureUnixOne,
+			)
+			first.currentTarget = "-"
+			first.diskOverride[etcdDbFile] = []byte("corrupt")
+			second := newSnapshotSpec(
+				snapshotFixtureIDTwo,
+				snapshotFixtureCluster,
+				"complete",
+				"complete",
+				snapshotFixtureUnixTwo,
+			)
+
+			return []*snapshotSpec{first, second}
+		}},
 	}
 	for _, item := range variants {
 		for _, fixture := range item.build() {
@@ -935,6 +1365,48 @@ func snapshotFixture(args []string) error {
 				"snapshot_dir: " + snapshotDir,
 			},
 		); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func validationFixture(args []string) error {
+	if len(args) != 2 {
+		return errors.New("validation-fixture requires source and destination")
+	}
+
+	names := []string{
+		"bad-network.yaml",
+		"cluster.yaml",
+		"dangling-template-ref.yaml",
+		"image-mismatch.yaml",
+		"missing-spec.yaml",
+		"replica-mismatch.yaml",
+		"version-drift.yaml",
+	}
+
+	// #nosec G703 -- The caller selects the isolated fixture directory.
+	if err := os.MkdirAll(args[1], 0o700); err != nil {
+		return err
+	}
+
+	root, err := os.OpenRoot(args[1])
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = root.Close() }()
+
+	for _, name := range names {
+		// #nosec G703 -- The caller supplies the fixed repository fixture directory.
+		data, err := os.ReadFile(filepath.Join(args[0], name))
+		if err != nil {
+			return err
+		}
+
+		if err := writeFixtureFile(root, name, data); err != nil {
 			return err
 		}
 	}
@@ -964,6 +1436,12 @@ func imageFixture(args []string) error {
 		{"images/present-imgs/ignored.txt", []byte("ignored")},
 		{"images/partial-imgs/firmware.fd", []byte("fw")},
 		{"images/nonregular-imgs/firmware.fd", []byte("fw")},
+		{"images/empty-imgs/firmware.fd", []byte("fw")},
+		{"images/ignored-imgs/note.txt", []byte("x")},
+		{"images/ignored-imgs/UP.QCOW2", []byte("upper")},
+		{"images/base-only-imgs/base.qcow2", []byte("abc")},
+		{"images/zero-imgs/base.qcow2", []byte{}},
+		{"images/zero-imgs/firmware.fd", []byte{}},
 	}
 	for _, file := range files {
 		if err := writeFixtureFile(root, file.rel, file.data); err != nil {
@@ -975,7 +1453,9 @@ func imageFixture(args []string) error {
 		return err
 	}
 
-	for _, variant := range []string{presentLabel, "partial", "missing", "nonregular"} {
+	for _, variant := range []string{
+		presentLabel, "partial", "missing", "nonregular", "empty", "ignored", "base-only", "zero",
+	} {
 		imageDir := filepath.Join(args[0], "images", variant+"-imgs")
 		baseImage := filepath.Join(imageDir, "base.qcow2")
 
@@ -999,25 +1479,20 @@ func main() {
 		os.Exit(2)
 	}
 
-	var err error
+	operations := map[string]func([]string) error{
+		"check":              check,
+		"image":              image,
+		"negative":           negative,
+		"fixture":            fixture,
+		"cache-fixture":      cacheFixture,
+		"snapshot-fixture":   snapshotFixture,
+		"image-fixture":      imageFixture,
+		"validation-fixture": validationFixture,
+	}
 
-	switch os.Args[1] {
-	case "check":
-		err = check(os.Args[2:])
-	case "image":
-		err = image(os.Args[2:])
-	case "negative":
-		err = negative(os.Args[2:])
-	case "fixture":
-		err = fixture(os.Args[2:])
-	case "cache-fixture":
-		err = cacheFixture(os.Args[2:])
-	case "snapshot-fixture":
-		err = snapshotFixture(os.Args[2:])
-	case "image-fixture":
-		err = imageFixture(os.Args[2:])
-	default:
-		err = errors.New("unknown operation")
+	err := errors.New("unknown operation")
+	if operation := operations[os.Args[1]]; operation != nil {
+		err = operation(os.Args[2:])
 	}
 
 	if err != nil {

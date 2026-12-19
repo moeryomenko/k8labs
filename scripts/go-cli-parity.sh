@@ -150,5 +150,67 @@ compare image list --output bogus
 compare image status --output bogus
 if "${go_cli}" --quiet --config "${work}/images/nonregular.yaml" image list >"${work}/nonregular.out" 2>"${work}/nonregular.err"; then printf 'FAIL: non-regular image accepted\n' >&2; failures=$((failures+1)); elif [[ -s "${work}/nonregular.out" ]] || ! grep -q 'not a regular file' "${work}/nonregular.err"; then printf 'FAIL: non-regular image rejection is unsafe\n' >&2; failures=$((failures+1)); else printf 'PASS: non-regular image rejected\n'; fi
 if ! "${go_cli}" --quiet --config "${work}/snapshots/dangling-current.yaml" snapshot list >"${work}/dangling.out" 2>"${work}/dangling.err" || ! grep -q 'dangling' "${work}/dangling.out" || [[ ! -L "${work}/snapshots/dangling-current/store/k8labs/current" ]]; then printf 'FAIL: dangling current link was not preserved\n' >&2; failures=$((failures+1)); else printf 'PASS: dangling current link preserved\n'; fi
-if [[ ${case_no} -ne 105 ]]; then printf 'FAIL: expected 105 golden checks, got %d\n' "${case_no}" >&2; failures=$((failures+1)); fi
+# Second expansion: additional frozen offline parity fixtures.
+compare --offline cluster list
+compare --dry-run validate
+compare --config k8labs.yaml --quiet cluster list
+compare --quiet validate --output table
+compare validate --output bogus
+compare validate manifests --output bogus
+compare --json snapshot list --output table
+compare --json validate --output table
+compare_failure --quiet --cluster missing agent health
+compare_failure --quiet --cluster missing network status
+for case_name in default-missing default-empty; do
+	compare_failure --quiet --config "${work}/negative/${case_name}.yaml" cluster list
+done
+for case_name in retention-zero replicas-zero cp-cpu-zero timeout-zero namespace-empty manifest-missing; do
+	compare_failure --quiet --config "${work}/negative/${case_name}.yaml" validate
+done
+for case_name in schema-v1 artifact-bad-sha artifact-http artifact-dup-path artifact-unsafe-path oci-bad-ref oci-bad-platform; do
+	compare_failure --quiet --config "${work}/negative/lock-${case_name}-config.yaml" validate
+done
+mkdir -p "${work}/lab/validation-fixtures"
+"${work}/cliparity" validation-fixture "${repo}/internal/validation/testdata/validation" "${work}/lab/validation-fixtures"
+for fixture in bad-network dangling-template-ref image-mismatch missing-spec replica-mismatch version-drift; do
+	compare --quiet validate manifests "${work}/lab/validation-fixtures/${fixture}.yaml"
+	compare --quiet validate manifests "${work}/lab/validation-fixtures/${fixture}.yaml" --output json
+done
+compare --quiet validate manifests "${work}/lab/validation-fixtures/cluster.yaml"
+compare --quiet validate manifests "${work}/lab/validation-fixtures/cluster.yaml" --output json
+compare --quiet validate --manifest "${work}/lab/validation-fixtures/missing-spec.yaml"
+compare --quiet validate --manifest "${work}/lab/validation-fixtures/cluster.yaml" --output json
+for variant in lock-missing checksums-bad artifacts-extra-field oci-metadata-wrong-ref complete-artifact-count layout-wrong-version index-missing index-two-manifests index-wrong-digest manifest-blob-missing manifest-blob-corrupt layer-missing layer-corrupt; do
+	compare --quiet --config "${work}/cache/${variant}.yaml" cache verify
+done
+compare --quiet --config "${work}/images/empty.yaml" image list
+compare --quiet --config "${work}/images/ignored.yaml" image list
+compare --quiet --config "${work}/images/base-only.yaml" image status
+compare --quiet --config "${work}/images/zero.yaml" image list
+compare --quiet --config "${work}/snapshots/overlay-pin.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/overlay-pin.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/overlay-metadata-pin.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/overlay-short-qcow.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/overlay-weird-name.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/orphan.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/orphan.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/empty-dir.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/empty-dir.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/schema-v1.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/schema-v3.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/kind-cluster-empty.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/files-empty.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/files-dup.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/metadata-id-special.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/pki-valid.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/pki-not-recorded.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/vmdisk-valid.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/vmdisk-bad-name.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/journal-phase-failed.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/journal-complete-last-not.yaml" snapshot list --output json
+compare --quiet --config "${work}/snapshots/journal-schema-v2.yaml" snapshot verify
+compare --quiet --config "${work}/snapshots/no-current.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/multi-damage.yaml" snapshot list
+compare --quiet --config "${work}/snapshots/multi.yaml" snapshot list --output json
+if [[ ${case_no} -ne 188 ]]; then printf 'FAIL: expected 188 golden checks, got %d\n' "${case_no}" >&2; failures=$((failures+1)); fi
 if (( failures )); then printf '%d parity case(s) failed\n' "${failures}" >&2; exit 1; fi

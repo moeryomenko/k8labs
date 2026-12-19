@@ -8,6 +8,7 @@ const (
 )
 
 const (
+	fixtureCaseCount       = 188
 	snapshotFixtureCluster = "k8labs"
 	snapshotFixtureIDOne   = "2100-01-01T00-00-00Z"
 	snapshotFixtureIDTwo   = "2100-01-02T00-00-00Z"
@@ -19,6 +20,20 @@ const (
 	commandStatus          = "status"
 	variantMissingMetadata = "missing-metadata"
 	presentLabel           = "present"
+)
+
+const (
+	keyCluster       = "cluster"
+	keyCompleted     = "completed"
+	keyCAPIState     = "capi_state"
+	keyFile          = "file"
+	keyLastCompleted = "last_completed"
+	keyMachine       = "machine"
+	keyPaths         = "paths"
+	keySchemaVersion = "schema_version"
+	keySHA256        = "sha256"
+	keySize          = "size"
+	kindPKIArchive   = "kind-pki.tar.zst"
 )
 
 const cacheLockTemplate = `schema_version: 2

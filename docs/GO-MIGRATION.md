@@ -144,13 +144,15 @@ references, topology, configuration, selected templates and addon selectors.
 Unknown kinds are rejected. The checks and negative reports are not fully
 equivalent to the historical implementation and are not qualified for production decisions.
 
-Run `scripts/go-cli-parity.sh /absolute/path/to/k8labs` to compare 105
+Run `scripts/go-cli-parity.sh /absolute/path/to/k8labs` to compare 188
 frozen historical fixtures, verify three corrected image JSON results and
 reject an invalid snapshot ID. The fixtures cover populated and tampered
-caches, valid and damaged snapshot stores, image presence, and negative
-configuration and selection cases. It uses a temporary HOME and working directory,
-normalizes timestamps and durations, and checks stdout, stderr and status.
-The historical comparisons cover selected empty-store and invalid-input cases;
+caches, OCI layouts and blob corruption, lock validation, valid and damaged
+snapshot stores with overlay pins and metadata/journal variants, image
+presence, legacy validation manifests, and negative configuration and
+selection cases. It uses a temporary HOME and working directory, normalizes
+timestamps and durations, and checks stdout, stderr and status. The
+historical comparisons cover selected empty-store and invalid-input cases;
 they do not qualify live commands or the complete compatibility surface.
 Snapshot prune dry runs report that inventory was not inspected;
 they do not claim deletion candidates without a fenced, complete inventory.
