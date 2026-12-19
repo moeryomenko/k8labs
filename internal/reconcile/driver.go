@@ -90,24 +90,9 @@ func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
 		return err
 	}
 	selected := ""
-	ids := map[string]bool{}
-	retrySafe := map[string]bool{}
-	graph := r.Sequence[*LabOperation]{}
-	for _, a := range d.Actions {
-		if a.Measurement || a.ID == "" || a.Run == nil || ids[a.ID] {
-			return fmt.Errorf("invalid or duplicate action %q", a.ID)
-		}
-		ids[a.ID] = true
-		retrySafe[a.ID] = a.RetrySafe
-		action := a
-		graph = append(
-			graph,
-			&r.IfThen[*LabOperation]{
-				Name: "select-" + action.ID,
-				If:   func(_ context.Context, op *LabOperation) bool { return selected == action.ID },
-				Then: &r.SyncReconciler[*LabOperation]{Name: action.ID, SyncWithResult: action.Run},
-			},
-		)
+	graph, ids, retrySafe, err := buildActionGraph(d.Actions, &selected)
+	if err != nil {
+		return err
 	}
 	if err := graph.Validate(validation.WithRecursive(ctx)); err != nil {
 		return fmt.Errorf("validate graph: %w", err)
@@ -120,73 +105,152 @@ func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
 		return errors.New("lease has no release function")
 	}
 	defer release()
-	var previous *Observation
-	retries := 0
-	wait := d.Wait
-	if wait == nil {
-		wait = waitTimer
+	state := &runState{
+		driver:    d,
+		goal:      goal,
+		digest:    digest,
+		selected:  &selected,
+		ids:       ids,
+		retrySafe: retrySafe,
+		wait:      d.Wait,
 	}
-	retry := func(err error) error {
-		if d.Retry == nil || !d.Retry(err) || retries >= d.MaxRetries || d.RetryDelay <= 0 {
-			return err
+	if state.wait == nil {
+		state.wait = waitTimer
+	}
+	return state.run(ctx, graph)
+}
+
+func buildActionGraph(
+	actions []Action,
+	selected *string,
+) (graph r.Sequence[*LabOperation], ids, retrySafe map[string]bool, err error) {
+	ids = map[string]bool{}
+	retrySafe = map[string]bool{}
+	graph = r.Sequence[*LabOperation]{}
+	for _, a := range actions {
+		if a.Measurement || a.ID == "" || a.Run == nil || ids[a.ID] {
+			return nil, nil, nil, fmt.Errorf("invalid or duplicate action %q", a.ID)
 		}
-		retries++
-		return wait(ctx, d.RetryDelay)
+		ids[a.ID] = true
+		retrySafe[a.ID] = a.RetrySafe
+		action := a
+		graph = append(
+			graph,
+			&r.IfThen[*LabOperation]{
+				Name: "select-" + action.ID,
+				If:   func(_ context.Context, op *LabOperation) bool { return *selected == action.ID },
+				Then: &r.SyncReconciler[*LabOperation]{Name: action.ID, SyncWithResult: action.Run},
+			},
+		)
 	}
+	return graph, ids, retrySafe, nil
+}
+
+type runState struct {
+	driver    Driver
+	goal      Goal
+	digest    string
+	selected  *string
+	ids       map[string]bool
+	retrySafe map[string]bool
+	wait      func(context.Context, time.Duration) error
+	retries   int
+	previous  *Observation
+}
+
+func (s *runState) run(ctx context.Context, graph r.Sequence[*LabOperation]) error {
 	for {
-		if err := ctx.Err(); err != nil {
+		stop, err := s.step(ctx, graph)
+		if err != nil {
 			return err
 		}
-		obs, err := d.Observe(ctx, goal)
-		if err != nil {
-			if e := retry(err); e != nil {
-				return e
-			}
-			previous = nil
-			continue
-		}
-		if obs.Done {
+		if stop {
 			return nil
 		}
-		if !ids[obs.Selected] {
-			return fmt.Errorf("unknown selected action %q", obs.Selected)
-		}
-		if previous != nil && reflect.DeepEqual(*previous, obs) {
-			return errors.New("reconciliation stalled without progress or wait")
-		}
-		facts := make(map[string]string, len(obs.Facts))
-		maps.Copy(facts, obs.Facts)
-		selected = obs.Selected
-		op := &LabOperation{Goal: goal, PlanDigest: digest, Facts: facts, Selected: obs.Selected}
-		result, err := graph.Reconcile(r.WithStash(ctx), op)
-		if err != nil {
-			if !retrySafe[selected] {
-				return err
-			}
-			if e := retry(err); e != nil {
-				return e
-			}
-			previous = nil
-			continue
-		}
-		retries = 0
-		if result.RequeueAfter < 0 {
-			return errors.New("negative requeue delay")
-		}
-		if result.RequeueAfter > 0 {
-			if err := wait(ctx, result.RequeueAfter); err != nil {
-				return err
-			}
-			previous = nil
-		} else {
-			copyObs := obs
-			if obs.Facts != nil {
-				copyObs.Facts = make(map[string]string, len(obs.Facts))
-				maps.Copy(copyObs.Facts, obs.Facts)
-			}
-			previous = &copyObs
-		}
 	}
+}
+
+func (s *runState) step(ctx context.Context, graph r.Sequence[*LabOperation]) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	obs, observed, err := s.observe(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !observed {
+		return false, nil
+	}
+	if obs.Done {
+		return true, nil
+	}
+	if !s.ids[obs.Selected] {
+		return false, fmt.Errorf("unknown selected action %q", obs.Selected)
+	}
+	if s.previous != nil && reflect.DeepEqual(*s.previous, obs) {
+		return false, errors.New("reconciliation stalled without progress or wait")
+	}
+	return false, s.act(ctx, graph, obs)
+}
+
+func (s *runState) observe(ctx context.Context) (Observation, bool, error) {
+	obs, err := s.driver.Observe(ctx, s.goal)
+	if err != nil {
+		if e := s.retry(ctx, err); e != nil {
+			return Observation{}, false, e
+		}
+		s.previous = nil
+		return Observation{}, false, nil
+	}
+	return obs, true, nil
+}
+
+func (s *runState) retry(ctx context.Context, err error) error {
+	if s.driver.Retry == nil || !s.driver.Retry(err) || s.retries >= s.driver.MaxRetries || s.driver.RetryDelay <= 0 {
+		return err
+	}
+	s.retries++
+	return s.wait(ctx, s.driver.RetryDelay)
+}
+
+func (s *runState) act(ctx context.Context, graph r.Sequence[*LabOperation], obs Observation) error {
+	facts := make(map[string]string, len(obs.Facts))
+	maps.Copy(facts, obs.Facts)
+	*s.selected = obs.Selected
+	op := &LabOperation{Goal: s.goal, PlanDigest: s.digest, Facts: facts, Selected: obs.Selected}
+	result, err := graph.Reconcile(r.WithStash(ctx), op)
+	if err != nil {
+		if !s.retrySafe[*s.selected] {
+			return err
+		}
+		if e := s.retry(ctx, err); e != nil {
+			return e
+		}
+		s.previous = nil
+		return nil
+	}
+	s.retries = 0
+	return s.handleResult(ctx, obs, result)
+}
+
+func (s *runState) handleResult(ctx context.Context, obs Observation, result Result) error {
+	if result.RequeueAfter < 0 {
+		return errors.New("negative requeue delay")
+	}
+	if result.RequeueAfter > 0 {
+		if err := s.wait(ctx, result.RequeueAfter); err != nil {
+			return err
+		}
+		s.previous = nil
+		return nil
+	}
+	copyObs := obs
+	if obs.Facts != nil {
+		copyObs.Facts = make(map[string]string, len(obs.Facts))
+		maps.Copy(copyObs.Facts, obs.Facts)
+	}
+	s.previous = &copyObs
+	return nil
 }
 
 func validateReconcileRun(d *Driver, ctx context.Context, goal Goal, digest string) error {
