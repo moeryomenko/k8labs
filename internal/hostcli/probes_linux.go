@@ -262,56 +262,99 @@ func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, er
 	if sysroot == "" {
 		sysroot = "/sys/class/net"
 	}
-	bridgePath := filepath.Join(sysroot, n.BridgeName)
+	r.Present, r.Attached, err = inspectNetworkBridge(sysroot, n.BridgeName, r.Attached)
+	if err != nil {
+		return r, err
+	}
+	if !r.Present {
+		r.Attached, err = s.attachFromIP(ctx, n.BridgeName, r.Attached)
+		if err != nil {
+			return r, err
+		}
+	}
+	finalizeAttachedInterfaces(&r)
+	r.NAT = s.natLoaded(ctx, n.NATTable)
+	return finishNetworkReport(&s, ctx, r, &c)
+}
+
+func inspectNetworkBridge(
+	sysroot, bridgeName string,
+	attached []string,
+) (present bool, members []string, resultErr error) {
+	bridgePath := filepath.Join(sysroot, bridgeName)
 	if st, e := os.Stat(bridgePath); e == nil {
-		r.Present = st.IsDir()
+		present = st.IsDir()
 	} else if !errors.Is(e, os.ErrNotExist) {
-		return r, e
+		return present, attached, e
 	}
 	entries, e := os.ReadDir(filepath.Join(bridgePath, "brif"))
 	if e == nil {
 		for _, entry := range entries {
-			r.Attached = append(r.Attached, entry.Name())
+			attached = append(attached, entry.Name())
 		}
 	} else if !errors.Is(e, os.ErrNotExist) {
-		return r, e
+		return present, attached, e
 	}
-	if !r.Present {
-		ip, e := s.executable("ip")
-		if e != nil {
-			return r, e
+	return present, attached, nil
+}
+
+func (s systemProbes) attachFromIP(ctx context.Context, bridgeName string, attached []string) ([]string, error) {
+	ip, err := s.executable("ip")
+	if err != nil {
+		return attached, err
+	}
+	result, err := s.run(ctx, ip, "link", "show", "master", bridgeName)
+	if err != nil {
+		msg := string(result.Stderr)
+		if !strings.Contains(msg, "Device does not exist") && !strings.Contains(msg, "Cannot find device") {
+			return attached, err
 		}
-		result, e := s.run(ctx, ip, "link", "show", "master", n.BridgeName)
-		if e != nil {
-			msg := string(result.Stderr)
-			if !strings.Contains(msg, "Device does not exist") && !strings.Contains(msg, "Cannot find device") {
-				return r, e
-			}
-		} else {
-			for line := range strings.SplitSeq(string(result.Stdout), "\n") {
-				_, rest, ok := strings.Cut(strings.TrimSpace(line), ": ")
-				if !ok {
-					continue
-				}
-				member, _, _ := strings.Cut(strings.SplitN(rest, "@", 2)[0], ":")
-				if member != "" && !strings.HasPrefix(member, "master ") {
-					r.Attached = append(r.Attached, strings.TrimSpace(member))
-				}
-			}
+		return attached, nil
+	}
+	return appendIPMembers(attached, string(result.Stdout)), nil
+}
+
+func appendIPMembers(attached []string, stdout string) []string {
+	for line := range strings.SplitSeq(stdout, "\n") {
+		_, rest, ok := strings.Cut(strings.TrimSpace(line), ": ")
+		if !ok {
+			continue
+		}
+		member, _, _ := strings.Cut(strings.SplitN(rest, "@", 2)[0], ":")
+		if member != "" && !strings.HasPrefix(member, "master ") {
+			attached = append(attached, strings.TrimSpace(member))
 		}
 	}
+	return attached
+}
+
+func finalizeAttachedInterfaces(r *NetworkReport) {
 	sort.Strings(r.Attached)
 	r.Present = r.Present || len(r.Attached) > 0
-	if n.NATTable != "" {
-		if nft, e := s.executable("nft"); e == nil {
-			_, e = s.run(ctx, nft, "list", "table", "inet", n.NATTable)
-			r.NAT = e == nil
-		}
+}
+
+func (s systemProbes) natLoaded(ctx context.Context, table string) bool {
+	if table == "" {
+		return false
 	}
+	nft, err := s.executable("nft")
+	if err != nil {
+		return false
+	}
+	_, err = s.run(ctx, nft, "list", "table", "inet", table)
+	return err == nil
+}
+
+func finishNetworkReport(
+	s *systemProbes,
+	ctx context.Context,
+	r NetworkReport,
+	c *config.Config,
+) (NetworkReport, error) {
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
-	return inspectNetworkServices(&s, ctx, r, &c)
+	return inspectNetworkServices(s, ctx, r, c)
 }
 
 func inspectNetworkServices(

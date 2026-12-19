@@ -151,102 +151,137 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	agent := &cobra.Command{Use: commandAgent, Short: "Inspect HostAgent"}
 	network := &cobra.Command{Use: networkCommand, Short: "Inspect the host network"}
 	var agentOutput, networkOutput string
-	status := &cobra.Command{Use: commandStatus, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if agentOutput != "" && agentOutput != "table" && agentOutput != jsonFormat {
-			return errors.New("invalid output format")
-		}
-		if flagBool(c, "dry-run") {
-			return preview(c)
-		}
-		r, err := p.Agent(c.Context(), options(c))
-		if err != nil {
-			return err
-		}
-		if agentOutput == jsonFormat || flagBool(c, jsonFormat) {
-			return writeJSON(c.OutOrStdout(), r)
-		}
-		return renderAgent(c.OutOrStdout(), r)
-	}}
-	status.Flags().StringVar(&agentOutput, "output", "", "output format: table or json")
-	agent.AddCommand(status)
+	agent.AddCommand(newAgentStatusCommand(p, &agentOutput))
 	var timeout uint64
 	var rpc bool
-	health := &cobra.Command{Use: healthCommand, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if timeout > uint64(math.MaxInt64/int64(time.Second)) {
-			return errors.New("timeout too large")
-		}
-		if flagBool(c, "dry-run") {
-			if rpc {
-				_, err := fmt.Fprintln(c.OutOrStdout(), "dry-run: agent health --rpc (no observations)")
-				return err
-			}
-			return preview(c)
-		}
-		ctx := c.Context()
-		cancel := func() {}
-		if timeout > 0 {
-			ctx, cancel = context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-		}
-		defer cancel()
-		if rpc {
-			if flagBool(c, "offline") {
-				return errors.New("agent health --rpc is unavailable in offline mode")
-			}
-			probe, ok := p.(interface {
-				AgentRPC(context.Context, Options) (string, error)
-			})
-			if !ok {
-				return errors.New("HostAgent RPC probe unavailable")
-			}
-			result, err := probe.AgentRPC(ctx, options(c))
-			if err != nil {
-				return err
-			}
-			_, err = fmt.Fprint(c.OutOrStdout(), result)
-			return err
-		}
-		r, err := p.Agent(ctx, options(c))
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(c.OutOrStdout(), "HostAgent health: local checks only"); err != nil {
-			return err
-		}
-		if err := renderAgent(c.OutOrStdout(), r); err != nil {
-			return err
-		}
-		if !r.Healthy {
-			return fmt.Errorf("agent error: %s", strings.Join(r.Problems, "; "))
-		}
-		return nil
-	}}
-	health.Flags().Uint64Var(&timeout, "timeout", 0, "seconds to wait")
-	health.Flags().BoolVar(&rpc, "rpc", false, "query authenticated HostAgent health")
-	agent.AddCommand(health)
-
+	agent.AddCommand(newHealthCommand(p, &timeout, &rpc))
 	registerAgentLogs(p, agent)
 	registerAgentPlan(agent)
 	registerBootstrapPlan(root)
-	netStatus := &cobra.Command{Use: commandStatus, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if networkOutput != "" && networkOutput != "table" && networkOutput != jsonFormat {
-			return errors.New("invalid output format")
-		}
-		if flagBool(c, "dry-run") {
-			return preview(c)
-		}
-		r, err := p.Network(c.Context(), options(c))
-		if err != nil {
-			return err
-		}
-		if networkOutput == jsonFormat || flagBool(c, jsonFormat) {
-			return writeJSON(c.OutOrStdout(), r)
-		}
-		return renderNetwork(c.OutOrStdout(), r)
-	}}
-	netStatus.Flags().StringVar(&networkOutput, "output", "", "output format: table or json")
-	network.AddCommand(netStatus)
+	network.AddCommand(newNetworkStatusCommand(p, &networkOutput))
 	registerOperationalCommands(timing, agent, network)
 	root.AddCommand(agent, network)
+}
+
+func newAgentStatusCommand(p Probes, output *string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:  commandStatus,
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			if *output != "" && *output != "table" && *output != jsonFormat {
+				return errors.New("invalid output format")
+			}
+			if flagBool(c, "dry-run") {
+				return preview(c)
+			}
+			r, err := p.Agent(c.Context(), options(c))
+			if err != nil {
+				return err
+			}
+			if *output == jsonFormat || flagBool(c, jsonFormat) {
+				return writeJSON(c.OutOrStdout(), r)
+			}
+			return renderAgent(c.OutOrStdout(), r)
+		},
+	}
+	cmd.Flags().StringVar(output, "output", "", "output format: table or json")
+	return cmd
+}
+
+func newHealthCommand(p Probes, timeout *uint64, rpc *bool) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:  healthCommand,
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return runHealthCommand(c, p, *timeout, *rpc)
+		},
+	}
+	cmd.Flags().Uint64Var(timeout, "timeout", 0, "seconds to wait")
+	cmd.Flags().BoolVar(rpc, "rpc", false, "query authenticated HostAgent health")
+	return cmd
+}
+
+func runHealthCommand(c *cobra.Command, p Probes, timeout uint64, rpc bool) error {
+	if timeout > uint64(math.MaxInt64/int64(time.Second)) {
+		return errors.New("timeout too large")
+	}
+	if flagBool(c, "dry-run") {
+		if rpc {
+			_, err := fmt.Fprintln(c.OutOrStdout(), "dry-run: agent health --rpc (no observations)")
+			return err
+		}
+		return preview(c)
+	}
+	ctx := c.Context()
+	cancel := func() {}
+	if timeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	}
+	defer cancel()
+	if rpc {
+		return runHealthRPC(ctx, c, p)
+	}
+	return renderAgentHealth(ctx, c, p)
+}
+
+func runHealthRPC(ctx context.Context, c *cobra.Command, p Probes) error {
+	if flagBool(c, "offline") {
+		return errors.New("agent health --rpc is unavailable in offline mode")
+	}
+	probe, ok := p.(interface {
+		AgentRPC(context.Context, Options) (string, error)
+	})
+	if !ok {
+		return errors.New("HostAgent RPC probe unavailable")
+	}
+	result, err := probe.AgentRPC(ctx, options(c))
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(c.OutOrStdout(), result)
+	return err
+}
+
+func renderAgentHealth(ctx context.Context, c *cobra.Command, p Probes) error {
+	r, err := p.Agent(ctx, options(c))
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(c.OutOrStdout(), "HostAgent health: local checks only"); err != nil {
+		return err
+	}
+	if err := renderAgent(c.OutOrStdout(), r); err != nil {
+		return err
+	}
+	if !r.Healthy {
+		return fmt.Errorf("agent error: %s", strings.Join(r.Problems, "; "))
+	}
+	return nil
+}
+
+func newNetworkStatusCommand(p Probes, output *string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:  commandStatus,
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			if *output != "" && *output != "table" && *output != jsonFormat {
+				return errors.New("invalid output format")
+			}
+			if flagBool(c, "dry-run") {
+				return preview(c)
+			}
+			r, err := p.Network(c.Context(), options(c))
+			if err != nil {
+				return err
+			}
+			if *output == jsonFormat || flagBool(c, jsonFormat) {
+				return writeJSON(c.OutOrStdout(), r)
+			}
+			return renderNetwork(c.OutOrStdout(), r)
+		},
+	}
+	cmd.Flags().StringVar(output, "output", "", "output format: table or json")
+	return cmd
 }
 
 func registerAgentLogs(p Probes, agent *cobra.Command) {
