@@ -68,7 +68,10 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 					Offline                      bool
 					Facts                        any
 				}
-				if err = json.Unmarshal(out.Bytes(), &v); err != nil || v.Cluster != labName || v.Observation != "skipped" || v.Reason != "dry-run" || v.Facts != nil || v.Offline != strings.Contains(tc.name, "offline") {
+				if err = json.Unmarshal(out.Bytes(), &v); err != nil || v.Cluster != labName || v.Observation != "skipped" ||
+					v.Reason != "dry-run" ||
+					v.Facts != nil ||
+					v.Offline != strings.Contains(tc.name, "offline") {
 					t.Fatalf("JSON=%q parsed=%+v err=%v", out.String(), v, err)
 				}
 			}
@@ -90,7 +93,19 @@ func TestOfflineDryStatusRejectsInvalidOutput(t *testing.T) {
 		root.SetOut(&out)
 		root.SetErr(&out)
 		Register(root)
-		root.SetArgs([]string{quietFlag, offlineFlag, dryRunFlag, configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandStatus, outputFlagName, format})
+		root.SetArgs(
+			[]string{
+				quietFlag,
+				offlineFlag,
+				dryRunFlag,
+				configFlag,
+				filepath.Join(rootPath, "k8labs.yaml"),
+				commandCluster,
+				commandStatus,
+				outputFlagName,
+				format,
+			},
+		)
 		if err := root.Execute(); err == nil || out.Len() != 0 {
 			t.Fatalf("format=%q err=%v output=%q", format, err, out.String())
 		}

@@ -105,7 +105,16 @@ func report(dir string, out io.Writer) error {
 					return fmt.Errorf("invalid stress-ng statistic: %w", err)
 				}
 			}
-			fmt.Fprintf(&b, "  Bogo ops: %.0f\n  Real time: %gs\n  User time: %gs\n  System time: %gs\n  Ops/s (real): %.2f\n  Ops/s (cpu): %.2f\n", vals[0], vals[1], vals[2], vals[3], vals[4], vals[5])
+			fmt.Fprintf(
+				&b,
+				"  Bogo ops: %.0f\n  Real time: %gs\n  User time: %gs\n  System time: %gs\n  Ops/s (real): %.2f\n  Ops/s (cpu): %.2f\n",
+				vals[0],
+				vals[1],
+				vals[2],
+				vals[3],
+				vals[4],
+				vals[5],
+			)
 		}
 		if (len(r.Baseline) == 0) != (len(r.Final) == 0) {
 			return errors.New("one-sided node CPU counters")
@@ -154,6 +163,7 @@ func report(dir string, out io.Writer) error {
 	_, err = io.WriteString(out, b.String())
 	return err
 }
+
 func run(args []string, out io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
@@ -178,6 +188,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return report(*dir, out)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase2-report:", err)

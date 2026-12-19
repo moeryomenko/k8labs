@@ -70,7 +70,8 @@ func NewSession(cfg Settings) (*Session, error) {
 	if invalidSessionConfig(cfg) || cfg.Image != PauseImage {
 		return nil, errors.New("incomplete explicit qualification identity")
 	}
-	if len(validation.IsDNS1123Label(cfg.Namespace)) > 0 || len(validation.IsValidLabelValue(cfg.RunID)) > 0 || len(validation.IsValidLabelValue(cfg.OwnerID)) > 0 {
+	if len(validation.IsDNS1123Label(cfg.Namespace)) > 0 || len(validation.IsValidLabelValue(cfg.RunID)) > 0 ||
+		len(validation.IsValidLabelValue(cfg.OwnerID)) > 0 {
 		return nil, errors.New("invalid namespace or ownership labels")
 	}
 	for _, p := range []string{cfg.Kubeconfig, cfg.SchedulerBinary, cfg.ArtifactDir, cfg.LeaseDir} {
@@ -78,11 +79,21 @@ func NewSession(cfg Settings) (*Session, error) {
 			return nil, errors.New("qualification paths must be absolute and clean")
 		}
 	}
-	return &Session{cfg: cfg, scheduler: &scheduler{binary: cfg.SchedulerBinary, kubeconfig: cfg.Kubeconfig, directory: cfg.ArtifactDir}}, nil
+	return &Session{
+		cfg:       cfg,
+		scheduler: &scheduler{binary: cfg.SchedulerBinary, kubeconfig: cfg.Kubeconfig, directory: cfg.ArtifactDir},
+	}, nil
 }
 
 func invalidSessionConfig(cfg Settings) bool {
-	return cfg.Client == nil || cfg.Workload.Reader == nil || cfg.Workload.Identity.SystemNamespaceUID == "" || len(cfg.Workers) != 3 || cfg.ControlPlane.Name == "" || cfg.ControlPlane.UID == "" || cfg.Namespace == "" || cfg.NamespaceUID == "" || cfg.RunID == "" || cfg.OwnerID == ""
+	return cfg.Client == nil || cfg.Workload.Reader == nil || cfg.Workload.Identity.SystemNamespaceUID == "" ||
+		len(cfg.Workers) != 3 ||
+		cfg.ControlPlane.Name == "" ||
+		cfg.ControlPlane.UID == "" ||
+		cfg.Namespace == "" ||
+		cfg.NamespaceUID == "" ||
+		cfg.RunID == "" ||
+		cfg.OwnerID == ""
 }
 
 // Close stops the owned external scheduler before releasing the run lease.
@@ -107,7 +118,9 @@ type schedulerBaseline struct {
 }
 
 func (s *Session) defaultScheduler(ctx context.Context) (schedulerBaseline, error) {
-	pods, err := s.cfg.Client.CoreV1().Pods("kube-system").List(ctx, metav1.ListOptions{LabelSelector: "component=kube-scheduler"})
+	pods, err := s.cfg.Client.CoreV1().
+		Pods("kube-system").
+		List(ctx, metav1.ListOptions{LabelSelector: "component=kube-scheduler"})
 	if err != nil {
 		return schedulerBaseline{}, err
 	}
@@ -164,7 +177,11 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	}
 	validatedArtifacts = true
 	stage = "lease"
-	release, err := ownership.Acquire(ctx, s.cfg.LeaseDir, []ownership.Scope{{Level: ownership.Cluster, Name: string(s.cfg.Workload.Identity.SystemNamespaceUID)}})
+	release, err := ownership.Acquire(
+		ctx,
+		s.cfg.LeaseDir,
+		[]ownership.Scope{{Level: ownership.Cluster, Name: string(s.cfg.Workload.Identity.SystemNamespaceUID)}},
+	)
 	if err != nil {
 		return summary, err
 	}
@@ -189,7 +206,20 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		boot[ref.Name] = node.Status.NodeInfo.BootID
 	}
 	sort.Strings(names)
-	base := podRun{Pods: s.cfg.Client.CoreV1().Pods(s.cfg.Namespace), Namespaces: s.cfg.Client.CoreV1().Namespaces(), Nodes: s.cfg.Client.CoreV1().Nodes(), Namespace: s.cfg.Namespace, NamespaceUID: s.cfg.NamespaceUID, RunID: s.cfg.RunID, OwnerID: s.cfg.OwnerID, Workers: names, ExpectedNodes: expected, WorkerBootIDs: boot, ControlPlane: s.cfg.ControlPlane.Name, Image: s.cfg.Image}
+	base := podRun{
+		Pods:          s.cfg.Client.CoreV1().Pods(s.cfg.Namespace),
+		Namespaces:    s.cfg.Client.CoreV1().Namespaces(),
+		Nodes:         s.cfg.Client.CoreV1().Nodes(),
+		Namespace:     s.cfg.Namespace,
+		NamespaceUID:  s.cfg.NamespaceUID,
+		RunID:         s.cfg.RunID,
+		OwnerID:       s.cfg.OwnerID,
+		Workers:       names,
+		ExpectedNodes: expected,
+		WorkerBootIDs: boot,
+		ControlPlane:  s.cfg.ControlPlane.Name,
+		Image:         s.cfg.Image,
+	}
 	stage = fieldNamespace
 	if err := base.verifyNamespace(ctx); err != nil {
 		return summary, err
@@ -213,7 +243,24 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 		return summary, err
 	}
 	stage = "binding"
-	binding := map[string]any{"format": "k8labs.single-placement-binding/v1", "protocol": "k8labs.disposable-kind-dynamic-cpu/v1", "cluster_uid": s.cfg.Workload.Identity.SystemNamespaceUID, fieldNamespace: s.cfg.Namespace, "namespace_uid": s.cfg.NamespaceUID, "run_id": s.cfg.RunID, "owner_id": s.cfg.OwnerID, "control_plane": s.cfg.ControlPlane, "workers": s.cfg.Workers, "worker_boot_ids": boot, capacityLabel: slots, "cpu_millicores": cpu, "memory_bytes": MemoryBytes, "pause_image": s.cfg.Image, "scheduler_sha256": SchedulerDigest, "default_scheduler": initial}
+	binding := map[string]any{
+		"format":            "k8labs.single-placement-binding/v1",
+		"protocol":          "k8labs.disposable-kind-dynamic-cpu/v1",
+		"cluster_uid":       s.cfg.Workload.Identity.SystemNamespaceUID,
+		fieldNamespace:      s.cfg.Namespace,
+		"namespace_uid":     s.cfg.NamespaceUID,
+		"run_id":            s.cfg.RunID,
+		"owner_id":          s.cfg.OwnerID,
+		"control_plane":     s.cfg.ControlPlane,
+		"workers":           s.cfg.Workers,
+		"worker_boot_ids":   boot,
+		capacityLabel:       slots,
+		"cpu_millicores":    cpu,
+		"memory_bytes":      MemoryBytes,
+		"pause_image":       s.cfg.Image,
+		"scheduler_sha256":  SchedulerDigest,
+		"default_scheduler": initial,
+	}
 	bindingBytes, err := json.Marshal(binding)
 	if err != nil {
 		return summary, err
@@ -292,7 +339,22 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	if err = os.Remove(dirtyMarker); err != nil {
 		return summary, fmt.Errorf("clear verified active marker: %w", err)
 	}
-	summary = Summary{Format: "k8labs.single-placement-qualification/v1", Protocol: "k8labs.disposable-kind-dynamic-cpu/v1", BindingSHA256: bindingHash, ClusterUID: s.cfg.Workload.Identity.SystemNamespaceUID, NamespaceUID: s.cfg.NamespaceUID, CPUMillicores: cpu, MemoryBytes: MemoryBytes, Profiles: []string{leastLabel, valueMost}, Bound: 12, Rejected: 3, Ready: 12, CleanupVerified: true, DefaultSchedulerUnchanged: true, ExternalSchedulerStopped: true}
+	summary = Summary{
+		Format:                    "k8labs.single-placement-qualification/v1",
+		Protocol:                  "k8labs.disposable-kind-dynamic-cpu/v1",
+		BindingSHA256:             bindingHash,
+		ClusterUID:                s.cfg.Workload.Identity.SystemNamespaceUID,
+		NamespaceUID:              s.cfg.NamespaceUID,
+		CPUMillicores:             cpu,
+		MemoryBytes:               MemoryBytes,
+		Profiles:                  []string{leastLabel, valueMost},
+		Bound:                     12,
+		Rejected:                  3,
+		Ready:                     12,
+		CleanupVerified:           true,
+		DefaultSchedulerUnchanged: true,
+		ExternalSchedulerStopped:  true,
+	}
 	raw, err := json.Marshal(summary)
 	if err != nil {
 		return summary, err

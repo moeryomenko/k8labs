@@ -53,13 +53,15 @@ func digest(s string) bool {
 	_, err := hex.DecodeString(s)
 	return err == nil
 }
+
 func validIdentity(i identity) bool {
 	switch i.Scheduler {
 	case "scx_mavd", "scx_mlfq", "scx_nitosis":
 	default:
 		return false
 	}
-	return digest(i.BinarySHA256) && digest(i.BTFSHA256) && bootRE.MatchString(i.BootID) && i.KernelRelease != "" && !strings.ContainsAny(i.KernelRelease, " \t\r\n/")
+	return digest(i.BinarySHA256) && digest(i.BTFSHA256) && bootRE.MatchString(i.BootID) && i.KernelRelease != "" &&
+		!strings.ContainsAny(i.KernelRelease, " \t\r\n/")
 }
 
 func rejectDuplicateKeys(data []byte) error {
@@ -106,6 +108,7 @@ func walkJSONValue(d *json.Decoder) error {
 		return fmt.Errorf("unexpected JSON delimiter")
 	}
 }
+
 func evaluate(data []byte, want identity) (result, error) {
 	r := result{Checks: map[string]string{}, Scope: "offline-unverified", Eligible: false}
 	for _, name := range runtimeChecks() {
@@ -192,6 +195,7 @@ func verifyFiles(data []byte, dir string, r *result) error {
 	}
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-runtime-gate", flag.ContinueOnError)
 	path := f.String("observations", "", "versioned observations JSON")
@@ -231,6 +235,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return nil
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

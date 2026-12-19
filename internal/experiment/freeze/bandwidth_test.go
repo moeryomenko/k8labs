@@ -5,7 +5,24 @@ import "testing"
 func TestS02BandwidthRequiresProbeFlagAndReadback(t *testing.T) {
 	yes, no := true, false
 	quota, period := int64(50000), int64(100000)
-	evidence := []BandwidthEvidence{{Scheduler: "scx_lavd", ProbeSupported: &yes, FlagEnabled: &yes, QuotaUS: &quota, PeriodUS: &period, Source: "cgroup"}, {Scheduler: "scx_mavd", ProbeSupported: &yes, FlagEnabled: &yes, QuotaUS: &quota, PeriodUS: &period, Source: "cgroup"}}
+	evidence := []BandwidthEvidence{
+		{
+			Scheduler:      "scx_lavd",
+			ProbeSupported: &yes,
+			FlagEnabled:    &yes,
+			QuotaUS:        &quota,
+			PeriodUS:       &period,
+			Source:         "cgroup",
+		},
+		{
+			Scheduler:      "scx_mavd",
+			ProbeSupported: &yes,
+			FlagEnabled:    &yes,
+			QuotaUS:        &quota,
+			PeriodUS:       &period,
+			Source:         "cgroup",
+		},
+	}
 	if err := ValidateBandwidth(evidence, 500); err != nil {
 		t.Fatal(err)
 	}

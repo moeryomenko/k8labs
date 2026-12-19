@@ -102,7 +102,14 @@ func AnalyzeDeltaWithResamples(rows []DeltaRow, s DeltaSpec, seed uint32, resamp
 		names = append(names, b)
 	}
 	sort.Strings(names)
-	result := DeltaResult{Control: control, Treatment: treatment, Pairs: []DeltaPair{}, Missing: []string{}, Decision: "missing", Status: "INCONCLUSIVE"}
+	result := DeltaResult{
+		Control:   control,
+		Treatment: treatment,
+		Pairs:     []DeltaPair{},
+		Missing:   []string{},
+		Decision:  "missing",
+		Status:    "INCONCLUSIVE",
+	}
 	for _, b := range names {
 		a, z := groups[key{b, control}], groups[key{b, treatment}]
 		if len(a) == 0 || len(z) == 0 {
@@ -231,5 +238,7 @@ func validateDeltaInputs(s DeltaSpec, resamples int) (controlArm, treatmentArm s
 }
 
 func invalidDeltaSpec(s DeltaSpec) bool {
-	return s.Scenario == "" || s.Group == "" || s.Metric == "" || (s.Direction != "higher" && s.Direction != "lower" && s.Direction != equivalentLabel) || (s.Expected != "improve" && s.Expected != "regress" && s.Expected != equivalentLabel && s.Expected != modeDescriptive)
+	return s.Scenario == "" || s.Group == "" || s.Metric == "" ||
+		(s.Direction != "higher" && s.Direction != "lower" && s.Direction != equivalentLabel) ||
+		(s.Expected != "improve" && s.Expected != "regress" && s.Expected != equivalentLabel && s.Expected != modeDescriptive)
 }

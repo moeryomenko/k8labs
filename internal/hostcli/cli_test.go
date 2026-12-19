@@ -23,10 +23,12 @@ func (f *fakeProbes) Agent(context.Context, Options) (AgentReport, error) {
 	f.calls++
 	return f.agent, nil
 }
+
 func (f *fakeProbes) Network(context.Context, Options) (NetworkReport, error) {
 	f.calls++
 	return f.network, nil
 }
+
 func (f *fakeProbes) Logs(_ context.Context, _ Options, n int) ([]byte, error) {
 	f.calls++
 	if n != 12 {
@@ -34,6 +36,7 @@ func (f *fakeProbes) Logs(_ context.Context, _ Options, n int) ([]byte, error) {
 	}
 	return []byte("line\n"), nil
 }
+
 func execute(t *testing.T, p Probes, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
@@ -50,9 +53,20 @@ func execute(t *testing.T, p Probes, args ...string) (string, error) {
 	err := root.Execute()
 	return out.String(), err
 }
+
 func TestAgentTextJSONAndHealth(t *testing.T) {
 	unit := "/unit"
-	p := &fakeProbes{agent: AgentReport{Healthy: true, Address: "10.0.0.1", Active: true, Certificate: true, Manifest: true, Unit: &unit, Problems: []string{}}}
+	p := &fakeProbes{
+		agent: AgentReport{
+			Healthy:     true,
+			Address:     "10.0.0.1",
+			Active:      true,
+			Certificate: true,
+			Manifest:    true,
+			Unit:        &unit,
+			Problems:    []string{},
+		},
+	}
 	out, err := execute(t, p, commandAgent, commandStatus)
 	want := "HostAgent: healthy at 10.0.0.1\n  service: active\n  TLS inputs: present\n  artifact manifest: present\n  unit: /unit\n"
 	if err != nil || out != want {
@@ -69,8 +83,19 @@ func TestAgentTextJSONAndHealth(t *testing.T) {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 }
+
 func TestNetworkTextAndDryRun(t *testing.T) {
-	p := &fakeProbes{network: NetworkReport{Bridge: "br0", Present: true, Gateway: "10.0.0.1/24", NAT: true, Attached: []string{"v0", "v1"}, K8netdUnit: "k8netd.service", K8netdActive: true}}
+	p := &fakeProbes{
+		network: NetworkReport{
+			Bridge:       "br0",
+			Present:      true,
+			Gateway:      "10.0.0.1/24",
+			NAT:          true,
+			Attached:     []string{"v0", "v1"},
+			K8netdUnit:   "k8netd.service",
+			K8netdActive: true,
+		},
+	}
 	out, err := execute(t, p, networkCommand, commandStatus)
 	want := "bridge br0: present with gateway 10.0.0.1/24\nNAT rules: loaded\nattached interfaces: v0, v1\nk8netd k8netd.service: active\n"
 	if err != nil || out != want {
@@ -150,6 +175,7 @@ func (p *deadlineProbes) Agent(ctx context.Context, _ Options) (AgentReport, err
 	p.seen = ok && time.Until(deadline) <= time.Second
 	return AgentReport{Healthy: true, Problems: []string{}}, nil
 }
+
 func TestHealthTimeoutAndTableFlag(t *testing.T) {
 	p := &deadlineProbes{}
 	if _, err := execute(t, p, commandAgent, healthCommand, "--timeout", "1"); err != nil || !p.seen {
@@ -162,6 +188,7 @@ func TestHealthTimeoutAndTableFlag(t *testing.T) {
 		t.Fatal("unsupported output accepted")
 	}
 }
+
 func TestTimingCallbackOnError(t *testing.T) {
 	p := &fakeProbes{agent: AgentReport{Healthy: false, Problems: []string{"not ready"}}}
 	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}

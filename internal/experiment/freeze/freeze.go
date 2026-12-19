@@ -35,7 +35,13 @@ func ValidateQuota(q Quotas) error {
 	if q.SchemaVersion != 1 || q.Kind != "frozen-cpu-quotas" || q.ControlScheduler != "eevdf" {
 		return errors.New("unsupported quota freeze")
 	}
-	required := map[string]bool{"http": false, "ffmpeg": false, "postgres": false, "stress-ng": false, "mixed-http-ffmpeg": false}
+	required := map[string]bool{
+		"http":              false,
+		"ffmpeg":            false,
+		"postgres":          false,
+		"stress-ng":         false,
+		"mixed-http-ffmpeg": false,
+	}
 	for _, v := range q.Quotas {
 		seen, ok := required[v.Workload]
 		if !ok || seen {
@@ -55,7 +61,10 @@ func ValidateQuota(q Quotas) error {
 }
 
 func validateQuotaObservation(v Quota) error {
-	if strings.TrimSpace(v.CPULimit) == "" || math.IsNaN(v.ObservedRatio) || math.IsInf(v.ObservedRatio, 0) || v.ObservedRatio < 0.1 || v.ObservedRatio > 1 || (v.Workload != "stress-ng" && v.ObservedRatio > 0.9) {
+	if strings.TrimSpace(v.CPULimit) == "" || math.IsNaN(v.ObservedRatio) || math.IsInf(v.ObservedRatio, 0) ||
+		v.ObservedRatio < 0.1 ||
+		v.ObservedRatio > 1 ||
+		(v.Workload != "stress-ng" && v.ObservedRatio > 0.9) {
 		return fmt.Errorf("invalid quota evidence for %s", v.Workload)
 	}
 	cpu, err := resource.ParseQuantity(v.CPULimit)
@@ -124,12 +133,19 @@ func ValidateCPUSize(size CPUSize) error {
 
 func validateWorkloadSizes(size CPUSize) error {
 	workloads := map[string]bool{workloadCpuBound: true, valueIoBound: true, valueMemoryBound: true, modeHybrid: true}
-	families := map[string]string{"limit_effect": modeSolo, "throttle_gap": modeSolo, "request_weight": "contention", "guaranteed_vs_burstable": "contention"}
+	families := map[string]string{
+		"limit_effect":            modeSolo,
+		"throttle_gap":            modeSolo,
+		"request_weight":          "contention",
+		"guaranteed_vs_burstable": "contention",
+	}
 	seen := make(map[string]bool)
 	for _, scenario := range size.Scenarios {
 		condition, ok := families[scenario.Family]
 		key := scenario.Workload + "/" + scenario.Family
-		if !ok || !workloads[scenario.Workload] || scenario.Condition != condition || seen[key] || scenario.Status != "complete" || scenario.ConfirmatoryBlocks < 1 {
+		if !ok || !workloads[scenario.Workload] || scenario.Condition != condition || seen[key] ||
+			scenario.Status != "complete" ||
+			scenario.ConfirmatoryBlocks < 1 {
 			return fmt.Errorf("invalid sample-size scenario %s", key)
 		}
 		seen[key] = true
@@ -164,7 +180,12 @@ func RenderCPULimits(p CPUPolicies) ([]CPUReadback, map[string]CPUValues, error)
 	for _, policy := range p.Policies {
 		fit := fmt.Sprintf("%dm", policy.FitMillicores)
 		low := fmt.Sprintf("%dm", policy.LowMillicores)
-		result = append(result, CPUReadback{Workload: policy.Workload, Condition: fitLabel, Limit: &fit}, CPUReadback{Workload: policy.Workload, Condition: valueLow, Limit: &low}, CPUReadback{Workload: policy.Workload, Condition: modeUnlimited})
+		result = append(
+			result,
+			CPUReadback{Workload: policy.Workload, Condition: fitLabel, Limit: &fit},
+			CPUReadback{Workload: policy.Workload, Condition: valueLow, Limit: &low},
+			CPUReadback{Workload: policy.Workload, Condition: modeUnlimited},
+		)
 	}
 	return result, rendered, nil
 }
@@ -275,5 +296,7 @@ func validateRenderedCPUPolicies(p CPUPolicies, rendered map[string]CPUValues) e
 }
 
 func invalidRenderedCPUPolicy(v CPUPolicy, seen, ok bool) bool {
-	return !ok || seen || v.Status != statusPASS || v.FitMillicores <= 0 || v.LowMillicores <= 0 || v.LowMillicores > v.FitMillicores || len(v.Evidence) == 0
+	return !ok || seen || v.Status != statusPASS || v.FitMillicores <= 0 || v.LowMillicores <= 0 ||
+		v.LowMillicores > v.FitMillicores ||
+		len(v.Evidence) == 0
 }

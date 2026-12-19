@@ -21,14 +21,46 @@ func podFixture(t *testing.T) (string, corev1.Pod, ExpectedPod) {
 	t.Helper()
 	root := t.TempDir()
 	id := strings.Repeat("a", 64)
-	p := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: valueWorkload, Namespace: cpuLimitsLabel, UID: types.UID(testUID), ResourceVersion: "7", Labels: map[string]string{"cpu-limits.k8labs.io/run-id": valueRun1, "cpu-limits.k8labs.io/cell-id": firstCellID}}, Spec: corev1.PodSpec{NodeName: workerNameA, Containers: []corev1.Container{{Name: appLabel}}}, Status: corev1.PodStatus{Phase: corev1.PodRunning, QOSClass: corev1.PodQOSBurstable, ContainerStatuses: []corev1.ContainerStatus{{Name: appLabel, Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}, ContainerID: "cri-o://" + id}}}}
+	p := corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:            valueWorkload,
+			Namespace:       cpuLimitsLabel,
+			UID:             types.UID(testUID),
+			ResourceVersion: "7",
+			Labels: map[string]string{
+				"cpu-limits.k8labs.io/run-id":  valueRun1,
+				"cpu-limits.k8labs.io/cell-id": firstCellID,
+			},
+		},
+		Spec: corev1.PodSpec{NodeName: workerNameA, Containers: []corev1.Container{{Name: appLabel}}},
+		Status: corev1.PodStatus{
+			Phase:    corev1.PodRunning,
+			QOSClass: corev1.PodQOSBurstable,
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:        appLabel,
+					Ready:       true,
+					State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+					ContainerID: "cri-o://" + id,
+				},
+			},
+		},
+	}
 	p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}
-	scope := filepath.Join(root, "kubepods.slice", "kubepods-burstable.slice", "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice", "crio-"+id+".scope", "container")
+	scope := filepath.Join(
+		root,
+		"kubepods.slice",
+		"kubepods-burstable.slice",
+		"kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice",
+		"crio-"+id+".scope",
+		"container",
+	)
 	if err := os.MkdirAll(scope, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return root, p, ExpectedPod{UID: testUID, Name: valueWorkload, RunID: valueRun1, CellID: firstCellID}
 }
+
 func clientFor(pods ...corev1.Pod) *fake.Clientset {
 	client := fake.NewSimpleClientset()
 	client.PrependReactor("list", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
@@ -36,17 +68,27 @@ func clientFor(pods ...corev1.Pod) *fake.Clientset {
 	})
 	return client
 }
+
 func TestKubernetesTargetsBindUIDAndContainer(t *testing.T) {
 	root, p, want := podFixture(t)
-	got, err := KubernetesTargets(context.Background(), clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want})
+	got, err := KubernetesTargets(
+		context.Background(),
+		clientFor(p),
+		root,
+		cpuLimitsLabel,
+		workerNameA,
+		[]ExpectedPod{want},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const expectedScope = "container_scope"
-	if len(got) != 4 || got[0].UID != testUID || got[2].Container != appLabel || got[2].Level != expectedScope || got[3].Level != "container_leaf" {
+	if len(got) != 4 || got[0].UID != testUID || got[2].Container != appLabel || got[2].Level != expectedScope ||
+		got[3].Level != "container_leaf" {
 		t.Fatalf("unexpected targets: %+v", got)
 	}
 }
+
 func TestKubernetesTargetsRejectsDrift(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -67,6 +109,7 @@ func TestKubernetesTargetsRejectsDrift(t *testing.T) {
 		t.Fatal("replacement UID accepted")
 	}
 }
+
 func TestKubernetesTargetsRejectsCanceledAndLinkedScope(t *testing.T) {
 	root, p, want := podFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -75,7 +118,12 @@ func TestKubernetesTargetsRejectsCanceledAndLinkedScope(t *testing.T) {
 		t.Fatal("canceled request accepted")
 	}
 	id := strings.Repeat("a", 64)
-	base := filepath.Join(root, "kubepods.slice", "kubepods-burstable.slice", "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice")
+	base := filepath.Join(
+		root,
+		"kubepods.slice",
+		"kubepods-burstable.slice",
+		"kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice",
+	)
 	scope := filepath.Join(base, "crio-"+id+".scope")
 	renamed := filepath.Join(base, "other.scope")
 	if err := os.Rename(scope, renamed); err != nil {
@@ -88,6 +136,7 @@ func TestKubernetesTargetsRejectsCanceledAndLinkedScope(t *testing.T) {
 		t.Fatal("linked scope accepted")
 	}
 }
+
 func TestKubernetesTargetsRejectsPaginationRevisionChange(t *testing.T) {
 	root, p, want := podFixture(t)
 	client := fake.NewSimpleClientset()

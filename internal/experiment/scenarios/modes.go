@@ -27,8 +27,15 @@ func ModeNames() []string { return []string{"up", valueSmp, modeConcur, valueMax
 func ModeScenarioNames() []string {
 	return []string{"weighted_threads", "qos_nested", modeQuota, "latency"}
 }
+
 func ModeSummaries() map[string]string {
-	return map[string]string{"up": "full group weight on every CPU (F_g_n = 1)", valueSmp: "group weight distributed across the CPUs its tasks use", modeConcur: "min(tasks, cpus) x weight (per active CPU)", valueMax: "cpus x weight, clipped at nice -20", tasksLabel: "tasks x weight (weight per runnable task)"}
+	return map[string]string{
+		"up":       "full group weight on every CPU (F_g_n = 1)",
+		valueSmp:   "group weight distributed across the CPUs its tasks use",
+		modeConcur: "min(tasks, cpus) x weight (per active CPU)",
+		valueMax:   "cpus x weight, clipped at nice -20",
+		tasksLabel: "tasks x weight (weight per runnable task)",
+	}
 }
 
 // ModeGroups returns a fresh copy of the complete direct and nested groups.

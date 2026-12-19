@@ -43,7 +43,8 @@ func design(args []string, out io.Writer) error {
 			return errors.New("invalid cell identity")
 		}
 		seen[c.ID] = true
-		if c.Request != nil && *c.Request < 0 || c.Limit != nil && *c.Limit < 0 || c.Request != nil && c.Limit != nil && *c.Request > *c.Limit {
+		if c.Request != nil && *c.Request < 0 || c.Limit != nil && *c.Limit < 0 ||
+			c.Request != nil && c.Limit != nil && *c.Request > *c.Limit {
 			return errors.New("invalid CPU resources")
 		}
 	}
@@ -140,14 +141,34 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 	width := left + len(fs)*cellW + 20
 	height := top + len(ws)*cellH + 65
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">`, width, height, width, height)
-	b.WriteString(`<rect width="100%" height="100%" fill="white"/><text x="20" y="25">SYNTHETIC DATA ONLY: CPU-limits contrast ratios</text>`)
+	fmt.Fprintf(
+		&b,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">`,
+		width,
+		height,
+		width,
+		height,
+	)
+	b.WriteString(
+		`<rect width="100%" height="100%" fill="white"/><text x="20" y="25">SYNTHETIC DATA ONLY: CPU-limits contrast ratios</text>`,
+	)
 	for col, family := range fs {
-		fmt.Fprintf(&b, `<text x="%d" y="65" text-anchor="middle" font-size="11">%s</text>`, left+col*cellW+cellW/2, html.EscapeString(family))
+		fmt.Fprintf(
+			&b,
+			`<text x="%d" y="65" text-anchor="middle" font-size="11">%s</text>`,
+			left+col*cellW+cellW/2,
+			html.EscapeString(family),
+		)
 	}
 	for row, workload := range ws {
 		y := top + row*cellH
-		fmt.Fprintf(&b, `<text x="%d" y="%d" text-anchor="end" font-size="12">%s</text>`, left-10, y+32, html.EscapeString(workload))
+		fmt.Fprintf(
+			&b,
+			`<text x="%d" y="%d" text-anchor="end" font-size="12">%s</text>`,
+			left-10,
+			y+32,
+			html.EscapeString(workload),
+		)
 		for col, family := range fs {
 			index, ok := positions[workload+"\x00"+family]
 			if !ok {
@@ -168,13 +189,30 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 				label = fmt.Sprintf("%.3f", ratio)
 			}
 			title := html.EscapeString(workload + " / " + family + " / " + c.Decision + " / ratio " + label)
-			fmt.Fprintf(&b, `<g><title>%s</title><rect class="contrast-cell" x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="#888"/><text x="%d" y="%d" text-anchor="middle" font-size="13">%s</text></g>`, title, x, y, cellW, cellH, fill, x+cellW/2, y+32, html.EscapeString(label))
+			fmt.Fprintf(
+				&b,
+				`<g><title>%s</title><rect class="contrast-cell" x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="#888"/><text x="%d" y="%d" text-anchor="middle" font-size="13">%s</text></g>`,
+				title,
+				x,
+				y,
+				cellW,
+				cellH,
+				fill,
+				x+cellW/2,
+				y+32,
+				html.EscapeString(label),
+			)
 		}
 	}
-	fmt.Fprintf(&b, `<text x="20" y="%d" font-size="12">Ratios: red below 1; white near 1; blue above 1. Grey means unavailable.</text>`, height-20)
+	fmt.Fprintf(
+		&b,
+		`<text x="20" y="%d" font-size="12">Ratios: red below 1; white near 1; blue above 1. Grey means unavailable.</text>`,
+		height-20,
+	)
 	b.WriteString(`</svg>`)
 	return []byte(b.String()), value, nil
 }
+
 func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
 	var pilot struct {
 		Synthetic bool `json:"synthetic"`
@@ -216,8 +254,17 @@ func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
 	if !math.IsInf(minValue, 0) {
 		ratio = fmt.Sprintf("%.3f to %.3f", minValue, maxValue)
 	}
-	return fmt.Sprintf("SYNTHETIC DATA ONLY: this offline integration check is not a real measurement.\n\nThe generated confirmatory sample contains %d synthetic cells and %d contrasts. Decisions: %s. Observed contrast ratios range from %s. The synthetic pilot sizing marks %d of %d scenarios underpowered.\n\nSee summary.json for individual results and figures/performance-heatmap.svg for the contrast matrix. These results do not authorize a live or confirmatory run.\n", len(summary.Cells), len(summary.Contrasts), strings.Join(parts, ", "), ratio, underpowered, len(pilot.Scenarios)), nil
+	return fmt.Sprintf(
+		"SYNTHETIC DATA ONLY: this offline integration check is not a real measurement.\n\nThe generated confirmatory sample contains %d synthetic cells and %d contrasts. Decisions: %s. Observed contrast ratios range from %s. The synthetic pilot sizing marks %d of %d scenarios underpowered.\n\nSee summary.json for individual results and figures/performance-heatmap.svg for the contrast matrix. These results do not authorize a live or confirmatory run.\n",
+		len(summary.Cells),
+		len(summary.Contrasts),
+		strings.Join(parts, ", "),
+		ratio,
+		underpowered,
+		len(pilot.Scenarios),
+	), nil
 }
+
 func dryRun(ctx context.Context, outDir string) error {
 	if outDir == "" {
 		return errors.New("--output-dir is required")
@@ -278,6 +325,7 @@ func publishDryRunArtifacts(ctx context.Context, dest string, artifacts map[stri
 	}
 	return nil
 }
+
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("choose design or dry-run")
@@ -326,6 +374,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("unknown CPU-limits operation")
 	}
 }
+
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-limits:", err)

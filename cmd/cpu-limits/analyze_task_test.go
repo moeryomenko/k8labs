@@ -24,7 +24,9 @@ func TestAnalyzeTaskUsesUnqualifiedGoOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "confirmatory", name))
+		raw, err := os.ReadFile(
+			filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "confirmatory", name),
+		)
 		if err != nil {
 			t.Fatal(err)
 		}

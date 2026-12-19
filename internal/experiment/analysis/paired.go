@@ -55,9 +55,14 @@ func Pair(observations []Observation, control, treatment string, lowerIsBetter b
 	return result, nil
 }
 
-func indexObservations(observations []Observation, control, treatment string, blocks map[string]map[string]float64) error {
+func indexObservations(
+	observations []Observation,
+	control, treatment string,
+	blocks map[string]map[string]float64,
+) error {
 	for _, o := range observations {
-		if o.Block == "" || (o.Arm != control && o.Arm != treatment) || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value <= 0 {
+		if o.Block == "" || (o.Arm != control && o.Arm != treatment) || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) ||
+			o.Value <= 0 {
 			return errors.New("invalid observation")
 		}
 		if blocks[o.Block] == nil {

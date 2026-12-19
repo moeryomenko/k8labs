@@ -38,5 +38,8 @@ func validateEvidenceCells(cells []Cell, phase string, synthetic bool) error {
 }
 
 func invalidEvidenceCell(phase string, synthetic bool, c *Cell, d design.Cell, ok bool) bool {
-	return c.Synthetic != synthetic || c.Phase != phase || !ok || c.Workload != d.Workload || c.Policy != d.Policy || c.Condition != d.Condition || c.RunID == "" || c.BlockID == ""
+	return c.Synthetic != synthetic || c.Phase != phase || !ok || c.Workload != d.Workload || c.Policy != d.Policy ||
+		c.Condition != d.Condition ||
+		c.RunID == "" ||
+		c.BlockID == ""
 }

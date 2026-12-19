@@ -15,7 +15,8 @@ type CounterDelta struct {
 // SnapshotDeltas requires the same run, Pod and hierarchy with forward time.
 // This compares recorded identity only; it cannot establish continuous ownership.
 func SnapshotDeltas(before, after Snapshot) ([]CounterDelta, error) {
-	if snapshotIdentityMismatch(before, after) || before.PodUID == "" || before.PodUID != after.PodUID || !reflect.DeepEqual(before.Scheduler, after.Scheduler) {
+	if snapshotIdentityMismatch(before, after) || before.PodUID == "" || before.PodUID != after.PodUID ||
+		!reflect.DeepEqual(before.Scheduler, after.Scheduler) {
 		return nil, errors.New("snapshot identity mismatch")
 	}
 	prior, priorErr := indexPriorSnapshot(before, after)
@@ -26,7 +27,14 @@ func SnapshotDeltas(before, after Snapshot) ([]CounterDelta, error) {
 }
 
 func snapshotIdentityMismatch(before, after Snapshot) bool {
-	return before.Protocol != "cpu-limits-v1" || after.Protocol != before.Protocol || before.RunID == "" || before.RunID != after.RunID || before.BlockID < 1 || before.BlockID != after.BlockID || before.CellID == "" || before.CellID != after.CellID || before.Node == "" || before.Node != after.Node
+	return before.Protocol != "cpu-limits-v1" || after.Protocol != before.Protocol || before.RunID == "" ||
+		before.RunID != after.RunID ||
+		before.BlockID < 1 ||
+		before.BlockID != after.BlockID ||
+		before.CellID == "" ||
+		before.CellID != after.CellID ||
+		before.Node == "" ||
+		before.Node != after.Node
 }
 
 func indexPriorSnapshot(before, after Snapshot) (map[string]*SnapshotLevel, error) {

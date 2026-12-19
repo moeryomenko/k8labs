@@ -34,6 +34,7 @@ func pilotFixture(t *testing.T) (fixtureRoot, bindingData, baseTime, cellID stri
 	}
 	return root, bindings, base, cell
 }
+
 func TestPilotBindsRunBlockCellAndUID(t *testing.T) {
 	root, bindings, _, cell := pilotFixture(t)
 	dest := filepath.Join(t.TempDir(), "out")
@@ -49,13 +50,16 @@ func TestPilotBindsRunBlockCellAndUID(t *testing.T) {
 	if err = json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Rows) != 1 || got.Rows[0].RunID != "run-1" || got.Rows[0].CellID != cell || got.Rows[0].Latency == nil || *got.Rows[0].Latency != 60 || !strings.Contains(got.Qualification, "Unqualified") {
+	if len(got.Rows) != 1 || got.Rows[0].RunID != "run-1" || got.Rows[0].CellID != cell || got.Rows[0].Latency == nil ||
+		*got.Rows[0].Latency != 60 ||
+		!strings.Contains(got.Qualification, "Unqualified") {
 		t.Fatalf("%+v", got)
 	}
 	if err = run([]string{"pilot", "--pilot-root", root, "--targets-json", bindings, outputDirFlag, dest}, &log); err == nil {
 		t.Fatal("overwrote output")
 	}
 }
+
 func TestPilotRejectsCrossRunAndDuplicateBindings(t *testing.T) {
 	root, bindings, base, _ := pilotFixture(t)
 	trace := filepath.Join(base, "trace", "raw", "sched-trace.csv")
@@ -81,6 +85,7 @@ func TestPilotRejectsCrossRunAndDuplicateBindings(t *testing.T) {
 		t.Fatal("duplicate JSON accepted")
 	}
 }
+
 func TestPilotRejectsUncleanStatusAndSymlinkTrace(t *testing.T) {
 	for _, kind := range []string{statusFailedTeardown, "uid-mismatch", "linked-trace"} {
 		t.Run(kind, func(t *testing.T) {

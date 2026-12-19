@@ -53,7 +53,8 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Status != "UNQUALIFIED" || result.Admissible || result.Estimate.Status != "COMPLETE" || len(result.Estimate.Scenarios) != 16 {
+	if result.Status != "UNQUALIFIED" || result.Admissible || result.Estimate.Status != "COMPLETE" ||
+		len(result.Estimate.Scenarios) != 16 {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 	contrasts, err := AnalyzeUnqualifiedPilot(cells)
@@ -61,7 +62,8 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 		t.Fatalf("descriptive analysis: %d contrasts, %v", len(contrasts), err)
 	}
 	for _, contrast := range contrasts {
-		if contrast.Decision != "pilot descriptive" || contrast.PValue != nil || contrast.HolmRejected != nil || contrast.HolmThreshold != nil {
+		if contrast.Decision != "pilot descriptive" || contrast.PValue != nil || contrast.HolmRejected != nil ||
+			contrast.HolmThreshold != nil {
 			t.Fatalf("confirmatory decision in pilot: %+v", contrast)
 		}
 	}
@@ -71,7 +73,8 @@ func TestUnqualifiedPilotSizing(t *testing.T) {
 	mixed := append([]Cell(nil), cells...)
 	changed := false
 	for i := range mixed {
-		if mixed[i].Workload == valueIoBound && mixed[i].Condition == modeSolo && mixed[i].Policy == fitLabel && mixed[i].Latency != nil {
+		if mixed[i].Workload == valueIoBound && mixed[i].Condition == modeSolo && mixed[i].Policy == fitLabel &&
+			mixed[i].Latency != nil {
 			mixed[i].Latency = nil
 			changed = true
 			break

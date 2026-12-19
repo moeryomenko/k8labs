@@ -16,7 +16,10 @@ func TestVerifyFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
-	m := Metadata{Paths: Paths{Etcd: dataLabel, KindConfig: dataLabel, CAPIState: dataLabel, Journal: dataLabel}, Files: []File{{Name: dataLabel, Size: uint64(len(b)), SHA256: fmt.Sprintf("%x", sum)}}}
+	m := Metadata{
+		Paths: Paths{Etcd: dataLabel, KindConfig: dataLabel, CAPIState: dataLabel, Journal: dataLabel},
+		Files: []File{{Name: dataLabel, Size: uint64(len(b)), SHA256: fmt.Sprintf("%x", sum)}},
+	}
 	if err := VerifyFiles(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -29,6 +32,7 @@ func TestVerifyFiles(t *testing.T) {
 		t.Fatal("traversal accepted")
 	}
 }
+
 func TestJournalVersions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "journal.json")
 	if err := os.WriteFile(path, []byte(`{"schema_version":1,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
@@ -44,6 +48,7 @@ func TestJournalVersions(t *testing.T) {
 		t.Fatal("unknown version accepted")
 	}
 }
+
 func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	store := t.TempDir()
 	dir := filepath.Join(store, "c", "snapshots", "s")
@@ -55,7 +60,20 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, fileKey), payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m := Metadata{SchemaVersion: 2, ID: "s", Cluster: "c", Status: statusComplete, KindCluster: fieldKind, ToolVersion: "test", Paths: Paths{Etcd: fileKey, KindConfig: fileKey, CAPIState: fileKey, Journal: fileKey}, Etcd: []byte(`{"file":"file","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: []byte(`{"name":"kind","node":"node","config_file":"file","config_sha256":"x"}`), Files: []File{{Name: fileKey, Size: uint64(len(payload)), SHA256: fmt.Sprintf("%x", sum)}}}
+	m := Metadata{
+		SchemaVersion: 2,
+		ID:            "s",
+		Cluster:       "c",
+		Status:        statusComplete,
+		KindCluster:   fieldKind,
+		ToolVersion:   "test",
+		Paths:         Paths{Etcd: fileKey, KindConfig: fileKey, CAPIState: fileKey, Journal: fileKey},
+		Etcd: []byte(
+			`{"file":"file","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`,
+		),
+		Kind:  []byte(`{"name":"kind","node":"node","config_file":"file","config_sha256":"x"}`),
+		Files: []File{{Name: fileKey, Size: uint64(len(payload)), SHA256: fmt.Sprintf("%x", sum)}},
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)

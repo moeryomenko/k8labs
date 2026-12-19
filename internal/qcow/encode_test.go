@@ -20,7 +20,13 @@ func inspectImage(data, expected []byte) error {
 	}
 	u32 := func(n int) uint32 { return binary.BigEndian.Uint32(data[n : n+4]) }
 	u64 := func(n int) uint64 { return binary.BigEndian.Uint64(data[n : n+8]) }
-	if u32(4) != 3 || u32(20) != 16 || u64(24) != uint64(len(expected)) || u32(32) != 0 || u32(60) != 0 || u64(8) != 0 || u32(96) != 4 || u32(100) != 104 || u64(72) != 0 || u64(80) != 0 || u64(88) != 0 || len(data)%65536 != 0 {
+	if u32(4) != 3 || u32(20) != 16 || u64(24) != uint64(len(expected)) || u32(32) != 0 || u32(60) != 0 || u64(8) != 0 ||
+		u32(96) != 4 ||
+		u32(100) != 104 ||
+		u64(72) != 0 ||
+		u64(80) != 0 ||
+		u64(88) != 0 ||
+		len(data)%65536 != 0 {
 		return fail
 	}
 	l1 := u64(40)
@@ -77,6 +83,7 @@ func inspectImage(data, expected []byte) error {
 	}
 	return nil
 }
+
 func TestEncodeIndependentMetadataAndPayload(t *testing.T) {
 	for _, size := range []int{512, 65536, 65536 + 512, 3 * 65536} {
 		t.Run(fmtSize(size), func(t *testing.T) {
@@ -93,7 +100,8 @@ func TestEncodeIndependentMetadataAndPayload(t *testing.T) {
 				t.Fatal(err)
 			}
 			again := new(bytes.Buffer)
-			if err := Encode(context.Background(), bytes.NewReader(raw), int64(size), again); err != nil || !bytes.Equal(out.Bytes(), again.Bytes()) {
+			if err := Encode(context.Background(), bytes.NewReader(raw), int64(size), again); err != nil ||
+				!bytes.Equal(out.Bytes(), again.Bytes()) {
 				t.Fatal("encoding not deterministic", err)
 			}
 			broken := append([]byte(nil), out.Bytes()...)
@@ -200,6 +208,7 @@ func (w *metadataWriter) Write(p []byte) (int, error) {
 	w.total += int64(len(p))
 	return len(p), nil
 }
+
 func TestStreamingL2AndRefcountBoundaries(t *testing.T) {
 	for _, size := range []int64{(512 << 20) + 512, 2 << 30} {
 		t.Run(fmtSize(int(size)), func(t *testing.T) {
@@ -241,6 +250,7 @@ type cancellingWriter struct {
 }
 
 func (w *cancellingWriter) Write(p []byte) (int, error) { w.writes++; w.cancel(); return len(p), nil }
+
 func TestCancellationBetweenWrites(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -7,7 +7,11 @@ import (
 )
 
 func TestSelectCPUExactFourSlots(t *testing.T) {
-	slots := []preflight.SlotEvidence{{Worker: "a", CPUMillicores: 1900, MemoryBytes: 2 * 1024 * 1024 * 1024, PodSlots: 20}, {Worker: "b", CPUMillicores: 1950, MemoryBytes: 2 * 1024 * 1024 * 1024, PodSlots: 20}, {Worker: "c", CPUMillicores: 2000, MemoryBytes: 2 * 1024 * 1024 * 1024, PodSlots: 20}}
+	slots := []preflight.SlotEvidence{
+		{Worker: "a", CPUMillicores: 1900, MemoryBytes: 2 * 1024 * 1024 * 1024, PodSlots: 20},
+		{Worker: "b", CPUMillicores: 1950, MemoryBytes: 2 * 1024 * 1024 * 1024, PodSlots: 20},
+		{Worker: "c", CPUMillicores: 2000, MemoryBytes: 2 * 1024 * 1024 * 1024, PodSlots: 20},
+	}
 	request, err := SelectCPU(slots)
 	if err != nil || request != 475 {
 		t.Fatalf("request %d: %v", request, err)
@@ -30,7 +34,8 @@ func TestWorkerAffinityUsesOneNamePerAlternative(t *testing.T) {
 		t.Fatal("expected three OR terms")
 	}
 	for i, term := range selector.NodeSelectorTerms {
-		if len(term.MatchFields) != 1 || term.MatchFields[0].Key != "metadata.name" || len(term.MatchFields[0].Values) != 1 || term.MatchFields[0].Values[0] != names[i] {
+		if len(term.MatchFields) != 1 || term.MatchFields[0].Key != "metadata.name" || len(term.MatchFields[0].Values) != 1 ||
+			term.MatchFields[0].Values[0] != names[i] {
 			t.Fatalf("invalid term %+v", term)
 		}
 	}

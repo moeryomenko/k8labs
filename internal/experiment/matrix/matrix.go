@@ -27,7 +27,23 @@ type Request struct {
 func jsonConfig(c tuning.GroupConfig) (json.RawMessage, error) { return json.Marshal(c) }
 func addWorkload(p *Plan, group, kind string, s scenarios.DeltaWorkload) error {
 	path := p.Request.Binaries[kind]
-	w := worker.Workload{Kind: kind, Group: group, Binary: path, Output: filepath.Join(p.Request.WorkDir, fmt.Sprintf("%s-%s-%d.json", group, kind, len(p.Workloads))), LoadBarrier: filepath.Join(p.Request.WorkDir, "go-load"), ProbeBarrier: filepath.Join(p.Request.WorkDir, "go-probe"), Threads: s.Threads, IntervalUS: s.IntervalUS, PeriodUS: s.PeriodUS, BurnUS: s.BurnUS, Rate: s.Rate, WorkUS: s.WorkUS, CPUs: p.Request.CPUs, Duration: p.Request.Duration, Warmup: p.Request.Warmup}
+	w := worker.Workload{
+		Kind:         kind,
+		Group:        group,
+		Binary:       path,
+		Output:       filepath.Join(p.Request.WorkDir, fmt.Sprintf("%s-%s-%d.json", group, kind, len(p.Workloads))),
+		LoadBarrier:  filepath.Join(p.Request.WorkDir, "go-load"),
+		ProbeBarrier: filepath.Join(p.Request.WorkDir, "go-probe"),
+		Threads:      s.Threads,
+		IntervalUS:   s.IntervalUS,
+		PeriodUS:     s.PeriodUS,
+		BurnUS:       s.BurnUS,
+		Rate:         s.Rate,
+		WorkUS:       s.WorkUS,
+		CPUs:         p.Request.CPUs,
+		Duration:     p.Request.Duration,
+		Warmup:       p.Request.Warmup,
+	}
 	if _, err := w.Command(); err != nil {
 		return err
 	}
@@ -37,7 +53,15 @@ func addWorkload(p *Plan, group, kind string, s scenarios.DeltaWorkload) error {
 
 // Run validates the compiled plan, verifies its externally owned scope, then
 // executes one measured cell. Results are returned only after verified cleanup.
-func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, counters worker.CounterReader, observer worker.MeasurementObserver, verify func(context.Context, Plan) error) ([]map[string]any, error) {
+func Run(
+	ctx context.Context,
+	p Plan,
+	cell worker.Cell,
+	backend worker.Backend,
+	counters worker.CounterReader,
+	observer worker.MeasurementObserver,
+	verify func(context.Context, Plan) error,
+) ([]map[string]any, error) {
 	expected, err := Build(p.Request)
 	if err != nil {
 		return nil, err
@@ -54,7 +78,10 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 	cell.Configs = p.Configs
 	cell.Governor = p.Governor
 	cell.RequireGovernorUnloaded = p.RequireGovernorUnloaded
-	report, err := (worker.Batch{Cell: cell, Backend: backend, Workloads: p.Workloads, Observer: observer}).RunMeasured(ctx, counters)
+	report, err := (worker.Batch{Cell: cell, Backend: backend, Workloads: p.Workloads, Observer: observer}).RunMeasured(
+		ctx,
+		counters,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +106,14 @@ func Run(ctx context.Context, p Plan, cell worker.Cell, backend worker.Backend, 
 	return appendSystemObservation(p, report, rows)
 }
 
-func validateRunPlan(ctx context.Context, p Plan, cell worker.Cell, observer worker.MeasurementObserver, verify func(context.Context, Plan) error, expected Plan) error {
+func validateRunPlan(
+	ctx context.Context,
+	p Plan,
+	cell worker.Cell,
+	observer worker.MeasurementObserver,
+	verify func(context.Context, Plan) error,
+	expected Plan,
+) error {
 	if !reflect.DeepEqual(expected, p) {
 		return errors.New("matrix plan changed")
 	}
@@ -89,7 +123,8 @@ func validateRunPlan(ctx context.Context, p Plan, cell worker.Cell, observer wor
 	if verify == nil {
 		return errors.New("missing ownership scope verifier")
 	}
-	if p.Request.Family == deltaLabel && (observer == nil || (reflect.ValueOf(observer).Kind() == reflect.Pointer && reflect.ValueOf(observer).IsNil())) {
+	if p.Request.Family == deltaLabel &&
+		(observer == nil || (reflect.ValueOf(observer).Kind() == reflect.Pointer && reflect.ValueOf(observer).IsNil())) {
 		return errors.New("delta requires system observations")
 	}
 	if err := verify(ctx, p); err != nil {
@@ -103,7 +138,24 @@ func buildMeasurementRow(p Plan, report worker.BatchReport, g Group) (map[string
 	if !ok {
 		return nil, fmt.Errorf("missing counters for %s", g.Name)
 	}
-	r := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, fieldGroup: g.Name, "kind": g.Kind, "parent": g.Parent, "weight": g.Weight, "threads": g.Threads, "cpu_max": p.Configs[g.Name].CPUMax, "cpu_weight_read": p.Configs[g.Name].Weight, fieldElapsedS: report.Elapsed.Seconds()}
+	r := map[string]any{
+		"run_id":          p.Request.RunID,
+		"node":            p.Request.Node,
+		"kernel":          p.Request.Kernel,
+		"cpus":            p.Request.CPUs,
+		"mode":            p.Request.Mode,
+		"arm":             p.Request.Arm,
+		"scenario":        p.Request.Scenario,
+		"rep":             p.Request.Rep,
+		fieldGroup:        g.Name,
+		"kind":            g.Kind,
+		"parent":          g.Parent,
+		"weight":          g.Weight,
+		"threads":         g.Threads,
+		"cpu_max":         p.Configs[g.Name].CPUMax,
+		"cpu_weight_read": p.Configs[g.Name].Weight,
+		fieldElapsedS:     report.Elapsed.Seconds(),
+	}
 	if p.Request.Family == deltaLabel {
 		r["block"] = p.Request.Block
 	}
@@ -166,7 +218,19 @@ func appendSystemObservation(p Plan, report worker.BatchReport, rows []map[strin
 		if len(report.System) == 0 {
 			return nil, errors.New("missing system observation")
 		}
-		system := map[string]any{"run_id": p.Request.RunID, "node": p.Request.Node, "kernel": p.Request.Kernel, "cpus": p.Request.CPUs, "mode": p.Request.Mode, "arm": p.Request.Arm, "scenario": p.Request.Scenario, "rep": p.Request.Rep, fieldGroup: "system", "kind": "system", fieldElapsedS: report.Elapsed.Seconds()}
+		system := map[string]any{
+			"run_id":      p.Request.RunID,
+			"node":        p.Request.Node,
+			"kernel":      p.Request.Kernel,
+			"cpus":        p.Request.CPUs,
+			"mode":        p.Request.Mode,
+			"arm":         p.Request.Arm,
+			"scenario":    p.Request.Scenario,
+			"rep":         p.Request.Rep,
+			fieldGroup:    "system",
+			"kind":        "system",
+			fieldElapsedS: report.Elapsed.Seconds(),
+		}
 		system["block"] = p.Request.Block
 		if report.Scheduler != nil {
 			system["pingpong_migrations"] = report.Scheduler.Migrations
@@ -182,7 +246,11 @@ func appendSystemObservation(p Plan, report worker.BatchReport, rows []map[strin
 			return nil, errors.New("missing governor readback")
 		}
 		system["governor_loaded"] = report.Governor.Loaded
-		system["governor_params"] = map[string]int{"interval_ms": report.Governor.IntervalMS, "high_threshold": report.Governor.High, "low_threshold": report.Governor.Low}
+		system["governor_params"] = map[string]int{
+			"interval_ms":    report.Governor.IntervalMS,
+			"high_threshold": report.Governor.High,
+			"low_threshold":  report.Governor.Low,
+		}
 		rows = append(rows, system)
 	}
 	return rows, nil
@@ -216,7 +284,13 @@ func Build(r Request) (Plan, error) {
 	if _, err := scenarios.ModeMultiplier(r.Mode, 1, r.CPUs); err != nil {
 		return p, err
 	}
-	p = Plan{Request: r, Parents: map[string]string{}, Configs: map[string]tuning.GroupConfig{}, Groups: []Group{}, Workloads: []worker.Workload{}}
+	p = Plan{
+		Request:   r,
+		Parents:   map[string]string{},
+		Configs:   map[string]tuning.GroupConfig{},
+		Groups:    []Group{},
+		Workloads: []worker.Workload{},
+	}
 	add := initializeGroupBuilder(&r, &p)
 	switch r.Family {
 	case modesLabel:
@@ -238,16 +312,27 @@ func Build(r Request) (Plan, error) {
 }
 
 func invalidMatrixIdentity(r *Request) bool {
-	return r.RunID == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Rep < 1 || r.ParentWeight < 1 || r.ParentWeight > 10000 || !filepath.IsAbs(r.WorkDir) || filepath.Clean(r.WorkDir) != r.WorkDir
+	return r.RunID == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Rep < 1 || r.ParentWeight < 1 ||
+		r.ParentWeight > 10000 ||
+		!filepath.IsAbs(r.WorkDir) ||
+		filepath.Clean(r.WorkDir) != r.WorkDir
 }
 
 func invalidMatrixDuration(r *Request) bool {
-	return r.Duration <= 0 || r.Warmup < 0 || r.Duration+r.Warmup > 3600 || math.IsNaN(r.Duration) || math.IsNaN(r.Warmup) || math.IsInf(r.Duration, 0) || math.IsInf(r.Warmup, 0)
+	return r.Duration <= 0 || r.Warmup < 0 || r.Duration+r.Warmup > 3600 || math.IsNaN(r.Duration) ||
+		math.IsNaN(r.Warmup) ||
+		math.IsInf(r.Duration, 0) ||
+		math.IsInf(r.Warmup, 0)
 }
 
 func initializeGroupBuilder(r *Request, p *Plan) func(g Group, kind string, w scenarios.DeltaWorkload) error {
 	root := matrixRootLabel
-	p.Configs[root] = tuning.GroupConfig{Weight: r.ParentWeight, CPUMax: unlimitedCPUQuota, CPUSet: r.CPUSet, Subtree: true}
+	p.Configs[root] = tuning.GroupConfig{
+		Weight:  r.ParentWeight,
+		CPUMax:  unlimitedCPUQuota,
+		CPUSet:  r.CPUSet,
+		Subtree: true,
+	}
 	add := func(g Group, kind string, w scenarios.DeltaWorkload) error {
 		if _, exists := p.Configs[g.Name]; exists {
 			return errors.New("duplicate group")

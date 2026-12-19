@@ -16,7 +16,8 @@ func TestPreviewAndBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.FullCells != 8 || p.TotalTrials != 16 || p.Preview["estimated_seconds"] != 9600 || p.Ordering != "phase8-sha256/v1" {
+	if p.FullCells != 8 || p.TotalTrials != 16 || p.Preview["estimated_seconds"] != 9600 ||
+		p.Ordering != "phase8-sha256/v1" {
 		t.Fatalf("%+v", p)
 	}
 	q, err := Compile(factors, cfg)
@@ -29,10 +30,12 @@ func TestPreviewAndBudget(t *testing.T) {
 	}
 	cfg.AllowFractional = true
 	p, err = Compile(factors, cfg)
-	if err != nil || p.Design != "fractional" || p.TotalTrials > 6 || !reflect.DeepEqual(p.Cells[0], map[string]any{"cpu": 100, "workload": "http", "replicas": 1}) {
+	if err != nil || p.Design != "fractional" || p.TotalTrials > 6 ||
+		!reflect.DeepEqual(p.Cells[0], map[string]any{"cpu": 100, "workload": "http", "replicas": 1}) {
 		t.Fatalf("fractional: %+v %v", p, err)
 	}
 }
+
 func TestRejectDuplicateAndInvalidLevels(t *testing.T) {
 	cfg := phase8.Config{Repetitions: 1, BudgetCap: 10, SecondsPerTrial: 1, CPUMillicoresPerTrial: 1}
 	for _, levels := range [][]any{{1, json.Number("1.0")}, {true, 1}, {"a", []any{1}}, {json.Number("NaN"), 1}} {

@@ -31,6 +31,7 @@ func (p *pids) Set(s string) error {
 	*p = append(*p, v)
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 || (args[0] != aggregateLabel && args[0] != eventsLabel) {
 		return errors.New("choose aggregate or events with --input; events also requires --pid")
@@ -44,7 +45,8 @@ func run(args []string, out io.Writer) error {
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
-	if f.NArg() != 0 || *input == "" || (mode == eventsLabel && len(ids) == 0) || (mode == aggregateLabel && len(ids) != 0) {
+	if f.NArg() != 0 || *input == "" || (mode == eventsLabel && len(ids) == 0) ||
+		(mode == aggregateLabel && len(ids) != 0) {
 		return errors.New("aggregate and events require --input; events also requires --pid")
 	}
 	limit := int64(4 << 20)
@@ -68,8 +70,10 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"qualification": "UNQUALIFIED: input does not establish process identity, coverage or event loss", "mode": mode, "result": value})
+	return json.NewEncoder(out).
+		Encode(map[string]any{"qualification": "UNQUALIFIED: input does not establish process identity, coverage or event loss", "mode": mode, "result": value})
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase7-trace:", err)

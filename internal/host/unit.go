@@ -74,6 +74,7 @@ func (u UnitAction) inspect(ctx context.Context) (ownership.Identity, ServiceSta
 	}
 	return id, state, nil
 }
+
 func (u UnitAction) command(ctx context.Context, start bool) error {
 	unit, err := unitName(u.Kind)
 	if err != nil {
@@ -89,7 +90,10 @@ func (u UnitAction) command(ctx context.Context, start bool) error {
 	if start {
 		verb = "start"
 	}
-	result, err := u.Run(ctx, execx.Request{Path: u.Systemctl, Args: []string{"--user", verb, "--", unit}, Env: u.Env, OutputLimit: 4096})
+	result, err := u.Run(
+		ctx,
+		execx.Request{Path: u.Systemctl, Args: []string{"--user", verb, "--", unit}, Env: u.Env, OutputLimit: 4096},
+	)
 	if err != nil {
 		return err
 	}
@@ -102,8 +106,13 @@ func (u UnitAction) command(ctx context.Context, start bool) error {
 // Action can be placed in the guarded graph. An active but unready unit waits;
 // it cannot fall through to a dependent action in the same pass.
 func (u UnitAction) Action() reconcile.Action {
-	return reconcile.Action{ID: string(u.Kind), RetrySafe: true, Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) { return u.step(ctx) }}
+	return reconcile.Action{
+		ID:        string(u.Kind),
+		RetrySafe: true,
+		Run:       func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) { return u.step(ctx) },
+	}
 }
+
 func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 	if _, err := unitName(u.Kind); err != nil {
 		return reconcile.Result{}, err
@@ -130,34 +139,45 @@ func (u UnitAction) step(ctx context.Context) (reconcile.Result, error) {
 			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 	}
-	record := ownership.Record{Key: u.Key, Action: "host/" + string(u.Kind), Owner: u.Expected, Before: json.RawMessage(`{"state":"inactive"}`), Preconditions: json.RawMessage(`{"state":"active"}`)}
+	record := ownership.Record{
+		Key:           u.Key,
+		Action:        "host/" + string(u.Kind),
+		Owner:         u.Expected,
+		Before:        json.RawMessage(`{"state":"inactive"}`),
+		Preconditions: json.RawMessage(`{"state":"active"}`),
+	}
 	return executeUnitEffect(&u, ctx, record)
 }
 
 func executeUnitEffect(u *UnitAction, ctx context.Context, record ownership.Record) (reconcile.Result, error) {
-	effect := reconcile.OwnedEffect{Journal: u.Journal, Record: record, Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-		id, state, e := u.inspect(ctx)
-		if e != nil {
-			return id, false, nil, e
-		}
-		if state.ActiveState != statusActive {
-			return id, false, json.RawMessage(`{"state":"inactive"}`), nil
-		}
-		ready, e := u.Ready(ctx)
-		return id, ready, json.RawMessage(`{"state":"active"}`), e
-	}, Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
-		_, state, e := u.inspect(ctx)
-		if e != nil {
-			return nil, e
-		}
-		if state.ActiveState != inactiveState {
-			return nil, errors.New("unit precondition changed")
-		}
-		if e := u.command(ctx, true); e != nil {
-			return nil, e
-		}
-		return json.RawMessage(`{"started":true}`), nil
-	}}
+	effect := reconcile.OwnedEffect{
+		Journal: u.Journal,
+		Record:  record,
+		Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+			id, state, e := u.inspect(ctx)
+			if e != nil {
+				return id, false, nil, e
+			}
+			if state.ActiveState != statusActive {
+				return id, false, json.RawMessage(`{"state":"inactive"}`), nil
+			}
+			ready, e := u.Ready(ctx)
+			return id, ready, json.RawMessage(`{"state":"active"}`), e
+		},
+		Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
+			_, state, e := u.inspect(ctx)
+			if e != nil {
+				return nil, e
+			}
+			if state.ActiveState != inactiveState {
+				return nil, errors.New("unit precondition changed")
+			}
+			if e := u.command(ctx, true); e != nil {
+				return nil, e
+			}
+			return json.RawMessage(`{"started":true}`), nil
+		},
+	}
 	done, err := effect.Step(ctx)
 	if err != nil {
 		return reconcile.Result{}, err
@@ -182,7 +202,11 @@ func (r unitRecovery) Fence(ctx context.Context) error {
 	}
 	return r.u.Fence(ctx)
 }
-func (r unitRecovery) Inspect(ctx context.Context, rec ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (r unitRecovery) Inspect(
+	ctx context.Context,
+	rec ownership.Record,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	if rec.Action != "host/"+string(r.u.Kind) || string(rec.Before) != `{"state":"inactive"}` {
 		return ownership.Identity{}, false, nil, errors.New("unexpected host recovery record")
 	}
@@ -196,6 +220,7 @@ func (r unitRecovery) Inspect(ctx context.Context, rec ownership.Record) (owner 
 	active := state.ActiveState == statusActive
 	return id, !active, json.RawMessage(fmt.Sprintf(`{"state":%q}`, state.ActiveState)), nil
 }
+
 func (r unitRecovery) Restore(ctx context.Context, rec ownership.Record, _ string) error {
 	_, state, err := r.u.inspect(ctx)
 	if err != nil {

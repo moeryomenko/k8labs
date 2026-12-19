@@ -61,8 +61,18 @@ func fixture(t *testing.T) (string, Options) {
 	if err := os.WriteFile(filepath.Join(root, packerName, "vars.pkrvars.hcl"), []byte(vars), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return root, Options{BakeImage: "localhost/bake:dev", ImageID: "sha256:" + strings.Repeat("a", 64), VarFile: "vars.pkrvars.hcl", Only: "cloud-hypervisor.base", SourceSHA256: source, RawSHA256: digest(strings.Repeat("r", 512)), FirmwareSHA256: digest("firmware"), CIDATASHA256: digest("cidata")}
+	return root, Options{
+		BakeImage:      "localhost/bake:dev",
+		ImageID:        "sha256:" + strings.Repeat("a", 64),
+		VarFile:        "vars.pkrvars.hcl",
+		Only:           "cloud-hypervisor.base",
+		SourceSHA256:   source,
+		RawSHA256:      digest(strings.Repeat("r", 512)),
+		FirmwareSHA256: digest("firmware"),
+		CIDATASHA256:   digest("cidata"),
+	}
 }
+
 func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 	root, opts := fixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -192,6 +202,7 @@ func TestIsolatedBakeAndVerifiedWarmReuse(t *testing.T) {
 		t.Fatal("modified output accepted")
 	}
 }
+
 func TestMissingInputsAndInterruptedBake(t *testing.T) {
 	root, opts := fixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

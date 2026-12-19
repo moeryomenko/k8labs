@@ -24,6 +24,7 @@ func TestReport(t *testing.T) {
 		}
 	}
 }
+
 func TestRejectInvalidEvidenceWithoutOutput(t *testing.T) {
 	for _, data := range []string{`{}`, `{"workload_type":"cpu","qos_class":"guaranteed","experiment_id":"x","baseline_node_cpu":{"user":10},"final_node_cpu":{"user":2}}`, `{"workload_type":"cpu","qos_class":"guaranteed","experiment_id":"x","baseline_node_cpu":{"user":10}}`, `{"workload_type":"cpu","qos_class":"guaranteed","experiment_id":"x","final_node_cpu":{"user":10}}`, `bad`} {
 		dir := t.TempDir()

@@ -50,6 +50,7 @@ type repetition struct {
 func split(s string) []string {
 	return strings.Split(s, ",")
 }
+
 func shuffle(values []string, seed int64) []string {
 	u := legacyrand.SeedMagnitude(seed)
 	rng := legacyrand.New(u)
@@ -57,11 +58,27 @@ func shuffle(values []string, seed int64) []string {
 	rng.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
 	return out
 }
-func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown float64, seed int64, scenariosList, selectedModes []string, weight, cpus int, kernel, node string) (map[string]any, error) {
+
+func plan(
+	family, arm, block, runID string,
+	reps int,
+	duration, warmup, cooldown float64,
+	seed int64,
+	scenariosList, selectedModes []string,
+	weight, cpus int,
+	kernel, node string,
+) (map[string]any, error) {
 	if family != modesLabel && family != deltaLabel {
 		return nil, errors.New("unknown family")
 	}
-	if reps < 1 || reps > 100000 || seed > math.MaxInt64-int64(reps) || duration <= 0 || warmup < 0 || cooldown < 0 || math.IsNaN(duration) || math.IsNaN(warmup) || math.IsNaN(cooldown) || math.IsInf(duration, 0) || math.IsInf(warmup, 0) || math.IsInf(cooldown, 0) || cpus < 1 {
+	if reps < 1 || reps > 100000 || seed > math.MaxInt64-int64(reps) || duration <= 0 || warmup < 0 || cooldown < 0 ||
+		math.IsNaN(duration) ||
+		math.IsNaN(warmup) ||
+		math.IsNaN(cooldown) ||
+		math.IsInf(duration, 0) ||
+		math.IsInf(warmup, 0) ||
+		math.IsInf(cooldown, 0) ||
+		cpus < 1 {
 		return nil, errors.New("invalid plan inputs")
 	}
 	raw, err := modeData()
@@ -128,7 +145,19 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 		}
 		order = append(order, r)
 	}
-	p := map[string]any{"run_id": runID, "reps": order, "scenarios": groups, "duration_s": duration, "warmup_s": warmup, "cooldown_s": cooldown, "cpus": cpus, "kernel": kernel, "node": node, "executable": false, "scope": "offline-preview"}
+	p := map[string]any{
+		"run_id":     runID,
+		"reps":       order,
+		"scenarios":  groups,
+		"duration_s": duration,
+		"warmup_s":   warmup,
+		"cooldown_s": cooldown,
+		"cpus":       cpus,
+		"kernel":     kernel,
+		"node":       node,
+		"executable": false,
+		"scope":      "offline-preview",
+	}
 	if family == modesLabel {
 		p[modesLabel] = selectedModes
 	} else {
@@ -138,6 +167,7 @@ func plan(family, arm, block, runID string, reps int, duration, warmup, cooldown
 	}
 	return p, nil
 }
+
 func main() {
 	family := flag.String("family", "", "modes or delta")
 	arm := flag.String("arm", "", "")
@@ -174,7 +204,23 @@ func main() {
 	}
 	node, _ := os.Hostname()
 	kernel := unix.ByteSliceToString(u.Release[:])
-	p, e := plan(*family, *arm, *block, *id, *reps, *duration, *warmup, *cooldown, *seed, split(*scenariosFlag), split(*modeNames), *weight, mask.Count(), kernel, node)
+	p, e := plan(
+		*family,
+		*arm,
+		*block,
+		*id,
+		*reps,
+		*duration,
+		*warmup,
+		*cooldown,
+		*seed,
+		split(*scenariosFlag),
+		split(*modeNames),
+		*weight,
+		mask.Count(),
+		kernel,
+		node,
+	)
 	if e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)

@@ -52,12 +52,23 @@ func requireIsolatedSchedulerTest(t *testing.T) {
 
 func TestIsolatedSchedulerPlacement(t *testing.T) {
 	requireIsolatedSchedulerTest(t)
-	assets, scheduler, output := os.Getenv("K8LABS_ENVTEST_ASSETS"), os.Getenv("K8LABS_SCHEDULER_BINARY"), os.Getenv("K8LABS_QUALIFICATION_OUT")
+	assets, scheduler, output := os.Getenv(
+		"K8LABS_ENVTEST_ASSETS",
+	), os.Getenv(
+		"K8LABS_SCHEDULER_BINARY",
+	), os.Getenv(
+		"K8LABS_QUALIFICATION_OUT",
+	)
 	if !filepath.IsAbs(assets) || !filepath.IsAbs(scheduler) || !filepath.IsAbs(output) {
 		t.Fatal("absolute explicit assets, scheduler and evidence paths required")
 	}
 	existing := false
-	environment := &envtest.Environment{BinaryAssetsDirectory: assets, UseExistingCluster: &existing, ControlPlaneStartTimeout: 45 * time.Second, ControlPlaneStopTimeout: 15 * time.Second}
+	environment := &envtest.Environment{
+		BinaryAssetsDirectory:    assets,
+		UseExistingCluster:       &existing,
+		ControlPlaneStartTimeout: 45 * time.Second,
+		ControlPlaneStopTimeout:  15 * time.Second,
+	}
 	cfg, err := environment.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +85,13 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 	dir := t.TempDir()
 	raw := clientcmdapi.NewConfig()
 	raw.Clusters[modeIsolated] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
-	raw.AuthInfos[modeIsolated] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
+	raw.AuthInfos[modeIsolated] = &clientcmdapi.AuthInfo{
+		ClientCertificateData: cfg.CertData,
+		ClientKeyData:         cfg.KeyData,
+		Token:                 cfg.BearerToken,
+		Username:              cfg.Username,
+		Password:              cfg.Password,
+	}
 	raw.Contexts[modeIsolated] = &clientcmdapi.Context{Cluster: modeIsolated, AuthInfo: modeIsolated}
 	raw.CurrentContext = modeIsolated
 	kubeconfig, err := clientcmd.Write(*raw)
@@ -100,7 +117,15 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 		document.Profiles[0]["schedulerName"] = profile
 		profiles = append(profiles, document.Profiles[0])
 	}
-	config, err := yaml.Marshal(map[string]any{"apiVersion": "kubescheduler.config.k8s.io/v1", "kind": "KubeSchedulerConfiguration", "clientConnection": map[string]any{"kubeconfig": kubePath}, "leaderElection": map[string]any{"leaderElect": false}, "profiles": profiles})
+	config, err := yaml.Marshal(
+		map[string]any{
+			"apiVersion":       "kubescheduler.config.k8s.io/v1",
+			"kind":             "KubeSchedulerConfiguration",
+			"clientConnection": map[string]any{"kubeconfig": kubePath},
+			"leaderElection":   map[string]any{"leaderElect": false},
+			"profiles":         profiles,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +159,29 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	for i := 1; i <= 3; i++ {
-		node := &corev1.Node{Name: fmt.Sprintf("worker-%d", i), Status: corev1.NodeStatus{Capacity: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi"), corev1.ResourcePods: resource.MustParse("110")}, Allocatable: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi"), corev1.ResourcePods: resource.MustParse("110")}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue, LastHeartbeatTime: metav1.Now(), LastTransitionTime: metav1.Now()}}}}
+		node := &corev1.Node{
+			Name: fmt.Sprintf("worker-%d", i),
+			Status: corev1.NodeStatus{
+				Capacity: corev1.ResourceList{
+					corev1.ResourceCPU:    resource.MustParse("2"),
+					corev1.ResourceMemory: resource.MustParse("4Gi"),
+					corev1.ResourcePods:   resource.MustParse("110"),
+				},
+				Allocatable: corev1.ResourceList{
+					corev1.ResourceCPU:    resource.MustParse("2"),
+					corev1.ResourceMemory: resource.MustParse("4Gi"),
+					corev1.ResourcePods:   resource.MustParse("110"),
+				},
+				Conditions: []corev1.NodeCondition{
+					{
+						Type:               corev1.NodeReady,
+						Status:             corev1.ConditionTrue,
+						LastHeartbeatTime:  metav1.Now(),
+						LastTransitionTime: metav1.Now(),
+					},
+				},
+			},
+		}
 		created, e := client.CoreV1().Nodes().Create(ctx, node, metav1.CreateOptions{})
 		if e != nil {
 			t.Fatal(e)
@@ -180,7 +227,25 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 			defer stream.Close()
 			expected := make(map[string]types.UID)
 			for _, name := range names {
-				pod := &corev1.Pod{Name: name, Namespace: ns, Spec: corev1.PodSpec{SchedulerName: profile, Containers: []corev1.Container{{Name: "test", Image: "example.invalid/no-kubelet", Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"), corev1.ResourceMemory: resource.MustParse("256Mi")}}}}}}
+				pod := &corev1.Pod{
+					Name:      name,
+					Namespace: ns,
+					Spec: corev1.PodSpec{
+						SchedulerName: profile,
+						Containers: []corev1.Container{
+							{
+								Name:  "test",
+								Image: "example.invalid/no-kubelet",
+								Resources: corev1.ResourceRequirements{
+									Requests: corev1.ResourceList{
+										corev1.ResourceCPU:    resource.MustParse("500m"),
+										corev1.ResourceMemory: resource.MustParse("256Mi"),
+									},
+								},
+							},
+						},
+					},
+				}
 				created, e := pods.Create(ctx, pod, metav1.CreateOptions{})
 				if e != nil {
 					t.Fatal(e)
@@ -220,13 +285,17 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 						continue
 					}
 					for _, condition := range p.Status.Conditions {
-						if condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse && condition.Reason == "Unschedulable" && strings.HasPrefix(condition.Message, "0/3 nodes are available: 3 Insufficient cpu.") {
+						if condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse &&
+							condition.Reason == "Unschedulable" &&
+							strings.HasPrefix(condition.Message, "0/3 nodes are available: 3 Insufficient cpu.") {
 							rejected++
 							break
 						}
 					}
 				}
-				if bound == 12 && rejected == 3 && len(states) == 15 && workers[firstWorkerName] == 4 && workers[valueWorker2] == 4 && workers[valueWorker3] == 4 {
+				if bound == 12 && rejected == 3 && len(states) == 15 && workers[firstWorkerName] == 4 &&
+					workers[valueWorker2] == 4 &&
+					workers[valueWorker3] == 4 {
 					if stable.IsZero() {
 						stable = time.Now()
 					}
@@ -272,7 +341,15 @@ func TestIsolatedSchedulerPlacement(t *testing.T) {
 			if e != nil || result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
 				t.Fatalf("production reducer: %+v %v", result, e)
 			}
-			reducer, e := json.MarshalIndent(map[string]any{"provenance": "isolated envtest API and real scheduler with synthetic nodes, no kubelet", "result": result, "observations": observations}, "", "  ")
+			reducer, e := json.MarshalIndent(
+				map[string]any{
+					"provenance":   "isolated envtest API and real scheduler with synthetic nodes, no kubelet",
+					"result":       result,
+					"observations": observations,
+				},
+				"",
+				"  ",
+			)
 			if e != nil {
 				t.Fatal(e)
 			}

@@ -20,18 +20,21 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 )
 
-type key struct{ workload, metric, direction string }
-type contrast struct {
-	Scheduler     string          `json:"scheduler"`
-	Policy        json.RawMessage `json:"policy,omitempty"`
-	Kind          string          `json:"contrast"`
-	Paired        int             `json:"paired_blocks"`
-	Effect        float64         `json:"effect"`
-	SD            float64         `json:"sd_log_ratio"`
-	Required      int             `json:"required_n"`
-	Upper         float64         `json:"sd_upper95_log_ratio"`
-	RequiredUpper int             `json:"required_n_upper95"`
-}
+type (
+	key      struct{ workload, metric, direction string }
+	contrast struct {
+		Scheduler     string          `json:"scheduler"`
+		Policy        json.RawMessage `json:"policy,omitempty"`
+		Kind          string          `json:"contrast"`
+		Paired        int             `json:"paired_blocks"`
+		Effect        float64         `json:"effect"`
+		SD            float64         `json:"sd_log_ratio"`
+		Required      int             `json:"required_n"`
+		Upper         float64         `json:"sd_upper95_log_ratio"`
+		RequiredUpper int             `json:"required_n_upper95"`
+	}
+)
+
 type scenario struct {
 	Scenario    string     `json:"scenario"`
 	Metric      string     `json:"metric"`
@@ -49,11 +52,20 @@ func lower(metric, direction string) bool {
 		return direction == "lower-is-better"
 	}
 	switch metric {
-	case "latency_p99_ms", "latency_p50_ms", "submit_to_scheduled_p99_ms", "runqlat_p99_us", "runqlen_p99", "throttled_period_ratio", "throttled_usec", "throttled_time_ms", "throttled_time_us":
+	case "latency_p99_ms",
+		"latency_p50_ms",
+		"submit_to_scheduled_p99_ms",
+		"runqlat_p99_us",
+		"runqlen_p99",
+		"throttled_period_ratio",
+		"throttled_usec",
+		"throttled_time_ms",
+		"throttled_time_us":
 		return true
 	}
 	return false
 }
+
 func build(data []byte) (map[string]any, error) {
 	r := csv.NewReader(bytes.NewReader(data))
 	header, err := r.Read()
@@ -90,7 +102,10 @@ func build(data []byte) (map[string]any, error) {
 		k := key{get("workload"), get("metric"), get("direction")}
 		arm, policy, block := get("scheduler"), get("policy"), get("block_id")
 		v, err := strconv.ParseFloat(get("value"), 64)
-		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" || block == "" || (policy != "" && policy != modeLimited && policy != unlimitedLabel) || (k.direction != "" && k.direction != "higher-is-better" && k.direction != "lower-is-better") {
+		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" ||
+			block == "" ||
+			(policy != "" && policy != modeLimited && policy != unlimitedLabel) ||
+			(k.direction != "" && k.direction != "higher-is-better" && k.direction != "lower-is-better") {
 			return nil, fmt.Errorf("invalid observation")
 		}
 		if groups[k] == nil {
@@ -197,7 +212,16 @@ func build(data []byte) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			entry := contrast{Scheduler: arm, Kind: kind, Paired: len(ids), Effect: effect, SD: math.RoundToEven(sd*1e6) / 1e6, Required: n, Upper: math.RoundToEven(upper*1e6) / 1e6, RequiredUpper: u}
+			entry := contrast{
+				Scheduler:     arm,
+				Kind:          kind,
+				Paired:        len(ids),
+				Effect:        effect,
+				SD:            math.RoundToEven(sd*1e6) / 1e6,
+				Required:      n,
+				Upper:         math.RoundToEven(upper*1e6) / 1e6,
+				RequiredUpper: u,
+			}
 			if !interaction {
 				entry.Policy = json.RawMessage("null")
 				if policy != "" {
@@ -261,8 +285,23 @@ func build(data []byte) (map[string]any, error) {
 		s.Upper = ((max(maxUpper, 12) + 11) / 12) * 12
 		list = append(list, s)
 	}
-	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "performance_effect": .05, "throttle_effect": .1, "practical_effect_by_metric": map[string]float64{}, "power": .9, "alpha": .05, "primary_contrasts": 55, "alpha_per_contrast": .05 / 55, "min_blocks": 12, "balance_multiple": 12, "policies": []string{unlimitedLabel, modeLimited}, "scenarios": list}, nil
+	return map[string]any{
+		"schema_version":             1,
+		"control_scheduler":          "eevdf",
+		"performance_effect":         .05,
+		"throttle_effect":            .1,
+		"practical_effect_by_metric": map[string]float64{},
+		"power":                      .9,
+		"alpha":                      .05,
+		"primary_contrasts":          55,
+		"alpha_per_contrast":         .05 / 55,
+		"min_blocks":                 12,
+		"balance_multiple":           12,
+		"policies":                   []string{unlimitedLabel, modeLimited},
+		"scenarios":                  list,
+	}, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-factorial-size", flag.ContinueOnError)
 	in := f.String("pilot-blocks", "", "")
@@ -295,6 +334,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %s\n", *output)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

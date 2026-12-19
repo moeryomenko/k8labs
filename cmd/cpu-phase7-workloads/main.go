@@ -32,17 +32,54 @@ func plan(topic string) (map[string]any, error) {
 	switch topic {
 	case version71:
 		rate, duration = 12000, 60
-		arms = []arm{{Name: "no-limit", Request: fiftyMilliCPU}, {Name: "light", Request: fiftyMilliCPU, Limit: "120m"}, {Name: "moderate", Request: fiftyMilliCPU, Limit: tenthCPU}, {Name: "heavy", Request: fiftyMilliCPU, Limit: "70m"}}
+		arms = []arm{
+			{Name: "no-limit", Request: fiftyMilliCPU},
+			{Name: "light", Request: fiftyMilliCPU, Limit: "120m"},
+			{Name: "moderate", Request: fiftyMilliCPU, Limit: tenthCPU},
+			{Name: "heavy", Request: fiftyMilliCPU, Limit: "70m"},
+		}
 	case version72:
 		rate, duration = 4000, 60
-		arms = []arm{{Name: "besteffort"}, {Name: "burstable", Request: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: memory512Mi}, {Name: "guaranteed", Request: "1000m", Limit: "1000m", MemoryRequest: memory512Mi, MemoryLimit: memory512Mi}}
+		arms = []arm{
+			{Name: "besteffort"},
+			{Name: "burstable", Request: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: memory512Mi},
+			{Name: "guaranteed", Request: "1000m", Limit: "1000m", MemoryRequest: memory512Mi, MemoryLimit: memory512Mi},
+		}
 	case version73:
 		rate, duration = 3000, 45
-		arms = []arm{{Name: "unlimited", Request: "250m", Limit: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: "256Mi", Burners: 4, BurnerRequest: tenthCPU}, {Name: "limited", Request: "250m", Limit: halfCPU, MemoryRequest: memoryRequest128Mi, MemoryLimit: "256Mi", Burners: 4, BurnerRequest: tenthCPU, BurnerLimit: "200m"}}
+		arms = []arm{
+			{
+				Name:          "unlimited",
+				Request:       "250m",
+				Limit:         halfCPU,
+				MemoryRequest: memoryRequest128Mi,
+				MemoryLimit:   "256Mi",
+				Burners:       4,
+				BurnerRequest: tenthCPU,
+			},
+			{
+				Name:          "limited",
+				Request:       "250m",
+				Limit:         halfCPU,
+				MemoryRequest: memoryRequest128Mi,
+				MemoryLimit:   "256Mi",
+				Burners:       4,
+				BurnerRequest: tenthCPU,
+				BurnerLimit:   "200m",
+			},
+		}
 	default:
 		return nil, errors.New("topic must be 7.1, 7.2 or 7.3")
 	}
-	return map[string]any{"topic": topic, "scope": "historical offline plan", "live_dispatch_available": false, "image": image, "historical_rate_rps": rate, "historical_duration_sec": duration, "arms": arms}, nil
+	return map[string]any{
+		"topic":                   topic,
+		"scope":                   "historical offline plan",
+		"live_dispatch_available": false,
+		"image":                   image,
+		"historical_rate_rps":     rate,
+		"historical_duration_sec": duration,
+		"arms":                    arms,
+	}, nil
 }
 
 type latency struct {
@@ -115,12 +152,14 @@ type document struct {
 func validFloat(v *float64) bool {
 	return v == nil || (!math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0)
 }
+
 func matched(a, b *float64) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
 	return *a > 0 && *a == *b
 }
+
 func validLoad(l *load) bool {
 	if l == nil {
 		return true
@@ -142,6 +181,7 @@ func validLoad(l *load) bool {
 	}
 	return true
 }
+
 func percent(base, next *float64) *float64 {
 	if base == nil || next == nil || *base <= 0 || !validFloat(base) || !validFloat(next) {
 		return nil
@@ -152,6 +192,7 @@ func percent(base, next *float64) *float64 {
 	}
 	return &v
 }
+
 func replay(raw []byte) (map[string]any, error) {
 	if err := evidencefile.ValidateJSON(raw, 8<<20); err != nil {
 		return nil, err
@@ -251,18 +292,40 @@ func replay(raw []byte) (map[string]any, error) {
 		}
 		observed = append(observed, row)
 	}
-	result := map[string]any{"topic": d.Topic, "scope": "historical input; provenance and continuity unverified", "campaign_verdict": false, "observations": observed}
+	result := map[string]any{
+		"topic":            d.Topic,
+		"scope":            "historical input; provenance and continuity unverified",
+		"campaign_verdict": false,
+		"observations":     observed,
+	}
 	if d.Topic == version73 {
 		a, b := arms["unlimited"], arms["limited"]
-		if a != nil && b != nil && matched(conditions["unlimited"].Rate, conditions["limited"].Rate) && matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
-			result["limited_vs_unlimited"] = map[string]any{"p50_change_pct": percent(a.Latency.P50, b.Latency.P50), "p99_change_pct": percent(a.Latency.P99, b.Latency.P99), "p999_change_pct": percent(a.Latency.P999, b.Latency.P999), "throughput_change_pct": percent(a.Achieved, b.Achieved)}
+		if a != nil && b != nil && matched(conditions["unlimited"].Rate, conditions["limited"].Rate) &&
+			matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
+			result["limited_vs_unlimited"] = map[string]any{
+				"p50_change_pct":        percent(a.Latency.P50, b.Latency.P50),
+				"p99_change_pct":        percent(a.Latency.P99, b.Latency.P99),
+				"p999_change_pct":       percent(a.Latency.P999, b.Latency.P999),
+				"throughput_change_pct": percent(a.Achieved, b.Achieved),
+			}
 		}
 	}
 	return result, nil
 }
 
-func validateObservationIdentity(topic string, controlCount int, seen map[string]bool, i int, r *record, name string) error {
-	allowed := map[string][]string{version71: {"no-limit", "light", "moderate", "heavy"}, version72: {"besteffort", "burstable", "guaranteed"}, version73: {"unlimited", "limited"}}
+func validateObservationIdentity(
+	topic string,
+	controlCount int,
+	seen map[string]bool,
+	i int,
+	r *record,
+	name string,
+) error {
+	allowed := map[string][]string{
+		version71: {"no-limit", "light", "moderate", "heavy"},
+		version72: {"besteffort", "burstable", "guaranteed"},
+		version73: {"unlimited", "limited"},
+	}
 	known := false
 	for _, candidate := range allowed[topic] {
 		if name == candidate {
@@ -409,6 +472,7 @@ func addCPUControls(r *record, row map[string]any) error {
 	}
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase7-workloads", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -440,6 +504,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(v)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

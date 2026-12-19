@@ -34,6 +34,7 @@ func documents(raw []byte) ([]map[string]any, error) {
 	}
 	return docs, nil
 }
+
 func encodeDocs(docs []map[string]any) ([]byte, error) {
 	var b bytes.Buffer
 	encoder := yaml.NewEncoder(&b)
@@ -48,6 +49,7 @@ func encodeDocs(docs []map[string]any) ([]byte, error) {
 	}
 	return b.Bytes(), nil
 }
+
 func mapping(m map[string]any, key string) (map[string]any, error) {
 	v, ok := m[key].(map[string]any)
 	if !ok {
@@ -55,6 +57,7 @@ func mapping(m map[string]any, key string) (map[string]any, error) {
 	}
 	return v, nil
 }
+
 func list(m map[string]any, key string) ([]any, error) {
 	v, ok := m[key].([]any)
 	if !ok {
@@ -62,6 +65,7 @@ func list(m map[string]any, key string) ([]any, error) {
 	}
 	return v, nil
 }
+
 func replaceNamed(values []any, key, value string, addition map[string]any) ([]any, error) {
 	out := make([]any, 0, len(values)+1)
 	for _, v := range values {
@@ -78,7 +82,10 @@ func replaceNamed(values []any, key, value string, addition map[string]any) ([]a
 
 // PatchProvider validates and transforms the pinned provider's deployment and
 // webhooks in memory. It performs no filesystem or Kubernetes writes.
-func PatchProvider(deployment, webhooks []byte, image, address, serverName string) (patchedDeployment, patchedWebhooks []byte, resultErr error) {
+func PatchProvider(
+	deployment, webhooks []byte,
+	image, address, serverName string,
+) (patchedDeployment, patchedWebhooks []byte, resultErr error) {
 	if !immutableImage.MatchString(image) || serverName != hypervisorAgentName {
 		return nil, nil, errors.New("invalid pinned provider or server identity")
 	}
@@ -200,12 +207,23 @@ func patchProviderManager(image, address, serverName string, pod map[string]any)
 	if err != nil {
 		return err
 	}
-	replacements := map[string]string{"--agent-address=": "--agent-address=" + address + ":9444", "--agent-server-name=": "--agent-server-name=" + serverName, "--agent-ca=": "--agent-ca=/tls/agent-ca/ca.crt", "--agent-client-cert-dir=": "--agent-client-cert-dir=/tls/agent-client"}
+	replacements := map[string]string{
+		"--agent-address=":         "--agent-address=" + address + ":9444",
+		"--agent-server-name=":     "--agent-server-name=" + serverName,
+		"--agent-ca=":              "--agent-ca=/tls/agent-ca/ca.crt",
+		"--agent-client-cert-dir=": "--agent-client-cert-dir=/tls/agent-client",
+	}
 	if err := patchManagerArguments(args, replacements); err != nil {
 		return err
 	}
 	manager["args"] = args
-	manager["securityContext"] = map[string]any{"runAsNonRoot": true, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": map[string]any{"drop": []any{"ALL"}}, "seccompProfile": map[string]any{typeKey: "RuntimeDefault"}}
+	manager["securityContext"] = map[string]any{
+		"runAsNonRoot":             true,
+		"allowPrivilegeEscalation": false,
+		"readOnlyRootFilesystem":   true,
+		"capabilities":             map[string]any{"drop": []any{"ALL"}},
+		"seccompProfile":           map[string]any{typeKey: "RuntimeDefault"},
+	}
 	pod["securityContext"] = map[string]any{"seccompProfile": map[string]any{typeKey: "RuntimeDefault"}}
 	pod["hostAliases"] = []any{map[string]any{"ip": address, "hostnames": []any{serverName}}}
 	if err := patchAgentMounts(pod, manager); err != nil {
@@ -222,7 +240,12 @@ func patchAgentMounts(pod, manager map[string]any) error {
 	if err := patchAgentVolumes(volumes); err != nil {
 		return err
 	}
-	volumes, err = replaceNamed(volumes, nameKey, "manager-ssh-public-key", map[string]any{nameKey: "manager-ssh-public-key", "secret": map[string]any{fieldSecretName: managerSSHKeyName}})
+	volumes, err = replaceNamed(
+		volumes,
+		nameKey,
+		"manager-ssh-public-key",
+		map[string]any{nameKey: "manager-ssh-public-key", "secret": map[string]any{fieldSecretName: managerSSHKeyName}},
+	)
 	if err != nil {
 		return err
 	}
@@ -234,7 +257,12 @@ func patchAgentMounts(pod, manager map[string]any) error {
 	if err := patchProviderMounts(mounts); err != nil {
 		return err
 	}
-	mounts, err = replaceNamed(mounts, nameKey, "manager-ssh-public-key", map[string]any{nameKey: "manager-ssh-public-key", "mountPath": "/etc/k8labs/ssh", "readOnly": true})
+	mounts, err = replaceNamed(
+		mounts,
+		nameKey,
+		"manager-ssh-public-key",
+		map[string]any{nameKey: "manager-ssh-public-key", "mountPath": "/etc/k8labs/ssh", "readOnly": true},
+	)
 	if err != nil {
 		return err
 	}
@@ -247,7 +275,12 @@ func patchAgentMounts(pod, manager map[string]any) error {
 			return errors.New("invalid manager environment")
 		}
 	}
-	env, err = replaceNamed(env, nameKey, "HYPERVISOR_SSH_PUBLIC_KEY_FILE", map[string]any{nameKey: "HYPERVISOR_SSH_PUBLIC_KEY_FILE", valueKey: "/etc/k8labs/ssh/ssh-lab.pub"})
+	env, err = replaceNamed(
+		env,
+		nameKey,
+		"HYPERVISOR_SSH_PUBLIC_KEY_FILE",
+		map[string]any{nameKey: "HYPERVISOR_SSH_PUBLIC_KEY_FILE", valueKey: "/etc/k8labs/ssh/ssh-lab.pub"},
+	)
 	if err != nil {
 		return err
 	}
@@ -298,7 +331,10 @@ func patchAgentVolumes(volumes []any) error {
 				return errors.New("duplicate agent CA volume")
 			}
 			volumeSeen[name] = true
-			vol["secret"] = map[string]any{fieldSecretName: hostAgentCAName, "items": []any{map[string]any{"key": caCrtFile, pathKey: caCrtFile}}}
+			vol["secret"] = map[string]any{
+				fieldSecretName: hostAgentCAName,
+				"items":         []any{map[string]any{"key": caCrtFile, pathKey: caCrtFile}},
+			}
 		}
 	}
 	if len(volumeSeen) != 2 {

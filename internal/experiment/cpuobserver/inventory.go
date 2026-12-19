@@ -18,17 +18,20 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-type Target struct{ UID, Namespace, Pod, Container, QoS, Level, CellID, Path string }
-type fixturePod struct {
-	UID        string             `json:"uid"`
-	Namespace  string             `json:"namespace"`
-	Pod        string             `json:"pod"`
-	Name       string             `json:"name"`
-	QoS        string             `json:"qos"`
-	QoSClass   string             `json:"qos_class"`
-	CellID     string             `json:"cell_id"`
-	Containers []fixtureContainer `json:"containers"`
-}
+type (
+	Target     struct{ UID, Namespace, Pod, Container, QoS, Level, CellID, Path string }
+	fixturePod struct {
+		UID        string             `json:"uid"`
+		Namespace  string             `json:"namespace"`
+		Pod        string             `json:"pod"`
+		Name       string             `json:"name"`
+		QoS        string             `json:"qos"`
+		QoSClass   string             `json:"qos_class"`
+		CellID     string             `json:"cell_id"`
+		Containers []fixtureContainer `json:"containers"`
+	}
+)
+
 type fixtureContainer struct {
 	Name      string          `json:"name"`
 	Container string          `json:"container"`
@@ -42,17 +45,27 @@ type fixtureGroup struct {
 var uidPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$`)
 
 func validText(s string) bool {
-	return len(s) <= 1024 && utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) < 0
+	return len(s) <= 1024 && utf8.ValidString(s) &&
+		strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) < 0
 }
+
 func validateTarget(t *Target) error {
-	if !uidPattern.MatchString(t.UID) || t.Level == "" || !validText(t.Namespace) || !validText(t.Pod) || !validText(t.Container) || !validText(t.QoS) || !validText(t.Level) || !validText(t.CellID) {
+	if !uidPattern.MatchString(t.UID) || t.Level == "" || !validText(t.Namespace) || !validText(t.Pod) ||
+		!validText(t.Container) ||
+		!validText(t.QoS) ||
+		!validText(t.Level) ||
+		!validText(t.CellID) {
 		return errors.New("invalid target identity")
 	}
 	return validateCgroupPath(t.Path)
 }
 
 func validateCgroupPath(cgroupPath string) error {
-	if cgroupPath == "" || len(cgroupPath) > 4096 || !utf8.ValidString(cgroupPath) || strings.HasPrefix(cgroupPath, "/") || path.Clean(cgroupPath) != cgroupPath || cgroupPath == "." || cgroupPath == ".." || strings.HasPrefix(cgroupPath, "../") {
+	if cgroupPath == "" || len(cgroupPath) > 4096 || !utf8.ValidString(cgroupPath) || strings.HasPrefix(cgroupPath, "/") ||
+		path.Clean(cgroupPath) != cgroupPath ||
+		cgroupPath == "." ||
+		cgroupPath == ".." ||
+		strings.HasPrefix(cgroupPath, "../") {
 		return errors.New("invalid relative cgroup path")
 	}
 	return nil

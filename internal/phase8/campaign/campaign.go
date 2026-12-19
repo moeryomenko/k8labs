@@ -62,7 +62,23 @@ func Compile(factors []Factor, cfg phase8.Config) (Plan, error) {
 			cells[i][name] = lookup[name][index]
 		}
 	}
-	return Plan{Format: "k8labs.phase8-scalar-preview/v1", Ordering: compiled.Ordering, Design: compiled.Design, FullCells: compiled.FullCells, PlannedCells: len(cells), Cells: cells, TotalTrials: compiled.TotalTrials, Seed: compiled.Seed, Repetitions: compiled.Repetitions, Preview: map[string]int64{"full_trials": int64(compiled.FullCells) * int64(cfg.Repetitions), "planned_trials": int64(compiled.TotalTrials), "estimated_seconds": compiled.EstimatedSeconds, "estimated_cpu_millicore_seconds": compiled.EstimatedCPUMillicoreSeconds}}, nil
+	return Plan{
+		Format:       "k8labs.phase8-scalar-preview/v1",
+		Ordering:     compiled.Ordering,
+		Design:       compiled.Design,
+		FullCells:    compiled.FullCells,
+		PlannedCells: len(cells),
+		Cells:        cells,
+		TotalTrials:  compiled.TotalTrials,
+		Seed:         compiled.Seed,
+		Repetitions:  compiled.Repetitions,
+		Preview: map[string]int64{
+			"full_trials":                     int64(compiled.FullCells) * int64(cfg.Repetitions),
+			"planned_trials":                  int64(compiled.TotalTrials),
+			"estimated_seconds":               compiled.EstimatedSeconds,
+			"estimated_cpu_millicore_seconds": compiled.EstimatedCPUMillicoreSeconds,
+		},
+	}, nil
 }
 
 func scalarKey(v any) (string, error) {
@@ -97,6 +113,7 @@ func parseNumericKey(x json.Number) (string, error) {
 	}
 	return numericKey(string(x))
 }
+
 func numericKey(s string) (string, error) {
 	r, ok := new(big.Rat).SetString(s)
 	if !ok {

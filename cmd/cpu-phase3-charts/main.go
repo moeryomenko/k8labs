@@ -38,8 +38,10 @@ type point struct {
 	missing bool
 }
 
-var safeName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-var stress = regexp.MustCompile(`cpu\s+([0-9]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)`)
+var (
+	safeName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	stress   = regexp.MustCompile(`cpu\s+([0-9]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)`)
+)
 
 func stat(raw string) (map[string]uint64, error) {
 	m := map[string]uint64{}
@@ -62,6 +64,7 @@ func stat(raw string) (map[string]uint64, error) {
 	}
 	return m, nil
 }
+
 func svg(title, unit string, points []point, stacked bool) []byte {
 	var b strings.Builder
 	height := 135 + len(points)*58
@@ -69,7 +72,16 @@ func svg(title, unit string, points []point, stacked bool) []byte {
 	if stacked {
 		subtitle += "; blue: user CPU, orange: system CPU"
 	}
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>%s</title><rect width="1000" height="%d" fill="white"/><text x="30" y="35" font-size="20">%s</text><text x="30" y="60" font-size="12">%s</text>`, height, height, html.EscapeString(title), height, html.EscapeString(title), html.EscapeString(subtitle))
+	fmt.Fprintf(
+		&b,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>%s</title><rect width="1000" height="%d" fill="white"/><text x="30" y="35" font-size="20">%s</text><text x="30" y="60" font-size="12">%s</text>`,
+		height,
+		height,
+		html.EscapeString(title),
+		height,
+		html.EscapeString(title),
+		html.EscapeString(subtitle),
+	)
 	if len(points) == 0 {
 		b.WriteString(`<text x="30" y="100">NOT MEASURED: no complete observations</text></svg>`)
 		return []byte(b.String())
@@ -90,21 +102,44 @@ func svg(title, unit string, points []point, stacked bool) []byte {
 		if len(label) > 34 {
 			short = string(label[:14]) + "..." + string(label[len(label)-14:])
 		}
-		fmt.Fprintf(&b, `<text x="30" y="%d" font-size="12"><title>%s</title>%s</text>`, y+16, html.EscapeString(p.label), html.EscapeString(short))
+		fmt.Fprintf(
+			&b,
+			`<text x="30" y="%d" font-size="12"><title>%s</title>%s</text>`,
+			y+16,
+			html.EscapeString(p.label),
+			html.EscapeString(short),
+		)
 		if p.missing {
 			fmt.Fprintf(&b, `<text x="360" y="%d" font-size="12">NOT MEASURED</text>`, y+16)
 			continue
 		}
 		w1, w2 := 500*p.value/maxValue, 500*p.extra/maxValue
-		fmt.Fprintf(&b, `<rect x="360" y="%d" width="%.2f" height="20" fill="#287da1"><title>%s: %.3f %s</title></rect>`, y, w1, html.EscapeString(p.label), p.value, html.EscapeString(unit))
+		fmt.Fprintf(
+			&b,
+			`<rect x="360" y="%d" width="%.2f" height="20" fill="#287da1"><title>%s: %.3f %s</title></rect>`,
+			y,
+			w1,
+			html.EscapeString(p.label),
+			p.value,
+			html.EscapeString(unit),
+		)
 		if p.extra > 0 {
-			fmt.Fprintf(&b, `<rect x="%.2f" y="%d" width="%.2f" height="20" fill="#ef8a32"><title>%s system: %.3f seconds</title></rect>`, 360+w1, y, w2, html.EscapeString(p.label), p.extra)
+			fmt.Fprintf(
+				&b,
+				`<rect x="%.2f" y="%d" width="%.2f" height="20" fill="#ef8a32"><title>%s system: %.3f seconds</title></rect>`,
+				360+w1,
+				y,
+				w2,
+				html.EscapeString(p.label),
+				p.extra,
+			)
 		}
 		fmt.Fprintf(&b, `<text x="870" y="%d" font-size="12">%.4g %s</text>`, y+16, p.value+p.extra, html.EscapeString(unit))
 	}
 	b.WriteString(`</svg>`)
 	return []byte(b.String())
 }
+
 func charts(dir string) (map[string][]byte, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -185,7 +220,10 @@ func charts(dir string) (map[string][]byte, error) {
 				return nil, err
 			}
 			if d["nr_periods"] > 0 {
-				g.throttle[len(g.throttle)-1] = point{label: label, value: 100 * float64(d["nr_throttled"]) / float64(d["nr_periods"])}
+				g.throttle[len(g.throttle)-1] = point{
+					label: label,
+					value: 100 * float64(d["nr_throttled"]) / float64(d["nr_periods"]),
+				}
 			}
 		}
 	}
@@ -215,6 +253,7 @@ func collectChartDeltas(a, z, d map[string]uint64) error {
 	}
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase3-charts", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -236,6 +275,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %d SVG charts\n", len(files))
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase3-charts:", err)

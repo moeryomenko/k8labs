@@ -79,11 +79,17 @@ func normalizeAndValidateBinding(input *Binding) error {
 }
 
 func invalidBindingIdentity(input *Binding) bool {
-	return input.Format != "k8labs.binding/v1" || !validDigest(input.DesignDigest) || input.ClusterUID == "" || len(input.Workers) == 0 || len(input.Images) == 0 || len(input.Tools) == 0 || input.ClockSource == "" || input.ClockPrecision == ""
+	return input.Format != "k8labs.binding/v1" || !validDigest(input.DesignDigest) || input.ClusterUID == "" ||
+		len(input.Workers) == 0 ||
+		len(input.Images) == 0 ||
+		len(input.Tools) == 0 ||
+		input.ClockSource == "" ||
+		input.ClockPrecision == ""
 }
 
 func invalidWorkerBinding(names, uids map[string]bool, w Worker) bool {
-	return w.Name == "" || w.UID == "" || w.BootID == "" || w.Kernel == "" || w.CPUSet == "" || names[w.Name] || uids[w.UID]
+	return w.Name == "" || w.UID == "" || w.BootID == "" || w.Kernel == "" || w.CPUSet == "" || names[w.Name] ||
+		uids[w.UID]
 }
 
 // Check compares all frozen inputs against a fresh observed snapshot.
@@ -104,9 +110,26 @@ func Check(frozen, observed Binding) error {
 
 // Simulated constructs explicitly synthetic identity values for offline replay.
 func Simulated(designDigest, fixtureDigest string, workers []string) Binding {
-	b := Binding{Format: "k8labs.binding/v1", DesignDigest: designDigest, ClusterUID: "simulated-cluster", Images: map[string]string{"fixture": fixtureDigest}, Tools: map[string]string{"fixture": fixtureDigest}, ClockSource: "simulated-pod-timestamps", ClockPrecision: "1s"}
+	b := Binding{
+		Format:         "k8labs.binding/v1",
+		DesignDigest:   designDigest,
+		ClusterUID:     "simulated-cluster",
+		Images:         map[string]string{"fixture": fixtureDigest},
+		Tools:          map[string]string{"fixture": fixtureDigest},
+		ClockSource:    "simulated-pod-timestamps",
+		ClockPrecision: "1s",
+	}
 	for _, name := range workers {
-		b.Workers = append(b.Workers, Worker{Name: name, UID: "simulated-" + name, BootID: "simulated-boot-" + name, Kernel: "simulated-kernel", CPUSet: "simulated"})
+		b.Workers = append(
+			b.Workers,
+			Worker{
+				Name:   name,
+				UID:    "simulated-" + name,
+				BootID: "simulated-boot-" + name,
+				Kernel: "simulated-kernel",
+				CPUSet: "simulated",
+			},
+		)
 	}
 	return b
 }

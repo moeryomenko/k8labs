@@ -27,11 +27,29 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 	if phase != modePilot && phase != phaseConfirmatory {
 		return nil, errors.New("unsupported phase")
 	}
-	b, err := read(blocks, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, fieldPhase, "status", valueWorkload, valuePolicy, valueCondition}, synthetic)
+	b, err := read(
+		blocks,
+		[]string{
+			valueProtocol,
+			fieldRunId,
+			blockIDField,
+			valueCellId,
+			fieldPhase,
+			"status",
+			valueWorkload,
+			valuePolicy,
+			valueCondition,
+		},
+		synthetic,
+	)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := read(cgroups, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField}, synthetic)
+	rows, err := read(
+		cgroups,
+		[]string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField},
+		synthetic,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -119,13 +137,35 @@ func MapCgroups(blocks, cgroups io.Reader, phase string, synthetic bool) ([]Cgro
 	out := make([]CgroupMapping, 0, len(ordered))
 	for _, g := range ordered {
 		d, v := config[g], groups[g]
-		out = append(out, CgroupMapping{g.workload, g.policy, d.Request, d.Limit, value(v["pod_slice.cpu.weight"]), maxValue(v, "pod_slice"), value(v["container_leaf.cpu.weight"]), maxValue(v, "container_leaf")})
+		out = append(
+			out,
+			CgroupMapping{
+				g.workload,
+				g.policy,
+				d.Request,
+				d.Limit,
+				value(v["pod_slice.cpu.weight"]),
+				maxValue(v, "pod_slice"),
+				value(v["container_leaf.cpu.weight"]),
+				maxValue(v, "container_leaf"),
+			},
+		)
 	}
 	return out, nil
 }
 
-func validateMappingCell(phase string, cells map[key]design.Cell, r map[string]string, k key, d *design.Cell, ok bool) error {
-	if !ok || k.run == "" || k.block == "" || r[fieldPhase] != phase || r["status"] != statusComplete || d.Workload != r[valueWorkload] || d.Policy != r[valuePolicy] || d.Condition != r[valueCondition] {
+func validateMappingCell(
+	phase string,
+	cells map[key]design.Cell,
+	r map[string]string,
+	k key,
+	d *design.Cell,
+	ok bool,
+) error {
+	if !ok || k.run == "" || k.block == "" || r[fieldPhase] != phase || r["status"] != statusComplete ||
+		d.Workload != r[valueWorkload] ||
+		d.Policy != r[valuePolicy] ||
+		d.Condition != r[valueCondition] {
 		return errors.New("invalid mapping cell")
 	}
 	if _, ok := cells[k]; ok {
@@ -147,5 +187,6 @@ func validateCgroupParameter(r map[string]string) error {
 }
 
 func invalidCgroupWindow(r map[string]string) bool {
-	return r["window"] != "end" || (r["level"] != "pod_slice" && r["level"] != "container_scope" && r["level"] != "container_leaf")
+	return r["window"] != "end" ||
+		(r["level"] != "pod_slice" && r["level"] != "container_scope" && r["level"] != "container_leaf")
 }

@@ -16,9 +16,22 @@ func short(s string) string {
 	}
 	return s
 }
+
 func svg(title, note string, height int, body string) []byte {
-	return []byte(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>%s</title><rect width="1000" height="%d" fill="white"/><text x="25" y="32" font-size="20">%s</text><text x="25" y="57" font-size="12">%s</text>%s</svg>`, height, height, esc(title), height, esc(title), esc(note), body))
+	return []byte(
+		fmt.Sprintf(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>%s</title><rect width="1000" height="%d" fill="white"/><text x="25" y="32" font-size="20">%s</text><text x="25" y="57" font-size="12">%s</text>%s</svg>`,
+			height,
+			height,
+			esc(title),
+			height,
+			esc(title),
+			esc(note),
+			body,
+		),
+	)
 }
+
 func empty(title, note string) []byte {
 	return svg(title, note, 150, `<text x="25" y="105">NOT MEASURED: no suitable observations</text>`)
 }
@@ -66,13 +79,26 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 		}
 	}
 	var b strings.Builder
-	b.WriteString(`<text x="25" y="80" font-size="11">Mean throughput; color scaled within each workload, not across workloads</text>`)
+	b.WriteString(
+		`<text x="25" y="80" font-size="11">Mean throughput; color scaled within each workload, not across workloads</text>`,
+	)
 	for i, w := range ws {
-		fmt.Fprintf(&b, `<text x="%.2f" y="105" text-anchor="middle" font-size="11">%s</text>`, 230+(float64(i)+.5)*width, esc(short(w)))
+		fmt.Fprintf(
+			&b,
+			`<text x="%.2f" y="105" text-anchor="middle" font-size="11">%s</text>`,
+			230+(float64(i)+.5)*width,
+			esc(short(w)),
+		)
 	}
 	for i, p := range ps {
 		y := 120 + i*45
-		fmt.Fprintf(&b, `<text x="220" y="%d" text-anchor="end" font-size="11"><title>%s</title>%s</text>`, y+25, esc(p), esc(short(p)))
+		fmt.Fprintf(
+			&b,
+			`<text x="220" y="%d" text-anchor="end" font-size="11"><title>%s</title>%s</text>`,
+			y+25,
+			esc(p),
+			esc(short(p)),
+		)
 		for j, w := range ws {
 			m := values[w+"\x00"+p]
 			color, label := "#dddddd", "unavailable"
@@ -85,11 +111,22 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 				label = fmt.Sprintf("%.3g", m.value)
 			}
 			x := 230 + float64(j)*width
-			fmt.Fprintf(&b, `<rect x="%.2f" y="%d" width="%.2f" height="40" fill="%s" stroke="#555"/><text x="%.2f" y="%d" text-anchor="middle" font-size="11">%s</text>`, x, y, width-3, color, x+width/2, y+25, esc(label))
+			fmt.Fprintf(
+				&b,
+				`<rect x="%.2f" y="%d" width="%.2f" height="40" fill="%s" stroke="#555"/><text x="%.2f" y="%d" text-anchor="middle" font-size="11">%s</text>`,
+				x,
+				y,
+				width-3,
+				color,
+				x+width/2,
+				y+25,
+				esc(label),
+			)
 		}
 	}
 	return svg(title, noteText, height, b.String())
 }
+
 func keys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -98,12 +135,14 @@ func keys(m map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
+
 func scale(v, lo, hi, start, size float64) float64 {
 	if hi <= lo {
 		return start + size/2
 	}
 	return start + ((v-lo)/(hi-lo))*size
 }
+
 func scatter(s Summary) []byte {
 	title := "CPU usage versus quota"
 	type point struct {
@@ -133,16 +172,38 @@ func scatter(s Summary) []byte {
 		maxY = math.Max(maxY, p.usage)
 	}
 	var b strings.Builder
-	b.WriteString(`<line x1="100" y1="430" x2="920" y2="430" stroke="black"/><line x1="100" y1="90" x2="100" y2="430" stroke="black"/><text x="500" y="475" text-anchor="middle">CPU quota (microseconds)</text><text x="25" y="260" transform="rotate(-90 25 260)" text-anchor="middle">CPU usage (seconds)</text>`)
-	fmt.Fprintf(&b, `<text x="120" y="80" font-size="11">%d cells without both values omitted</text>`, len(s.Cells)-len(points))
+	b.WriteString(
+		`<line x1="100" y1="430" x2="920" y2="430" stroke="black"/><line x1="100" y1="90" x2="100" y2="430" stroke="black"/><text x="500" y="475" text-anchor="middle">CPU quota (microseconds)</text><text x="25" y="260" transform="rotate(-90 25 260)" text-anchor="middle">CPU usage (seconds)</text>`,
+	)
+	fmt.Fprintf(
+		&b,
+		`<text x="120" y="80" font-size="11">%d cells without both values omitted</text>`,
+		len(s.Cells)-len(points),
+	)
 	for _, p := range points {
 		x := scale(p.quota, minX, maxX, 115, 780)
 		y := 430 - scale(p.usage, minY, maxY, 15, 320)
-		fmt.Fprintf(&b, `<circle cx="%.2f" cy="%.2f" r="5" fill="#287da1"><title>%s: quota %.3g us, CPU %.3g s</title></circle>`, x, y, esc(p.label), p.quota, p.usage)
+		fmt.Fprintf(
+			&b,
+			`<circle cx="%.2f" cy="%.2f" r="5" fill="#287da1"><title>%s: quota %.3g us, CPU %.3g s</title></circle>`,
+			x,
+			y,
+			esc(p.label),
+			p.quota,
+			p.usage,
+		)
 	}
-	fmt.Fprintf(&b, `<text x="105" y="450" font-size="11">%.3g</text><text x="865" y="450" font-size="11">%.3g</text><text x="40" y="430" font-size="11">%.3g</text><text x="40" y="100" font-size="11">%.3g</text>`, minX, maxX, minY, maxY)
+	fmt.Fprintf(
+		&b,
+		`<text x="105" y="450" font-size="11">%.3g</text><text x="865" y="450" font-size="11">%.3g</text><text x="40" y="430" font-size="11">%.3g</text><text x="40" y="100" font-size="11">%.3g</text>`,
+		minX,
+		maxX,
+		minY,
+		maxY,
+	)
 	return svg(title, note(s), 500, b.String())
 }
+
 func throttling(s Summary) []byte {
 	title := "Throttled periods and time"
 	cells := s.Cells
@@ -165,7 +226,9 @@ func throttling(s Summary) []byte {
 	}
 	height := 135 + len(cells)*48
 	var b strings.Builder
-	b.WriteString(`<text x="25" y="82" font-size="11">Blue: period fraction (0–1); orange: seconds (separate scale)</text>`)
+	b.WriteString(
+		`<text x="25" y="82" font-size="11">Blue: period fraction (0–1); orange: seconds (separate scale)</text>`,
+	)
 	for i := range cells {
 		c := &cells[i]
 		y := 110 + i*48

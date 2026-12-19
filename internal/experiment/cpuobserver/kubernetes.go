@@ -28,11 +28,20 @@ type ExpectedPod struct {
 	CellID string
 }
 
-var podUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-var crioID = regexp.MustCompile(`^cri-o://[0-9a-f]{64}$`)
+var (
+	podUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	crioID  = regexp.MustCompile(`^cri-o://[0-9a-f]{64}$`)
+)
 
 func directoryAt(root int, p string) (bool, error) {
-	fd, err := unix.Openat2(root, p, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err := unix.Openat2(
+		root,
+		p,
+		&unix.OpenHow{
+			Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -47,7 +56,12 @@ func directoryAt(root int, p string) (bool, error) {
 // systemd/CRI-O layout only and rejects unsupported or ambiguous state. A list
 // does not prove continuity after it returns; live admission must fence identity
 // and account for collection loss independently.
-func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, namespace, node string, expected []ExpectedPod) (output []Target, retErr error) {
+func KubernetesTargets(
+	ctx context.Context,
+	client kubernetes.Interface,
+	root, namespace, node string,
+	expected []ExpectedPod,
+) (output []Target, retErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -62,7 +76,11 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	opts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.nodeName", node).String(), LabelSelector: klabels.Set{"cpu-limits.k8labs.io/run-id": runID}.AsSelector().String(), Limit: 500}
+	opts := metav1.ListOptions{
+		FieldSelector: fields.OneTermEqualSelector("spec.nodeName", node).String(),
+		LabelSelector: klabels.Set{"cpu-limits.k8labs.io/run-id": runID}.AsSelector().String(),
+		Limit:         500,
+	}
 	seenUID := map[string]bool{}
 	tokens := map[string]bool{}
 	revision := ""
@@ -191,8 +209,13 @@ func KubernetesTargets(ctx context.Context, client kubernetes.Interface, root, n
 	return nil, errors.New("pod list page limit exceeded")
 }
 
-func indexExpectedPods(client kubernetes.Interface, namespace, node string, expected []ExpectedPod) (wanted map[string]ExpectedPod, runID string, err error) {
-	if client == nil || len(expected) == 0 || len(expected) > 256 || len(validation.IsDNS1123Label(namespace)) != 0 || len(validation.IsDNS1123Subdomain(node)) != 0 {
+func indexExpectedPods(
+	client kubernetes.Interface,
+	namespace, node string,
+	expected []ExpectedPod,
+) (wanted map[string]ExpectedPod, runID string, err error) {
+	if client == nil || len(expected) == 0 || len(expected) > 256 || len(validation.IsDNS1123Label(namespace)) != 0 ||
+		len(validation.IsDNS1123Subdomain(node)) != 0 {
 		return nil, "", errors.New("explicit client, namespace, node and expected Pods are required")
 	}
 	wanted = map[string]ExpectedPod{}
@@ -211,7 +234,9 @@ func indexExpectedPods(client kubernetes.Interface, namespace, node string, expe
 }
 
 func validateExpectedPod(wanted map[string]ExpectedPod, p ExpectedPod) error {
-	if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.RunID == "" || p.CellID == "" || len(validation.IsValidLabelValue(p.RunID)) != 0 || len(validation.IsValidLabelValue(p.CellID)) != 0 {
+	if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.RunID == "" || p.CellID == "" ||
+		len(validation.IsValidLabelValue(p.RunID)) != 0 ||
+		len(validation.IsValidLabelValue(p.CellID)) != 0 {
 		return errors.New("invalid expected Pod identity")
 	}
 	if _, ok := wanted[p.UID]; ok {
@@ -228,7 +253,8 @@ func indexContainerStatuses(pod *corev1.Pod) (map[string]*corev1.ContainerStatus
 	ids := map[string]bool{}
 	for i := range pod.Status.ContainerStatuses {
 		s := &pod.Status.ContainerStatuses[i]
-		if _, ok := statuses[s.Name]; ok || !s.Ready || s.State.Running == nil || !crioID.MatchString(s.ContainerID) || ids[s.ContainerID] {
+		if _, ok := statuses[s.Name]; ok || !s.Ready || s.State.Running == nil || !crioID.MatchString(s.ContainerID) ||
+			ids[s.ContainerID] {
 			return nil, errors.New("ambiguous or unready container")
 		}
 		statuses[s.Name] = s
@@ -238,7 +264,11 @@ func indexContainerStatuses(pod *corev1.Pod) (map[string]*corev1.ContainerStatus
 }
 
 func validateTargetPod(namespace, node string, pod *corev1.Pod, want ExpectedPod) error {
-	if pod.Namespace != namespace || pod.Name != want.Name || pod.Spec.NodeName != node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != want.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != want.CellID {
+	if pod.Namespace != namespace || pod.Name != want.Name || pod.Spec.NodeName != node || pod.DeletionTimestamp != nil ||
+		pod.ResourceVersion == "" ||
+		pod.Status.Phase != corev1.PodRunning ||
+		pod.Labels["cpu-limits.k8labs.io/run-id"] != want.RunID ||
+		pod.Labels["cpu-limits.k8labs.io/cell-id"] != want.CellID {
 		return errors.New("pod identity or state does not match expected")
 	}
 	if err := validateTargetPodReadiness(pod); err != nil {

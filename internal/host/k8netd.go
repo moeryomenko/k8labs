@@ -16,7 +16,13 @@ type K8netdState struct {
 }
 
 // InspectK8netd checks the user unit and control-socket type without writes.
-func InspectK8netd(ctx context.Context, run Runner, systemctl string, env []string, runtimeRoot string) (K8netdState, error) {
+func InspectK8netd(
+	ctx context.Context,
+	run Runner,
+	systemctl string,
+	env []string,
+	runtimeRoot string,
+) (K8netdState, error) {
 	var state K8netdState
 	if !filepath.IsAbs(runtimeRoot) {
 		return state, errors.New("absolute runtime root required")

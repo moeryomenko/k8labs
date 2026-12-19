@@ -34,8 +34,10 @@ type evidence struct {
 
 func md(s string) string {
 	s = html.EscapeString(s)
-	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "[", "\\[", "]", "\\]", "(", "\\(", ")", "\\)", "!", "\\!", "`", "\\`", "\n", " ", "\r", " ").Replace(s)
+	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "[", "\\[", "]", "\\]", "(", "\\(", ")", "\\)", "!", "\\!", "`", "\\`", "\n", " ", "\r", " ").
+		Replace(s)
 }
+
 func report(dir string, out io.Writer) error {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -66,13 +68,17 @@ func report(dir string, out io.Writer) error {
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	var b strings.Builder
-	b.WriteString("# Phase 4 CPU throttling: historical evidence\n\nThese observations describe the recorded runs. A throttled period does not by itself quantify lost CPU time or prove a causal throughput change. Missing snapshots and performance values are unavailable.\n\n| run | configuration | CPU request | CPU limit | exit | duration (s) | bogo ops/s | throttled periods | throttled time (s) | CPU use (s) |\n|---|---|---|---|---:|---:|---:|---:|---:|---:|\n")
+	b.WriteString(
+		"# Phase 4 CPU throttling: historical evidence\n\nThese observations describe the recorded runs. A throttled period does not by itself quantify lost CPU time or prove a causal throughput change. Missing snapshots and performance values are unavailable.\n\n| run | configuration | CPU request | CPU limit | exit | duration (s) | bogo ops/s | throttled periods | throttled time (s) | CPU use (s) |\n|---|---|---|---|---:|---:|---:|---:|---:|---:|\n",
+	)
 	for _, r := range rows {
 		if err := writeRunRow(&b, r); err != nil {
 			return err
 		}
 	}
-	b.WriteString("\n## Interpretation and limitations\n\nCompare matched runs with the same workload, measurement window and environment. Check exit status before interpreting performance. `cpu.stat` counters are cumulative, so only paired before/after deltas are reported. A zero-period interval cannot establish whether a quota existed. Counter resets and incomplete pairs invalidate a delta; the report does not substitute zero. The configured limit is reported as an input, not a verified runtime readback.\n")
+	b.WriteString(
+		"\n## Interpretation and limitations\n\nCompare matched runs with the same workload, measurement window and environment. Check exit status before interpreting performance. `cpu.stat` counters are cumulative, so only paired before/after deltas are reported. A zero-period interval cannot establish whether a quota existed. Counter resets and incomplete pairs invalidate a delta; the report does not substitute zero. The configured limit is reported as an input, not a verified runtime readback.\n",
+	)
 	n, e := io.WriteString(out, b.String())
 	if e == nil && n != b.Len() {
 		return io.ErrShortWrite
@@ -119,7 +125,20 @@ func writeRunRow(b *strings.Builder, r evidence) error {
 		throttled = fmt.Sprintf("%.3f", float64(d["throttled_usec"])/1e6)
 		usage = fmt.Sprintf("%.3f", float64(d["usage_usec"])/1e6)
 	}
-	fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", md(r.ID), md(r.Config.Name), md(r.Config.Request), md(r.Config.Limit), exit, duration, rate, periods, throttled, usage)
+	fmt.Fprintf(
+		b,
+		"| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+		md(r.ID),
+		md(r.Config.Name),
+		md(r.Config.Request),
+		md(r.Config.Limit),
+		exit,
+		duration,
+		rate,
+		periods,
+		throttled,
+		usage,
+	)
 	return nil
 }
 
@@ -137,6 +156,7 @@ func collectCounterDeltas(r evidence, d map[string]uint64) error {
 	}
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase4-report", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -149,6 +169,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return report(*dir, out)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase4-report:", err)

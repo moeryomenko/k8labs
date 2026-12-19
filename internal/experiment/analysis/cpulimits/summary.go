@@ -6,7 +6,12 @@ import (
 )
 
 func summarize(c *Cell) error {
-	metrics := map[string][]string{"cpu-bound": {"bogo_ops_per_second", "ops_per_second", throughputMetric}, valueIoBound: {"requests_per_second", throughputMetric}, "memory-bound": {"bogo_ops_per_second", "ops_per_second", throughputMetric}, hybridMode: {"frames_per_second", throughputMetric}}
+	metrics := map[string][]string{
+		"cpu-bound":    {"bogo_ops_per_second", "ops_per_second", throughputMetric},
+		valueIoBound:   {"requests_per_second", throughputMetric},
+		"memory-bound": {"bogo_ops_per_second", "ops_per_second", throughputMetric},
+		hybridMode:     {"frames_per_second", throughputMetric},
+	}
 	for _, name := range metrics[c.Workload] {
 		if v, ok := c.Metrics[name]; ok {
 			c.Throughput = new(v)

@@ -30,6 +30,7 @@ func unique(values []string, allowed map[string]bool) error {
 	}
 	return nil
 }
+
 func set(v ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, s := range v {
@@ -67,7 +68,9 @@ func Read(family string, data []byte) (Import, error) {
 			return Import{}, err
 		}
 		f := x.Fractional
-		if f.FullCells < 2 || f.PlannedCells < 2 || f.PlannedCells != len(f.Cells) || f.Repetitions < 1 || f.Total != f.PlannedCells*f.Repetitions || f.Total > x.BudgetCap {
+		if f.FullCells < 2 || f.PlannedCells < 2 || f.PlannedCells != len(f.Cells) || f.Repetitions < 1 ||
+			f.Total != f.PlannedCells*f.Repetitions ||
+			f.Total > x.BudgetCap {
 			return Import{}, errors.New("invalid fractional plan")
 		}
 		seen := map[string]bool{}
@@ -87,7 +90,13 @@ func Read(family string, data []byte) (Import, error) {
 		return Import{}, fmt.Errorf("unsupported historical family %q", family)
 	}
 	h := sha256.Sum256(data)
-	return Import{Format: "k8labs.saved-order/v1", Family: family, SHA256: hex.EncodeToString(h[:]), Executable: false, Original: append(json.RawMessage(nil), data...)}, nil
+	return Import{
+		Format:     "k8labs.saved-order/v1",
+		Family:     family,
+		SHA256:     hex.EncodeToString(h[:]),
+		Executable: false,
+		Original:   append(json.RawMessage(nil), data...),
+	}, nil
 }
 
 func validateHistoricalBlockOrder(family string, data []byte) error {

@@ -24,7 +24,16 @@ func TestModesAndRequestIdentity(t *testing.T) {
 	defer s.Close()
 	for _, mode := range []string{openLabel, closedLabel} {
 		t.Run(mode, func(t *testing.T) {
-			c := Config{URL: s.URL, Mode: mode, Mix: modeBalanced, Rate: 100, Concurrency: 2, Duration: 200 * time.Millisecond, Warmup: 20 * time.Millisecond, Timeout: time.Second}
+			c := Config{
+				URL:         s.URL,
+				Mode:        mode,
+				Mix:         modeBalanced,
+				Rate:        100,
+				Concurrency: 2,
+				Duration:    200 * time.Millisecond,
+				Warmup:      20 * time.Millisecond,
+				Timeout:     time.Second,
+			}
 			report, err := Run(context.Background(), c, s.Client())
 			if err != nil || !report.Valid || report.Completed == 0 || report.Errors != 0 || report.LatencyMS.Min < 1 {
 				t.Fatalf("%+v %v", report, err)
@@ -76,9 +85,21 @@ func TestLateOutcomesAreNotMeasured(t *testing.T) {
 							return nil, r.Context().Err()
 						}
 					}
-					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("ok")), Header: make(http.Header)}, nil
+					return &http.Response{
+						StatusCode: status,
+						Body:       io.NopCloser(strings.NewReader("ok")),
+						Header:     make(http.Header),
+					}, nil
 				})}
-				c := Config{URL: "http://fixture.invalid", Mode: mode, Mix: modeBalanced, Rate: 20, Concurrency: 1, Duration: 100 * time.Millisecond, Timeout: time.Second}
+				c := Config{
+					URL:         "http://fixture.invalid",
+					Mode:        mode,
+					Mix:         modeBalanced,
+					Rate:        20,
+					Concurrency: 1,
+					Duration:    100 * time.Millisecond,
+					Timeout:     time.Second,
+				}
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
 				type result struct {
@@ -98,7 +119,9 @@ func TestLateOutcomesAreNotMeasured(t *testing.T) {
 				time.Sleep(2 * c.Duration)
 				close(release)
 				got := <-done
-				if got.err != nil || got.report.Valid || got.report.Completed != 0 || got.report.AchievedRateRPS != 0 || got.report.CompletedAfterWindow == 0 || got.report.InvalidReason == nil {
+				if got.err != nil || got.report.Valid || got.report.Completed != 0 || got.report.AchievedRateRPS != 0 ||
+					got.report.CompletedAfterWindow == 0 ||
+					got.report.InvalidReason == nil {
 					t.Fatalf("late-only result: %+v %v", got.report, got.err)
 				}
 				if status == http.StatusInternalServerError && got.report.ErrorsAfterWindow != got.report.CompletedAfterWindow {
@@ -130,9 +153,21 @@ func TestLateFailuresInvalidateOtherwiseUsableWindow(t *testing.T) {
 					}
 					status = http.StatusInternalServerError
 				}
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("ok")), Header: make(http.Header)}, nil
+				return &http.Response{
+					StatusCode: status,
+					Body:       io.NopCloser(strings.NewReader("ok")),
+					Header:     make(http.Header),
+				}, nil
 			})}
-			c := Config{URL: "http://fixture.invalid", Mode: mode, Mix: modeBalanced, Rate: 20, Concurrency: 1, Duration: 300 * time.Millisecond, Timeout: 2 * time.Second}
+			c := Config{
+				URL:         "http://fixture.invalid",
+				Mode:        mode,
+				Mix:         modeBalanced,
+				Rate:        20,
+				Concurrency: 1,
+				Duration:    300 * time.Millisecond,
+				Timeout:     2 * time.Second,
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			defer cancel()
 			type result struct {
@@ -150,16 +185,27 @@ func TestLateFailuresInvalidateOtherwiseUsableWindow(t *testing.T) {
 			time.Sleep(2 * c.Duration)
 			close(release)
 			got := <-done
-			if got.err != nil || got.report.Completed == 0 || got.report.Errors != 0 || got.report.ErrorsAfterWindow == 0 || got.report.Valid || got.report.InvalidReason == nil {
+			if got.err != nil || got.report.Completed == 0 || got.report.Errors != 0 || got.report.ErrorsAfterWindow == 0 ||
+				got.report.Valid ||
+				got.report.InvalidReason == nil {
 				t.Fatalf("late failure lost: %+v %v", got.report, got.err)
 			}
 		})
 	}
 }
+
 func TestFailedRequestsAndCancellation(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", 500) }))
 	defer s.Close()
-	c := Config{URL: s.URL, Mode: openLabel, Mix: "cpu-heavy", Rate: 100, Concurrency: 2, Duration: 200 * time.Millisecond, Timeout: time.Second}
+	c := Config{
+		URL:         s.URL,
+		Mode:        openLabel,
+		Mix:         "cpu-heavy",
+		Rate:        100,
+		Concurrency: 2,
+		Duration:    200 * time.Millisecond,
+		Timeout:     time.Second,
+	}
 	r, err := Run(context.Background(), c, s.Client())
 	if err != nil || r.Valid || r.Errors != r.Completed || r.InvalidReason == nil {
 		t.Fatalf("%+v %v", r, err)
@@ -170,8 +216,17 @@ func TestFailedRequestsAndCancellation(t *testing.T) {
 		t.Fatal("accepted cancellation")
 	}
 }
+
 func TestInvalidConfigsAndQuantiles(t *testing.T) {
-	c := Config{URL: "http://example.test", Mode: openLabel, Mix: modeBalanced, Rate: math.NaN(), Concurrency: 1, Duration: time.Second, Timeout: time.Second}
+	c := Config{
+		URL:         "http://example.test",
+		Mode:        openLabel,
+		Mix:         modeBalanced,
+		Rate:        math.NaN(),
+		Concurrency: 1,
+		Duration:    time.Second,
+		Timeout:     time.Second,
+	}
 	if c.Validate() == nil {
 		t.Fatal("accepted NaN")
 	}

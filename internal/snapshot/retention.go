@@ -53,7 +53,14 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 			return nil, fmt.Errorf("invalid snapshot directory")
 		}
 	}
-	release, err := ownership.Acquire(ctx, p.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: p.Owner.Installation}, {Level: ownership.Cluster, Name: p.Owner.ClusterUID}})
+	release, err := ownership.Acquire(
+		ctx,
+		p.LeaseDir,
+		[]ownership.Scope{
+			{Level: ownership.Host, Name: p.Owner.Installation},
+			{Level: ownership.Cluster, Name: p.Owner.ClusterUID},
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +148,8 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 		if e = decode(raw, &metadata); e != nil {
 			return nil, errors.Join(e, snap.Close())
 		}
-		if metadata.SchemaVersion != 2 || metadata.ID != id || metadata.Cluster != p.Cluster || metadata.Status != statusComplete {
+		if metadata.SchemaVersion != 2 || metadata.ID != id || metadata.Cluster != p.Cluster ||
+			metadata.Status != statusComplete {
 			return nil, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
 		}
 		if e = validateNested(metadata); e != nil {
@@ -163,7 +171,9 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 			return nil, errors.Join(fmt.Errorf("invalid snapshot journal"), e, snap.Close())
 		}
 		var journal Journal
-		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id || journal.Cluster != p.Cluster || journal.Phase != statusComplete {
+		if e = decode(journalData, &journal); e != nil || journal.SchemaVersion != 1 || journal.Snapshot != id ||
+			journal.Cluster != p.Cluster ||
+			journal.Phase != statusComplete {
 			return nil, errors.Join(fmt.Errorf("snapshot journal incomplete"), e, snap.Close())
 		}
 		item, itemErr := readSnapshotDependencies(pinned, current, id, snap, &metadata)
@@ -186,7 +196,12 @@ func validateRetentionScope(ctx context.Context, p RetentionRequest) error {
 	return nil
 }
 
-func readSnapshotDependencies(pinned map[string]bool, current, id string, snap *os.Root, metadata *Metadata) (lab.Snapshot, error) {
+func readSnapshotDependencies(
+	pinned map[string]bool,
+	current, id string,
+	snap *os.Root,
+	metadata *Metadata,
+) (lab.Snapshot, error) {
 	if e := snap.Close(); e != nil {
 		return lab.Snapshot{}, e
 	}
@@ -210,7 +225,12 @@ func readSnapshotDependencies(pinned map[string]bool, current, id string, snap *
 	return item, nil
 }
 
-func validateRetentionReferences(p RetentionRequest, pinned map[string]bool, current string, snapshots []lab.Snapshot) ([]string, error) {
+func validateRetentionReferences(
+	p RetentionRequest,
+	pinned map[string]bool,
+	current string,
+	snapshots []lab.Snapshot,
+) ([]string, error) {
 	if len(pinned) != 0 {
 		return nil, fmt.Errorf("inventory references unknown snapshot")
 	}
@@ -230,7 +250,8 @@ func validateRetentionRequest(ctx context.Context, p RetentionRequest) error {
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("retention requires deadline")
 	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || p.Keep < 1 || p.ObserveOwner == nil || p.Fence == nil || p.ObservePinned == nil {
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || p.Keep < 1 || p.ObserveOwner == nil || p.Fence == nil ||
+		p.ObservePinned == nil {
 		return fmt.Errorf("missing retention inputs")
 	}
 	return nil

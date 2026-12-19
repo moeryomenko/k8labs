@@ -20,7 +20,13 @@ import (
 )
 
 func fixtureOwner() ownership.Identity {
-	return ownership.Identity{Installation: "disposable-l07", Network: "none", ClusterUID: "cluster", OwnerUID: "fixture", Generation: 1}
+	return ownership.Identity{
+		Installation: "disposable-l07",
+		Network:      "none",
+		ClusterUID:   "cluster",
+		OwnerUID:     "fixture",
+		Generation:   1,
+	}
 }
 
 type message struct {
@@ -58,17 +64,24 @@ func (a socketAdapter) rpc(ctx context.Context, action, key string) (message, er
 	}
 	return out, nil
 }
+
 func (a socketAdapter) Observe(ctx context.Context, _ lab.Goal) (lab.Observation, error) {
 	m, e := a.rpc(ctx, "inspect", "")
 	return lab.Observation{Known: true, Owner: fixtureOwner(), Absent: !m.Present, Healthy: m.Present}, e
 }
+
 func (a socketAdapter) Intent(context.Context, lab.Decision) (before, after json.RawMessage, resultErr error) {
 	return json.RawMessage(`{"absent":true}`), json.RawMessage(`{"generation":1}`), nil
 }
-func (a socketAdapter) InspectEffect(ctx context.Context, _ lab.Decision) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
+
+func (a socketAdapter) InspectEffect(
+	ctx context.Context,
+	_ lab.Decision,
+) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
 	m, e := a.rpc(ctx, "inspect", "")
 	return fixtureOwner(), m.Present, json.RawMessage(`{"observed":true}`), e
 }
+
 func (a socketAdapter) ApplyEffect(ctx context.Context, _ lab.Decision, key string) (json.RawMessage, error) {
 	_, e := a.rpc(ctx, "apply", key)
 	if a.crash && e != nil {
@@ -76,11 +89,17 @@ func (a socketAdapter) ApplyEffect(ctx context.Context, _ lab.Decision, key stri
 	}
 	return json.RawMessage(`{"ack":true}`), e
 }
+
 func (a socketAdapter) Fence(ctx context.Context) error { _, e := a.rpc(ctx, "fence", ""); return e }
-func (a socketAdapter) Inspect(ctx context.Context, _ ownership.Record) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
+
+func (a socketAdapter) Inspect(
+	ctx context.Context,
+	_ ownership.Record,
+) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
 	m, e := a.rpc(ctx, "inspect", "")
 	return fixtureOwner(), !m.Present, json.RawMessage(`{"present":false}`), e
 }
+
 func (a socketAdapter) Restore(ctx context.Context, r ownership.Record, key string) error {
 	if key != "restore/"+r.Key {
 		return errors.New("wrong cleanup key")
@@ -88,8 +107,16 @@ func (a socketAdapter) Restore(ctx context.Context, r ownership.Record, key stri
 	_, e := a.rpc(ctx, "restore", key)
 	return e
 }
+
 func executor(root string, a socketAdapter) lab.Executor {
-	return lab.Executor{LeaseDir: root, JournalPath: filepath.Join(root, "journal"), PlanDigest: strings.Repeat("a", 64), OperationKey: "run-01", Owner: fixtureOwner(), Adapter: a}
+	return lab.Executor{
+		LeaseDir:     root,
+		JournalPath:  filepath.Join(root, "journal"),
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "run-01",
+		Owner:        fixtureOwner(),
+		Adapter:      a,
+	}
 }
 
 func TestL07Process(t *testing.T) {
@@ -236,7 +263,8 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 	}
 	store := ownership.Store{Path: filepath.Join(root, "journal")}
 	records, dirty, err := store.Read()
-	if err != nil || dirty || len(records) != 1 || records[0].Key != createOperationKey || records[0].State != ownership.Intent {
+	if err != nil || dirty || len(records) != 1 || records[0].Key != createOperationKey ||
+		records[0].State != ownership.Intent {
 		t.Fatalf("intent: %+v %v %v", records, dirty, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

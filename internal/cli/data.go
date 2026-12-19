@@ -31,7 +31,8 @@ func registerData(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"root": pruneRoot, "candidates": candidates, "deleted": false})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{"root": pruneRoot, "candidates": candidates, "deleted": false})
 	}}
 	prune.Flags().StringVar(&pruneRoot, "root", "", "absolute artifact root")
 	data.AddCommand(usage, prune)

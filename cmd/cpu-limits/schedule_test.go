@@ -33,6 +33,7 @@ func TestSchedulePreservesPositionsUnderFilters(t *testing.T) {
 		}
 	}
 }
+
 func TestScheduleRejectsInvalidWithoutOutput(t *testing.T) {
 	for _, args := range [][]string{{scheduleLabel, blocksFlag, "0"}, {scheduleLabel, workloadFlag, "bad"}, {scheduleLabel, "--condition", "bad"}} {
 		var out bytes.Buffer

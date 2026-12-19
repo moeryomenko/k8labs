@@ -51,7 +51,12 @@ func main() {
 	}
 	problems := inventory.Verify(*root)
 	if len(problems) > 0 {
-		fmt.Fprintf(os.Stderr, "offline cache is incomplete for lock %s: %s\n", inventory.Digest, strings.Join(problems, "; "))
+		fmt.Fprintf(
+			os.Stderr,
+			"offline cache is incomplete for lock %s: %s\n",
+			inventory.Digest,
+			strings.Join(problems, "; "),
+		)
 		os.Exit(1)
 	}
 	fmt.Println(inventory.Directory(*root))

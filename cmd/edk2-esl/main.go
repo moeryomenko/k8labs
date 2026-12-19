@@ -30,7 +30,13 @@ func main() {
 	}
 	if err == nil && *header != "" {
 		var text string
-		text, err = firmware.Header([]firmware.NamedList{{Name: "K8LABS_PK_ESL", Blob: blob}, {Name: "K8LABS_KEK_ESL", Blob: blob}, {Name: "K8LABS_DB_ESL", Blob: blob}})
+		text, err = firmware.Header(
+			[]firmware.NamedList{
+				{Name: "K8LABS_PK_ESL", Blob: blob},
+				{Name: "K8LABS_KEK_ESL", Blob: blob},
+				{Name: "K8LABS_DB_ESL", Blob: blob},
+			},
+		)
 		if err == nil {
 			err = os.WriteFile(*header, []byte(text), 0o600)
 		}

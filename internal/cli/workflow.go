@@ -100,13 +100,15 @@ func registerReport(experiment *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{fieldReadOnly: true, commandInspection: status, "recovery_executed": false})
+			return json.NewEncoder(c.OutOrStdout()).
+				Encode(map[string]any{fieldReadOnly: true, commandInspection: status, "recovery_executed": false})
 		}
 		status, err := run.RecoverSimulation(c.Context(), recoverDir)
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, commandInspection: status, "recovery_executed": true})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{modeSynthetic: true, commandInspection: status, "recovery_executed": true})
 	}}
 	recoverCmd.Flags().StringVar(&recoverDir, "dir", "", "simulation attempt directory")
 	recoverCmd.Flags().BoolVar(&recoverInspect, "inspect", false, "inspect without recovery writes")
@@ -124,7 +126,8 @@ func registerResume(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{fieldReadOnly: true, commandInspection: status, "resume_eligible": false, "reason": "replacement policy and fencing are not qualified"})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{fieldReadOnly: true, commandInspection: status, "resume_eligible": false, "reason": "replacement policy and fencing are not qualified"})
 	}}
 	resume.Flags().StringVar(&resumeDir, "dir", "", "simulation attempt directory")
 	resume.Flags().BoolVar(&resumeInspect, "inspect", false, "inspect eligibility without dispatch")

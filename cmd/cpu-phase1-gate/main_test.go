@@ -40,10 +40,37 @@ func TestEnvironmentGate(t *testing.T) {
 		t.Fatal("missing tracepoints accepted")
 	}
 }
+
 func TestCgroupPropagation(t *testing.T) {
 	req, lim := "500m", "1"
-	weight, quota, period, usage, periods, throttled := uint64(20), uint64(100000), uint64(100000), uint64(100), uint64(8), uint64(2)
-	g := group{Pod: "pod", Namespace: "ns", Container: "c", ID: "id", Path: "/sys/fs/cgroup/kubepods.slice/a", Request: &req, Limit: &lim, Weight: &weight, Quota: &quota, Period: &period, Usage: &usage, Periods: &periods, Throttled: &throttled}
+	weight, quota, period, usage, periods, throttled := uint64(
+		20,
+	), uint64(
+		100000,
+	), uint64(
+		100000,
+	), uint64(
+		100,
+	), uint64(
+		8,
+	), uint64(
+		2,
+	)
+	g := group{
+		Pod:       "pod",
+		Namespace: "ns",
+		Container: "c",
+		ID:        "id",
+		Path:      "/sys/fs/cgroup/kubepods.slice/a",
+		Request:   &req,
+		Limit:     &lim,
+		Weight:    &weight,
+		Quota:     &quota,
+		Period:    &period,
+		Usage:     &usage,
+		Periods:   &periods,
+		Throttled: &throttled,
+	}
 	if got := groupGate([]group{g}); !got.Passed {
 		t.Fatal(got)
 	}
@@ -85,6 +112,7 @@ func TestCgroupPropagation(t *testing.T) {
 		t.Fatal("path traversal accepted")
 	}
 }
+
 func TestCLIRejectsUnqualifiedAndMalformed(t *testing.T) {
 	if err := run(nil, &bytes.Buffer{}); err == nil {
 		t.Fatal("live accepted")

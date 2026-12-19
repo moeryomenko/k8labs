@@ -24,6 +24,7 @@ func TestHistogramAndSVG(t *testing.T) {
 		t.Fatal(string(a), err)
 	}
 }
+
 func TestPlots(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "data")
@@ -68,6 +69,7 @@ func TestPlots(t *testing.T) {
 		t.Fatal(string(queue), err)
 	}
 }
+
 func TestBadInput(t *testing.T) {
 	if _, err := readRows([]byte("block_id,scheduler,workload,metric,value\n")); err == nil {
 		t.Fatal("accepted empty table")

@@ -16,12 +16,28 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const source = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
-const image = "registry.fedoraproject.org/fedora@sha256:10667e171df877cedd245b7065238143e09eaae7da4656d3e62eb7c094378011"
+const (
+	source = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
+	image  = "registry.fedoraproject.org/fedora@sha256:10667e171df877cedd245b7065238143e09eaae7da4656d3e62eb7c094378011"
+)
 
 func requiredConfig() []string {
-	return []string{"CONFIG_SCHED_CLASS_EXT", "CONFIG_BPF_SYSCALL", "CONFIG_BPF_JIT", "CONFIG_DEBUG_INFO_BTF", "CONFIG_CGROUPS", "CONFIG_CGROUP_SCHED", "CONFIG_CFS_BANDWIDTH", "CONFIG_FAIR_GROUP_SCHED", "CONFIG_DEBUG_FS", "CONFIG_PREEMPT_DYNAMIC", "CONFIG_EFI_STUB", "CONFIG_MODULE_SIG"}
+	return []string{
+		"CONFIG_SCHED_CLASS_EXT",
+		"CONFIG_BPF_SYSCALL",
+		"CONFIG_BPF_JIT",
+		"CONFIG_DEBUG_INFO_BTF",
+		"CONFIG_CGROUPS",
+		"CONFIG_CGROUP_SCHED",
+		"CONFIG_CFS_BANDWIDTH",
+		"CONFIG_FAIR_GROUP_SCHED",
+		"CONFIG_DEBUG_FS",
+		"CONFIG_PREEMPT_DYNAMIC",
+		"CONFIG_EFI_STUB",
+		"CONFIG_MODULE_SIG",
+	}
 }
+
 func requiredRPMs() []string {
 	return []string{"kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra"}
 }
@@ -33,12 +49,14 @@ func configDigest(fragment []byte) string {
 	h := sha256.Sum256([]byte(s))
 	return fmt.Sprintf("%x", h)
 }
+
 func nvr(commit string, fragment []byte) (string, error) {
 	if commit != source {
 		return "", fmt.Errorf("source commit is not the pinned source")
 	}
 	return "kernel-7.3.0-0.0.next.20261016.64.k8." + configDigest(fragment)[:7] + ".fc44", nil
 }
+
 func lfs(root string) error {
 	for _, k := range []string{"K8LABS_LFS_AVAILABLE", "GIT_LFS_AVAILABLE", "K8LABS_LFS_STORAGE_AVAILABLE"} {
 		if os.Getenv(k) == "0" {
@@ -54,6 +72,7 @@ func lfs(root string) error {
 	}
 	return nil
 }
+
 func check(root string) error {
 	b, err := os.ReadFile(filepath.Join(root, "configs", "fedora-44-kernel.config-fragment"))
 	if err != nil {
@@ -78,7 +97,8 @@ func check(root string) error {
 		return err
 	}
 	p := string(provisioner)
-	if !strings.Contains(p, "kernel-modules-extra-") || strings.Contains(p, "Exact kernel") && strings.Contains(p, "is unavailable") {
+	if !strings.Contains(p, "kernel-modules-extra-") ||
+		strings.Contains(p, "Exact kernel") && strings.Contains(p, "is unavailable") {
 		return fmt.Errorf("RPM install path is not fail-closed on exact package hashes")
 	}
 	lockPath := filepath.Join(root, "kernel_build_lock.yaml")
@@ -140,7 +160,11 @@ func check(root string) error {
 			return err
 		}
 		if safety.ConfigHash != actualConfigDigest {
-			return fmt.Errorf("kernel config fragment digest differs from historical lock: actual %s recorded %s", actualConfigDigest, safety.ConfigHash)
+			return fmt.Errorf(
+				"kernel config fragment digest differs from historical lock: actual %s recorded %s",
+				actualConfigDigest,
+				safety.ConfigHash,
+			)
 		}
 		recorded := "kernel-7.3.0-0.0.next.20261016.64.k8." + safety.ConfigHash[:7] + ".fc44"
 		if safety.NVR != recorded {
@@ -183,6 +207,7 @@ func checkRPMTracking(root string, attrs []byte) error {
 	}
 	return nil
 }
+
 func run(args []string, root string, out io.Writer) error {
 	fs := flag.NewFlagSet("kernel-build-harness", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -283,6 +308,7 @@ func run(args []string, root string, out io.Writer) error {
 	}
 	return nil
 }
+
 func main() {
 	root, err := os.Getwd()
 	if err == nil {
@@ -305,7 +331,8 @@ func validateRecipe(env map[string]string, macros string) error {
 			return fmt.Errorf("%s is not pinned", k)
 		}
 	}
-	if env["KBUILD_BUILD_TIMESTAMP"] != "Mon Oct 19 00:00:00 UTC 2026" || env["KBUILD_BUILD_USER"] != "k8labs" || env["KBUILD_BUILD_HOST"] != "k8labs-build" {
+	if env["KBUILD_BUILD_TIMESTAMP"] != "Mon Oct 19 00:00:00 UTC 2026" || env["KBUILD_BUILD_USER"] != "k8labs" ||
+		env["KBUILD_BUILD_HOST"] != "k8labs-build" {
 		return fmt.Errorf("kernel build identity differs from pinned recipe")
 	}
 	if !strings.Contains(macros, "%_buildtime 1792368000") {
@@ -313,6 +340,7 @@ func validateRecipe(env map[string]string, macros string) error {
 	}
 	return nil
 }
+
 func validateBuildOptions(opts []string) error {
 	for _, v := range opts {
 		if strings.Contains(v, "--without debuginfo") {

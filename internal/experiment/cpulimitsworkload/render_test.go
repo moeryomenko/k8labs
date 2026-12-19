@@ -56,6 +56,7 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 		}
 	}
 }
+
 func TestRejectInvalidInputs(t *testing.T) {
 	source, err := os.ReadFile("../../../research/cpu-limits/workloads/manifests.yaml")
 	if err != nil {
@@ -73,8 +74,26 @@ func TestRejectInvalidInputs(t *testing.T) {
 		{"invalid quantity", source, modeHybrid, fitLabel, nodeLabel, valueRun, "-1", "1"},
 		{"low exceeds fit", source, modeHybrid, fitLabel, nodeLabel, valueRun, tenthCPU, quarterCPU},
 		{"request exceeds limit", source, modeHybrid, workloadBurstableLow, nodeLabel, valueRun, oneCPU, "50m"},
-		{"unknown placeholder", []byte(strings.Replace(string(source), valueNODE, "__EVIL__", 1)), workloadCpuBound, fitLabel, nodeLabel, valueRun, "1", "1"},
-		{"repeated placeholder", []byte(strings.Replace(string(source), valueNODE, "__NODE__ # __NODE__", 1)), workloadCpuBound, fitLabel, nodeLabel, valueRun, "1", "1"},
+		{
+			"unknown placeholder",
+			[]byte(strings.Replace(string(source), valueNODE, "__EVIL__", 1)),
+			workloadCpuBound,
+			fitLabel,
+			nodeLabel,
+			valueRun,
+			"1",
+			"1",
+		},
+		{
+			"repeated placeholder",
+			[]byte(strings.Replace(string(source), valueNODE, "__NODE__ # __NODE__", 1)),
+			workloadCpuBound,
+			fitLabel,
+			nodeLabel,
+			valueRun,
+			"1",
+			"1",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

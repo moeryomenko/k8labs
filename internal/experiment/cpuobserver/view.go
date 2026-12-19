@@ -10,7 +10,13 @@ import (
 // KubernetesView binds a fresh Kubernetes target list to runner-supplied
 // snapshot identities. The caller must provide identities from its own durable
 // operation state and separately fence Pod replacement and capture continuity.
-func KubernetesView(ctx context.Context, client kubernetes.Interface, root, namespace, node string, expected []ExpectedPod, identities map[string]SnapshotIdentity) (InventoryView, error) {
+func KubernetesView(
+	ctx context.Context,
+	client kubernetes.Interface,
+	root, namespace, node string,
+	expected []ExpectedPod,
+	identities map[string]SnapshotIdentity,
+) (InventoryView, error) {
 	var zero InventoryView
 	if len(identities) != len(expected) {
 		return zero, errors.New("snapshot identity set does not match expected Pods")
@@ -30,7 +36,11 @@ func KubernetesView(ctx context.Context, client kubernetes.Interface, root, name
 	return InventoryView{Targets: targets, Snapshots: copies}, nil
 }
 
-func validatedSnapshotIdentity(node string, identities map[string]SnapshotIdentity, p ExpectedPod) (SnapshotIdentity, error) {
+func validatedSnapshotIdentity(
+	node string,
+	identities map[string]SnapshotIdentity,
+	p ExpectedPod,
+) (SnapshotIdentity, error) {
 	id, ok := identities[p.UID]
 	if !ok || id.PodUID != p.UID || id.RunID != p.RunID || id.CellID != p.CellID || id.Node != node || id.BlockID < 1 {
 		return SnapshotIdentity{}, errors.New("snapshot identity does not match expected Pod")

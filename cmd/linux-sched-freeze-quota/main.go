@@ -72,7 +72,11 @@ func build(data []byte) (map[string]any, error) {
 		if err != nil || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
 			return nil, fmt.Errorf("invalid ratio: %s", name)
 		}
-		rows[name] = freeze.Quota{Workload: name, CPULimit: strings.TrimSpace(row[columns["cpu_limit"]]), ObservedRatio: ratio}
+		rows[name] = freeze.Quota{
+			Workload:      name,
+			CPULimit:      strings.TrimSpace(row[columns["cpu_limit"]]),
+			ObservedRatio: ratio,
+		}
 	}
 	if len(rows) != len(workloads) {
 		return nil, fmt.Errorf("incomplete or unknown workload set")
@@ -90,10 +94,25 @@ func build(data []byte) (map[string]any, error) {
 	}
 	quotas := make([]map[string]any, 0, len(q.Quotas))
 	for _, v := range q.Quotas {
-		quotas = append(quotas, map[string]any{"workload": v.Workload, "cpu_limit": v.CPULimit, "observed_throttled_period_ratio": canonicalFloat(math.RoundToEven(v.ObservedRatio*1e6) / 1e6)})
+		quotas = append(
+			quotas,
+			map[string]any{
+				"workload":                        v.Workload,
+				"cpu_limit":                       v.CPULimit,
+				"observed_throttled_period_ratio": canonicalFloat(math.RoundToEven(v.ObservedRatio*1e6) / 1e6),
+			},
+		)
 	}
-	return map[string]any{"schema_version": 1, "kind": "frozen-cpu-quotas", "control_scheduler": "eevdf", "target_throttled_period_ratio": canonicalFloat(0.1), "maximum_throttled_period_ratio": canonicalFloat(0.9), "quotas": quotas}, nil
+	return map[string]any{
+		"schema_version":                 1,
+		"kind":                           "frozen-cpu-quotas",
+		"control_scheduler":              "eevdf",
+		"target_throttled_period_ratio":  canonicalFloat(0.1),
+		"maximum_throttled_period_ratio": canonicalFloat(0.9),
+		"quotas":                         quotas,
+	}, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-freeze-quota", flag.ContinueOnError)
 	in := f.String("calibrations", "", "calibration CSV")

@@ -12,6 +12,7 @@ func TestRepository(t *testing.T) {
 		t.Fatal(issues)
 	}
 }
+
 func TestInstallParsing(t *testing.T) {
 	block := installBlocks("dnf install -y \\\n bpftrace \\\n kernel-tools\nother command\n")
 	if !hasPackage(block, "bpftrace") || !hasPackage(block, "kernel-tools") || strings.Contains(block, "other command") {
@@ -24,6 +25,7 @@ func TestInstallParsing(t *testing.T) {
 		t.Fatal("missing versioned package")
 	}
 }
+
 func TestMissingAndUnsafe(t *testing.T) {
 	root := t.TempDir()
 	p := filepath.Join(root, "packer", "scripts", "01-configure-system.sh")

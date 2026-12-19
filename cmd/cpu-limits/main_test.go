@@ -51,6 +51,7 @@ func TestDesignLegacyOrderAndValidation(t *testing.T) {
 		}
 	}
 }
+
 func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "dry-run")
 	var out bytes.Buffer
@@ -135,7 +136,8 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 		t.Fatalf("heatmap lacks labeled data cells: %d", cells)
 	}
 	report, err := os.ReadFile(filepath.Join(dest, "analysis", "report.md"))
-	if err != nil || !bytes.Contains(report, []byte("108 synthetic cells and 16 contrasts")) || !bytes.Contains(report, []byte("underpowered")) {
+	if err != nil || !bytes.Contains(report, []byte("108 synthetic cells and 16 contrasts")) ||
+		!bytes.Contains(report, []byte("underpowered")) {
 		t.Fatalf("report=%q error=%v", report, err)
 	}
 	if err = run(context.Background(), []string{"dry-run", outputDirFlag, dest}, io.Discard); err == nil {
@@ -146,6 +148,7 @@ func TestSyntheticDryRunWritesMarkedReportWithoutOverwrite(t *testing.T) {
 		t.Fatal("existing output changed")
 	}
 }
+
 func TestSyntheticDryRunCancelledDoesNotPublish(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

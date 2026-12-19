@@ -152,6 +152,7 @@ func openStaged(dir int, name string, directory bool) (*os.File, error) {
 	}
 	return f, nil
 }
+
 func verifyStagedFile(ctx context.Context, dir int, name, digest string) error {
 	want, err := hex.DecodeString(digest)
 	if err != nil || len(want) != sha256.Size || hex.EncodeToString(want) != digest {
@@ -285,7 +286,8 @@ func canonicalImageKeys(top map[string]json.RawMessage) error {
 	}
 	check := func(raw json.RawMessage) error {
 		var entry map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &entry); err != nil || len(entry) != 2 || entry["path"] == nil || entry["sha256"] == nil {
+		if err := json.Unmarshal(raw, &entry); err != nil || len(entry) != 2 || entry["path"] == nil ||
+			entry["sha256"] == nil {
 			return errors.New("invalid entry fields")
 		}
 		return nil

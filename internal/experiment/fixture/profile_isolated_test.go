@@ -71,7 +71,13 @@ func (p *processProfileTransport) Observe(ctx context.Context) (ProfileState, er
 	if !ok || name == "" {
 		return ProfileState{}, errors.New("missing effective scheduler profile")
 	}
-	return ProfileState{Owner: p.owner, Version: p.version, Profile: name, OperationKey: p.operation, Instance: fmt.Sprintf("pid-%d", p.cmd.Process.Pid)}, nil
+	return ProfileState{
+		Owner:        p.owner,
+		Version:      p.version,
+		Profile:      name,
+		OperationKey: p.operation,
+		Instance:     fmt.Sprintf("pid-%d", p.cmd.Process.Pid),
+	}, nil
 }
 
 func (p *processProfileTransport) start(ctx context.Context, profile, operation string) error {
@@ -109,7 +115,13 @@ func (p *processProfileTransport) start(ctx context.Context, profile, operation 
 		return err
 	}
 	port := strings.TrimPrefix(p.endpoint, "https://127.0.0.1:")
-	cmd := exec.Command(p.binary, "--config="+path, "--bind-address=127.0.0.1", "--secure-port="+port, "--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez")
+	cmd := exec.Command(
+		p.binary,
+		"--config="+path,
+		"--bind-address=127.0.0.1",
+		"--secure-port="+port,
+		"--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez",
+	)
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	if err := cmd.Start(); err != nil {
 		return err
@@ -127,6 +139,7 @@ func (p *processProfileTransport) start(ctx context.Context, profile, operation 
 		}
 	}
 }
+
 func (p *processProfileTransport) Set(ctx context.Context, expected ProfileState, target, key string) error {
 	actual, err := p.Observe(ctx)
 	if err != nil {
@@ -161,12 +174,23 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	if err != nil || strings.Contains(string(uidMap), "4294967295") {
 		t.Fatal("isolated user namespace required")
 	}
-	assets, binary, output := os.Getenv("K8LABS_ENVTEST_ASSETS"), os.Getenv("K8LABS_SCHEDULER_BINARY"), os.Getenv("K8LABS_QUALIFICATION_OUT")
+	assets, binary, output := os.Getenv(
+		"K8LABS_ENVTEST_ASSETS",
+	), os.Getenv(
+		"K8LABS_SCHEDULER_BINARY",
+	), os.Getenv(
+		"K8LABS_QUALIFICATION_OUT",
+	)
 	if !filepath.IsAbs(assets) || !filepath.IsAbs(binary) || !filepath.IsAbs(output) {
 		t.Fatal("absolute assets, scheduler and evidence paths required")
 	}
 	existing := false
-	environment := &envtest.Environment{BinaryAssetsDirectory: assets, UseExistingCluster: &existing, ControlPlaneStartTimeout: 45 * time.Second, ControlPlaneStopTimeout: 15 * time.Second}
+	environment := &envtest.Environment{
+		BinaryAssetsDirectory:    assets,
+		UseExistingCluster:       &existing,
+		ControlPlaneStartTimeout: 45 * time.Second,
+		ControlPlaneStopTimeout:  15 * time.Second,
+	}
 	cfg, err := environment.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +203,13 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	dir := t.TempDir()
 	kube := clientcmdapi.NewConfig()
 	kube.Clusters[modeIsolated] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
-	kube.AuthInfos[modeIsolated] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
+	kube.AuthInfos[modeIsolated] = &clientcmdapi.AuthInfo{
+		ClientCertificateData: cfg.CertData,
+		ClientKeyData:         cfg.KeyData,
+		Token:                 cfg.BearerToken,
+		Username:              cfg.Username,
+		Password:              cfg.Password,
+	}
 	kube.Contexts[modeIsolated] = &clientcmdapi.Context{Cluster: modeIsolated, AuthInfo: modeIsolated}
 	kube.CurrentContext = modeIsolated
 	kubeBytes, err := clientcmd.Write(*kube)
@@ -196,8 +226,24 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
-	owner := ownership.Identity{Installation: modeIsolated, Network: "test", ClusterUID: "test-cluster", OwnerUID: "test-owner", Generation: 1}
-	transport := &processProfileTransport{owner: owner, binary: binary, kubeconfig: kubePath, directory: dir, endpoint: "https://" + address, client: &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}}
+	owner := ownership.Identity{
+		Installation: modeIsolated,
+		Network:      "test",
+		ClusterUID:   "test-cluster",
+		OwnerUID:     "test-owner",
+		Generation:   1,
+	}
+	transport := &processProfileTransport{
+		owner:      owner,
+		binary:     binary,
+		kubeconfig: kubePath,
+		directory:  dir,
+		endpoint:   "https://" + address,
+		client: &http.Client{
+			Timeout:   time.Second,
+			Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+		},
+	}
 	defer func() {
 		if transport.cmd != nil {
 			_ = transport.cmd.Process.Kill()
@@ -240,7 +286,18 @@ func TestP09IsolatedSchedulerWrongProfileRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.MarshalIndent(map[string]any{baselineLabel: baseline, "wrong": wrong, "restored": restored, "cleanup": records[0].Cleanup, "burst_started": false, "provenance": "isolated envtest with real kube-scheduler configz; operation identity is test transport only"}, "", "  ")
+	data, err := json.MarshalIndent(
+		map[string]any{
+			baselineLabel:   baseline,
+			"wrong":         wrong,
+			"restored":      restored,
+			"cleanup":       records[0].Cleanup,
+			"burst_started": false,
+			"provenance":    "isolated envtest with real kube-scheduler configz; operation identity is test transport only",
+		},
+		"",
+		"  ",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -52,7 +52,11 @@ func classifyTrials(trials []phase8.Trial, capacity int, err error) (phase8.Brac
 				return phase8.Bracket{}, err
 			}
 		}
-		return phase8.Bracket{}, fmt.Errorf("unsatisfiable: no admissible limit met the SLO, highest tried was %dm against node capacity %dm", trials[len(trials)-1].LimitMillicores, capacity)
+		return phase8.Bracket{}, fmt.Errorf(
+			"unsatisfiable: no admissible limit met the SLO, highest tried was %dm against node capacity %dm",
+			trials[len(trials)-1].LimitMillicores,
+			capacity,
+		)
 	}
 	return phase8.Bracket{}, err
 }

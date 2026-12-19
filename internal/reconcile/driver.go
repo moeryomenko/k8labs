@@ -100,7 +100,14 @@ func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
 		ids[a.ID] = true
 		retrySafe[a.ID] = a.RetrySafe
 		action := a
-		graph = append(graph, &r.IfThen[*LabOperation]{Name: "select-" + action.ID, If: func(_ context.Context, op *LabOperation) bool { return selected == action.ID }, Then: &r.SyncReconciler[*LabOperation]{Name: action.ID, SyncWithResult: action.Run}})
+		graph = append(
+			graph,
+			&r.IfThen[*LabOperation]{
+				Name: "select-" + action.ID,
+				If:   func(_ context.Context, op *LabOperation) bool { return selected == action.ID },
+				Then: &r.SyncReconciler[*LabOperation]{Name: action.ID, SyncWithResult: action.Run},
+			},
+		)
 	}
 	if err := graph.Validate(validation.WithRecursive(ctx)); err != nil {
 		return fmt.Errorf("validate graph: %w", err)

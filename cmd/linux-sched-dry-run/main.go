@@ -14,10 +14,22 @@ func analyze(injected bool) (analysis.FactorialResult, error) {
 	raw := syntheticgen.LinuxRows(injected, false)
 	rows := make([]analysis.FactorialRow, 0, len(raw))
 	for _, r := range raw {
-		rows = append(rows, analysis.FactorialRow{Block: r["block_id"], Workload: r["workload"], Metric: r["metric"], Scheduler: r["scheduler"], Policy: r["policy"], Direction: r["direction"], Value: r["value"]})
+		rows = append(
+			rows,
+			analysis.FactorialRow{
+				Block:     r["block_id"],
+				Workload:  r["workload"],
+				Metric:    r["metric"],
+				Scheduler: r["scheduler"],
+				Policy:    r["policy"],
+				Direction: r["direction"],
+				Value:     r["value"],
+			},
+		)
 	}
 	return analysis.AnalyzeFactorial(rows)
 }
+
 func check() error {
 	workloads := []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
 	null, err := analyze(false)
@@ -48,7 +60,8 @@ func check() error {
 		if v.Decision != regressionLabel && v.Decision != "improvement" {
 			continue
 		}
-		if v.Decision != regressionLabel || v.Scheduler != "scx_mavd" || (v.Contrast != "performance_interaction" && v.Contrast != "throttling") {
+		if v.Decision != regressionLabel || v.Scheduler != "scx_mavd" ||
+			(v.Contrast != "performance_interaction" && v.Contrast != "throttling") {
 			return fmt.Errorf("unexpected injected result")
 		}
 		seen[v.Workload+"/"+v.Contrast] = true
@@ -65,13 +78,18 @@ func check() error {
 	}
 	return nil
 }
+
 func run(out io.Writer) error {
 	if err := check(); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(out, "dry run OK: synthetic null data produced no effects; the injected defect was detected on scx_mavd for all five workloads")
+	_, err := fmt.Fprintln(
+		out,
+		"dry run OK: synthetic null data produced no effects; the injected defect was detected on scx_mavd for all five workloads",
+	)
 	return err
 }
+
 func main() {
 	if len(os.Args) != 1 {
 		fmt.Fprintln(os.Stderr, "unexpected arguments")

@@ -26,7 +26,9 @@ func registerPreflight(experiment *cobra.Command) {
 			return fmt.Errorf("experiment preflight requires live observation; --offline prevents it")
 		}
 		if missingPreflightInputs(kubePath, kubeContext, clusterUID, preflightPlan) || len(workerRefs) != 3 {
-			return UsageError{fmt.Errorf("--plan, --kubeconfig, --context, --cluster-uid and three --worker NAME=UID values are required")}
+			return UsageError{
+				fmt.Errorf("--plan, --kubeconfig, --context, --cluster-uid and three --worker NAME=UID values are required"),
+			}
 		}
 		if err := validatePlan(preflightPlan); err != nil {
 			return err
@@ -45,7 +47,13 @@ func registerPreflight(experiment *cobra.Command) {
 		}
 		ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 		defer cancel()
-		w, err := kube.OpenWorkload(ctx, kubePath, kubeContext, scheme, kube.Identity{SystemNamespaceUID: types.UID(clusterUID)})
+		w, err := kube.OpenWorkload(
+			ctx,
+			kubePath,
+			kubeContext,
+			scheme,
+			kube.Identity{SystemNamespaceUID: types.UID(clusterUID)},
+		)
 		if err != nil {
 			return err
 		}
@@ -53,7 +61,8 @@ func registerPreflight(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{commandStatus: "incomplete", fieldReadOnly: true, "slots": slots, "unresolved": []string{"scheduler feasibility and concurrent drift", "scheduler profile and ownership", "binding and freeze admission"}})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{commandStatus: "incomplete", fieldReadOnly: true, "slots": slots, "unresolved": []string{"scheduler feasibility and concurrent drift", "scheduler profile and ownership", "binding and freeze admission"}})
 	}}
 	pre.Flags().StringVar(&preflightPlan, planCommand, "", "smoke design")
 	pre.Flags().StringVar(&kubePath, "kubeconfig", "", "absolute workload kubeconfig")

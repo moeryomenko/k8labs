@@ -11,13 +11,16 @@ import (
 	design "github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
-type Request struct{ RunID, BlockID, CellID, Node string }
-type Reservation struct{ ID string }
-type Target struct{ UID, Node, CellID string }
-type Evidence struct {
-	UID, Node, CellID string
-	Payload           []byte
-}
+type (
+	Request     struct{ RunID, BlockID, CellID, Node string }
+	Reservation struct{ ID string }
+	Target      struct{ UID, Node, CellID string }
+	Evidence    struct {
+		UID, Node, CellID string
+		Payload           []byte
+	}
+)
+
 type Result struct {
 	Status        string
 	Qualification string

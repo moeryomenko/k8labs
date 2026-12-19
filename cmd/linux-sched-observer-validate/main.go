@@ -19,7 +19,17 @@ import (
 )
 
 func validate(raw []byte, allowNetwork bool) error {
-	allowed := map[string]bool{"/sys/kernel/tracing": true, "/sys/kernel/btf": true, "/boot": true, "/lib/modules": true, "/usr/src/kernels": true, "/var/tmp/linux-sched": true, "/var/lib/linux-sched/fixtures": true, "/var/lib/linux-sched/bin": true, "/sys/fs/cgroup": true}
+	allowed := map[string]bool{
+		"/sys/kernel/tracing":           true,
+		"/sys/kernel/btf":               true,
+		"/boot":                         true,
+		"/lib/modules":                  true,
+		"/usr/src/kernels":              true,
+		"/var/tmp/linux-sched":          true,
+		"/var/lib/linux-sched/fixtures": true,
+		"/var/lib/linux-sched/bin":      true,
+		"/sys/fs/cgroup":                true,
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	namespaces := map[string]bool{}
 	var sets []appsv1.DaemonSet
@@ -68,7 +78,8 @@ func validate(raw []byte, allowNetwork bool) error {
 			if err := json.Unmarshal(encoded, &extra); err != nil {
 				return err
 			}
-			if extra.Spec.Template.Spec.SecurityContext.Privileged != nil && *extra.Spec.Template.Spec.SecurityContext.Privileged {
+			if extra.Spec.Template.Spec.SecurityContext.Privileged != nil &&
+				*extra.Spec.Template.Spec.SecurityContext.Privileged {
 				return fmt.Errorf("pod is privileged")
 			}
 			sets = append(sets, ds)
@@ -82,7 +93,10 @@ func validate(raw []byte, allowNetwork bool) error {
 	for i := range sets {
 		ds := &sets[i]
 		p := ds.Spec.Template.Spec
-		if !namespaces[ds.Namespace] || !p.HostPID || p.HostIPC || (p.HostNetwork && !allowNetwork) || p.AutomountServiceAccountToken == nil || *p.AutomountServiceAccountToken || p.NodeSelector["linux-sched/research"] != "observer" {
+		if !namespaces[ds.Namespace] || !p.HostPID || p.HostIPC || (p.HostNetwork && !allowNetwork) ||
+			p.AutomountServiceAccountToken == nil ||
+			*p.AutomountServiceAccountToken ||
+			p.NodeSelector["linux-sched/research"] != "observer" {
 			return fmt.Errorf("%s: invalid namespace or pod isolation", ds.Name)
 		}
 		vols := map[string]string{}
@@ -127,7 +141,6 @@ func validate(raw []byte, allowNetwork bool) error {
 }
 
 func validateObserverContainer(vols map[string]string, c *corev1.Container, main bool) error {
-
 	if c.SecurityContext != nil && c.SecurityContext.Privileged != nil && *c.SecurityContext.Privileged {
 		return fmt.Errorf("container is privileged")
 	}
@@ -153,8 +166,8 @@ func validateObserverContainer(vols map[string]string, c *corev1.Container, main
 		}
 	}
 	return nil
-
 }
+
 func main() {
 	path := flag.String("manifest", "research/linux-sched/observers/observer-daemonset.yaml", "manifest path")
 	flag.Parse()

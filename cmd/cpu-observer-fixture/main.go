@@ -42,6 +42,7 @@ func run(args []string, out io.Writer) error {
 	_, err = io.WriteString(out, "# UNQUALIFIED FIXTURE: not live collection or admission evidence\n"+metrics)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-observer-fixture:", err)

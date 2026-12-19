@@ -158,6 +158,7 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("unknown subcommand")
 	}
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

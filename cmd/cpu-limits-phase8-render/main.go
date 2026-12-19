@@ -99,7 +99,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	valuesPath := flags.String("values", "", "JSON values file or - for stdin")
 	output := flags.String("output", "", "new output file; defaults to stdout")
-	templatePath := flags.String("template", "research/cpu-limits/phase8/manifests/workload-template.yaml", "workload template")
+	templatePath := flags.String(
+		"template",
+		"research/cpu-limits/phase8/manifests/workload-template.yaml",
+		"workload template",
+	)
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *valuesPath == "" {
 		_, _ = fmt.Fprintln(stderr, "--values is required")
 		return 2

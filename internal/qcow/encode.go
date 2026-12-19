@@ -186,6 +186,7 @@ func writeQCOWCluster(ctx context.Context, dst io.Writer, block []byte) error {
 	}
 	return nil
 }
+
 func readOnce(ctx context.Context, r io.Reader, b []byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -196,6 +197,7 @@ func readOnce(ctx context.Context, r io.Reader, b []byte) (int, error) {
 	}
 	return n, err
 }
+
 func readExactly(ctx context.Context, r io.Reader, b []byte) error {
 	for len(b) > 0 {
 		n, err := readOnce(ctx, r, b)

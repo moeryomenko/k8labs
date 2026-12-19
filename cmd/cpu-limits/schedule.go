@@ -23,7 +23,8 @@ func scheduleCommand(args []string, out io.Writer) error {
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
 	}
-	if *workload != "" && *workload != "cpu-bound" && *workload != "io-bound" && *workload != "memory-bound" && *workload != "hybrid" {
+	if *workload != "" && *workload != "cpu-bound" && *workload != "io-bound" && *workload != "memory-bound" &&
+		*workload != "hybrid" {
 		return errors.New("unknown workload")
 	}
 	if *condition != "" && *condition != "solo" && *condition != "contention" {

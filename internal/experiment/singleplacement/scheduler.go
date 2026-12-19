@@ -27,9 +27,11 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-const SchedulerDigest = "b9c0b12b99d0eeddf85f0a2318868dca88b0de5fa50826a96b5a53e9e6a00132"
-const LeastScheduler = "k8labs-qualification-least"
-const MostScheduler = "k8labs-qualification-most"
+const (
+	SchedulerDigest = "b9c0b12b99d0eeddf85f0a2318868dca88b0de5fa50826a96b5a53e9e6a00132"
+	LeastScheduler  = "k8labs-qualification-least"
+	MostScheduler   = "k8labs-qualification-most"
+)
 
 type scheduler struct {
 	binary, kubeconfig, directory, endpoint, configPath, certPath, keyPath string
@@ -51,7 +53,17 @@ func loopbackCertificate(dir string) (resultCert, resultKey string, resultRoots 
 		return "", "", nil, err
 	}
 	now := time.Now()
-	template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "k8labs-qualification"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IsCA: true, BasicConstraintsValid: true, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: "k8labs-qualification"},
+		NotBefore:             now.Add(-time.Minute),
+		NotAfter:              now.Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		return "", "", nil, err
@@ -98,10 +110,40 @@ func (w *cappedWriter) Write(b []byte) (int, error) {
 }
 
 func schedulerConfiguration(kubeconfig string) map[string]any {
-	return map[string]any{"apiVersion": "kubescheduler.config.k8s.io/v1", "kind": "KubeSchedulerConfiguration", "clientConnection": map[string]any{"kubeconfig": kubeconfig}, "leaderElection": map[string]any{"leaderElect": false}, "profiles": []any{
-		map[string]any{"schedulerName": LeastScheduler, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{nameKey: policyNodeResourcesFit, valueWeight: 1}}}}},
-		map[string]any{"schedulerName": MostScheduler, "pluginConfig": []any{map[string]any{nameKey: policyNodeResourcesFit, "args": map[string]any{"scoringStrategy": map[string]any{"type": "MostAllocated", "resources": []any{map[string]any{nameKey: "cpu", valueWeight: 1}, map[string]any{nameKey: "memory", valueWeight: 1}}}}}}, "plugins": map[string]any{"score": map[string]any{"enabled": []any{map[string]any{nameKey: policyNodeResourcesFit, valueWeight: 1}}}}},
-	}}
+	return map[string]any{
+		"apiVersion":       "kubescheduler.config.k8s.io/v1",
+		"kind":             "KubeSchedulerConfiguration",
+		"clientConnection": map[string]any{"kubeconfig": kubeconfig},
+		"leaderElection":   map[string]any{"leaderElect": false},
+		"profiles": []any{
+			map[string]any{
+				"schedulerName": LeastScheduler,
+				"plugins": map[string]any{
+					"score": map[string]any{"enabled": []any{map[string]any{nameKey: policyNodeResourcesFit, valueWeight: 1}}},
+				},
+			},
+			map[string]any{
+				"schedulerName": MostScheduler,
+				"pluginConfig": []any{
+					map[string]any{
+						nameKey: policyNodeResourcesFit,
+						"args": map[string]any{
+							"scoringStrategy": map[string]any{
+								"type": "MostAllocated",
+								"resources": []any{
+									map[string]any{nameKey: "cpu", valueWeight: 1},
+									map[string]any{nameKey: "memory", valueWeight: 1},
+								},
+							},
+						},
+					},
+				},
+				"plugins": map[string]any{
+					"score": map[string]any{"enabled": []any{map[string]any{nameKey: policyNodeResourcesFit, valueWeight: 1}}},
+				},
+			},
+		},
+	}
 }
 
 func (s *scheduler) Start(ctx context.Context) error {
@@ -174,7 +216,15 @@ func (s *scheduler) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(s.binary, "--config="+s.configPath, "--bind-address=127.0.0.1", "--secure-port="+port, "--tls-cert-file="+s.certPath, "--tls-private-key-file="+s.keyPath, "--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez") // #nosec G204 -- The caller selects the scheduler binary; generated arguments are not shell interpreted.
+	cmd := exec.Command(
+		s.binary,
+		"--config="+s.configPath,
+		"--bind-address=127.0.0.1",
+		"--secure-port="+port,
+		"--tls-cert-file="+s.certPath,
+		"--tls-private-key-file="+s.keyPath,
+		"--authorization-always-allow-paths=/configz,/healthz,/readyz,/livez",
+	) // #nosec G204 -- The caller selects the scheduler binary; generated arguments are not shell interpreted.
 	cmd.Stdout = io.Discard
 	cmd.Stderr = &cappedWriter{target: s.log, remaining: 1 << 20}
 	if err := cmd.Start(); err != nil {
@@ -186,7 +236,11 @@ func (s *scheduler) Start(ctx context.Context) error {
 	s.mu.Unlock()
 	go func() { e := cmd.Wait(); s.mu.Lock(); s.waitErr = e; s.mu.Unlock(); close(s.done) }()
 	s.endpoint = "https://" + addr
-	s.client = &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("scheduler redirect refused") }}
+	s.client = &http.Client{
+		Timeout:       time.Second,
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("scheduler redirect refused") },
+	}
 	for {
 		if e := s.Verify(ctx); e == nil {
 			success = true
@@ -255,7 +309,8 @@ func (s *scheduler) Verify(ctx context.Context) error {
 	}
 	got := map[string]string{}
 	for _, p := range body.Component.Profiles {
-		if len(p.Plugins.Score.Enabled) != 1 || p.Plugins.Score.Enabled[0].Name != policyNodeResourcesFit || p.Plugins.Score.Enabled[0].Weight != 1 {
+		if len(p.Plugins.Score.Enabled) != 1 || p.Plugins.Score.Enabled[0].Name != policyNodeResourcesFit ||
+			p.Plugins.Score.Enabled[0].Weight != 1 {
 			return errors.New("scheduler score plugin weight differs")
 		}
 		for _, cfg := range p.PluginConfig {

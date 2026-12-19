@@ -55,7 +55,9 @@ func (m Manifest) VerifyImage(key, expectedPath string) error {
 	}
 	return verify(e, expectedPath)
 }
+
 func (m Manifest) VerifyFirmware(expectedPath string) error { return verify(m.Firmware, expectedPath) }
+
 func verify(e Entry, expected string) error {
 	if !filepath.IsAbs(expected) || filepath.Clean(expected) != expected || e.Path != expected {
 		return errors.New("unexpected artifact path")
@@ -89,6 +91,7 @@ func verifyEntryDigest(e Entry, expected string) error {
 	}
 	return nil
 }
+
 func equal(a, b []byte) bool {
 	if len(a) != len(b) {
 		return false

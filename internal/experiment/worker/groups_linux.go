@@ -68,7 +68,14 @@ func (g GroupEnvironment) Inspect(ctx context.Context, r tuning.Resource) (tunin
 	return inspectGroupConfiguration(g, ctx, r, owner, boot, present)
 }
 
-func inspectGroupConfiguration(g GroupEnvironment, ctx context.Context, r tuning.Resource, owner ownership.Identity, boot string, present bool) (tuning.Observed, error) {
+func inspectGroupConfiguration(
+	g GroupEnvironment,
+	ctx context.Context,
+	r tuning.Resource,
+	owner ownership.Identity,
+	boot string,
+	present bool,
+) (tuning.Observed, error) {
 	if r.Kind == tuning.CgroupConfig {
 		if !present || nilValue(g.ConfigFS) {
 			return tuning.Observed{}, errors.New("group configuration unavailable")
@@ -97,6 +104,7 @@ func inspectGroupConfiguration(g GroupEnvironment, ctx context.Context, r tuning
 	value, _ := json.Marshal(state)
 	return tuning.Observed{Owner: owner, BootID: boot, Value: value}, nil
 }
+
 func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
 	if r.Kind != tuning.Cgroup && r.Kind != tuning.CgroupConfig {
 		if nilValue(g.Base) {
@@ -113,7 +121,9 @@ func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, nex
 	}
 	if r.Kind == tuning.CgroupConfig {
 		var before, after, current tuning.GroupConfig
-		if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil || json.Unmarshal(observed.Value, &current) != nil || current != before {
+		if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil ||
+			json.Unmarshal(observed.Value, &current) != nil ||
+			current != before {
 			return errors.New("group configuration precondition changed")
 		}
 		if err := g.ConfigFS.WriteConfig(ctx, r.Name, before, after, key); err != nil {
@@ -129,7 +139,9 @@ func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, nex
 		return nil
 	}
 	var before, after, current string
-	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil || json.Unmarshal(observed.Value, &current) != nil || current != before {
+	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil ||
+		json.Unmarshal(observed.Value, &current) != nil ||
+		current != before {
 		return errors.New("group precondition changed")
 	}
 	switch {
@@ -152,6 +164,7 @@ func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, nex
 	}
 	return nil
 }
+
 func (g GroupEnvironment) Fence(ctx context.Context) error {
 	if nilValue(g.Base) {
 		return errors.New("missing base environment")
@@ -226,6 +239,7 @@ func openGroupAncestors(g LinuxGroupFS, ctx context.Context, name string, fd int
 	}
 	return fd, nil
 }
+
 func (g LinuxGroupFS) Present(ctx context.Context, name string) (bool, error) {
 	root, err := g.open(ctx, name)
 	if err != nil {
@@ -248,6 +262,7 @@ func (g LinuxGroupFS) Present(ctx context.Context, name string) (bool, error) {
 	}
 	return true, nil
 }
+
 func (g LinuxGroupFS) Create(ctx context.Context, name string) error {
 	root, err := g.open(ctx, name)
 	if err != nil {
@@ -259,6 +274,7 @@ func (g LinuxGroupFS) Create(ctx context.Context, name string) error {
 	}
 	return ctx.Err()
 }
+
 func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 	root, err := g.open(ctx, name)
 	if err != nil {
@@ -327,6 +343,7 @@ func readController(dir int, name string) (string, error) {
 	}
 	return strings.TrimSpace(string(b)), nil
 }
+
 func writeController(dir int, name, value string) error {
 	fd, err := unix.Openat(dir, name, unix.O_WRONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -339,6 +356,7 @@ func writeController(dir int, name, value string) error {
 	}
 	return err
 }
+
 func configAt(dir int) (tuning.GroupConfig, error) {
 	var c tuning.GroupConfig
 	weight, err := readController(dir, "cpu.weight")
@@ -375,6 +393,7 @@ func configAt(dir int) (tuning.GroupConfig, error) {
 	}
 	return c, nil
 }
+
 func (g LinuxGroupFS) configDir(ctx context.Context, name string) (parentFD, groupFD int, resultErr error) {
 	parent, err := g.open(ctx, name)
 	if err != nil {
@@ -387,6 +406,7 @@ func (g LinuxGroupFS) configDir(ctx context.Context, name string) (parentFD, gro
 	}
 	return parent, dir, nil
 }
+
 func (g LinuxGroupFS) ReadConfig(ctx context.Context, name string) (tuning.GroupConfig, error) {
 	parent, dir, err := g.configDir(ctx, name)
 	if err != nil {
@@ -413,7 +433,13 @@ func (g LinuxGroupFS) ReadConfig(ctx context.Context, name string) (tuning.Group
 	}
 	return config, nil
 }
-func (g LinuxGroupFS) WriteConfig(ctx context.Context, name string, before, after tuning.GroupConfig, key string) error {
+
+func (g LinuxGroupFS) WriteConfig(
+	ctx context.Context,
+	name string,
+	before, after tuning.GroupConfig,
+	key string,
+) error {
 	if key == "" {
 		return errors.New("missing operation key")
 	}

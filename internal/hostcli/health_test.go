@@ -13,11 +13,23 @@ import (
 
 func TestRPCDryRunDoesNotReadConfiguration(t *testing.T) {
 	p := &fakeProbes{}
-	out, err := execute(t, p, dryRunFlag, "--config", filepath.Join(t.TempDir(), "absent"), "--cluster", "missing", commandAgent, healthCommand, "--rpc")
+	out, err := execute(
+		t,
+		p,
+		dryRunFlag,
+		"--config",
+		filepath.Join(t.TempDir(), "absent"),
+		"--cluster",
+		"missing",
+		commandAgent,
+		healthCommand,
+		"--rpc",
+	)
 	if err != nil || !strings.Contains(out, "no observations") || p.calls != 0 {
 		t.Fatalf("out=%q calls=%d err=%v", out, p.calls, err)
 	}
 }
+
 func TestRPCRejectsUnexpectedSettingsBeforeCredentials(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, commandAgent)
@@ -29,7 +41,12 @@ func TestRPCRejectsUnexpectedSettingsBeforeCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(dir, "k8labs.yaml")
-	contents := strings.Replace(string(original), "agent_config_dir: ~/.config/k8labs/host-agent", "agent_config_dir: "+root, 1)
+	contents := strings.Replace(
+		string(original),
+		"agent_config_dir: ~/.config/k8labs/host-agent",
+		"agent_config_dir: "+root,
+		1,
+	)
 	if err = os.WriteFile(cfg, []byte(contents), 0o600); err != nil {
 		t.Fatal(err)
 	}

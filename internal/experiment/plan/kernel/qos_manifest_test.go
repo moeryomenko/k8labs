@@ -76,7 +76,10 @@ func TestHistoricalQoSManifest(t *testing.T) {
 			t.Fatalf("invalid pod %s", name)
 		}
 		c := pod.Containers[0]
-		if c.Image != "docker.io/alexeiled/stress-ng@sha256:91f1313a67e3c8c23f3c75855019d01c4a43e2f872b099f720047f03309d8ad4" || len(c.Args) < 2 || c.Args[0] != "--cpu" || c.Args[1] != cpu {
+		if c.Image != "docker.io/alexeiled/stress-ng@sha256:91f1313a67e3c8c23f3c75855019d01c4a43e2f872b099f720047f03309d8ad4" ||
+			len(c.Args) < 2 ||
+			c.Args[0] != "--cpu" ||
+			c.Args[1] != cpu {
 			t.Fatalf("invalid workload %s", name)
 		}
 		if name == "qos-besteffort" {

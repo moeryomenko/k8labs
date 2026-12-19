@@ -18,7 +18,16 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 	pod := filepath.Join(q, "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice")
 	scope := filepath.Join(pod, "crio-"+id+".scope")
 	leaf := filepath.Join(scope, "container")
-	files := map[string]string{valueCpuWeight: "100\n", valueCpuMax: snapshotCPUMax, valueCpuStat: snapshotCPUStat, valueCpuPressure: "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n", valueMemoryCurrent: snapshotMemoryCurrent, valueMemoryPeak: snapshotMemoryPeak, valueCgroupType: snapshotCgroupType, valueCgroupControllers: snapshotControllers}
+	files := map[string]string{
+		valueCpuWeight:         "100\n",
+		valueCpuMax:            snapshotCPUMax,
+		valueCpuStat:           snapshotCPUStat,
+		valueCpuPressure:       "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n",
+		valueMemoryCurrent:     snapshotMemoryCurrent,
+		valueMemoryPeak:        snapshotMemoryPeak,
+		valueCgroupType:        snapshotCgroupType,
+		valueCgroupControllers: snapshotControllers,
+	}
 	for _, dir := range []string{q, pod, scope, leaf} {
 		for name, data := range files {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
@@ -27,7 +36,10 @@ func TestLiveSourceFreshScopeAndHTTP(t *testing.T) {
 		}
 	}
 	inv := filepath.Join(t.TempDir(), "expected.json")
-	content := fmt.Sprintf(`{"run_id":"run-1","namespace":"cpu-limits","node":"worker-a","targets":[{"uid":%q,"name":"workload","cell_id":"cell-1","block_id":1}]}`, testUID)
+	content := fmt.Sprintf(
+		`{"run_id":"run-1","namespace":"cpu-limits","node":"worker-a","targets":[{"uid":%q,"name":"workload","cell_id":"cell-1","block_id":1}]}`,
+		testUID,
+	)
 	if err := os.WriteFile(inv, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}

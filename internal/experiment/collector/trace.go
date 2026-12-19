@@ -61,7 +61,13 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 	return out, nil
 }
 
-func recordTraceEvent(targets map[uint64]bool, out *TraceSummary, pending map[uint64]uint64, row []string, ts uint64) error {
+func recordTraceEvent(
+	targets map[uint64]bool,
+	out *TraceSummary,
+	pending map[uint64]uint64,
+	row []string,
+	ts uint64,
+) error {
 	if _, e := strconv.ParseInt(row[7], 10, 32); e != nil {
 		return errors.New("invalid trace priority")
 	}

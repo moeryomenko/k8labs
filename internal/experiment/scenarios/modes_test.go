@@ -54,6 +54,7 @@ func TestModeCatalogAndModel(t *testing.T) {
 		t.Fatal("unknown mode accepted")
 	}
 }
+
 func TestModeCatalogIsIndependentCopyAndParsesState(t *testing.T) {
 	a, err := ModeGroups(modeQuota)
 	if err != nil {

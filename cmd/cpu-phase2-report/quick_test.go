@@ -25,6 +25,7 @@ func TestQuickReport(t *testing.T) {
 		}
 	}
 }
+
 func TestQuickRejectsIncompleteEvidence(t *testing.T) {
 	for _, data := range []string{`[]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1"}}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1"},"final_cgroup":{"cpu_stat":"usage_usec 2"}}]`} {
 		path := filepath.Join(t.TempDir(), summaryJsonFile)
@@ -50,10 +51,13 @@ func TestQuickReportsExplicitMissingFinalAlongsideValidRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	if !strings.Contains(text, "Experiment: cpu-burstable") || !strings.Contains(text, "Throttle Events: 5/20 periods (25.0%)") || !strings.Contains(text, "Experiment: cpu-guaranteed\n  QoS Class: guaranteed\n  Workload Type: cpu-bound\n  Duration: 120.0s\n  Cgroup data: unavailable") {
+	if !strings.Contains(text, "Experiment: cpu-burstable") ||
+		!strings.Contains(text, "Throttle Events: 5/20 periods (25.0%)") ||
+		!strings.Contains(text, "Experiment: cpu-guaranteed\n  QoS Class: guaranteed\n  Workload Type: cpu-bound\n  Duration: 120.0s\n  Cgroup data: unavailable") {
 		t.Fatal(text)
 	}
 }
+
 func TestQuickRejectsMalformedExplicitMissingPair(t *testing.T) {
 	for _, data := range []string{`[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1"},"final_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":null,"final_cgroup":17}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":null},"final_cgroup":null}]`, `[{"workload_name":"cpu","qos_class":"best","workload_type":"cpu","duration_seconds":1,"baseline_cgroup":{"cpu_stat":"usage_usec 1\nnr_periods 1\nnr_throttled 0\nthrottled_usec 0","cpu_max":null},"final_cgroup":null}]`} {
 		path := filepath.Join(t.TempDir(), summaryJsonFile)

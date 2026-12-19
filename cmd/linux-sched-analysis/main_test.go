@@ -21,7 +21,9 @@ func TestHistoricalGolden(t *testing.T) {
 		t.Fatal(v, s, err)
 	}
 	x := v[0]
-	if x.Ratio != 1.203198 || *x.Low != 1.117084 || *x.High != 1.295952 || *x.BootLow != 1.168317 || *x.BootHigh != 1.242424 || x.Decision != "inconclusive" {
+	if x.Ratio != 1.203198 || *x.Low != 1.117084 || *x.High != 1.295952 || *x.BootLow != 1.168317 ||
+		*x.BootHigh != 1.242424 ||
+		x.Decision != "inconclusive" {
 		t.Fatalf("%+v", x)
 	}
 	v, _, err = analyze(g, map[[2]string]int{{httpWorkload, throughputRPSField}: 12})
@@ -29,6 +31,7 @@ func TestHistoricalGolden(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
 func TestDirectionsAndSafety(t *testing.T) {
 	for _, tc := range []struct {
 		metric, workload string
@@ -38,7 +41,17 @@ func TestDirectionsAndSafety(t *testing.T) {
 		var b strings.Builder
 		b.WriteString("block_id,scheduler,workload,metric,value\n")
 		for i := 1; i <= 3; i++ {
-			fmt.Fprintf(&b, "b%d,eevdf,%s,%s,100\nb%d,lavd,%s,%s,%d\n", i, tc.workload, tc.metric, i, tc.workload, tc.metric, tc.value)
+			fmt.Fprintf(
+				&b,
+				"b%d,eevdf,%s,%s,100\nb%d,lavd,%s,%s,%d\n",
+				i,
+				tc.workload,
+				tc.metric,
+				i,
+				tc.workload,
+				tc.metric,
+				tc.value,
+			)
 		}
 		g, err := parse([]byte(b.String()))
 		if err != nil {
@@ -53,6 +66,7 @@ func TestDirectionsAndSafety(t *testing.T) {
 		t.Fatal("duplicate accepted")
 	}
 }
+
 func TestCLI(t *testing.T) {
 	d := t.TempDir()
 	in := filepath.Join(d, "blocks.csv")
@@ -137,10 +151,14 @@ func TestHistoricalLatencyGolden(t *testing.T) {
 	if err != nil || len(v) != 2 {
 		t.Fatal(v, err)
 	}
-	if v[0].Ratio != 1.016951 || *v[0].Low != .986992 || *v[0].High != 1.04782 || *v[0].BootLow != .995041 || *v[0].BootHigh != 1.037869 || v[0].Decision != "equivalent" {
+	if v[0].Ratio != 1.016951 || *v[0].Low != .986992 || *v[0].High != 1.04782 || *v[0].BootLow != .995041 ||
+		*v[0].BootHigh != 1.037869 ||
+		v[0].Decision != "equivalent" {
 		t.Fatal(v[0])
 	}
-	if v[1].Ratio != 1.37244 || *v[1].Low != 1.316291 || *v[1].High != 1.430985 || *v[1].BootLow != 1.333098 || *v[1].BootHigh != 1.412443 || v[1].Decision != improvementLabel {
+	if v[1].Ratio != 1.37244 || *v[1].Low != 1.316291 || *v[1].High != 1.430985 || *v[1].BootLow != 1.333098 ||
+		*v[1].BootHigh != 1.412443 ||
+		v[1].Decision != improvementLabel {
 		t.Fatal(v[1])
 	}
 }

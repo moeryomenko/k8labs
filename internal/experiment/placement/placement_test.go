@@ -30,6 +30,7 @@ func fixtureState(t *testing.T) (map[string]string, []Pod) {
 	}
 	return c, f.Capacity.Observed
 }
+
 func TestP01StableCapacity(t *testing.T) {
 	b, _ := fixtureForTest(t)
 	r, e := Replay(context.Background(), b)
@@ -37,12 +38,14 @@ func TestP01StableCapacity(t *testing.T) {
 		t.Fatalf("legacy returned zero rows; got %+v err=%v", r, e)
 	}
 }
+
 func TestP02MissingUID(t *testing.T) {
 	c, p := fixtureState(t)
 	if _, e := Reduce(c, []string{"w1", "w2", "w3"}, [][]Pod{p, p[:14]}, 10*time.Second, true); e == nil {
 		t.Fatal("missing UID accepted")
 	}
 }
+
 func TestP03ReplacementUID(t *testing.T) {
 	c, p := fixtureState(t)
 	replaced := append([]Pod(nil), p...)
@@ -51,6 +54,7 @@ func TestP03ReplacementUID(t *testing.T) {
 		t.Fatal("replacement UID accepted")
 	}
 }
+
 func TestP04TwoSecondsInMilliseconds(t *testing.T) {
 	b, _ := fixtureForTest(t)
 	r, e := Replay(context.Background(), b)
@@ -63,6 +67,7 @@ func TestP04TwoSecondsInMilliseconds(t *testing.T) {
 		}
 	}
 }
+
 func TestP05EqualTimestampsCensored(t *testing.T) {
 	c, p := fixtureState(t)
 	p = append([]Pod(nil), p...)
@@ -72,26 +77,31 @@ func TestP05EqualTimestampsCensored(t *testing.T) {
 		t.Fatalf("%+v %v", r, e)
 	}
 }
+
 func TestSubResolutionLatencyCensored(t *testing.T) {
 	c, pods := fixtureState(t)
 	pods = append([]Pod(nil), pods...)
 	pods[0].Metadata.Creation = pods[0].Status.Conditions[0].Transition.Add(-500 * time.Millisecond)
 	result, err := Reduce(c, []string{"w1", "w2", "w3"}, [][]Pod{pods, pods}, 10*time.Second, true)
-	if err != nil || len(result.Latencies) == 0 || !result.Latencies[0].Censored || result.Latencies[0].Milliseconds != 500 {
+	if err != nil || len(result.Latencies) == 0 || !result.Latencies[0].Censored ||
+		result.Latencies[0].Milliseconds != 500 {
 		t.Fatalf("%+v %v", result, err)
 	}
 }
+
 func TestP06EmptyTopologyDomain(t *testing.T) {
 	if CheckTopology([]string{"a", "b", "c"}, map[string]int{"a": 2, "b": 2}, 1) == nil {
 		t.Fatal("empty domain omitted")
 	}
 }
+
 func TestP07TwoWorkersBlocked(t *testing.T) {
 	c, p := fixtureState(t)
 	if _, e := Reduce(c, []string{"w1", "w2"}, [][]Pod{p, p}, 10*time.Second, true); e == nil {
 		t.Fatal("two-worker binding accepted")
 	}
 }
+
 func TestP08WatchExpiryInvalidatesContinuity(t *testing.T) {
 	c, p := fixtureState(t)
 	events := []Observation{{At: 0, Pods: p}, {At: time.Second, Expired: true, Pods: p}}
@@ -99,11 +109,13 @@ func TestP08WatchExpiryInvalidatesContinuity(t *testing.T) {
 		t.Fatal("expired watch accepted")
 	}
 }
+
 func TestP09ProfileDriftBlocked(t *testing.T) {
 	if ValidateProfile("least-allocated", "most-allocated") == nil {
 		t.Fatal("profile drift accepted")
 	}
 }
+
 func TestP10UnexpectedRejection(t *testing.T) {
 	c, p := fixtureState(t)
 	p = append([]Pod(nil), p...)

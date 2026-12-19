@@ -63,7 +63,14 @@ func TestSyntheticCampaignJoins108Cells(t *testing.T) {
 	}
 	for i, g := range cells {
 		w := expected.Cells[i]
-		if g.BlockID != w.BlockID || g.CellID != w.CellID || !equal(g.Throughput, w.Throughput) || !equal(g.Latency, w.Latency) || !equal(g.CPUUsage, w.CPUUsage) || !equal(g.ThrottledRatio, w.ThrottledRatio) || !equal(g.ThrottledTime, w.ThrottledTime) || !equal(g.PSISome, w.PSISome) || !equal(g.PSIFull, w.PSIFull) || !equal(g.QuotaUtilization, w.QuotaUtilization) {
+		if g.BlockID != w.BlockID || g.CellID != w.CellID || !equal(g.Throughput, w.Throughput) ||
+			!equal(g.Latency, w.Latency) ||
+			!equal(g.CPUUsage, w.CPUUsage) ||
+			!equal(g.ThrottledRatio, w.ThrottledRatio) ||
+			!equal(g.ThrottledTime, w.ThrottledTime) ||
+			!equal(g.PSISome, w.PSISome) ||
+			!equal(g.PSIFull, w.PSIFull) ||
+			!equal(g.QuotaUtilization, w.QuotaUtilization) {
 			t.Fatalf("summary mismatch for %s: %+v vs %+v", g.CellID, g, w)
 		}
 	}
@@ -82,7 +89,15 @@ func TestSyntheticCampaignJoins108Cells(t *testing.T) {
 	}
 	for i, g := range contrasts {
 		w := golden.Contrasts[i]
-		if g.Family != w.Family || g.Workload != w.Workload || g.Metric != w.Metric || g.Decision != w.Decision || !reflect.DeepEqual(g.PairedBlocks, w.PairedBlocks) || !reflect.DeepEqual(g.MissingBlocks, w.MissingBlocks) || !equal(g.Estimate, w.Estimate) || !equal(g.CILow, w.CILow) || !equal(g.CIHigh, w.CIHigh) || !equal(g.PValue, w.PValue) || !equal(g.HolmThreshold, w.HolmThreshold) || !reflect.DeepEqual(g.HolmRejected, w.HolmRejected) {
+		if g.Family != w.Family || g.Workload != w.Workload || g.Metric != w.Metric || g.Decision != w.Decision ||
+			!reflect.DeepEqual(g.PairedBlocks, w.PairedBlocks) ||
+			!reflect.DeepEqual(g.MissingBlocks, w.MissingBlocks) ||
+			!equal(g.Estimate, w.Estimate) ||
+			!equal(g.CILow, w.CILow) ||
+			!equal(g.CIHigh, w.CIHigh) ||
+			!equal(g.PValue, w.PValue) ||
+			!equal(g.HolmThreshold, w.HolmThreshold) ||
+			!reflect.DeepEqual(g.HolmRejected, w.HolmRejected) {
 			t.Fatalf("contrast %d: %+v vs %+v", i, g, w)
 		}
 	}
@@ -125,7 +140,11 @@ func TestPilotSampleSizeFixture(t *testing.T) {
 	}
 	for i, g := range got.Scenarios {
 		w := want.Scenarios[i]
-		if g.Family != w.Family || g.Workload != w.Workload || g.Status != w.Status || g.Underpowered != w.Underpowered || !reflect.DeepEqual(g.RequiredBlocks, w.RequiredBlocks) || !reflect.DeepEqual(g.ConfirmatoryBlocks, w.ConfirmatoryBlocks) || !reflect.DeepEqual(g.PairedBlocks, w.PairedBlocks) || !reflect.DeepEqual(g.MissingBlocks, w.MissingBlocks) {
+		if g.Family != w.Family || g.Workload != w.Workload || g.Status != w.Status || g.Underpowered != w.Underpowered ||
+			!reflect.DeepEqual(g.RequiredBlocks, w.RequiredBlocks) ||
+			!reflect.DeepEqual(g.ConfirmatoryBlocks, w.ConfirmatoryBlocks) ||
+			!reflect.DeepEqual(g.PairedBlocks, w.PairedBlocks) ||
+			!reflect.DeepEqual(g.MissingBlocks, w.MissingBlocks) {
 			t.Fatalf("scenario %d: %+v vs %+v", i, g, w)
 		}
 		if g.SDUpper != nil && (w.SDUpper == nil || math.Abs(*g.SDUpper-*w.SDUpper) > 1e-9) {
@@ -212,6 +231,7 @@ func compareJSON(t *testing.T, path string, got, want any) {
 		}
 	}
 }
+
 func TestSyntheticCompatibilityExports(t *testing.T) {
 	base := "../../../../testdata/migration/reference/synthetic/cpu-limits"
 	for _, phase := range []string{modePilot, phaseConfirmatory} {

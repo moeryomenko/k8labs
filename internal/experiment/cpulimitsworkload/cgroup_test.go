@@ -4,7 +4,21 @@ import "testing"
 
 func TestCounterDeltas(t *testing.T) {
 	probe := func() Probe {
-		return Probe{Protocol: "cpu-limits-v1", RunID: valueRun, BlockID: 1, CellID: fieldCell, Node: nodeLabel, PodUID: uidKey, Levels: []CgroupLevel{{Kind: "pod_slice", Path: valuePod, CPUStat: map[string]uint64{"usage_usec": 10, "nr_periods": 10, "nr_throttled": 10, "throttled_usec": 10}}}}
+		return Probe{
+			Protocol: "cpu-limits-v1",
+			RunID:    valueRun,
+			BlockID:  1,
+			CellID:   fieldCell,
+			Node:     nodeLabel,
+			PodUID:   uidKey,
+			Levels: []CgroupLevel{
+				{
+					Kind:    "pod_slice",
+					Path:    valuePod,
+					CPUStat: map[string]uint64{"usage_usec": 10, "nr_periods": 10, "nr_throttled": 10, "throttled_usec": 10},
+				},
+			},
+		}
 	}
 	before, after := probe(), probe()
 	after.Levels[0].CPUStat["usage_usec"] = 25

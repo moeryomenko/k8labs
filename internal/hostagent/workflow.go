@@ -38,7 +38,13 @@ type NetworkObservationRunner interface {
 }
 
 // DiscoverInstallPlan renders a plan from an injected, fenced observation.
-func DiscoverInstallPlan(ctx context.Context, runner NetworkObservationRunner, fence Fence, override string, in agent.QuadletInputs) (InstallPlan, error) {
+func DiscoverInstallPlan(
+	ctx context.Context,
+	runner NetworkObservationRunner,
+	fence Fence,
+	override string,
+	in agent.QuadletInputs,
+) (InstallPlan, error) {
 	if runner == nil || fence == nil {
 		return InstallPlan{}, errors.New("network observation runner and fence required")
 	}
@@ -109,14 +115,24 @@ type installStep struct {
 	run  func(context.Context, InstallPlan) error
 }
 
-func runSteps(ctx context.Context, plan InstallPlan, check func(context.Context, InstallPlan) error, steps []installStep) error {
+func runSteps(
+	ctx context.Context,
+	plan InstallPlan,
+	check func(context.Context, InstallPlan) error,
+	steps []installStep,
+) error {
 	if plan.Address == "" || plan.Unit == "" {
 		return errors.New("complete install plan required")
 	}
 	return executeInstallSteps(ctx, plan, check, steps)
 }
 
-func executeInstallSteps(ctx context.Context, plan InstallPlan, check func(context.Context, InstallPlan) error, steps []installStep) error {
+func executeInstallSteps(
+	ctx context.Context,
+	plan InstallPlan,
+	check func(context.Context, InstallPlan) error,
+	steps []installStep,
+) error {
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.After(time.Now()) {
 		return errors.New("operation requires a future deadline")

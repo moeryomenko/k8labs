@@ -82,6 +82,7 @@ func run(args []string, out io.Writer) error {
 	enc.SetIndent("", "  ")
 	return enc.Encode(result)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "cpu-phase7-incidents:", err)

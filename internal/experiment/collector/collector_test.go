@@ -54,6 +54,7 @@ func TestMalformedAndOversizedInputs(t *testing.T) {
 		t.Fatal("malformed frame accepted")
 	}
 }
+
 func TestMetricSources(t *testing.T) {
 	for _, tc := range []struct {
 		source, text, unit     string
@@ -77,6 +78,7 @@ func TestMetricSources(t *testing.T) {
 		t.Fatal("reset accepted")
 	}
 }
+
 func TestQuotaAndQuality(t *testing.T) {
 	b := tuning.CPUStat{"usage_usec": 10, "nr_periods": 2, "nr_throttled": 1, "throttled_usec": 3}
 	a := tuning.CPUStat{"usage_usec": 30, "nr_periods": 6, "nr_throttled": 3, "throttled_usec": 8}
@@ -89,7 +91,16 @@ func TestQuotaAndQuality(t *testing.T) {
 		t.Fatal("reset accepted")
 	}
 	z := uint64(0)
-	q := Quality{Capabilities: map[string]bool{"BPF": true, "PERFMON": true}, Events: map[string]bool{"sched_wakeup": true, "sched_wakeup_new": true, "sched_switch": true, "sched_migrate_task": true}, Loss: &z}
+	q := Quality{
+		Capabilities: map[string]bool{"BPF": true, "PERFMON": true},
+		Events: map[string]bool{
+			"sched_wakeup":       true,
+			"sched_wakeup_new":   true,
+			"sched_switch":       true,
+			"sched_migrate_task": true,
+		},
+		Loss: &z,
+	}
 	if err = q.ValidateTrace(); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +119,15 @@ func TestQuotaAndQuality(t *testing.T) {
 		t.Fatal("missing event accepted")
 	}
 }
+
 func TestProvenance(t *testing.T) {
-	p := Provenance{Workload: "cpu_burn", BinarySHA256: strings.Repeat("a", 64), Compiler: "cc", CPUSet: "0-1", RuntimeSettings: "threads=2"}
+	p := Provenance{
+		Workload:        "cpu_burn",
+		BinarySHA256:    strings.Repeat("a", 64),
+		Compiler:        "cc",
+		CPUSet:          "0-1",
+		RuntimeSettings: "threads=2",
+	}
 	if err := p.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -120,11 +138,19 @@ func TestProvenance(t *testing.T) {
 }
 
 func TestPressure(t *testing.T) {
-	b, err := ParsePressure(strings.NewReader("some avg10=1.00 avg60=2.00 avg300=3.00 total=20\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=2\n"))
+	b, err := ParsePressure(
+		strings.NewReader(
+			"some avg10=1.00 avg60=2.00 avg300=3.00 total=20\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=2\n",
+		),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := ParsePressure(strings.NewReader("some avg10=1.00 avg60=2.00 avg300=3.00 total=30\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=3\n"))
+	a, err := ParsePressure(
+		strings.NewReader(
+			"some avg10=1.00 avg60=2.00 avg300=3.00 total=30\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=3\n",
+		),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +165,16 @@ func TestPressure(t *testing.T) {
 
 func TestTrace(t *testing.T) {
 	z := uint64(0)
-	q := Quality{Capabilities: map[string]bool{"BPF": true, "PERFMON": true}, Events: map[string]bool{"sched_wakeup": true, "sched_wakeup_new": true, "sched_switch": true, "sched_migrate_task": true}, Loss: &z}
+	q := Quality{
+		Capabilities: map[string]bool{"BPF": true, "PERFMON": true},
+		Events: map[string]bool{
+			"sched_wakeup":       true,
+			"sched_wakeup_new":   true,
+			"sched_switch":       true,
+			"sched_migrate_task": true,
+		},
+		Loss: &z,
+	}
 	text := "ts_ns,cpu,pid,comm,event,target_pid,target_comm,prio\n10,0,1,foo,sched_wakeup,42,work,120\n15,1,1,foo,sched_migrate_task,42,work,120\n30,1,1,foo,sched_switch,42,work,120\n"
 	r, err := ReduceTrace(strings.NewReader(text), map[uint64]bool{42: true}, q)
 	if err != nil || len(r.LatencyNS) != 1 || r.LatencyNS[0] != 20 || r.Migrations != 1 {

@@ -30,7 +30,16 @@ func campaign(t *testing.T, profile string) string {
 			if arm == modeCustom {
 				value = 800
 			}
-			row := map[string]any{blockLabel: block, fieldArm: arm, scenarioLabel: wakeupLabel, fieldGroup: "probe", "kind": fieldGroup, "rep": 1, "node": arm + "-node", p999MicrosecondsField: value}
+			row := map[string]any{
+				blockLabel:            block,
+				fieldArm:              arm,
+				scenarioLabel:         wakeupLabel,
+				fieldGroup:            "probe",
+				"kind":                fieldGroup,
+				"rep":                 1,
+				"node":                arm + "-node",
+				p999MicrosecondsField: value,
+			}
 			raw, err = json.Marshal(row)
 			if err != nil {
 				t.Fatal(err)
@@ -87,7 +96,26 @@ func TestHistoricalCampaignGolden(t *testing.T) {
 	if len(actual.Results) != len(f.Expected.Results) {
 		t.Fatalf("result count %d vs %d", len(actual.Results), len(f.Expected.Results))
 	}
-	fields := []string{scenarioLabel, fieldGroup, "metric", "feature", "expected", "direction", "control", "treatment", "blocks", "control_median", "treatment_median", "ratio", "oriented_ratio", "ci_low", "ci_high", "decision", "status", "rationale"}
+	fields := []string{
+		scenarioLabel,
+		fieldGroup,
+		"metric",
+		"feature",
+		"expected",
+		"direction",
+		"control",
+		"treatment",
+		"blocks",
+		"control_median",
+		"treatment_median",
+		"ratio",
+		"oriented_ratio",
+		"ci_low",
+		"ci_high",
+		"decision",
+		"status",
+		"rationale",
+	}
 	for i, want := range f.Expected.Results {
 		for _, k := range fields {
 			a, v := actual.Results[i][k], want[k]
@@ -164,7 +192,24 @@ func TestInvalidInputRejected(t *testing.T) {
 }
 
 func TestSystemTableOmitsUnsupportedPreferredMask(t *testing.T) {
-	rows := []map[string]any{{fieldArm: stockLabel, scenarioLabel: wakeupLabel, blockLabel: "01", "preferred_first": "", "preferred_min": float64(0), "ctxt_per_s": float64(3000)}, {fieldArm: modeCustom, scenarioLabel: wakeupLabel, blockLabel: "01", "preferred_first": "0-1", "preferred_min": float64(2), "ctxt_per_s": float64(3100)}}
+	rows := []map[string]any{
+		{
+			fieldArm:          stockLabel,
+			scenarioLabel:     wakeupLabel,
+			blockLabel:        "01",
+			"preferred_first": "",
+			"preferred_min":   float64(0),
+			"ctxt_per_s":      float64(3000),
+		},
+		{
+			fieldArm:          modeCustom,
+			scenarioLabel:     wakeupLabel,
+			blockLabel:        "01",
+			"preferred_first": "0-1",
+			"preferred_min":   float64(2),
+			"ctxt_per_s":      float64(3100),
+		},
+	}
 	table := systemTable(rows, map[string]bool{"01": true})
 	if len(table) != 2 {
 		t.Fatalf("rows %+v", table)
@@ -195,7 +240,17 @@ func TestGovernorContrastUsesCustomVariants(t *testing.T) {
 			if arm == modeCustomGov {
 				value = 800
 			}
-			row, _ := json.Marshal(map[string]any{blockLabel: b, fieldArm: arm, scenarioLabel: "steal", fieldGroup: "pair", "kind": fieldGroup, "rep": 1, "p99_us": value})
+			row, _ := json.Marshal(
+				map[string]any{
+					blockLabel:    b,
+					fieldArm:      arm,
+					scenarioLabel: "steal",
+					fieldGroup:    "pair",
+					"kind":        fieldGroup,
+					"rep":         1,
+					"p99_us":      value,
+				},
+			)
 			if err := os.WriteFile(filepath.Join(dir, "matrix.jsonl"), append(row, '\n'), 0o600); err != nil {
 				t.Fatal(err)
 			}

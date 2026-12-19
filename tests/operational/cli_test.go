@@ -23,7 +23,17 @@ func TestOperationalCommandsOffline(t *testing.T) {
 	if err = os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	build := exec.Command("go", "build", "-o", bin, "./cmd/lock", "./cmd/cache", "./cmd/offline", "./cmd/normalize-manifest", "./cmd/run-bundle")
+	build := exec.Command(
+		"go",
+		"build",
+		"-o",
+		bin,
+		"./cmd/lock",
+		"./cmd/cache",
+		"./cmd/offline",
+		"./cmd/normalize-manifest",
+		"./cmd/run-bundle",
+	)
 	build.Dir = root
 	build.Env = append(os.Environ(), "GOMAXPROCS=2")
 	if out, err := build.CombinedOutput(); err != nil {
@@ -38,7 +48,8 @@ func TestOperationalCommandsOffline(t *testing.T) {
 		return string(out), e
 	}
 	out, err := call("lock", true)
-	if err != nil || strings.TrimSpace(out) != "lock_sha256=8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af" {
+	if err != nil ||
+		strings.TrimSpace(out) != "lock_sha256=8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af" {
 		t.Fatalf("lock: %q %v", out, err)
 	}
 	out, err = call("offline", true, "--cache-root", filepath.Join(dir, "missing"), "--network-operation")
@@ -65,7 +76,14 @@ func TestOperationalCommandsOffline(t *testing.T) {
 	}
 	payload := []byte("offline artifact")
 	sum := sha256.Sum256(payload)
-	fixture["artifacts"] = []any{map[string]any{"id": "offline-fixture", "cache_path": "fixtures/payload", "sha256": fmt.Sprintf("%x", sum), "url": "https://example.test/fixture"}}
+	fixture["artifacts"] = []any{
+		map[string]any{
+			"id":         "offline-fixture",
+			"cache_path": "fixtures/payload",
+			"sha256":     fmt.Sprintf("%x", sum),
+			"url":        "https://example.test/fixture",
+		},
+	}
 	fixture["oci_images"] = []any{}
 	fixtureBytes, err := json.Marshal(fixture)
 	if err != nil {

@@ -23,9 +23,38 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 	w := items[0]
 	id := phase2run.Identity{RunID: "run", PodUID: "uid", PodName: w.Name, Node: "worker", Container: w.Container}
 	exitCode := 0
-	f := replayFixture{Qualification: "fixture-only", Request: phase2run.Request{ExperimentID: "exp", WorkloadName: w.Name, WorkloadType: w.Type, QoS: w.QoS, Identity: id}, Completion: phase2run.Completion{ExitCode: &exitCode}}
+	f := replayFixture{
+		Qualification: "fixture-only",
+		Request: phase2run.Request{
+			ExperimentID: "exp",
+			WorkloadName: w.Name,
+			WorkloadType: w.Type,
+			QoS:          w.QoS,
+			Identity:     id,
+		},
+		Completion: phase2run.Completion{ExitCode: &exitCode},
+	}
 	for i := 1; i <= 2; i++ {
-		f.Snapshots = append(f.Snapshots, phase2run.Snapshot{Identity: id, Timestamp: fmt.Sprintf("2026-01-01T00:00:0%dZ", i), CPUStat: fmt.Sprintf("usage_usec %d\nnr_periods %d\nnr_throttled %d\nthrottled_usec %d\n", i, i, i, i), CPUMax: "max 100000", CPUWeight: "100", NodeCPU: map[string]int64{"user": int64(i), "nice": int64(i), "system": int64(i), "idle": int64(i), "iowait": int64(i), "irq": int64(i), "softirq": int64(i), "steal": int64(i)}})
+		f.Snapshots = append(
+			f.Snapshots,
+			phase2run.Snapshot{
+				Identity:  id,
+				Timestamp: fmt.Sprintf("2026-01-01T00:00:0%dZ", i),
+				CPUStat:   fmt.Sprintf("usage_usec %d\nnr_periods %d\nnr_throttled %d\nthrottled_usec %d\n", i, i, i, i),
+				CPUMax:    "max 100000",
+				CPUWeight: "100",
+				NodeCPU: map[string]int64{
+					"user":    int64(i),
+					"nice":    int64(i),
+					"system":  int64(i),
+					"idle":    int64(i),
+					"iowait":  int64(i),
+					"irq":     int64(i),
+					"softirq": int64(i),
+					"steal":   int64(i),
+				},
+			},
+		)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fixture.json")
@@ -50,11 +79,13 @@ func TestReplayPublishesOnlyValidFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	var result phase2run.Evidence
-	if err = json.Unmarshal(raw, &result); err != nil || result.Qualification != "UNQUALIFIED" || len(result.Samples) != 2 {
+	if err = json.Unmarshal(raw, &result); err != nil || result.Qualification != "UNQUALIFIED" ||
+		len(result.Samples) != 2 {
 		t.Fatalf("evidence: %+v %v", result, err)
 	}
 	var retryOut bytes.Buffer
-	if err := retry([]string{manifestDirFlag, root, evidenceFlag, filepath.Join(dest, "evidence.json"), "--min-samples", "3"}, &retryOut); err != nil || !bytes.Contains(retryOut.Bytes(), []byte("insufficient samples")) {
+	if err := retry([]string{manifestDirFlag, root, evidenceFlag, filepath.Join(dest, "evidence.json"), "--min-samples", "3"}, &retryOut); err != nil ||
+		!bytes.Contains(retryOut.Bytes(), []byte("insufficient samples")) {
 		t.Fatalf("retry ingestion: %v %s", err, retryOut.String())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)

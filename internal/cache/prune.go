@@ -17,6 +17,7 @@ import (
 func Prune(root, active string, dry bool) ([]string, error) {
 	return PruneContext(context.Background(), root, active, dry)
 }
+
 func PruneContext(ctx context.Context, root, active string, dry bool) ([]string, error) {
 	if err := validatePruneRequest(ctx, root, active); err != nil {
 		return nil, err
@@ -168,7 +169,13 @@ func pruneGenerations(ctx context.Context, dry bool, locks *os.Root, candidates 
 // knownFiles reconstructs the exact files represented by metadata and OCI
 // descriptors. Pruning must never remove a user's extra file or unknown blob.
 func knownFiles(r *os.Root, inv Inventory) (map[string]bool, error) {
-	known := map[string]bool{"lock.json": true, "artifacts.json": true, "oci-images.json": true, "checksums.txt": true, "complete.json": true}
+	known := map[string]bool{
+		"lock.json":       true,
+		"artifacts.json":  true,
+		"oci-images.json": true,
+		"checksums.txt":   true,
+		"complete.json":   true,
+	}
 	for _, a := range inv.Artifacts {
 		known[filepath.ToSlash(a.CachePath)] = true
 	}
@@ -205,7 +212,12 @@ func knownFiles(r *os.Root, inv Inventory) (map[string]bool, error) {
 	return known, nil
 }
 
-func collectManifestBlobs(r *os.Root, known map[string]bool, blobPath func(digest string) (string, error), mPath string) error {
+func collectManifestBlobs(
+	r *os.Root,
+	known map[string]bool,
+	blobPath func(digest string) (string, error),
+	mPath string,
+) error {
 	known[mPath] = true
 	var manifest struct {
 		Config struct {
@@ -232,6 +244,7 @@ func collectManifestBlobs(r *os.Root, known map[string]bool, blobPath func(diges
 	}
 	return nil
 }
+
 func rejectExtraFiles(r *os.Root, inv Inventory) error {
 	known, err := knownFiles(r, inv)
 	if err != nil {

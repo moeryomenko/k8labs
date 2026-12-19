@@ -58,19 +58,27 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 		if r.Block != "" && r.BlockID != "" && r.Block != r.BlockID {
 			return errors.New("ambiguous trace block")
 		}
-		if !traceIdentity.MatchString(r.RunID) || !traceIdentity.MatchString(block) || !traceIdentity.MatchString(r.CellID) || r.Event == "" || r.Timestamp == nil || r.PID == nil || *r.PID == 0 || !known[traceKey{r.RunID, block, r.CellID}] {
+		if !traceIdentity.MatchString(r.RunID) || !traceIdentity.MatchString(block) || !traceIdentity.MatchString(r.CellID) ||
+			r.Event == "" ||
+			r.Timestamp == nil ||
+			r.PID == nil ||
+			*r.PID == 0 ||
+			!known[traceKey{r.RunID, block, r.CellID}] {
 			return fmt.Errorf("trace row has unknown or incomplete identity")
 		}
 	}
 	summary["trace_rows"] = input.Rows
-	summary["trace_qualification"] = json.RawMessage(`"UNQUALIFIED: PID binding, loss and continuous ownership are not established by this join"`)
+	summary["trace_qualification"] = json.RawMessage(
+		`"UNQUALIFIED: PID binding, loss and continuous ownership are not established by this join"`,
+	)
 	return nil
 }
 
 func collectTraceIdentities(cells []analysis.Cell, known map[traceKey]bool) error {
 	for i := range cells {
 		c := &cells[i]
-		if !traceIdentity.MatchString(c.RunID) || !traceIdentity.MatchString(c.BlockID) || !traceIdentity.MatchString(c.CellID) {
+		if !traceIdentity.MatchString(c.RunID) || !traceIdentity.MatchString(c.BlockID) ||
+			!traceIdentity.MatchString(c.CellID) {
 			return errors.New("invalid cell identity")
 		}
 		known[traceKey{c.RunID, c.BlockID, c.CellID}] = true

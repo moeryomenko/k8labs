@@ -25,7 +25,9 @@ func latency(s Summary) []byte {
 		maximumValue = 1
 	}
 	var b strings.Builder
-	b.WriteString(`<line x1="100" y1="430" x2="900" y2="430" stroke="black"/><line x1="100" y1="90" x2="100" y2="430" stroke="black"/><text x="500" y="475" text-anchor="middle">Latency (ms)</text><text x="25" y="260" transform="rotate(-90 25 260)" text-anchor="middle">Empirical fraction</text><text x="110" y="105" font-size="10">Cells without raw samples omitted</text>`)
+	b.WriteString(
+		`<line x1="100" y1="430" x2="900" y2="430" stroke="black"/><line x1="100" y1="90" x2="100" y2="430" stroke="black"/><text x="500" y="475" text-anchor="middle">Latency (ms)</text><text x="25" y="260" transform="rotate(-90 25 260)" text-anchor="middle">Empirical fraction</text><text x="110" y="105" font-size="10">Cells without raw samples omitted</text>`,
+	)
 	names := make([]string, 0, len(groups))
 	for name := range groups {
 		names = append(names, name)
@@ -39,17 +41,28 @@ func latency(s Summary) []byte {
 		for j, v := range values {
 			fmt.Fprintf(&pts, "%.2f,%.2f ", 100+800*(v/maximumValue), 430-340*float64(j+1)/float64(len(values)))
 		}
-		fmt.Fprintf(&b, `<polyline fill="none" stroke="%s" stroke-width="2" points="%s"><title>%s</title></polyline><text x="%d" y="80" fill="%s" font-size="11">%s</text>`, colors[i%len(colors)], pts.String(), esc(name), 120+i*180, colors[i%len(colors)], esc(short(name)))
+		fmt.Fprintf(
+			&b,
+			`<polyline fill="none" stroke="%s" stroke-width="2" points="%s"><title>%s</title></polyline><text x="%d" y="80" fill="%s" font-size="11">%s</text>`,
+			colors[i%len(colors)],
+			pts.String(),
+			esc(name),
+			120+i*180,
+			colors[i%len(colors)],
+			esc(short(name)),
+		)
 	}
 	fmt.Fprintf(&b, `<text x="870" y="450" font-size="11">%.3g</text>`, maximumValue)
 	return svg(title, note(s), 500, b.String())
 }
+
 func traces(s Summary) []Trace {
 	if len(s.TraceRows) > 0 {
 		return s.TraceRows
 	}
 	return s.Traces
 }
+
 func histogram(s Summary) []byte {
 	title := "Run-queue delay histogram"
 	var values []uint64
@@ -82,11 +95,22 @@ func histogram(s Summary) []byte {
 		}
 	}
 	var b strings.Builder
-	b.WriteString(`<text x="100" y="85" font-size="11">Bins across observed delays (nanoseconds); counts, not probability</text><line x1="100" y1="430" x2="900" y2="430" stroke="black"/>`)
+	b.WriteString(
+		`<text x="100" y="85" font-size="11">Bins across observed delays (nanoseconds); counts, not probability</text><line x1="100" y1="430" x2="900" y2="430" stroke="black"/>`,
+	)
 	for i, n := range bins {
 		height := 300 * float64(n) / float64(highest)
 		x := 110 + i*78
-		fmt.Fprintf(&b, `<rect x="%d" y="%.2f" width="60" height="%.2f" fill="#59a14f"><title>%d events</title></rect><text x="%d" y="450" text-anchor="middle" font-size="10">%.3g</text>`, x, 430-height, height, n, x+30, float64(maximumValueValueValue)*float64(i)/10)
+		fmt.Fprintf(
+			&b,
+			`<rect x="%d" y="%.2f" width="60" height="%.2f" fill="#59a14f"><title>%d events</title></rect><text x="%d" y="450" text-anchor="middle" font-size="10">%.3g</text>`,
+			x,
+			430-height,
+			height,
+			n,
+			x+30,
+			float64(maximumValueValueValue)*float64(i)/10,
+		)
 	}
 	return svg(title, note(s), 500, b.String())
 }
@@ -94,6 +118,7 @@ func histogram(s Summary) []byte {
 func isRunqueueLatency(r Trace) bool {
 	return r.Event == "runqueue_delay" && r.Latency != nil
 }
+
 func timeline(s Summary) []byte {
 	title := "Trace event timeline"
 	type item struct {
@@ -144,7 +169,9 @@ func timeline(s Summary) []byte {
 		span = 1
 	}
 	var b strings.Builder
-	b.WriteString(`<text x="25" y="80" font-size="11">Up to two identities shown. Blue: recorded event; red: throttle event. Relative nanosecond positions.</text>`)
+	b.WriteString(
+		`<text x="25" y="80" font-size="11">Up to two identities shown. Blue: recorded event; red: throttle event. Relative nanosecond positions.</text>`,
+	)
 	for i, name := range names {
 		y := 150 + i*110
 		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text>`, y, esc(name), esc(short(name)))
@@ -157,11 +184,22 @@ func timeline(s Summary) []byte {
 			if strings.Contains(strings.ToLower(r.event), "throttle") {
 				color = "#d62728"
 			}
-			fmt.Fprintf(&b, `<line x1="%.2f" y1="%d" x2="%.2f" y2="%d" stroke="%s" stroke-width="3"><title>%s at %d ns</title></line>`, x, y-25, x, y+25, color, esc(r.event), r.ts)
+			fmt.Fprintf(
+				&b,
+				`<line x1="%.2f" y1="%d" x2="%.2f" y2="%d" stroke="%s" stroke-width="3"><title>%s at %d ns</title></line>`,
+				x,
+				y-25,
+				x,
+				y+25,
+				color,
+				esc(r.event),
+				r.ts,
+			)
 		}
 	}
 	return svg(title, note(s), 160+len(names)*110, b.String())
 }
+
 func parameterMap(s Summary) []byte {
 	title := "Cgroup parameter map"
 	type entry struct{ label, key, value string }
@@ -185,10 +223,21 @@ func parameterMap(s Summary) []byte {
 	var b strings.Builder
 	for i, e := range entries {
 		y := 90 + i*24
-		fmt.Fprintf(&b, `<text x="25" y="%d" font-family="monospace" font-size="11"><title>%s: %s = %s</title>%s: %s = %s</text>`, y, esc(e.label), esc(e.key), esc(e.value), esc(short(e.label)), esc(short(e.key)), esc(short(e.value)))
+		fmt.Fprintf(
+			&b,
+			`<text x="25" y="%d" font-family="monospace" font-size="11"><title>%s: %s = %s</title>%s: %s = %s</text>`,
+			y,
+			esc(e.label),
+			esc(e.key),
+			esc(e.value),
+			esc(short(e.label)),
+			esc(short(e.key)),
+			esc(short(e.value)),
+		)
 	}
 	return svg(title, note(s), 120+len(entries)*24, b.String())
 }
+
 func optional(title string, s Summary, rows []OptionalRow) []byte {
 	hasValues := false
 	maximumValueValue := 0.0
@@ -218,10 +267,27 @@ func optional(title string, s Summary, rows []OptionalRow) []byte {
 		}
 		y := 90 + i*45
 		if r.Value == nil {
-			fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><text x="350" y="%d" font-size="11">NOT MEASURED</text>`, y+15, esc(label), esc(short(label)), y+15)
+			fmt.Fprintf(
+				&b,
+				`<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><text x="350" y="%d" font-size="11">NOT MEASURED</text>`,
+				y+15,
+				esc(label),
+				esc(short(label)),
+				y+15,
+			)
 			continue
 		}
-		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><rect x="350" y="%d" width="%.2f" height="20" fill="#af7aa1"/><text x="870" y="%d" font-size="11">%.4g</text>`, y+15, esc(label), esc(short(label)), y, 500*(*r.Value/maximumValueValue), y+15, *r.Value)
+		fmt.Fprintf(
+			&b,
+			`<text x="25" y="%d" font-size="11"><title>%s</title>%s</text><rect x="350" y="%d" width="%.2f" height="20" fill="#af7aa1"/><text x="870" y="%d" font-size="11">%.4g</text>`,
+			y+15,
+			esc(label),
+			esc(short(label)),
+			y,
+			500*(*r.Value/maximumValueValue),
+			y+15,
+			*r.Value,
+		)
 	}
 	return svg(title, note(s), 120+len(rows)*45, b.String())
 }
@@ -232,7 +298,15 @@ func Figures(raw []byte) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	figures := map[string][]byte{"performance-heatmap.svg": heatmap(s), "cpu-quota-scatter.svg": scatter(s), "throttling-bars.svg": throttling(s), "latency-cdf.svg": latency(s), "runqueue-histogram.svg": histogram(s), "timeline.svg": timeline(s), "cgroup-parameter-map.svg": parameterMap(s)}
+	figures := map[string][]byte{
+		"performance-heatmap.svg":  heatmap(s),
+		"cpu-quota-scatter.svg":    scatter(s),
+		"throttling-bars.svg":      throttling(s),
+		"latency-cdf.svg":          latency(s),
+		"runqueue-histogram.svg":   histogram(s),
+		"timeline.svg":             timeline(s),
+		"cgroup-parameter-map.svg": parameterMap(s),
+	}
 	if len(s.CgroupMode) > 0 {
 		figures["cgroup-mode.svg"] = optional("Cgroup mode", s, s.CgroupMode)
 	}

@@ -40,12 +40,14 @@ func ExplicitClient(path, contextName string, scheme *runtime.Scheme) (client.Cl
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || cluster.InsecureSkipTLSVerify {
 		return nil, errors.New("verified HTTPS endpoint required")
 	}
-	conf, err := clientcmd.NewNonInteractiveClientConfig(*raw, contextName, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
+	conf, err := clientcmd.NewNonInteractiveClientConfig(*raw, contextName, &clientcmd.ConfigOverrides{}, nil).
+		ClientConfig()
 	if err != nil {
 		return nil, err
 	}
 	return client.New(conf, client.Options{Scheme: scheme})
 }
+
 func OpenManagement(ctx context.Context, path, name string, scheme *runtime.Scheme, id Identity) (Management, error) {
 	c, err := ExplicitClient(path, name, scheme)
 	if err != nil {
@@ -53,6 +55,7 @@ func OpenManagement(ctx context.Context, path, name string, scheme *runtime.Sche
 	}
 	return BindManagement(ctx, c, c, id)
 }
+
 func OpenWorkload(ctx context.Context, path, name string, scheme *runtime.Scheme, id Identity) (Workload, error) {
 	c, err := ExplicitClient(path, name, scheme)
 	if err != nil {

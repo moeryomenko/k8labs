@@ -23,6 +23,7 @@ func TestNormalizeDefaults(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
 func TestFixtureMatchesGoOutput(t *testing.T) {
 	source := filepath.Join("..", "..", "capi", "Kustomization")
 	b, err := os.ReadFile(source)

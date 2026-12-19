@@ -34,6 +34,7 @@ func TestReadRejectsUnsafeAndOversize(t *testing.T) {
 		}
 	}
 }
+
 func TestReadBeneathRejectsTraversalAndLinks(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "dir")

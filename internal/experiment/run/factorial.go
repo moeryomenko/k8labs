@@ -57,7 +57,13 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	if err := evidence.WriteNewBytes(fixtureCopy, fixture); err != nil {
 		return "", err
 	}
-	d := synthetic.Descriptor{Format: "k8labs.synthetic-factorial-descriptor/v1", Release: release.Current(), Directory: dir, Fixture: fixtureCopy, FixtureHash: evidence.Hash(fixture)}
+	d := synthetic.Descriptor{
+		Format:      "k8labs.synthetic-factorial-descriptor/v1",
+		Release:     release.Current(),
+		Directory:   dir,
+		Fixture:     fixtureCopy,
+		FixtureHash: evidence.Hash(fixture),
+	}
 	desc, err := json.Marshal(d)
 	if err != nil {
 		return "", err
@@ -79,7 +85,16 @@ func AnalyzeSyntheticFactorial(ctx context.Context, suitePath, fixturePath, outp
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	reportPath := filepath.Join(dir, "report.json")
-	cmd := exec.CommandContext(ctx, suitePath, "-test.run=^TestExperiments$", "-test.timeout=35s", "-ginkgo.fail-on-empty", "-ginkgo.label-filter=synthetic-factorial", "-ginkgo.json-report="+reportPath, "-ginkgo.timeout=30s") // #nosec G204 G702 -- The caller selects the suite executable and arguments are passed without a shell.
+	cmd := exec.CommandContext(
+		ctx,
+		suitePath,
+		"-test.run=^TestExperiments$",
+		"-test.timeout=35s",
+		"-ginkgo.fail-on-empty",
+		"-ginkgo.label-filter=synthetic-factorial",
+		"-ginkgo.json-report="+reportPath,
+		"-ginkgo.timeout=30s",
+	) // #nosec G204 G702 -- The caller selects the suite executable and arguments are passed without a shell.
 	cmd.ExtraFiles = []*os.File{lease}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

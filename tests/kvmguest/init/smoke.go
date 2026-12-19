@@ -121,7 +121,28 @@ func modesSmoke(boot string) (result error) {
 	if kernelRelease == "" {
 		return fmt.Errorf("missing guest kernel release")
 	}
-	meta := map[string]any{"run_id": "disposable-modes-smoke", "boot_id": boot, "node": "disposable-" + boot, "kernel": kernelRelease, "scope": "disposable-kvm-guest", "smoke": true, "synthetic": false, "confirmatory": false, "cpus": 2, "reps": 1, "rows": 55, "cells": 20, "duration_s": 1, "warmup_s": 0, "seed": 17, "plan_format": plan.Format, "modes": []string{"up", smpLabel, modeConcur, maxLabel, tasksLabel}, "scenarios": []string{"weighted_threads", "qos_nested", "quota", "latency"}, "cpu_burn_sha256": fmt.Sprintf("%x", digests["/cpu_burn"]), "wakeup_latency_sha256": fmt.Sprintf("%x", digests["/wakeup_latency"])}
+	meta := map[string]any{
+		"run_id":                "disposable-modes-smoke",
+		"boot_id":               boot,
+		"node":                  "disposable-" + boot,
+		"kernel":                kernelRelease,
+		"scope":                 "disposable-kvm-guest",
+		"smoke":                 true,
+		"synthetic":             false,
+		"confirmatory":          false,
+		"cpus":                  2,
+		"reps":                  1,
+		"rows":                  55,
+		"cells":                 20,
+		"duration_s":            1,
+		"warmup_s":              0,
+		"seed":                  17,
+		"plan_format":           plan.Format,
+		"modes":                 []string{"up", smpLabel, modeConcur, maxLabel, tasksLabel},
+		"scenarios":             []string{"weighted_threads", "qos_nested", "quota", "latency"},
+		"cpu_burn_sha256":       fmt.Sprintf("%x", digests["/cpu_burn"]),
+		"wakeup_latency_sha256": fmt.Sprintf("%x", digests["/wakeup_latency"]),
+	}
 	metaJSON, e := json.Marshal(meta)
 	if e != nil {
 		return e
@@ -140,6 +161,7 @@ func modesSmoke(boot string) (result error) {
 	}
 	return nil
 }
+
 func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 	if err := os.WriteFile(modePath, []byte(cell.Arm+"\n"), 0); err != nil {
 		return err
@@ -223,10 +245,32 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		switch g.spec.Workload {
 		case fieldCpu:
 			// #nosec G204 -- The executable is fixed and its arguments come from the frozen guest plan.
-			cmd = exec.CommandContext(ctx, "/cpu_burn", "--threads", fmt.Sprint(g.spec.Threads), "--duration", "1", "--wait-file", barrier, "--output", g.output)
+			cmd = exec.CommandContext(
+				ctx,
+				"/cpu_burn",
+				"--threads",
+				fmt.Sprint(g.spec.Threads),
+				"--duration",
+				"1",
+				"--wait-file",
+				barrier,
+				"--output",
+				g.output,
+			)
 		case "latency":
 			// #nosec G204 -- The executable is fixed and its arguments come from the frozen guest plan.
-			cmd = exec.CommandContext(ctx, "/wakeup_latency", "--duration", "1", "--interval-us", "1000", "--wait-file", barrier, "--output", g.output)
+			cmd = exec.CommandContext(
+				ctx,
+				"/wakeup_latency",
+				"--duration",
+				"1",
+				"--interval-us",
+				"1000",
+				"--wait-file",
+				barrier,
+				"--output",
+				g.output,
+			)
 		default:
 			return fmt.Errorf("unsupported workload")
 		}
@@ -269,7 +313,30 @@ func smokeCell(boot, modePath, parent string, cell kernel.Cell) (result error) {
 		if e != nil {
 			return e
 		}
-		row := map[string]any{"run_id": "disposable-modes-smoke", "boot_id": boot, "cell_id": cell.ID, "smoke": true, "mode": cell.Arm, "scenario": cell.Scenario, "rep": 1, "group": g.spec.Name, "kind": g.spec.Kind, "parent": g.spec.Parent, "weight": g.spec.Weight, "threads": g.spec.Threads, "cpu_max": strings.TrimSpace(string(cpuMax)), "cpu_weight_read": strings.TrimSpace(string(weight)), "cpus": 2, "elapsed_s": 1.0, "usage_usec": delta["usage_usec"], "user_usec": delta["user_usec"], "system_usec": delta["system_usec"], "nr_periods": delta["nr_periods"], "nr_throttled": delta["nr_throttled"], "throttled_usec": delta["throttled_usec"]}
+		row := map[string]any{
+			"run_id":          "disposable-modes-smoke",
+			"boot_id":         boot,
+			"cell_id":         cell.ID,
+			"smoke":           true,
+			"mode":            cell.Arm,
+			"scenario":        cell.Scenario,
+			"rep":             1,
+			"group":           g.spec.Name,
+			"kind":            g.spec.Kind,
+			"parent":          g.spec.Parent,
+			"weight":          g.spec.Weight,
+			"threads":         g.spec.Threads,
+			"cpu_max":         strings.TrimSpace(string(cpuMax)),
+			"cpu_weight_read": strings.TrimSpace(string(weight)),
+			"cpus":            2,
+			"elapsed_s":       1.0,
+			"usage_usec":      delta["usage_usec"],
+			"user_usec":       delta["user_usec"],
+			"system_usec":     delta["system_usec"],
+			"nr_periods":      delta["nr_periods"],
+			"nr_throttled":    delta["nr_throttled"],
+			"throttled_usec":  delta["throttled_usec"],
+		}
 		if g.output != "" {
 			b, e := os.ReadFile(g.output)
 			if e != nil {

@@ -15,7 +15,18 @@ func TestPilotReportTruthAndEscaping(t *testing.T) {
 	}
 	p.Cells = []analysis.Cell{{BlockID: "b1", Phase: modePilot}}
 	v := 1.1
-	p.Contrasts = []analysis.Contrast{{Family: "x|[link](https://bad)<script>", Workload: "cpu", Metric: "throughput", Decision: "pilot descriptive", Estimate: &v, CILow: &v, CIHigh: &v, PairedBlocks: []string{"b1"}}}
+	p.Contrasts = []analysis.Contrast{
+		{
+			Family:       "x|[link](https://bad)<script>",
+			Workload:     "cpu",
+			Metric:       "throughput",
+			Decision:     "pilot descriptive",
+			Estimate:     &v,
+			CILow:        &v,
+			CIHigh:       &v,
+			PairedBlocks: []string{"b1"},
+		},
+	}
 	text, err = RenderPilot(p)
 	if err != nil {
 		t.Fatal(err)

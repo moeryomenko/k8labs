@@ -24,7 +24,11 @@ func (f *fakeAdapter) Observe(context.Context, Goal) (Observation, error) { retu
 func (f *fakeAdapter) Intent(context.Context, Decision) (before, preconditions json.RawMessage, resultErr error) {
 	return json.RawMessage(`{"old":"value"}`), json.RawMessage(`{"generation":1}`), nil
 }
-func (f *fakeAdapter) InspectEffect(_ context.Context, d Decision) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (f *fakeAdapter) InspectEffect(
+	_ context.Context,
+	d Decision,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	done := false
 	switch d {
 	case Publish:
@@ -39,6 +43,7 @@ func (f *fakeAdapter) InspectEffect(_ context.Context, d Decision) (owner owners
 	}
 	return f.o.Owner, done, json.RawMessage(`{"observed":true}`), nil
 }
+
 func (f *fakeAdapter) ApplyEffect(_ context.Context, d Decision, key string) (json.RawMessage, error) {
 	f.actions = append(f.actions, d)
 	switch d {
@@ -62,6 +67,7 @@ func (f *fakeAdapter) ApplyEffect(_ context.Context, d Decision, key string) (js
 	}
 	return json.RawMessage(`{"ack":true}`), nil
 }
+
 func executorFixture(t *testing.T, a *fakeAdapter) Executor {
 	t.Helper()
 	dir := t.TempDir()
@@ -69,8 +75,16 @@ func executorFixture(t *testing.T, a *fakeAdapter) Executor {
 	if err := os.Mkdir(locks, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return Executor{LeaseDir: locks, JournalPath: filepath.Join(dir, "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "op", Owner: identity(), Adapter: a}
+	return Executor{
+		LeaseDir:     locks,
+		JournalPath:  filepath.Join(dir, "journal.json"),
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "op",
+		Owner:        identity(),
+		Adapter:      a,
+	}
 }
+
 func TestExecutorDownPublishesBeforeRelease(t *testing.T) {
 	id := identity()
 	disk := Disk{ID: diskLabel, Owner: id}
@@ -89,11 +103,13 @@ func TestExecutorDownPublishesBeforeRelease(t *testing.T) {
 		t.Fatal(records, dirty, err)
 	}
 	for _, r := range records {
-		if r.State != ownership.Verified || string(r.Before) != `{"old":"value"}` || !strings.Contains(string(r.Preconditions), e.PlanDigest) {
+		if r.State != ownership.Verified || string(r.Before) != `{"old":"value"}` ||
+			!strings.Contains(string(r.Preconditions), e.PlanDigest) {
 			t.Fatalf("invalid intent: %+v", r)
 		}
 	}
 }
+
 func TestExecutorBlocksUnverifiedPublishAndLostReply(t *testing.T) {
 	id := identity()
 	disk := Disk{ID: diskLabel, Owner: id}
@@ -102,7 +118,11 @@ func TestExecutorBlocksUnverifiedPublishAndLostReply(t *testing.T) {
 		deny, lost bool
 	}{{"unverified", true, false}, {"lost", false, true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			a := &fakeAdapter{o: Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}}, denyVerify: tc.deny, lost: tc.lost}
+			a := &fakeAdapter{
+				o:          Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}},
+				denyVerify: tc.deny,
+				lost:       tc.lost,
+			}
 			e := executorFixture(t, a)
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -123,10 +143,24 @@ func TestExecutorBlocksUnverifiedPublishAndLostReply(t *testing.T) {
 		})
 	}
 }
+
 func TestExecutorRejectsUnboundPublication(t *testing.T) {
 	id := identity()
 	disk := Disk{ID: diskLabel, Owner: id}
-	a := &fakeAdapter{o: Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}, SnapshotPublished: true, SnapshotVerified: true, PublishedSnapshotID: snapLabel, PublishedOwner: id, PublishedPlanDigest: strings.Repeat("b", 64), PublishedScope: rootDiskLabel}}
+	a := &fakeAdapter{
+		o: Observation{
+			Known:               true,
+			Owner:               id,
+			ExpectedDisks:       []Disk{disk},
+			ActualDisks:         []Disk{disk},
+			SnapshotPublished:   true,
+			SnapshotVerified:    true,
+			PublishedSnapshotID: snapLabel,
+			PublishedOwner:      id,
+			PublishedPlanDigest: strings.Repeat("b", 64),
+			PublishedScope:      rootDiskLabel,
+		},
+	}
 	e := executorFixture(t, a)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -134,6 +168,7 @@ func TestExecutorRejectsUnboundPublication(t *testing.T) {
 		t.Fatal("unbound publication admitted", err, a.actions)
 	}
 }
+
 func TestExecutorNoopCannotHideUnfinishedIntent(t *testing.T) {
 	id := identity()
 	a := &fakeAdapter{o: Observation{Known: true, Owner: id, Absent: true}, lost: true}
@@ -158,9 +193,14 @@ type fakeRecovery struct {
 }
 
 func (r *fakeRecovery) Fence(context.Context) error { r.fenced = true; return nil }
-func (r *fakeRecovery) Inspect(_ context.Context, record ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (r *fakeRecovery) Inspect(
+	_ context.Context,
+	record ownership.Record,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.a.o.Owner, !r.a.o.Healthy, json.RawMessage(`{"restored":true}`), nil
 }
+
 func (r *fakeRecovery) Restore(_ context.Context, record ownership.Record, key string) error {
 	if !r.fenced || key != "restore/"+record.Key {
 		return errors.New("not fenced or wrong key")
@@ -168,6 +208,7 @@ func (r *fakeRecovery) Restore(_ context.Context, record ownership.Record, key s
 	r.a.o.Healthy = false
 	return nil
 }
+
 func TestRecoveryFencesAndRestoresLostReply(t *testing.T) {
 	id := identity()
 	a := &fakeAdapter{o: Observation{Known: true, Owner: id, Absent: true}, lost: true}

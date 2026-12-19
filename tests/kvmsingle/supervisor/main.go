@@ -55,8 +55,10 @@ func validateNamespace() error {
 	}
 	return nil
 }
+
 func validFixtureDir(dir string) bool {
-	return filepath.IsAbs(dir) && filepath.Clean(dir) == dir && strings.HasPrefix(dir, "/tmp/k8labs-kvm-single.") && !strings.ContainsAny(dir, ",\x00")
+	return filepath.IsAbs(dir) && filepath.Clean(dir) == dir && strings.HasPrefix(dir, "/tmp/k8labs-kvm-single.") &&
+		!strings.ContainsAny(dir, ",\x00")
 }
 
 func run() (result error) {
@@ -98,7 +100,42 @@ func run() (result error) {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, duration)
 	defer cancel()
-	args := []string{"-accel", "kvm", "-cpu", "host", "-m", "8192M", "-smp", "6", "-nodefaults", "-no-reboot", "-nic", noneLabel, "-display", noneLabel, "-monitor", noneLabel, "-serial", "file:" + filepath.Join(dir, "serial.log"), "-serial", "file:" + filepath.Join(dir, "evidence.log"), "-smbios", "type=1,serial=K8LABS-SINGLE-DISPOSABLE-v1", driveFlag, "file=" + filepath.Join(dir, "overlay.qcow2") + ",if=none,id=osdisk,format=qcow2", deviceFlag, "virtio-blk-pci,drive=osdisk", driveFlag, "file=" + filepath.Join(dir, "seed.iso") + ",if=none,id=seed,format=raw,readonly=on", deviceFlag, "virtio-blk-pci,drive=seed", driveFlag, "file=" + filepath.Join(dir, "bundle.iso") + ",if=none,id=bundle,format=raw,readonly=on", deviceFlag, "virtio-blk-pci,drive=bundle"}
+	args := []string{
+		"-accel",
+		"kvm",
+		"-cpu",
+		"host",
+		"-m",
+		"8192M",
+		"-smp",
+		"6",
+		"-nodefaults",
+		"-no-reboot",
+		"-nic",
+		noneLabel,
+		"-display",
+		noneLabel,
+		"-monitor",
+		noneLabel,
+		"-serial",
+		"file:" + filepath.Join(dir, "serial.log"),
+		"-serial",
+		"file:" + filepath.Join(dir, "evidence.log"),
+		"-smbios",
+		"type=1,serial=K8LABS-SINGLE-DISPOSABLE-v1",
+		driveFlag,
+		"file=" + filepath.Join(dir, "overlay.qcow2") + ",if=none,id=osdisk,format=qcow2",
+		deviceFlag,
+		"virtio-blk-pci,drive=osdisk",
+		driveFlag,
+		"file=" + filepath.Join(dir, "seed.iso") + ",if=none,id=seed,format=raw,readonly=on",
+		deviceFlag,
+		"virtio-blk-pci,drive=seed",
+		driveFlag,
+		"file=" + filepath.Join(dir, "bundle.iso") + ",if=none,id=bundle,format=raw,readonly=on",
+		deviceFlag,
+		"virtio-blk-pci,drive=bundle",
+	}
 	// #nosec G702 -- QEMU is fixed; directory validation rejects traversal and option delimiters.
 	cmd := exec.CommandContext(ctx, "/usr/bin/qemu-system-x86_64", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Pdeathsig: syscall.SIGKILL}
@@ -159,6 +196,7 @@ func run() (result error) {
 	}
 	return nil
 }
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

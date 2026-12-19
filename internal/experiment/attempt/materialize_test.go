@@ -54,7 +54,8 @@ func TestS08ReplacementMaterializationRecoversWithoutMixing(t *testing.T) {
 			if err = json.Unmarshal(raw, &a); err != nil {
 				t.Fatal(err)
 			}
-			if a.State != statusReserved || a.AttemptID == reservation.OriginalAttemptID || len(a.Cells) != 0 || Validate(a, reservation.OrderedCells) != nil {
+			if a.State != statusReserved || a.AttemptID == reservation.OriginalAttemptID || len(a.Cells) != 0 ||
+				Validate(a, reservation.OrderedCells) != nil {
 				t.Fatalf("invalid fresh attempt %+v", a)
 			}
 			order, err := os.ReadFile(filepath.Join(next, "ordered-cells.json"))
@@ -62,13 +63,17 @@ func TestS08ReplacementMaterializationRecoversWithoutMixing(t *testing.T) {
 				t.Fatal(err)
 			}
 			var cells []string
-			if err = json.Unmarshal(order, &cells); err != nil || !reflect.DeepEqual(cells, []string{firstProfileID, secondProfileID}) {
+			if err = json.Unmarshal(order, &cells); err != nil ||
+				!reflect.DeepEqual(cells, []string{firstProfileID, secondProfileID}) {
 				t.Fatalf("order %v %v", cells, err)
 			}
 			mixed := a
 			mixed.State = statusComplete
 			mixed.CleanupVerified = true
-			mixed.Cells = []Cell{{ID: firstProfileID, AttemptID: a.AttemptID, State: statusComplete}, {ID: secondProfileID, AttemptID: reservation.OriginalAttemptID, State: statusComplete}}
+			mixed.Cells = []Cell{
+				{ID: firstProfileID, AttemptID: a.AttemptID, State: statusComplete},
+				{ID: secondProfileID, AttemptID: reservation.OriginalAttemptID, State: statusComplete},
+			}
 			if Validate(mixed, cells) == nil {
 				t.Fatal("mixed original and replacement cells accepted")
 			}
@@ -96,6 +101,7 @@ func dispatchSynthetic(dir string, r Reservation, failAfterFirst bool) error {
 	}
 	return nil
 }
+
 func TestS08SyntheticDispatchNeverRetriesPartialBlock(t *testing.T) {
 	original, observer := replacementFixture(t, "confirmatory")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -145,7 +151,16 @@ func TestS08SyntheticDispatchPublishesEachReplacementCellOnce(t *testing.T) {
 	if err = dispatchSynthetic(next, r, false); err == nil {
 		t.Fatal("complete block redispatched")
 	}
-	result := Attempt{Format: attemptSchemaV1, RunID: filepath.Base(next), BlockID: r.BlockID, AttemptID: r.ReplacementAttemptID, DesignDigest: r.DesignDigest, BindingDigest: r.BindingDigest, State: statusComplete, CleanupVerified: true}
+	result := Attempt{
+		Format:          attemptSchemaV1,
+		RunID:           filepath.Base(next),
+		BlockID:         r.BlockID,
+		AttemptID:       r.ReplacementAttemptID,
+		DesignDigest:    r.DesignDigest,
+		BindingDigest:   r.BindingDigest,
+		State:           statusComplete,
+		CleanupVerified: true,
+	}
 	for _, id := range r.OrderedCells {
 		data, e := os.ReadFile(filepath.Join(next, id+".synthetic.json"))
 		if e != nil {
@@ -178,7 +193,8 @@ func TestReplacementRejectsTamperedReservationOrder(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(filepath.Dir(original), reservationName(r.RunID, r.BlockID)), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = MaterializeReplacement(filepath.Dir(original), r.RunID, r.BlockID); err == nil || !strings.Contains(err.Error(), "order differs") {
+	if _, err = MaterializeReplacement(filepath.Dir(original), r.RunID, r.BlockID); err == nil ||
+		!strings.Contains(err.Error(), "order differs") {
 		t.Fatalf("tampered order accepted: %v", err)
 	}
 }

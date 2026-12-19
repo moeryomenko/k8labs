@@ -8,9 +8,11 @@ import (
 	"strings"
 )
 
-var durationPattern = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s)?\s*$`)
-var durationToken = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s)\b`)
-var pidPattern = regexp.MustCompile(`(?:^|[/:])(\d+)(?:\b|$)`)
+var (
+	durationPattern = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s)?\s*$`)
+	durationToken   = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s)\b`)
+	pidPattern      = regexp.MustCompile(`(?:^|[/:])(\d+)(?:\b|$)`)
+)
 
 func durationNS(s string) (uint64, error) {
 	m := durationPattern.FindStringSubmatch(s)

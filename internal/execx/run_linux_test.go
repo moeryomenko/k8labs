@@ -23,6 +23,7 @@ func TestChild(t *testing.T) {
 	}
 	os.Exit(0)
 }
+
 func TestRunLimitsAndCancellation(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -30,7 +31,12 @@ func TestRunLimitsAndCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	req := Request{Path: exe, Args: []string{"-test.run=^TestChild$"}, Env: []string{"EXECX_CHILD=yes", "GORACE=atexit_sleep_ms=0"}, OutputLimit: 4}
+	req := Request{
+		Path:        exe,
+		Args:        []string{"-test.run=^TestChild$"},
+		Env:         []string{"EXECX_CHILD=yes", "GORACE=atexit_sleep_ms=0"},
+		OutputLimit: 4,
+	}
 	out, err := Run(ctx, req)
 	if err == nil || string(out.Stdout) != "abcd" || !strings.Contains(err.Error(), "limit") {
 		t.Fatalf("out=%q err=%v", out.Stdout, err)

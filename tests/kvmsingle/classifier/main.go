@@ -21,14 +21,31 @@ func stage(path string) string {
 		return invalidFailureLabel
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal(b, &fields) != nil || len(fields) != 4 || fields["format"] == nil || fields["stage"] == nil || fields["success"] == nil || fields["cleanup_verified"] == nil {
+	if json.Unmarshal(b, &fields) != nil || len(fields) != 4 || fields["format"] == nil || fields["stage"] == nil ||
+		fields["success"] == nil ||
+		fields["cleanup_verified"] == nil {
 		return invalidFailureLabel
 	}
 	return decodeStage(b)
 }
 
 func decodeStage(b []byte) string {
-	allowed := map[string]bool{"settings": true, "session": true, "deadline": true, "artifacts": true, "lease": true, "nodes": true, "namespace": true, "default-scheduler": true, "capacity": true, "binding": true, "scheduler-start": true, "least": true, "most": true, "restore": true}
+	allowed := map[string]bool{
+		"settings":          true,
+		"session":           true,
+		"deadline":          true,
+		"artifacts":         true,
+		"lease":             true,
+		"nodes":             true,
+		"namespace":         true,
+		"default-scheduler": true,
+		"capacity":          true,
+		"binding":           true,
+		"scheduler-start":   true,
+		"least":             true,
+		"most":              true,
+		"restore":           true,
+	}
 	var v struct {
 		Format  string `json:"format"`
 		Stage   string `json:"stage"`
@@ -37,11 +54,15 @@ func decodeStage(b []byte) string {
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	if d.Decode(&v) != nil || v.Format != "k8labs.single-placement-failure/v1" || v.Success == nil || *v.Success || v.Cleanup == nil || *v.Cleanup || !allowed[v.Stage] {
+	if d.Decode(&v) != nil || v.Format != "k8labs.single-placement-failure/v1" || v.Success == nil || *v.Success ||
+		v.Cleanup == nil ||
+		*v.Cleanup ||
+		!allowed[v.Stage] {
 		return invalidFailureLabel
 	}
 	return v.Stage
 }
+
 func main() {
 	s := invalidFailureLabel
 	if len(os.Args) == 2 {

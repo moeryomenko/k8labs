@@ -22,18 +22,24 @@ import (
 	"github.com/moeryomenko/k8labs/internal/agent"
 )
 
-type Image struct{ Name, Source, SHA256 string }
-type Input struct {
-	Images                         []Image
-	FirmwareSource, FirmwareSHA256 string
-}
-type Fence interface{ Check(context.Context) error }
-type Paths struct{ State, Images, Firmware, VMs, Manifest string }
+type (
+	Image struct{ Name, Source, SHA256 string }
+	Input struct {
+		Images                         []Image
+		FirmwareSource, FirmwareSHA256 string
+	}
+)
+
+type (
+	Fence interface{ Check(context.Context) error }
+	Paths struct{ State, Images, Firmware, VMs, Manifest string }
+)
 
 func validDigest(value string) bool {
 	b, e := hex.DecodeString(value)
 	return e == nil && len(b) == 32 && hex.EncodeToString(b) == value
 }
+
 func copyApproved(ctx context.Context, source, dest, want string) error {
 	if !filepath.IsAbs(source) || filepath.Clean(source) != source || !validDigest(want) {
 		return errors.New("invalid approved artifact")
@@ -120,7 +126,8 @@ func validateQCOW(path string) error {
 		return errors.New("truncated qcow2 header")
 	}
 	version := binary.BigEndian.Uint32(header[4:8])
-	if string(header[:4]) != "QFI\xfb" || (version != 2 && version != 3) || binary.BigEndian.Uint64(header[8:16]) != 0 || binary.BigEndian.Uint32(header[16:20]) != 0 {
+	if string(header[:4]) != "QFI\xfb" || (version != 2 && version != 3) || binary.BigEndian.Uint64(header[8:16]) != 0 ||
+		binary.BigEndian.Uint32(header[16:20]) != 0 {
 		return errors.New("unsupported qcow2 or backing file")
 	}
 	return nil
@@ -174,7 +181,10 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	if err := copyApproved(ctx, in.FirmwareSource, filepath.Join(stage, "firmware", "CLOUDHV.fd"), in.FirmwareSHA256); err != nil {
 		return zero, err
 	}
-	manifest := agent.Manifest{Images: records, Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256}}
+	manifest := agent.Manifest{
+		Images:   records,
+		Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256},
+	}
 	data, err := json.Marshal(manifest)
 	if err != nil {
 		return zero, err
@@ -232,7 +242,13 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	if err = agent.VerifyStaged(ctx, state); err != nil {
 		return zero, fmt.Errorf("published state verification: %w", err)
 	}
-	return Paths{State: state, Images: filepath.Join(state, "images"), Firmware: filepath.Join(state, "firmware"), VMs: filepath.Join(state, "vms"), Manifest: filepath.Join(state, "manifest.json")}, nil
+	return Paths{
+		State:    state,
+		Images:   filepath.Join(state, "images"),
+		Firmware: filepath.Join(state, "firmware"),
+		VMs:      filepath.Join(state, "vms"),
+		Manifest: filepath.Join(state, "manifest.json"),
+	}, nil
 }
 
 func validateStageRequest(ctx context.Context, root string, in Input, fence Fence) error {
@@ -269,7 +285,8 @@ func validateStageOwner(info os.FileInfo) error {
 func validateStageImages(in Input) error {
 	names := map[string]bool{}
 	for _, im := range in.Images {
-		if im.Name == "" || filepath.Base(im.Name) != im.Name || !strings.HasSuffix(im.Name, ".qcow2") || names[im.Name] || !validDigest(im.SHA256) {
+		if im.Name == "" || filepath.Base(im.Name) != im.Name || !strings.HasSuffix(im.Name, ".qcow2") || names[im.Name] ||
+			!validDigest(im.SHA256) {
 			return errors.New("invalid image identity")
 		}
 		names[im.Name] = true

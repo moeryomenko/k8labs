@@ -64,7 +64,8 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 	lease := &Lease{}
 	var previous Scope
 	for i, s := range scopes {
-		if s.Level < Host || s.Level > Run || s.Name == "" || i > 0 && (previous.Level > s.Level || previous.Level == s.Level && previous.Name >= s.Name) {
+		if s.Level < Host || s.Level > Run || s.Name == "" ||
+			i > 0 && (previous.Level > s.Level || previous.Level == s.Level && previous.Name >= s.Name) {
 			lease.Release()
 			return nil, fmt.Errorf("invalid lock order")
 		}

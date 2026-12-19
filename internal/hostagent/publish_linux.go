@@ -20,14 +20,26 @@ import (
 // empty target name. It never replaces existing credentials. Fence ownership
 // must remain valid through publication and any subsequent use. An error after
 // publication requires inspection before retrying.
-func PublishCredentials(ctx context.Context, parent string, bundle Certificates, address string, now time.Time, fence Fence) (string, error) {
+func PublishCredentials(
+	ctx context.Context,
+	parent string,
+	bundle Certificates,
+	address string,
+	now time.Time,
+	fence Fence,
+) (string, error) {
 	if err := VerifyCertificates(bundle, address, now); err != nil {
 		return "", err
 	}
 	return publishPrivateDirectory(ctx, parent, "tls", ".tls-", credentialFiles(bundle), fence)
 }
 
-func publishPrivateDirectory(ctx context.Context, parent, target, prefix string, files []credentialFile, fence Fence) (string, error) {
+func publishPrivateDirectory(
+	ctx context.Context,
+	parent, target, prefix string,
+	files []credentialFile,
+	fence Fence,
+) (string, error) {
 	if okErr := validatePrivatePublication(ctx, parent, fence); okErr != nil {
 		return "", okErr
 	}

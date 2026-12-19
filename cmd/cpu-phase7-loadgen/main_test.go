@@ -29,15 +29,25 @@ func TestBoundedLoadWithFakeTransport(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("ok")), Header: make(http.Header)}, nil
 	})}
-	c := config{URL: "http://127.0.0.1:1234/test?a=1", Rate: 4, Duration: 1, Connections: 2, Timeout: time.Second, Keepalive: false}
+	c := config{
+		URL:         "http://127.0.0.1:1234/test?a=1",
+		Rate:        4,
+		Duration:    1,
+		Connections: 2,
+		Timeout:     time.Second,
+		Keepalive:   false,
+	}
 	r, err := measure(context.Background(), c, client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Dispatched != 4 || r.Completed != 4 || r.Errors != 0 || r.Statuses["200"] != 4 || r.Latency.P99 == nil || r.Duration < 1 || calls != 4 {
+	if r.Dispatched != 4 || r.Completed != 4 || r.Errors != 0 || r.Statuses["200"] != 4 || r.Latency.P99 == nil ||
+		r.Duration < 1 ||
+		calls != 4 {
 		t.Fatalf("bad report %+v calls %d", r, calls)
 	}
 }
+
 func TestRejectRemoteAndUnbounded(t *testing.T) {
 	c := config{URL: "http://127.0.0.1:1/", Rate: 1, Duration: 1, Connections: 1, Timeout: time.Second}
 	for _, u := range []string{"http://example.com/", "http://192.0.2.1/", "http://localhost/", "http://user@127.0.0.1/", "https://127.0.0.1/"} {
@@ -57,16 +67,24 @@ func TestRejectRemoteAndUnbounded(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	called := false
-	client := &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) { called = true; return nil, errors.New("unexpected") })}
+	client := &http.Client{
+		Transport: transportFunc(
+			func(*http.Request) (*http.Response, error) { called = true; return nil, errors.New("unexpected") },
+		),
+	}
 	if _, err := measure(ctx, c, client); err == nil || called {
 		t.Fatal("canceled operation dispatched")
 	}
-	if err := run(context.Background(), []string{"--url", "http://192.0.2.1/", "--rate", "1"}, &bytes.Buffer{}, client); err == nil || called {
+	if err := run(context.Background(), []string{"--url", "http://192.0.2.1/", "--rate", "1"}, &bytes.Buffer{}, client); err == nil ||
+		called {
 		t.Fatal("remote operation dispatched")
 	}
 }
+
 func TestErrorAccounting(t *testing.T) {
-	client := &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("offline") })}
+	client := &http.Client{
+		Transport: transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("offline") }),
+	}
 	c := config{URL: "http://127.0.0.1/", Rate: 2, Duration: 1, Connections: 1, Timeout: time.Second}
 	r, err := measure(context.Background(), c, client)
 	if err != nil || r.Completed != 0 || r.Errors != 2 || len(r.ErrorKinds) != 1 || r.Latency.P50 != nil {
@@ -91,7 +109,12 @@ func TestDrainIncludedAndOutputPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls = 0
-	err = run(context.Background(), []string{"--url", c.URL, "--rate", "1", "--duration", "1", "--out", path}, &bytes.Buffer{}, client)
+	err = run(
+		context.Background(),
+		[]string{"--url", c.URL, "--rate", "1", "--duration", "1", "--out", path},
+		&bytes.Buffer{},
+		client,
+	)
 	if err == nil || calls != 0 {
 		t.Fatal("traffic dispatched before output preflight")
 	}

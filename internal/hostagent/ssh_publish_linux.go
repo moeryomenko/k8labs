@@ -16,7 +16,14 @@ func PublishSSHKey(ctx context.Context, parent string, privateKey, publicKey []b
 	if err := validateSSHKey(privateKey, publicKey); err != nil {
 		return "", err
 	}
-	return publishPrivateDirectory(ctx, parent, "ssh", ".ssh-", []credentialFile{{"id_ed25519", privateKey}, {"id_ed25519.pub", publicKey}}, fence)
+	return publishPrivateDirectory(
+		ctx,
+		parent,
+		"ssh",
+		".ssh-",
+		[]credentialFile{{"id_ed25519", privateKey}, {"id_ed25519.pub", publicKey}},
+		fence,
+	)
 }
 
 func validateSSHKey(privateKey, publicKey []byte) error {
@@ -28,7 +35,8 @@ func validateSSHKey(privateKey, publicKey []byte) error {
 		return errors.New("invalid SSH private key")
 	}
 	public, _, _, rest, err := ssh.ParseAuthorizedKey(publicKey)
-	if err != nil || len(bytes.TrimSpace(rest)) != 0 || public.Type() != ssh.KeyAlgoED25519 || !bytes.Equal(public.Marshal(), signer.PublicKey().Marshal()) {
+	if err != nil || len(bytes.TrimSpace(rest)) != 0 || public.Type() != ssh.KeyAlgoED25519 ||
+		!bytes.Equal(public.Marshal(), signer.PublicKey().Marshal()) {
 		return errors.New("SSH key pair mismatch")
 	}
 	return nil

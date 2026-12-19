@@ -51,7 +51,9 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 	cacheRoot = config.ExpandPath(cacheRoot, cwd, home)
 	directory := inv.Directory(cacheRoot)
 	var problems []string
-	if _, err = os.Stat(directory); os.IsNotExist(err) { // #nosec G703 -- cache root is explicitly configured and inventory validates the digest.
+	if _, err = os.Stat(directory); os.IsNotExist(
+		err,
+	) { // #nosec G703 -- cache root is explicitly configured and inventory validates the digest.
 		problems = []string{fmt.Sprintf("cache directory is missing: %s", directory)}
 	} else if err != nil {
 		return err

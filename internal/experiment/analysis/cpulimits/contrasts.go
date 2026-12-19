@@ -54,7 +54,12 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	if err := validateEvidenceCells(cells, phase, synthetic); err != nil {
 		return nil, err
 	}
-	families := []family{{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4}, {"request_weight", "request-high", "request-low", valueContention, 0.05, 4}, {"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4}, {valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8}}
+	families := []family{
+		{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4},
+		{"request_weight", "request-high", "request-low", valueContention, 0.05, 4},
+		{"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4},
+		{valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8},
+	}
 	names, namesErr := collectWorkloadNames(cells, phase, synthetic)
 	if namesErr != nil {
 		return nil, namesErr
@@ -64,7 +69,19 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	for _, f := range families {
 		start := len(out)
 		for _, workload := range names {
-			c := Contrast{Family: f.name, Workload: workload, Metric: throughputMetric, Control: f.control, Treatment: f.treatment, Condition: f.condition, Margin: f.margin, PlannedFamilySize: f.size, PairedBlocks: []string{}, MissingBlocks: []string{}, Decision: "incomplete"}
+			c := Contrast{
+				Family:            f.name,
+				Workload:          workload,
+				Metric:            throughputMetric,
+				Control:           f.control,
+				Treatment:         f.treatment,
+				Condition:         f.condition,
+				Margin:            f.margin,
+				PlannedFamilySize: f.size,
+				PairedBlocks:      []string{},
+				MissingBlocks:     []string{},
+				Decision:          "incomplete",
+			}
 			ctrl := map[string]*float64{}
 			treat := map[string]*float64{}
 			lower := false
@@ -132,7 +149,12 @@ func analyze(cells []Cell, phase string, synthetic bool) ([]Contrast, error) {
 	return out, nil
 }
 
-func collectPairedLogRatios(c *Contrast, ctrl, treat map[string]*float64, lower bool, blockset map[string]bool) ([]float64, error) {
+func collectPairedLogRatios(
+	c *Contrast,
+	ctrl, treat map[string]*float64,
+	lower bool,
+	blockset map[string]bool,
+) ([]float64, error) {
 	blocks := make([]string, 0, len(blockset))
 	for b := range blockset {
 		blocks = append(blocks, b)
@@ -237,5 +259,8 @@ func collectWorkloadNames(cells []Cell, phase string, synthetic bool) ([]string,
 }
 
 func invalidRatioInterval(est, low, high float64) bool {
-	return est <= 0 || low <= 0 || high <= 0 || math.IsInf(est, 0) || math.IsInf(low, 0) || math.IsInf(high, 0) || math.IsNaN(est) || math.IsNaN(low) || math.IsNaN(high)
+	return est <= 0 || low <= 0 || high <= 0 || math.IsInf(est, 0) || math.IsInf(low, 0) || math.IsInf(high, 0) ||
+		math.IsNaN(est) ||
+		math.IsNaN(low) ||
+		math.IsNaN(high)
 }

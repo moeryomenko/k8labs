@@ -55,7 +55,11 @@ func TestSystemdBackendWithInjectedRunner(t *testing.T) {
 	if err := Start(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
-	want := [][]string{{userFlag, "daemon-reload"}, {userFlag, "reload-or-restart", "k8labs-hypervisor-agent.service"}, {userFlag, "is-active", "--quiet", "k8labs-hypervisor-agent.service"}}
+	want := [][]string{
+		{userFlag, "daemon-reload"},
+		{userFlag, "reload-or-restart", "k8labs-hypervisor-agent.service"},
+		{userFlag, "is-active", "--quiet", "k8labs-hypervisor-agent.service"},
+	}
 	if !reflect.DeepEqual(runner.commands, want) {
 		t.Fatalf("commands %v", runner.commands)
 	}

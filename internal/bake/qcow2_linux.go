@@ -26,14 +26,20 @@ func qcowHeader(f *os.File, size int64) error {
 	u32 := func(n int) uint32 { return binary.BigEndian.Uint32(h[n : n+4]) }
 	u64 := func(n int) uint64 { return binary.BigEndian.Uint64(h[n : n+8]) }
 	version, bits := u32(4), u32(20)
-	if (version != 2 && version != 3) || bits < 9 || bits > 21 || u64(8) != 0 || u32(16) != 0 || u64(24) == 0 || u32(32) != 0 || u32(60) != 0 || u64(64) != 0 {
+	if (version != 2 && version != 3) || bits < 9 || bits > 21 || u64(8) != 0 || u32(16) != 0 || u64(24) == 0 ||
+		u32(32) != 0 ||
+		u32(60) != 0 ||
+		u64(64) != 0 {
 		return errors.New("unsupported qcow2 geometry or backing file")
 	}
 	cluster := uint64(1) << bits
 	l1n, l1 := uint64(u32(36)), u64(40)
 	ref, refn := u64(48), uint64(u32(56))
 	limit := uint64(size)
-	if l1n == 0 || refn == 0 || l1%cluster != 0 || ref%cluster != 0 || l1 < cluster || ref < cluster || l1 > limit || ref > limit || l1n > (limit-l1)/8 || refn > (limit-ref)/cluster {
+	if l1n == 0 || refn == 0 || l1%cluster != 0 || ref%cluster != 0 || l1 < cluster || ref < cluster || l1 > limit ||
+		ref > limit ||
+		l1n > (limit-l1)/8 ||
+		refn > (limit-ref)/cluster {
 		return errors.New("invalid qcow2 metadata extent")
 	}
 	l1end := l1 + l1n*8
@@ -52,13 +58,21 @@ func qcowHeader(f *os.File, size int64) error {
 		return errors.New("unreadable refcount table")
 	}
 	refblock := binary.BigEndian.Uint64(entry[:])
-	if refblock < cluster || refblock%cluster != 0 || refblock > limit || cluster > limit-refblock || refblock < l1end && l1 < refblock+cluster || refblock < refend && ref < refblock+cluster {
+	if refblock < cluster || refblock%cluster != 0 || refblock > limit || cluster > limit-refblock ||
+		refblock < l1end && l1 < refblock+cluster ||
+		refblock < refend && ref < refblock+cluster {
 		return errors.New("invalid refcount block")
 	}
 	return validateRefcountAndFeatures(f, u32, u64, version, cluster, refblock)
 }
 
-func validateRefcountAndFeatures(f *os.File, u32 func(n int) uint32, u64 func(n int) uint64, version uint32, cluster, refblock uint64) error {
+func validateRefcountAndFeatures(
+	f *os.File,
+	u32 func(n int) uint32,
+	u64 func(n int) uint64,
+	version uint32,
+	cluster, refblock uint64,
+) error {
 	var first [2]byte
 	if refblock > math.MaxInt64 {
 		return errors.New("invalid refcount block offset")

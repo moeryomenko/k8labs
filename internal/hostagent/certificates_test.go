@@ -27,7 +27,10 @@ func TestNewCertificatesMatchAgentIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(rotated.CACert, bundle.CACert) || !bytes.Equal(rotated.CAKey, bundle.CAKey) || !bytes.Equal(rotated.ManagerCert, bundle.ManagerCert) || !bytes.Equal(rotated.ManagerKey, bundle.ManagerKey) || bytes.Equal(rotated.ServerCert, bundle.ServerCert) {
+	if !bytes.Equal(rotated.CACert, bundle.CACert) || !bytes.Equal(rotated.CAKey, bundle.CAKey) ||
+		!bytes.Equal(rotated.ManagerCert, bundle.ManagerCert) ||
+		!bytes.Equal(rotated.ManagerKey, bundle.ManagerKey) ||
+		bytes.Equal(rotated.ServerCert, bundle.ServerCert) {
 		t.Fatal("rotation changed the wrong identity")
 	}
 	if err := VerifyCertificates(rotated, "192.0.2.3", now); err != nil {

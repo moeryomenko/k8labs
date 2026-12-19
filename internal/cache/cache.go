@@ -100,7 +100,10 @@ func validArtifactURL(raw string) bool {
 }
 
 func validateInventoryImage(seen map[string]bool, im Image) (string, error) {
-	if im.ID == "" || !safePath(im.CachePath) || seen[im.CachePath] || !strings.Contains(im.Reference, "@sha256:") || strings.Count(im.Platform, "/") != 1 || strings.HasPrefix(im.Platform, "/") || strings.HasSuffix(im.Platform, "/") {
+	if im.ID == "" || !safePath(im.CachePath) || seen[im.CachePath] || !strings.Contains(im.Reference, "@sha256:") ||
+		strings.Count(im.Platform, "/") != 1 ||
+		strings.HasPrefix(im.Platform, "/") ||
+		strings.HasSuffix(im.Platform, "/") {
 		return "", fmt.Errorf("invalid image %q", im.ID)
 	}
 	_, dig, _ := strings.Cut(im.Reference, "@sha256:")
@@ -109,6 +112,7 @@ func validateInventoryImage(seen map[string]bool, im Image) (string, error) {
 	}
 	return dig, nil
 }
+
 func safePath(p string) bool {
 	return p != "" && !filepath.IsAbs(p) && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
 }

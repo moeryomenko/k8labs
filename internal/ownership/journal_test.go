@@ -12,9 +12,16 @@ import (
 func owner() Identity {
 	return Identity{Installation: "k8labs", Network: "net", ClusterUID: "cluster", OwnerUID: "machine", Generation: 1}
 }
+
 func TestJournalTransitionsAndDirty(t *testing.T) {
 	s := Store{Path: filepath.Join(t.TempDir(), "journal.json")}
-	r := Record{Key: "op-1", Action: "apply", Owner: owner(), Before: json.RawMessage(`{"old":1}`), Preconditions: json.RawMessage(`{"uid":"machine"}`)}
+	r := Record{
+		Key:           "op-1",
+		Action:        "apply",
+		Owner:         owner(),
+		Before:        json.RawMessage(`{"old":1}`),
+		Preconditions: json.RawMessage(`{"uid":"machine"}`),
+	}
 	if err := s.Begin(r); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +38,8 @@ func TestJournalTransitionsAndDirty(t *testing.T) {
 		t.Fatal(err)
 	}
 	records, _, err := s.Read()
-	if err != nil || len(records) != 1 || string(records[0].Acknowledgment) != `{"reply":true}` || string(records[0].Observed) != `{"actual":true}` {
+	if err != nil || len(records) != 1 || string(records[0].Acknowledgment) != `{"reply":true}` ||
+		string(records[0].Observed) != `{"actual":true}` {
 		t.Fatalf("records=%v err=%v", records, err)
 	}
 	if err := s.SetDirty(true); err != nil {
@@ -46,6 +54,7 @@ func TestJournalTransitionsAndDirty(t *testing.T) {
 		t.Fatalf("mode %v err %v", info, err)
 	}
 }
+
 func TestExactIdentity(t *testing.T) {
 	a := owner()
 	b := a
@@ -64,6 +73,7 @@ func TestExactIdentity(t *testing.T) {
 		t.Fatal("unknown owner accepted")
 	}
 }
+
 func TestStableLeaseAndCancellation(t *testing.T) {
 	dir := t.TempDir()
 	scopes := []Scope{{Host, "h"}, {Cluster, "c"}}

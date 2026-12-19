@@ -43,7 +43,14 @@ func CounterDeltas(before, after Probe) ([]CgroupLevel, error) {
 }
 
 func probeIdentityMismatch(before, after Probe) bool {
-	return before.Protocol != "cpu-limits-v1" || before.Protocol != after.Protocol || before.RunID == "" || before.RunID != after.RunID || before.BlockID < 1 || before.BlockID != after.BlockID || before.CellID == "" || before.CellID != after.CellID || before.Node == "" || before.Node != after.Node
+	return before.Protocol != "cpu-limits-v1" || before.Protocol != after.Protocol || before.RunID == "" ||
+		before.RunID != after.RunID ||
+		before.BlockID < 1 ||
+		before.BlockID != after.BlockID ||
+		before.CellID == "" ||
+		before.CellID != after.CellID ||
+		before.Node == "" ||
+		before.Node != after.Node
 }
 
 func calculateLevelDeltas(after Probe, requiredCounters []string, old map[string]CgroupLevel) ([]CgroupLevel, error) {

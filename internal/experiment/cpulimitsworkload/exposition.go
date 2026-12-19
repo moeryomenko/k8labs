@@ -29,10 +29,23 @@ type MetricRow struct {
 }
 
 func requiredMetricsDefinition() map[string]dto.MetricType {
-	return map[string]dto.MetricType{"container_cpu_usage_seconds_total": dto.MetricType_COUNTER, "container_cpu_cfs_periods_total": dto.MetricType_COUNTER, "container_cpu_cfs_throttled_periods_total": dto.MetricType_COUNTER, "container_cpu_cfs_throttled_seconds_total": dto.MetricType_COUNTER, "container_memory_working_set_bytes": dto.MetricType_GAUGE, "container_pressure_cpu_waiting_seconds_total": dto.MetricType_COUNTER}
+	return map[string]dto.MetricType{
+		"container_cpu_usage_seconds_total":            dto.MetricType_COUNTER,
+		"container_cpu_cfs_periods_total":              dto.MetricType_COUNTER,
+		"container_cpu_cfs_throttled_periods_total":    dto.MetricType_COUNTER,
+		"container_cpu_cfs_throttled_seconds_total":    dto.MetricType_COUNTER,
+		"container_memory_working_set_bytes":           dto.MetricType_GAUGE,
+		"container_pressure_cpu_waiting_seconds_total": dto.MetricType_COUNTER,
+	}
 }
+
 func optionalMetricsDefinition() map[string]dto.MetricType {
-	return map[string]dto.MetricType{"k8labs_cgroup_cpu_weight": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_max_quota": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_max_period": dto.MetricType_GAUGE, "k8labs_cgroup_cpu_usage_seconds_total": dto.MetricType_COUNTER}
+	return map[string]dto.MetricType{
+		"k8labs_cgroup_cpu_weight":              dto.MetricType_GAUGE,
+		"k8labs_cgroup_cpu_max_quota":           dto.MetricType_GAUGE,
+		"k8labs_cgroup_cpu_max_period":          dto.MetricType_GAUGE,
+		"k8labs_cgroup_cpu_usage_seconds_total": dto.MetricType_COUNTER,
+	}
 }
 
 // ParseExposition selects one exact identity from bounded Prometheus text.
@@ -43,7 +56,16 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 	if len(raw) == 0 || len(raw) > 8<<20 || at.IsZero() {
 		return nil, errors.New("invalid exposition or timestamp")
 	}
-	expected := map[string]string{"cell_id": id.CellID, "pod_uid": id.PodUID, nodeLabel: id.Node, "namespace": id.Namespace, valuePod: id.Pod, "container": id.Container, "level": id.Level, "qos": id.QoS}
+	expected := map[string]string{
+		"cell_id":   id.CellID,
+		"pod_uid":   id.PodUID,
+		nodeLabel:   id.Node,
+		"namespace": id.Namespace,
+		valuePod:    id.Pod,
+		"container": id.Container,
+		"level":     id.Level,
+		"qos":       id.QoS,
+	}
 	for _, v := range expected {
 		if v == "" {
 			return nil, errors.New("incomplete metric identity")
@@ -96,14 +118,27 @@ func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, 
 			}
 			unit := "count"
 			switch name {
-			case "container_cpu_usage_seconds_total", "container_cpu_cfs_throttled_seconds_total", "container_pressure_cpu_waiting_seconds_total", "k8labs_cgroup_cpu_usage_seconds_total":
+			case "container_cpu_usage_seconds_total",
+				"container_cpu_cfs_throttled_seconds_total",
+				"container_pressure_cpu_waiting_seconds_total",
+				"k8labs_cgroup_cpu_usage_seconds_total":
 				unit = "seconds"
 			case "container_memory_working_set_bytes":
 				unit = "bytes"
 			case "k8labs_cgroup_cpu_max_quota", "k8labs_cgroup_cpu_max_period":
 				unit = "microseconds"
 			}
-			rows = append(rows, MetricRow{at.UTC().Format(time.RFC3339Nano), "collector", name, strconv.FormatFloat(value, 'g', -1, 64), unit, string(encoded)})
+			rows = append(
+				rows,
+				MetricRow{
+					at.UTC().Format(time.RFC3339Nano),
+					"collector",
+					name,
+					strconv.FormatFloat(value, 'g', -1, 64),
+					unit,
+					string(encoded),
+				},
+			)
 			found[name] = true
 		}
 	}

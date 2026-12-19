@@ -29,7 +29,17 @@ type s05Process struct {
 
 func startS05(name string) (*s05Process, error) {
 	// #nosec G204 -- The executable is fixed and name is selected by the two internal callers.
-	cmd := exec.Command("/cpu_burn", "--threads", "1", "--duration", "30", "--wait-file", "/state/s05-barrier", "--output", "/state/"+name+".json")
+	cmd := exec.Command(
+		"/cpu_burn",
+		"--threads",
+		"1",
+		"--duration",
+		"30",
+		"--wait-file",
+		"/state/s05-barrier",
+		"--output",
+		"/state/"+name+".json",
+	)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -41,6 +51,7 @@ func startS05(name string) (*s05Process, error) {
 	}
 	return &s05Process{cmd: cmd, id: id}, nil
 }
+
 func (p *s05Process) stop(ctx context.Context) error {
 	if p.stopped {
 		return nil
@@ -82,6 +93,7 @@ func (e *s05Env) check(ctx context.Context) error {
 	}
 	return nil
 }
+
 func (e *s05Env) Inspect(ctx context.Context, r tuning.Resource) (tuning.Observed, error) {
 	if r.Kind != tuning.HostAffinity || r.Name != "" {
 		return tuning.Observed{}, errors.New("unsupported fixture resource")
@@ -105,6 +117,7 @@ func (e *s05Env) Inspect(ctx context.Context, r tuning.Resource) (tuning.Observe
 	value, _ := json.Marshal(strings.Join(parts, ","))
 	return tuning.Observed{Owner: e.owner, BootID: e.boot, Value: value}, nil
 }
+
 func (e *s05Env) Write(ctx context.Context, r tuning.Resource, before, after json.RawMessage, _ string) error {
 	current, err := e.Inspect(ctx, r)
 	if err != nil {
@@ -163,9 +176,20 @@ func runS05(boot string) error {
 	if err := os.WriteFile("/state/s05-barrier", []byte("start"), 0o600); err != nil {
 		return err
 	}
-	owner := ownership.Identity{Installation: "disposable-kvm", Network: noneLabel, ClusterUID: "local", OwnerUID: "guest", Generation: 1}
+	owner := ownership.Identity{
+		Installation: "disposable-kvm",
+		Network:      noneLabel,
+		ClusterUID:   "local",
+		OwnerUID:     "guest",
+		Generation:   1,
+	}
 	env := &s05Env{owner: owner, boot: boot, target: target, pressure: pressure}
-	session := tuning.Session{Store: ownership.Store{Path: "/state/s05-journal.json"}, Env: env, Owner: owner, BootID: boot}
+	session := tuning.Session{
+		Store:  ownership.Store{Path: "/state/s05-journal.json"},
+		Env:    env,
+		Owner:  owner,
+		BootID: boot,
+	}
 	resource := tuning.Resource{Kind: tuning.HostAffinity}
 	baseline, err := env.Inspect(leaseCtx, resource)
 	if err != nil || string(baseline.Value) != `"0,1"` {
@@ -237,6 +261,7 @@ func runS05(boot string) error {
 	}
 	return nil
 }
+
 func s05Check(boot string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

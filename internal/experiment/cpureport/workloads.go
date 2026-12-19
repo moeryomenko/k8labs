@@ -31,7 +31,9 @@ func writePilotWorkloads(out *strings.Builder, cells []ReportCell) error {
 		return a.condition < b.condition
 	})
 	mean := formatWorkloadMean
-	out.WriteString("\n## CPU use and throttling by workload and policy\n\n| workload | policy | condition | mean CPU seconds | defined throttled ratios | no-quota zero-period cases | mean throttled ratio | mean throttled seconds |\n|---|---|---|---:|---:|---:|---:|---:|\n")
+	out.WriteString(
+		"\n## CPU use and throttling by workload and policy\n\n| workload | policy | condition | mean CPU seconds | defined throttled ratios | no-quota zero-period cases | mean throttled ratio | mean throttled seconds |\n|---|---|---|---:|---:|---:|---:|---:|\n",
+	)
 	for _, k := range keys {
 		group := groups[k]
 		cpu, ratio, throttle := []float64{}, []float64{}, []float64{}
@@ -64,9 +66,23 @@ func writePilotWorkloads(out *strings.Builder, cells []ReportCell) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "| %s | %s | %s | %s | %d/%d | %d | %s | %s |\n", escape(k.workload), escape(k.policy), escape(k.condition), a, len(ratio), len(group), noquota, b, c)
+		fmt.Fprintf(
+			out,
+			"| %s | %s | %s | %s | %d/%d | %d | %s | %s |\n",
+			escape(k.workload),
+			escape(k.policy),
+			escape(k.condition),
+			a,
+			len(ratio),
+			len(group),
+			noquota,
+			b,
+			c,
+		)
 	}
-	out.WriteString("\n## Application outcomes by workload and policy\n\n| workload | policy | condition | bogo ops/s | requests/s | p99 ms | frames/s |\n|---|---|---|---:|---:|---:|---:|\n")
+	out.WriteString(
+		"\n## Application outcomes by workload and policy\n\n| workload | policy | condition | bogo ops/s | requests/s | p99 ms | frames/s |\n|---|---|---|---:|---:|---:|---:|\n",
+	)
 	for _, k := range keys {
 		fmt.Fprintf(out, "| %s | %s | %s |", escape(k.workload), escape(k.policy), escape(k.condition))
 		for _, name := range []string{"bogo_ops_per_second", "requests_per_second", "latency_p99_ms", "frames_per_second"} {

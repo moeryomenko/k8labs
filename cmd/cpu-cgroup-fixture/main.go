@@ -31,7 +31,9 @@ func run(args []string, out io.Writer) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if f.NArg() != 0 || *root == "" || *inventory == "" || *uid == "" || *run == "" || *block < 1 || *cell == "" || *node == "" || *when == "" {
+	if f.NArg() != 0 || *root == "" || *inventory == "" || *uid == "" || *run == "" || *block < 1 || *cell == "" ||
+		*node == "" ||
+		*when == "" {
 		return errors.New("root, inventory, pod UID, run, block, cell, node and captured-at are required")
 	}
 	timestamp, err := time.Parse(time.RFC3339Nano, *when)
@@ -46,7 +48,19 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	snapshot, err := cpuobserver.Capture(*root, cpuobserver.SnapshotIdentity{RunID: *run, BlockID: *block, CellID: *cell, Node: *node, PodUID: *uid, CapturedAt: timestamp, SchedulerName: *scheduler}, targets)
+	snapshot, err := cpuobserver.Capture(
+		*root,
+		cpuobserver.SnapshotIdentity{
+			RunID:         *run,
+			BlockID:       *block,
+			CellID:        *cell,
+			Node:          *node,
+			PodUID:        *uid,
+			CapturedAt:    timestamp,
+			SchedulerName: *scheduler,
+		},
+		targets,
+	)
 	if err != nil {
 		return err
 	}
@@ -81,6 +95,7 @@ func writeFixtureSnapshot(out io.Writer, before string, snapshot cpuobserver.Sna
 	}
 	return json.NewEncoder(out).Encode(result)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-cgroup-fixture:", err)

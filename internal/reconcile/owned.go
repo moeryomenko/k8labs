@@ -64,7 +64,13 @@ func findExistingIntent(e OwnedEffect, records []ownership.Record, dirty bool) (
 	return found, nil
 }
 
-func reconcileObservedEffect(e OwnedEffect, ctx context.Context, found *ownership.Record, done bool, observed json.RawMessage) (bool, error) {
+func reconcileObservedEffect(
+	e OwnedEffect,
+	ctx context.Context,
+	found *ownership.Record,
+	done bool,
+	observed json.RawMessage,
+) (bool, error) {
 	if found != nil && found.State == ownership.Verified {
 		if !done {
 			return false, errors.New("verified postcondition drifted")
@@ -92,7 +98,8 @@ func validateExistingIntent(e OwnedEffect, found *ownership.Record) error {
 	if found != nil && found.Cleanup != "" {
 		return errors.New("operation is being or has been restored")
 	}
-	if found != nil && (found.Action != e.Record.Action || found.Owner != e.Record.Owner || !equalJSON(found.Before, e.Record.Before) || !equalJSON(found.Preconditions, e.Record.Preconditions)) {
+	if found != nil &&
+		(found.Action != e.Record.Action || found.Owner != e.Record.Owner || !equalJSON(found.Before, e.Record.Before) || !equalJSON(found.Preconditions, e.Record.Preconditions)) {
 		return errors.New("operation key reused with different intent")
 	}
 	return nil

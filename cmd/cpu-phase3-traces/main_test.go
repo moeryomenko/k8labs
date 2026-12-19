@@ -28,7 +28,8 @@ func TestTraceSummaryDistinguishesObservedAndClaimed(t *testing.T) {
 	if err = json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Observed != 2 || got.Claimed == nil || *got.Claimed != 3 || got.Total != 60 || got.Mean == nil || *got.Mean != 30 {
+	if got.Observed != 2 || got.Claimed == nil || *got.Claimed != 3 || got.Total != 60 || got.Mean == nil ||
+		*got.Mean != 30 {
 		t.Fatalf("%+v", got)
 	}
 	report, err := os.ReadFile(filepath.Join(out, "comparison-report.md"))
@@ -39,6 +40,7 @@ func TestTraceSummaryDistinguishesObservedAndClaimed(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 }
+
 func TestTraceRejectsBadNamesAndDuplicateSummary(t *testing.T) {
 	if _, err := parse("../bad", nil); err == nil {
 		t.Fatal("unsafe name accepted")

@@ -119,7 +119,8 @@ func (b Batch) execute(ctx context.Context, counters CounterReader) (report Batc
 			return report, errors.New("workload group is not owned")
 		}
 		workloadGroups = append(workloadGroups, group)
-		if w.LoadBarrier != first.LoadBarrier || w.ProbeBarrier != first.ProbeBarrier || w.Warmup != first.Warmup || w.Duration != first.Duration {
+		if w.LoadBarrier != first.LoadBarrier || w.ProbeBarrier != first.ProbeBarrier || w.Warmup != first.Warmup ||
+			w.Duration != first.Duration {
 			return report, errors.New("inconsistent batch timing or barriers")
 		}
 		if outputs[w.Output] || w.Output == w.LoadBarrier || w.Output == w.ProbeBarrier {

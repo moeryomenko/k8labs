@@ -43,12 +43,16 @@ func TestCgroupAttachmentUsesOwnedTemporaryGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := CgroupAttacher{Root: root, Session: c.Session, VerifyScope: func(_ context.Context, gotRoot, gotGroup string) error {
-		if gotRoot != root || gotGroup != statusOwned {
-			return errors.New("outside owned scope")
-		}
-		return nil
-	}}
+	a := CgroupAttacher{
+		Root:    root,
+		Session: c.Session,
+		VerifyScope: func(_ context.Context, gotRoot, gotGroup string) error {
+			if gotRoot != root || gotGroup != statusOwned {
+				return errors.New("outside owned scope")
+			}
+			return nil
+		},
+	}
 	if err = a.Attach(context.Background(), statusOwned, os.Getpid()); err != nil {
 		t.Fatal(err)
 	}
@@ -103,12 +107,17 @@ func TestNestedDescendantFenceWithTemporaryFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(other, "cgroup.kill"), []byte("0"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a := CgroupAttacher{Root: root, Session: c.Session, Parents: map[string]string{childLabel: statusOwned}, VerifyScope: func(_ context.Context, r, n string) error {
-		if r != root || (n != statusOwned && n != childLabel) {
-			return errors.New("outside scope")
-		}
-		return nil
-	}}
+	a := CgroupAttacher{
+		Root:    root,
+		Session: c.Session,
+		Parents: map[string]string{childLabel: statusOwned},
+		VerifyScope: func(_ context.Context, r, n string) error {
+			if r != root || (n != statusOwned && n != childLabel) {
+				return errors.New("outside scope")
+			}
+			return nil
+		},
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	empty, err := a.GroupEmpty(ctx, childLabel)

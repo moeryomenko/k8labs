@@ -43,9 +43,28 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	journal, _ := json.Marshal(snapshot.Journal{SchemaVersion: 1, Snapshot: id, Cluster: cluster, Phase: statusComplete, Current: "completed"})
-	files := map[string][]byte{etcdLabel: []byte("data"), fieldKind: []byte(fieldKind), capiLabel: []byte(capiLabel), journalName: journal}
-	meta := snapshot.Metadata{SchemaVersion: 2, ID: id, Cluster: cluster, KindCluster: fieldKind, Status: statusComplete, ToolVersion: "test", Paths: snapshot.Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
+	journal, _ := json.Marshal(
+		snapshot.Journal{SchemaVersion: 1, Snapshot: id, Cluster: cluster, Phase: statusComplete, Current: "completed"},
+	)
+	files := map[string][]byte{
+		etcdLabel:   []byte("data"),
+		fieldKind:   []byte(fieldKind),
+		capiLabel:   []byte(capiLabel),
+		journalName: journal,
+	}
+	meta := snapshot.Metadata{
+		SchemaVersion: 2,
+		ID:            id,
+		Cluster:       cluster,
+		KindCluster:   fieldKind,
+		Status:        statusComplete,
+		ToolVersion:   "test",
+		Paths:         snapshot.Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName},
+		Etcd: json.RawMessage(
+			`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`,
+		),
+		Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`),
+	}
 	for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName} {
 		data := files[name]
 		if err := os.WriteFile(filepath.Join(stage, name), data, 0o600); err != nil {
@@ -110,10 +129,23 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	defer releaseOnce.Do(func() { close(release) })
 	done := make(chan error, 1)
 	var once sync.Once
-	p := snapshot.PublicationRequest{Store: store, LeaseDir: leases, JournalPath: filepath.Join(tmp, "publish.json"), Cluster: cluster, ID: id, MetadataSHA256: fmt.Sprintf("%x", sum), PlanSHA256: strings.Repeat("a", 64), OperationKey: "publish", Owner: owner, ObserveOwner: observe, Fence: fence, VerifyInventory: func(context.Context, snapshot.Metadata) error {
-		once.Do(func() { close(entered); <-release })
-		return nil
-	}}
+	p := snapshot.PublicationRequest{
+		Store:          store,
+		LeaseDir:       leases,
+		JournalPath:    filepath.Join(tmp, "publish.json"),
+		Cluster:        cluster,
+		ID:             id,
+		MetadataSHA256: fmt.Sprintf("%x", sum),
+		PlanSHA256:     strings.Repeat("a", 64),
+		OperationKey:   "publish",
+		Owner:          owner,
+		ObserveOwner:   observe,
+		Fence:          fence,
+		VerifyInventory: func(context.Context, snapshot.Metadata) error {
+			once.Do(func() { close(entered); <-release })
+			return nil
+		},
+	}
 	go func() { done <- snapshot.PublishStaged(ctx, p) }()
 	select {
 	case <-entered:
@@ -142,7 +174,19 @@ func TestL02ReadOnlyInspectionDuringPublication(t *testing.T) {
 	defer releaseOnce2.Do(func() { close(release2) })
 	done2 := make(chan error, 1)
 	var once2 sync.Once
-	cur := snapshot.CurrentRequest{Store: store, LeaseDir: leases, JournalPath: filepath.Join(tmp, "current.json"), Cluster: cluster, ID: id, OperationKey: "current", PlanSHA256: strings.Repeat("a", 64), Owner: owner, ObserveOwner: observe, Fence: fence, VerifyInventory: func(context.Context, string) error { once2.Do(func() { close(entered2); <-release2 }); return nil }}
+	cur := snapshot.CurrentRequest{
+		Store:           store,
+		LeaseDir:        leases,
+		JournalPath:     filepath.Join(tmp, "current.json"),
+		Cluster:         cluster,
+		ID:              id,
+		OperationKey:    "current",
+		PlanSHA256:      strings.Repeat("a", 64),
+		Owner:           owner,
+		ObserveOwner:    observe,
+		Fence:           fence,
+		VerifyInventory: func(context.Context, string) error { once2.Do(func() { close(entered2); <-release2 }); return nil },
+	}
 	go func() { done2 <- snapshot.SwitchCurrent(ctx, cur) }()
 	select {
 	case <-entered2:

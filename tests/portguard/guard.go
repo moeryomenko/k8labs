@@ -22,14 +22,22 @@ import (
 
 const toolNames = `(?:python(?:[23](?:\.\d+)?)?|pypy[23]?|pip[23]?|pipx|pytest|ruff|tox|nox|mypy|poetry|pdm|uv|cargo|rustc|rustup)`
 
-var executable = regexp.MustCompile(`(?i)^` + toolNames + `$`)
-var command = regexp.MustCompile(`(?i)(?:^|[;&|]|\$\(|\x60|\b(?:exec|sudo|nohup|time|command|then|do|run|cmd|entrypoint)\s+|:\s*)(?:\s*[-\["' ]*)?(?:env\s+(?:-S\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)*|sudo\s+|exec\s+|command\s+|nohup\s+|time\s+)*(?:/[^\s"']*/)?` + toolNames + `(?:$|[\s"'\]);|&])`)
-var scriptCommand = regexp.MustCompile(`(?i)(?:^|[;&|]|\$\(|\x60|\b(?:exec|sudo|nohup|time|command|then|do|run|cmd|entrypoint)\s+|:\s*)(?:\s*[-\["' ]*)?(?:(?:env|sudo|exec|command|bash|sh)\s+)*(?:[./A-Za-z0-9_-]+)\.(?:py|pyw|pyz|rs)(?:$|[\s"'\]);|&])`)
-var shebang = regexp.MustCompile(`(?i)^\s*#![^\n]*(?:python|pypy|cargo|rustc)(?:[\s0-9./-]|$)`)
-var packageAssignment = regexp.MustCompile(`(?i)^\s*(?:python(?:_version)?|requires-python|uv|rustc|cargo)\s*=`)
-var segments = regexp.MustCompile(`(?:&&|\|\||;|\|)`)
-var packageInvocation = regexp.MustCompile(`(?i)\b(?:python[23]?|pypy[23]?|cargo|rustc|uv)\s+(?:-m|-c|run|test|build|sync)\b`)
-var versionMetadata = regexp.MustCompile(`(?i)^\s*python:\s*["']?python\s+\d+(?:\.\d+)*["']?\s*$`)
+var (
+	executable = regexp.MustCompile(`(?i)^` + toolNames + `$`)
+	command    = regexp.MustCompile(
+		`(?i)(?:^|[;&|]|\$\(|\x60|\b(?:exec|sudo|nohup|time|command|then|do|run|cmd|entrypoint)\s+|:\s*)(?:\s*[-\["' ]*)?(?:env\s+(?:-S\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)*|sudo\s+|exec\s+|command\s+|nohup\s+|time\s+)*(?:/[^\s"']*/)?` + toolNames + `(?:$|[\s"'\]);|&])`,
+	)
+	scriptCommand = regexp.MustCompile(
+		`(?i)(?:^|[;&|]|\$\(|\x60|\b(?:exec|sudo|nohup|time|command|then|do|run|cmd|entrypoint)\s+|:\s*)(?:\s*[-\["' ]*)?(?:(?:env|sudo|exec|command|bash|sh)\s+)*(?:[./A-Za-z0-9_-]+)\.(?:py|pyw|pyz|rs)(?:$|[\s"'\]);|&])`,
+	)
+	shebang           = regexp.MustCompile(`(?i)^\s*#![^\n]*(?:python|pypy|cargo|rustc)(?:[\s0-9./-]|$)`)
+	packageAssignment = regexp.MustCompile(`(?i)^\s*(?:python(?:_version)?|requires-python|uv|rustc|cargo)\s*=`)
+	segments          = regexp.MustCompile(`(?:&&|\|\||;|\|)`)
+	packageInvocation = regexp.MustCompile(
+		`(?i)\b(?:python[23]?|pypy[23]?|cargo|rustc|uv)\s+(?:-m|-c|run|test|build|sync)\b`,
+	)
+	versionMetadata = regexp.MustCompile(`(?i)^\s*python:\s*["']?python\s+\d+(?:\.\d+)*["']?\s*$`)
+)
 
 func excluded(path string) bool {
 	switch filepath.ToSlash(path) {
@@ -38,16 +46,39 @@ func excluded(path string) bool {
 	}
 	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
 		switch part {
-		case ".git", ".beads", ".dolt", ".agents", ".agent", ".plans", ".specs", ".venv", "venv", "node_modules", "build", "target", "dist", "coverage", "__pycache__":
+		case ".git",
+			".beads",
+			".dolt",
+			".agents",
+			".agent",
+			".plans",
+			".specs",
+			".venv",
+			"venv",
+			"node_modules",
+			"build",
+			"target",
+			"dist",
+			"coverage",
+			"__pycache__":
 			return true
 		}
 	}
 	return false
 }
+
 func retiredFile(path string) bool {
 	base := strings.ToLower(filepath.Base(path))
 	switch base {
-	case "cargo.toml", "cargo.lock", "pyproject.toml", "uv.lock", "pipfile", "pipfile.lock", "poetry.lock", "pdm.lock", "requirements.txt":
+	case "cargo.toml",
+		"cargo.lock",
+		"pyproject.toml",
+		"uv.lock",
+		"pipfile",
+		"pipfile.lock",
+		"poetry.lock",
+		"pdm.lock",
+		"requirements.txt":
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(base)) {
@@ -91,7 +122,8 @@ func textInvocations(path string, raw []byte) []string {
 			if !inFence {
 				inFence = true
 				kind := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(trim, "```")))
-				scanFence = kind == "" || kind == "sh" || kind == "shell" || kind == "bash" || kind == "console" || kind == "dockerfile"
+				scanFence = kind == "" || kind == "sh" || kind == "shell" || kind == "bash" || kind == "console" ||
+					kind == "dockerfile"
 				if kind == "python" || kind == "rust" {
 					violations = append(violations, fmt.Sprintf("line %d: retired language code fence", line))
 				}
@@ -102,7 +134,8 @@ func textInvocations(path string, raw []byte) []string {
 			continue
 		}
 		if md && !inFence {
-			if !strings.HasPrefix(trim, "$") && !strings.HasPrefix(trim, "python") && !strings.HasPrefix(trim, "cargo ") && !strings.HasPrefix(trim, "rustc ") {
+			if !strings.HasPrefix(trim, "$") && !strings.HasPrefix(trim, "python") && !strings.HasPrefix(trim, "cargo ") &&
+				!strings.HasPrefix(trim, "rustc ") {
 				continue
 			}
 		}
@@ -142,7 +175,9 @@ func textInvocations(path string, raw []byte) []string {
 	return violations
 }
 
-var packageInstall = regexp.MustCompile(`(?i)\b(?:dnf|yum|apt(?:-get)?|apk|zypper|rpm|pacman)\b[^;&|]*\b(?:install|add|-S)\b`)
+var packageInstall = regexp.MustCompile(
+	`(?i)\b(?:dnf|yum|apt(?:-get)?|apk|zypper|rpm|pacman)\b[^;&|]*\b(?:install|add|-S)\b`,
+)
 
 func isPackageInstall(s string) bool {
 	return packageInstall.MatchString(s) && !packageInvocation.MatchString(s)
@@ -189,6 +224,7 @@ func literal(expr ast.Expr, depth int) (string, bool) {
 	}
 	return "", false
 }
+
 func goInvocations(path string, raw []byte) ([]string, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, raw, 0)
@@ -198,7 +234,8 @@ func goInvocations(path string, raw []byte) ([]string, error) {
 	var violations []string
 	ast.Inspect(f, func(n ast.Node) bool {
 		if v, ok := n.(*ast.BasicLit); ok && v.Kind == token.STRING {
-			if s, err := strconv.Unquote(v.Value); err == nil && strings.Contains(s, "\n") && len(textInvocations("embedded.sh", []byte(s))) > 0 {
+			if s, err := strconv.Unquote(v.Value); err == nil && strings.Contains(s, "\n") &&
+				len(textInvocations("embedded.sh", []byte(s))) > 0 {
 				violations = append(violations, fmt.Sprintf("line %d: retired embedded script", fset.Position(v.Pos()).Line))
 			}
 		}
@@ -237,6 +274,7 @@ func goInvocations(path string, raw []byte) ([]string, error) {
 	})
 	return violations, nil
 }
+
 func candidate(path string, mode fs.FileMode, raw []byte) bool {
 	base := strings.ToLower(filepath.Base(path))
 	ext := strings.ToLower(filepath.Ext(path))
@@ -244,8 +282,13 @@ func candidate(path string, mode fs.FileMode, raw []byte) bool {
 	case ".go", ".sh", ".bash", ".zsh", ".yml", ".yaml", ".toml", ".md", ".mk", ".make", ".dockerfile", ".hcl":
 		return true
 	}
-	return mode&0o111 != 0 || bytes.HasPrefix(raw, []byte("#!")) || base == "makefile" || base == "dockerfile" || base == "containerfile" || base == "taskfile" || base == "justfile" || base == "procfile"
+	return mode&0o111 != 0 || bytes.HasPrefix(raw, []byte("#!")) || base == "makefile" || base == "dockerfile" ||
+		base == "containerfile" ||
+		base == "taskfile" ||
+		base == "justfile" ||
+		base == "procfile"
 }
+
 func checkFile(path string, mode fs.FileMode, raw []byte) ([]string, error) {
 	if retiredFile(path) {
 		return []string{"retired source or packaging file"}, nil
@@ -307,6 +350,7 @@ func readTrackedPaths(cmd *exec.Cmd) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
+
 func scan(root string) ([]string, error) {
 	names, err := paths(root)
 	if err != nil {

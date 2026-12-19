@@ -27,7 +27,21 @@ func TestStageServiceWithoutInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 	stage := filepath.Join(d, "stage")
-	args := []string{script, "--stage", stage, "--binary", binary, "--binary-sha256", hash, "--bpftrace", binary, "--bpftrace-sha256", hash, "--duration", "7"}
+	args := []string{
+		script,
+		"--stage",
+		stage,
+		"--binary",
+		binary,
+		"--binary-sha256",
+		hash,
+		"--bpftrace",
+		binary,
+		"--bpftrace-sha256",
+		hash,
+		"--duration",
+		"7",
+	}
 	if out, err := exec.Command("bash", args...).CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v", out, err)
 	}

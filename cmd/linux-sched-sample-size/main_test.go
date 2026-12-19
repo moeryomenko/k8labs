@@ -16,7 +16,12 @@ func TestHistoricalPilot(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := r["scenarios"].([]scenario)[0]
-	if s.Raw != 3 || s.Floored != 5 || *s.Count != 6 || *s.Upper != 6 || len(s.Contrasts) != 2 || s.Contrasts[0].SD != .000291 || s.Contrasts[0].Upper != .001465 || s.Contrasts[1].SD != .002856 || s.Contrasts[1].Upper != .014367 || s.Contrasts[1].RequiredUpper != 5 {
+	if s.Raw != 3 || s.Floored != 5 || *s.Count != 6 || *s.Upper != 6 || len(s.Contrasts) != 2 ||
+		s.Contrasts[0].SD != .000291 ||
+		s.Contrasts[0].Upper != .001465 ||
+		s.Contrasts[1].SD != .002856 ||
+		s.Contrasts[1].Upper != .014367 ||
+		s.Contrasts[1].RequiredUpper != 5 {
 		t.Fatalf("%+v", s)
 	}
 	d, err := build([]byte(strings.ReplaceAll(pilot, "http", "mixed-http-ffmpeg")))
@@ -24,6 +29,7 @@ func TestHistoricalPilot(t *testing.T) {
 		t.Fatal(d, err)
 	}
 }
+
 func TestRejectInvalidPilot(t *testing.T) {
 	for _, bad := range []string{pilot + "b1,eevdf,http,throughput_rps,100,higher-is-better\n", strings.Replace(pilot, "b1,eevdf,http,throughput_rps,100,higher-is-better\n", "", 1), strings.Replace(pilot, ",100,", ",NaN,", 1)} {
 		if _, err := build([]byte(bad)); err == nil {
@@ -31,6 +37,7 @@ func TestRejectInvalidPilot(t *testing.T) {
 		}
 	}
 }
+
 func TestCLI(t *testing.T) {
 	d := t.TempDir()
 	in, out := filepath.Join(d, "pilot"), filepath.Join(d, "out")

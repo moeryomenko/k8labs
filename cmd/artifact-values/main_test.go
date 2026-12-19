@@ -13,11 +13,13 @@ func TestPinnedStockAndSysextResolution(t *testing.T) {
 	lock := filepath.Join(root, "versions.lock.yaml")
 	manifest := filepath.Join(root, "extensions", "manifest.yaml")
 	var out bytes.Buffer
-	if err := run([]string{stockLabel, lock, fixtureKernelRelease}, &out); err != nil || strings.Count(out.String(), "\n") != 4 {
+	if err := run([]string{stockLabel, lock, fixtureKernelRelease}, &out); err != nil ||
+		strings.Count(out.String(), "\n") != 4 {
 		t.Fatalf("stock %q %v", out.String(), err)
 	}
 	out.Reset()
-	if err := run([]string{"sysext", manifest, lock}, &out); err != nil || len(strings.Split(strings.TrimSpace(out.String()), "|")) != 22 {
+	if err := run([]string{"sysext", manifest, lock}, &out); err != nil ||
+		len(strings.Split(strings.TrimSpace(out.String()), "|")) != 22 {
 		t.Fatalf("extensions %q %v", out.String(), err)
 	}
 	if err := run([]string{stockLabel, lock, "wrong"}, &out); err == nil {

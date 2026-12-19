@@ -60,7 +60,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	u, err := url.Parse(restConfig.Host)
-	if err != nil || u.Scheme != "https" || u.Host == "" || restConfig.Insecure || restConfig.ExecProvider != nil || restConfig.AuthProvider != nil {
+	if err != nil || u.Scheme != "https" || u.Host == "" || restConfig.Insecure || restConfig.ExecProvider != nil ||
+		restConfig.AuthProvider != nil {
 		return errors.New("explicit HTTPS credentials without exec auth are required")
 	}
 	restConfig.Timeout = 10 * time.Second

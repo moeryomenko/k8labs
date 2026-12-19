@@ -133,7 +133,16 @@ func CheckSelectedManifestTopology(paths []string, expected string) error {
 		}
 		label, _ := lookup(cluster, "metadata", "labels", "cluster.x-k8s.io/cluster-name").(string)
 		if label != name {
-			issues = append(issues, fmt.Sprintf("%s: Cluster %s: metadata.labels holds cluster.x-k8s.io/cluster-name %q, which does not match the Cluster name %q; ClusterResourceSet selectors would target a different cluster", item.path, name, label, name))
+			issues = append(
+				issues,
+				fmt.Sprintf(
+					"%s: Cluster %s: metadata.labels holds cluster.x-k8s.io/cluster-name %q, which does not match the Cluster name %q; ClusterResourceSet selectors would target a different cluster",
+					item.path,
+					name,
+					label,
+					name,
+				),
+			)
 		}
 		available := map[string]bool{}
 		deployments, _ := lookup(class, specKey, "workers", "machineDeployments").([]any)
@@ -156,10 +165,30 @@ func CheckSelectedManifestTopology(paths []string, expected string) error {
 			n, _ := m[nameKey].(string)
 			c, _ := m["class"].(string)
 			if seen[n] {
-				issues = append(issues, fmt.Sprintf("%s: Cluster %s: spec.topology.workers.machineDeployments[%d].name %q is declared twice", item.path, name, index, n))
+				issues = append(
+					issues,
+					fmt.Sprintf(
+						"%s: Cluster %s: spec.topology.workers.machineDeployments[%d].name %q is declared twice",
+						item.path,
+						name,
+						index,
+						n,
+					),
+				)
 			}
 			if !available[c] {
-				issues = append(issues, fmt.Sprintf("%s: Cluster %s: spec.topology.workers.machineDeployments[%d].class %q is not declared by ClusterClass %s (classes: %s)", item.path, name, index, c, className, strings.Join(availableNames, ", ")))
+				issues = append(
+					issues,
+					fmt.Sprintf(
+						"%s: Cluster %s: spec.topology.workers.machineDeployments[%d].class %q is not declared by ClusterClass %s (classes: %s)",
+						item.path,
+						name,
+						index,
+						c,
+						className,
+						strings.Join(availableNames, ", "),
+					),
+				)
 			}
 			seen[n] = true
 		}
@@ -218,7 +247,12 @@ func validateControlPlaneReplicas(cl *config.Cluster, cluster map[string]any) er
 	return validateWorkerDeployments(deployments, expected)
 }
 
-func findTopologyCluster(name string, cl config.Cluster, classes map[string]bool, clusters []map[string]any) (map[string]any, error) {
+func findTopologyCluster(
+	name string,
+	cl config.Cluster,
+	classes map[string]bool,
+	clusters []map[string]any,
+) (map[string]any, error) {
 	var cluster map[string]any
 	for _, o := range clusters {
 		n, _ := lookup(o, "metadata", nameKey).(string)
@@ -264,7 +298,10 @@ func loadTopologyObjects(paths []string) (classSet map[string]bool, clusterObjec
 			}
 		case kindCluster:
 			clusters = append(clusters, o)
-		case kindHypervisorClusterTemplate, kindHypervisorControlPlaneTemplate, "HypervisorMachineTemplate", "HypervisorConfigTemplate":
+		case kindHypervisorClusterTemplate,
+			kindHypervisorControlPlaneTemplate,
+			"HypervisorMachineTemplate",
+			"HypervisorConfigTemplate":
 			if lookup(o, specKey, "template", specKey) == nil {
 				return nil, nil, fmt.Errorf("%s %s missing spec.template.spec", kind, n)
 			}
@@ -354,10 +391,31 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		ver, _ := m["version"].(string)
 		source := sources["HypervisorClusterTemplate/"+cl.Namespace+"/"+infraName]
 		if filepath.Base(image) != filepath.Base(baseImage) {
-			issues = append(issues, fmt.Sprintf("%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].path is %q, whose base name %q does not match global.base_image %q", source, infraName, index, image, filepath.Base(image), baseImage))
+			issues = append(
+				issues,
+				fmt.Sprintf(
+					"%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].path is %q, whose base name %q does not match global.base_image %q",
+					source,
+					infraName,
+					index,
+					image,
+					filepath.Base(image),
+					baseImage,
+				),
+			)
 		}
 		if ver != version.Kubernetes.Version {
-			issues = append(issues, fmt.Sprintf("%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].version is %q but versions.lock.yaml pins kubernetes.version %s", source, infraName, index, ver, version.Kubernetes.Version))
+			issues = append(
+				issues,
+				fmt.Sprintf(
+					"%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].version is %q but versions.lock.yaml pins kubernetes.version %s",
+					source,
+					infraName,
+					index,
+					ver,
+					version.Kubernetes.Version,
+				),
+			)
 		}
 	}
 	checkMachine := func(template, configuredAt string, want config.Machine) error {
@@ -375,7 +433,19 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 				if ok {
 					rendered = fmt.Sprint(got)
 				}
-				issues = append(issues, fmt.Sprintf("%s: HypervisorMachineTemplate %s: spec.template.spec.%s is %s but %s configures %s %d", sources["HypervisorMachineTemplate/"+cl.Namespace+"/"+template], template, field.key, rendered, configuredAt, field.key, field.value))
+				issues = append(
+					issues,
+					fmt.Sprintf(
+						"%s: HypervisorMachineTemplate %s: spec.template.spec.%s is %s but %s configures %s %d",
+						sources["HypervisorMachineTemplate/"+cl.Namespace+"/"+template],
+						template,
+						field.key,
+						rendered,
+						configuredAt,
+						field.key,
+						field.value,
+					),
+				)
 			}
 		}
 		return nil
@@ -394,7 +464,14 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 	return nil
 }
 
-func indexMachineTemplates(name string, cl *config.Cluster, objs []sourcedObject, cluster map[string]any, byKind map[string]map[string]map[string]any, sources map[string]string) map[string]any {
+func indexMachineTemplates(
+	name string,
+	cl *config.Cluster,
+	objs []sourcedObject,
+	cluster map[string]any,
+	byKind map[string]map[string]map[string]any,
+	sources map[string]string,
+) map[string]any {
 	for _, item := range objs {
 		o := item.object
 		kind, _ := o[fieldKind].(string)
@@ -412,7 +489,13 @@ func indexMachineTemplates(name string, cl *config.Cluster, objs []sourcedObject
 	return cluster
 }
 
-func validateWorkerTemplates(cl *config.Cluster, configKey string, ok bool, checkMachine func(template string, configuredAt string, want config.Machine) error, deployments []any) error {
+func validateWorkerTemplates(
+	cl *config.Cluster,
+	configKey string,
+	ok bool,
+	checkMachine func(template string, configuredAt string, want config.Machine) error,
+	deployments []any,
+) error {
 	if !ok {
 		return fmt.Errorf("worker classes missing")
 	}
@@ -480,7 +563,10 @@ func CheckSchemas(paths []string) error {
 			}
 			for _, w := range workers {
 				m, ok := w.(map[string]any)
-				if !ok || !nonempty(m["class"]) || !nonempty(lookup(m, "bootstrap", fieldTemplateRef, fieldKind)) || !nonempty(lookup(m, "bootstrap", fieldTemplateRef, nameKey)) || !nonempty(lookup(m, infrastructureRole, fieldTemplateRef, fieldKind)) || !nonempty(lookup(m, infrastructureRole, fieldTemplateRef, nameKey)) {
+				if !ok || !nonempty(m["class"]) || !nonempty(lookup(m, "bootstrap", fieldTemplateRef, fieldKind)) ||
+					!nonempty(lookup(m, "bootstrap", fieldTemplateRef, nameKey)) ||
+					!nonempty(lookup(m, infrastructureRole, fieldTemplateRef, fieldKind)) ||
+					!nonempty(lookup(m, infrastructureRole, fieldTemplateRef, nameKey)) {
 					return fail("worker class references")
 				}
 				for _, field := range []string{"bootstrap", infrastructureRole} {
@@ -490,11 +576,14 @@ func CheckSchemas(paths []string) error {
 				}
 			}
 		case kindCluster:
-			if !nonempty(lookup(o, specKey, "topology", "classRef", nameKey)) || !nonempty(lookup(o, specKey, "topology", "version")) {
+			if !nonempty(lookup(o, specKey, "topology", "classRef", nameKey)) ||
+				!nonempty(lookup(o, specKey, "topology", "version")) {
 				return fail("cluster topology or selector label")
 			}
 			if _, ok := integer(lookup(o, specKey, "topology", fieldControlPlane, "replicas")); !ok {
-				return ManifestError{fmt.Sprintf("%s: Cluster %s: spec.topology.controlPlane.replicas must be an integer", item.path, n)}
+				return ManifestError{
+					fmt.Sprintf("%s: Cluster %s: spec.topology.controlPlane.replicas must be an integer", item.path, n),
+				}
 			}
 			workers, ok := lookup(o, specKey, "topology", "workers", "machineDeployments").([]any)
 			if !ok {
@@ -551,7 +640,14 @@ func CheckSchemas(paths []string) error {
 				n, ok := integer(lookup(o, specKey, "template", specKey, k))
 				if !ok || n == 0 {
 					name, _ := lookup(o, "metadata", nameKey).(string)
-					return ManifestError{fmt.Sprintf("%s: HypervisorMachineTemplate %s: spec.template.spec.%s must be a positive integer", item.path, name, k)}
+					return ManifestError{
+						fmt.Sprintf(
+							"%s: HypervisorMachineTemplate %s: spec.template.spec.%s must be a positive integer",
+							item.path,
+							name,
+							k,
+						),
+					}
 				}
 			}
 		case "HypervisorConfigTemplate":
@@ -699,7 +795,16 @@ func CheckImageFiles(paths []string, imageRoot string) error {
 				}
 				if !exists {
 					object, _ := lookup(o, "metadata", nameKey).(string)
-					issues = append(issues, fmt.Sprintf("%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].path %q does not exist on this host; run `k8labs image build` or point global.base_image at an existing image", path, object, index, name))
+					issues = append(
+						issues,
+						fmt.Sprintf(
+							"%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].path %q does not exist on this host; run `k8labs image build` or point global.base_image at an existing image",
+							path,
+							object,
+							index,
+							name,
+						),
+					)
 				}
 			}
 		}

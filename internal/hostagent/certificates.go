@@ -44,7 +44,11 @@ func makeLeaf(template, ca *x509.Certificate, caKey *rsa.PrivateKey) (certPEM, k
 	if err != nil {
 		return nil, nil, err
 	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), nil
+	return pem.EncodeToMemory(
+			&pem.Block{Type: "CERTIFICATE", Bytes: der},
+		), pem.EncodeToMemory(
+			&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)},
+		), nil
 }
 
 func certificateIP(address string, now time.Time) (netip.Addr, error) {
@@ -71,12 +75,25 @@ func NewCertificates(address string, now time.Time) (Certificates, error) {
 	if err != nil {
 		return Certificates{}, err
 	}
-	ca := &x509.Certificate{SerialNumber: caSerial, Subject: pkix.Name{CommonName: "k8labs-host-agent-ca"}, NotBefore: now.Add(-time.Minute), NotAfter: now.AddDate(1, 0, 0), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature}
+	ca := &x509.Certificate{
+		SerialNumber:          caSerial,
+		Subject:               pkix.Name{CommonName: "k8labs-host-agent-ca"},
+		NotBefore:             now.Add(-time.Minute),
+		NotAfter:              now.AddDate(1, 0, 0),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
+	}
 	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
 	if err != nil {
 		return Certificates{}, err
 	}
-	server := &x509.Certificate{Subject: pkix.Name{CommonName: agent.HostAgentServerName}, DNSNames: []string{agent.HostAgentServerName}, IPAddresses: []net.IP{net.IP(ip.AsSlice())}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	server := &x509.Certificate{
+		Subject:     pkix.Name{CommonName: agent.HostAgentServerName},
+		DNSNames:    []string{agent.HostAgentServerName},
+		IPAddresses: []net.IP{net.IP(ip.AsSlice())},
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
 	serverCert, serverKey, err := makeLeaf(server, ca, caKey)
 	if err != nil {
 		return Certificates{}, err
@@ -85,12 +102,23 @@ func NewCertificates(address string, now time.Time) (Certificates, error) {
 	if err != nil {
 		return Certificates{}, err
 	}
-	manager := &x509.Certificate{Subject: pkix.Name{CommonName: "k8labs-provider-manager"}, URIs: []*url.URL{identity}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	manager := &x509.Certificate{
+		Subject:     pkix.Name{CommonName: "k8labs-provider-manager"},
+		URIs:        []*url.URL{identity},
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
 	managerCert, managerKey, err := makeLeaf(manager, ca, caKey)
 	if err != nil {
 		return Certificates{}, err
 	}
-	return Certificates{CACert: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), CAKey: pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(caKey)}), ServerCert: serverCert, ServerKey: serverKey, ManagerCert: managerCert, ManagerKey: managerKey}, nil
+	return Certificates{
+		CACert:      pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}),
+		CAKey:       pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(caKey)}),
+		ServerCert:  serverCert,
+		ServerKey:   serverKey,
+		ManagerCert: managerCert,
+		ManagerKey:  managerKey,
+	}, nil
 }
 
 // VerifyCertificates checks all identities and key pairs without changing
@@ -161,7 +189,12 @@ func RotateServer(bundle Certificates, address string, now time.Time) (Certifica
 	return rotateServerCertificate(bundle, now, ip, caPair)
 }
 
-func rotateServerCertificate(bundle Certificates, now time.Time, ip netip.Addr, caPair tls.Certificate) (Certificates, error) {
+func rotateServerCertificate(
+	bundle Certificates,
+	now time.Time,
+	ip netip.Addr,
+	caPair tls.Certificate,
+) (Certificates, error) {
 	ca, err := x509.ParseCertificate(caPair.Certificate[0])
 	if err != nil || !ca.IsCA {
 		return Certificates{}, errors.New("invalid CA certificate")
@@ -186,7 +219,12 @@ func rotateServerCertificate(bundle Certificates, now time.Time, ip netip.Addr, 
 	if _, err := server.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: now, DNSName: agent.HostAgentServerName}); err != nil {
 		return Certificates{}, errors.New("server trust mismatch")
 	}
-	template := &x509.Certificate{Subject: pkix.Name{CommonName: agent.HostAgentServerName}, DNSNames: []string{agent.HostAgentServerName}, IPAddresses: []net.IP{net.IP(ip.AsSlice())}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	template := &x509.Certificate{
+		Subject:     pkix.Name{CommonName: agent.HostAgentServerName},
+		DNSNames:    []string{agent.HostAgentServerName},
+		IPAddresses: []net.IP{net.IP(ip.AsSlice())},
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
 	result := bundle
 	result.ServerCert, result.ServerKey, err = makeLeaf(template, ca, key)
 	if err != nil {

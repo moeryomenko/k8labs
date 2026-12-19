@@ -8,13 +8,16 @@ import (
 	"sort"
 )
 
-type Observation struct{ X, Value float64 }
-type Fit struct {
-	Direction                string
-	XMin, XMax               float64
-	Xs, Values, Lower, Upper []float64
-	SampleCount              int
-}
+type (
+	Observation struct{ X, Value float64 }
+	Fit         struct {
+		Direction                string
+		XMin, XMax               float64
+		Xs, Values, Lower, Upper []float64
+		SampleCount              int
+	}
+)
+
 type Row struct {
 	X, Value        *float64
 	Valid           bool
@@ -158,7 +161,15 @@ func buildMonotonicFit(direction string, confidence float64, raw, xs []float64) 
 			return Fit{}, errors.New("numeric overflow")
 		}
 	}
-	return Fit{Direction: direction, XMin: xs[0], XMax: xs[len(xs)-1], Xs: xs, Values: values, Lower: lower, Upper: upper}, nil
+	return Fit{
+		Direction: direction,
+		XMin:      xs[0],
+		XMax:      xs[len(xs)-1],
+		Xs:        xs,
+		Values:    values,
+		Lower:     lower,
+		Upper:     upper,
+	}, nil
 }
 
 func validateFitInput(observations []Observation, direction string, confidence float64) error {
@@ -230,7 +241,9 @@ func fitGroupedResponse(confidence float64, grouped map[float64][]float64, fit F
 
 func groupResponseObservations(rows []Row, grouped map[float64][]float64) {
 	for _, row := range rows {
-		if !row.Valid || (row.DependencyBound != "" && row.DependencyBound != "no") || row.X == nil || row.Value == nil || !finite(*row.X) || !finite(*row.Value) {
+		if !row.Valid || (row.DependencyBound != "" && row.DependencyBound != "no") || row.X == nil || row.Value == nil ||
+			!finite(*row.X) ||
+			!finite(*row.Value) {
 			continue
 		}
 		grouped[*row.X] = append(grouped[*row.X], *row.Value)

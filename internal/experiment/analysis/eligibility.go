@@ -52,6 +52,7 @@ func validSHA(s string) bool {
 	b, e := hex.DecodeString(s)
 	return e == nil && hex.EncodeToString(b) == s
 }
+
 func decodeStrict(raw []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -174,7 +175,9 @@ func ValidateConfirmatoryEvidence(input ConfirmatoryEvidence) error {
 	if err := decodeStrict(input.Design, &design); err != nil {
 		return err
 	}
-	if design.Format != "k8labs.confirmatory-design/v1" || design.Phase != modeConfirmatory || design.BlockID != input.BlockID || len(design.Cells) == 0 {
+	if design.Format != "k8labs.confirmatory-design/v1" || design.Phase != modeConfirmatory ||
+		design.BlockID != input.BlockID ||
+		len(design.Cells) == 0 {
 		return errors.New("invalid confirmatory design")
 	}
 	return validateConfirmatoryDesignSources(input, &design)
@@ -240,5 +243,10 @@ func validateConfirmatoryRecord(input ConfirmatoryEvidence, allowed map[string]b
 }
 
 func invalidConfirmatoryIdentity(input ConfirmatoryEvidence) bool {
-	return input.Format != "k8labs.confirmatory-evidence/v1" || input.RunID == "" || input.BlockID == "" || input.AttemptID == "" || !validSHA(input.DesignSHA256) || !validSHA(input.BindingSHA256) || !json.Valid(input.Design) || sha(input.Design) != input.DesignSHA256
+	return input.Format != "k8labs.confirmatory-evidence/v1" || input.RunID == "" || input.BlockID == "" ||
+		input.AttemptID == "" ||
+		!validSHA(input.DesignSHA256) ||
+		!validSHA(input.BindingSHA256) ||
+		!json.Valid(input.Design) ||
+		sha(input.Design) != input.DesignSHA256
 }

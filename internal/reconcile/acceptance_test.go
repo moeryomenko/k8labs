@@ -26,13 +26,18 @@ func TestR01WaitPreventsDownstreamWrite(t *testing.T) {
 		t.Fatalf("err=%v writes=%d waits=%d", err, writes, waits)
 	}
 }
+
 func TestR02DuplicateAndUnknown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	writes := 0
 	fn := func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, nil }
 	for _, actions := range [][]Action{{{ID: "a", Run: fn}, {ID: "a", Run: fn}}, {{ID: "a", Run: fn}}} {
-		d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "unknown"}, nil }, Actions: actions}
+		d := Driver{
+			Lock:    lease,
+			Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "unknown"}, nil },
+			Actions: actions,
+		}
 		if err := d.Run(ctx, Up, "plan"); err == nil {
 			t.Fatal("invalid graph accepted")
 		}
@@ -41,15 +46,23 @@ func TestR02DuplicateAndUnknown(t *testing.T) {
 		t.Fatal("unexpected write")
 	}
 }
+
 func TestR03Stall(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	calls := 0
-	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "a"}, nil }, Actions: []Action{{ID: "a", Run: func(context.Context, *LabOperation) (Result, error) { calls++; return Result{}, nil }}}}
+	d := Driver{
+		Lock:    lease,
+		Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "a"}, nil },
+		Actions: []Action{
+			{ID: "a", Run: func(context.Context, *LabOperation) (Result, error) { calls++; return Result{}, nil }},
+		},
+	}
 	if err := d.Run(ctx, Up, "plan"); err == nil || calls != 1 {
 		t.Fatalf("err=%v calls=%d", err, calls)
 	}
 }
+
 func TestR05HostBootstrapWithoutKubeconfig(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -64,6 +77,7 @@ func TestR05HostBootstrapWithoutKubeconfig(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestR07ExplicitDown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -72,7 +86,11 @@ func TestR07ExplicitDown(t *testing.T) {
 		if g != Down {
 			return Observation{}, errors.New("wrong goal")
 		}
-		return Observation{Done: stopped, Selected: "stop", Facts: map[string]string{"authorized": trueText, "snapshot": "verified"}}, nil
+		return Observation{
+			Done:     stopped,
+			Selected: "stop",
+			Facts:    map[string]string{"authorized": trueText, "snapshot": "verified"},
+		}, nil
 	}, Actions: []Action{{ID: "stop", Run: func(_ context.Context, op *LabOperation) (Result, error) {
 		if op.DeletionTimestamp != nil || op.Facts["authorized"] != trueText || op.Facts["snapshot"] != "verified" {
 			return Result{}, errors.New("unsafe down")
@@ -94,10 +112,14 @@ func TestR09CancelWaitAndFailedRecoveryStaysDirty(t *testing.T) {
 	if err := s.Begin(ownership.Record{Key: "op", Action: commandApply, Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
-	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: commandWait}, nil }, Actions: []Action{{ID: commandWait, Run: func(context.Context, *LabOperation) (Result, error) {
-		cancel()
-		return Result{RequeueAfter: time.Second}, nil
-	}}}}
+	d := Driver{
+		Lock:    lease,
+		Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: commandWait}, nil },
+		Actions: []Action{{ID: commandWait, Run: func(context.Context, *LabOperation) (Result, error) {
+			cancel()
+			return Result{RequeueAfter: time.Second}, nil
+		}}},
+	}
 	if err := d.Run(ctx, Up, "plan"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v", err)
 	}
@@ -115,9 +137,14 @@ func TestR09CancelWaitAndFailedRecoveryStaysDirty(t *testing.T) {
 type failingRecovery struct{}
 
 func (failingRecovery) Fence(context.Context) error { return nil }
-func (failingRecovery) Inspect(_ context.Context, r ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (failingRecovery) Inspect(
+	_ context.Context,
+	r ownership.Record,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, false, json.RawMessage(`{}`), nil
 }
+
 func (failingRecovery) Restore(context.Context, ownership.Record, string) error {
 	return errors.New("restore failed")
 }
@@ -126,7 +153,13 @@ func TestR06InterruptedMeasurementRestoresWithoutRedispatch(t *testing.T) {
 	dir := t.TempDir()
 	s := ownership.Store{Path: filepath.Join(dir, "journal")}
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	r := ownership.Record{Key: fixtureLabel, Action: "treatment", Owner: id, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{}`)}
+	r := ownership.Record{
+		Key:           fixtureLabel,
+		Action:        "treatment",
+		Owner:         id,
+		Before:        json.RawMessage(`{"profile":"baseline"}`),
+		Preconditions: json.RawMessage(`{}`),
+	}
 	if err := s.Begin(r); err != nil {
 		t.Fatal(err)
 	}
@@ -159,9 +192,14 @@ func TestR06InterruptedMeasurementRestoresWithoutRedispatch(t *testing.T) {
 type fixtureRecovery struct{ restored bool }
 
 func (*fixtureRecovery) Fence(context.Context) error { return nil }
-func (f *fixtureRecovery) Inspect(_ context.Context, r ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (f *fixtureRecovery) Inspect(
+	_ context.Context,
+	r ownership.Record,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, f.restored, json.RawMessage(`{"profile":"baseline"}`), nil
 }
+
 func (f *fixtureRecovery) Restore(context.Context, ownership.Record, string) error {
 	f.restored = true
 	return nil
@@ -174,7 +212,10 @@ func TestR07RejectsUnauthorizedOrWrongSnapshot(t *testing.T) {
 			defer cancel()
 			writes := 0
 			d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
-				return Observation{Selected: "down", Facts: map[string]string{"authorized": tc.authorization, "scope": tc.scope}}, nil
+				return Observation{
+					Selected: "down",
+					Facts:    map[string]string{"authorized": tc.authorization, "scope": tc.scope},
+				}, nil
 			}, Actions: []Action{{ID: "down", Run: func(_ context.Context, op *LabOperation) (Result, error) {
 				if op.Facts["authorized"] != trueText || op.Facts["scope"] != "full" {
 					return Result{}, errors.New("down blocked")

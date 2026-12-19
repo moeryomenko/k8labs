@@ -96,7 +96,11 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		return e
 	}
 	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
-	pins := snapshot.ScanPins(snapDir, []string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")}, ids)
+	pins := snapshot.ScanPins(
+		snapDir,
+		[]string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")},
+		ids,
+	)
 	entries := make([]snapshotEntry, 0, len(ids))
 	summaries := make([]snapshotSummary, 0, len(ids))
 	nowSeconds := time.Now().Unix()
@@ -263,6 +267,7 @@ func formatAge(s uint64) string {
 	}
 	return fmt.Sprintf("%ds", s)
 }
+
 func formatBytes(n uint64) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)

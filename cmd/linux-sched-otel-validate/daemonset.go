@@ -41,8 +41,12 @@ func validateDaemonset(text string) error {
 	return nil
 }
 
-func validateProfilerContainer(name, image string, sec *corev1.SecurityContext, mounts []corev1.VolumeMount, main bool) error {
-
+func validateProfilerContainer(
+	name, image string,
+	sec *corev1.SecurityContext,
+	mounts []corev1.VolumeMount,
+	main bool,
+) error {
 	if !digestImage.MatchString(image) {
 		return fmt.Errorf("un-pinned image %s", name)
 	}
@@ -72,7 +76,6 @@ func validateProfilerContainer(name, image string, sec *corev1.SecurityContext, 
 		}
 	}
 	return nil
-
 }
 
 func decodeProfilingDaemonset(text string) (corev1.PodSpec, error) {
@@ -93,7 +96,8 @@ func decodeProfilingDaemonset(text string) (corev1.PodSpec, error) {
 	if err := json.Unmarshal(b, &ds); err != nil {
 		return corev1.PodSpec{}, err
 	}
-	if ds.Kind != "DaemonSet" || ds.APIVersion != "apps/v1" || !ds.Spec.Template.Spec.HostPID || ds.Spec.Template.Spec.NodeSelector["kubernetes.io/hostname"] != "__TARGET_NODE__" {
+	if ds.Kind != "DaemonSet" || ds.APIVersion != "apps/v1" || !ds.Spec.Template.Spec.HostPID ||
+		ds.Spec.Template.Spec.NodeSelector["kubernetes.io/hostname"] != "__TARGET_NODE__" {
 		return corev1.PodSpec{}, fmt.Errorf("invalid profiling DaemonSet identity or placement")
 	}
 	p := ds.Spec.Template.Spec

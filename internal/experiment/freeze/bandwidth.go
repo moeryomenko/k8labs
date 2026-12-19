@@ -44,5 +44,10 @@ func ValidateBandwidth(evidence []BandwidthEvidence, millicores int64) error {
 }
 
 func invalidBandwidthProbe(seen map[string]bool, e BandwidthEvidence) bool {
-	return seen[e.Scheduler] || e.ProbeSupported == nil || !*e.ProbeSupported || e.FlagEnabled == nil || !*e.FlagEnabled || e.QuotaUS == nil || e.PeriodUS == nil || *e.QuotaUS <= 0 || *e.PeriodUS <= 0 || e.Source == ""
+	return seen[e.Scheduler] || e.ProbeSupported == nil || !*e.ProbeSupported || e.FlagEnabled == nil || !*e.FlagEnabled ||
+		e.QuotaUS == nil ||
+		e.PeriodUS == nil ||
+		*e.QuotaUS <= 0 ||
+		*e.PeriodUS <= 0 ||
+		e.Source == ""
 }

@@ -53,6 +53,7 @@ func compareValue(path string, a, b any) error {
 	}
 	return nil
 }
+
 func compareJSON(t *testing.T, got, want []byte) {
 	t.Helper()
 	var a, b any
@@ -66,6 +67,7 @@ func compareJSON(t *testing.T, got, want []byte) {
 		t.Fatal(err)
 	}
 }
+
 func TestGeneratedArtifactsMatchLegacy(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "testdata", "migration", "reference", modeSynthetic)
 	for _, tc := range []struct {

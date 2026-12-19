@@ -30,6 +30,7 @@ func TestDashboardPairedDataAndMissing(t *testing.T) {
 		t.Fatal("unsafe CSS")
 	}
 }
+
 func TestDashboardRejectsPartialSnapshotsWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"experiment_id":"run","workload_type":"cpu","test_config":{"name":"heavy","limit":"500m"},"baseline_cgroup":{"nr_periods":1}}`

@@ -30,23 +30,26 @@ const (
 
 func TestCAPIHasNoLegacyGroupVersions(t *testing.T) {
 	count := 0
-	err := filepath.WalkDir(filepath.Join(repositoryRoot(t), "capi"), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+	err := filepath.WalkDir(
+		filepath.Join(repositoryRoot(t), "capi"),
+		func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+				return nil
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			count++
+			if bytes.Contains(raw, []byte("cluster.x-k8s.io/v1beta1")) {
+				t.Errorf("legacy CAPI group version in %s", path)
+			}
 			return nil
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		count++
-		if bytes.Contains(raw, []byte("cluster.x-k8s.io/v1beta1")) {
-			t.Errorf("legacy CAPI group version in %s", path)
-		}
-		return nil
-	})
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,69 +60,73 @@ func TestCAPIHasNoLegacyGroupVersions(t *testing.T) {
 
 func TestCAPIManifestsAreConcreteAndStructurallyValid(t *testing.T) {
 	marker := regexp.MustCompile(`\$\{[A-Z_][A-Z0-9_]*\}`)
-	err := filepath.WalkDir(filepath.Join(repositoryRoot(t), "capi"), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
-			return nil
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if marker.Match(raw) {
-			t.Errorf("unsubstituted template marker in %s", path)
-		}
-		decoder := yaml.NewDecoder(bytes.NewReader(raw))
-		documents := 0
-		for {
-			var doc map[string]any
-			err := decoder.Decode(&doc)
-			if errors.Is(err, io.EOF) {
-				break
-			}
+	err := filepath.WalkDir(
+		filepath.Join(repositoryRoot(t), "capi"),
+		func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
-				return fmt.Errorf("%s: %w", path, err)
+				return err
 			}
-			if doc == nil {
-				continue
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+				return nil
 			}
-			documents++
-			api, apiOK := doc["apiVersion"].(string)
-			kind, kindOK := doc["kind"].(string)
-			metadata, metaOK := doc["metadata"].(map[string]any)
-			name, nameOK := metadata["name"].(string)
-			if !apiOK || api == "" || !kindOK || kind == "" || !metaOK || !nameOK || len(k8svalidation.IsDNS1123Subdomain(name)) != 0 {
-				t.Errorf("invalid object identity in %s", path)
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
 			}
-			if kind == secretKind {
-				if value, ok := doc["type"].(string); !ok || value == "" {
-					t.Errorf("Secret type missing in %s", path)
+			if marker.Match(raw) {
+				t.Errorf("unsubstituted template marker in %s", path)
+			}
+			decoder := yaml.NewDecoder(bytes.NewReader(raw))
+			documents := 0
+			for {
+				var doc map[string]any
+				err := decoder.Decode(&doc)
+				if errors.Is(err, io.EOF) {
+					break
 				}
-			}
-			if kind == "Service" {
-				if spec, ok := doc["spec"].(map[string]any); ok && spec["ports"] != nil {
-					if _, ok := spec["ports"].([]any); !ok {
-						t.Errorf("Service ports malformed in %s", path)
+				if err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
+				if doc == nil {
+					continue
+				}
+				documents++
+				api, apiOK := doc["apiVersion"].(string)
+				kind, kindOK := doc["kind"].(string)
+				metadata, metaOK := doc["metadata"].(map[string]any)
+				name, nameOK := metadata["name"].(string)
+				if !apiOK || api == "" || !kindOK || kind == "" || !metaOK || !nameOK ||
+					len(k8svalidation.IsDNS1123Subdomain(name)) != 0 {
+					t.Errorf("invalid object identity in %s", path)
+				}
+				if kind == secretKind {
+					if value, ok := doc["type"].(string); !ok || value == "" {
+						t.Errorf("Secret type missing in %s", path)
+					}
+				}
+				if kind == "Service" {
+					if spec, ok := doc["spec"].(map[string]any); ok && spec["ports"] != nil {
+						if _, ok := spec["ports"].([]any); !ok {
+							t.Errorf("Service ports malformed in %s", path)
+						}
+					}
+				}
+				if kind == "Job" {
+					spec, _ := doc["spec"].(map[string]any)
+					template, _ := spec["template"].(map[string]any)
+					podSpec, _ := template["spec"].(map[string]any)
+					containers, ok := podSpec["containers"].([]any)
+					if !ok || len(containers) == 0 {
+						t.Errorf("Job containers missing in %s", path)
 					}
 				}
 			}
-			if kind == "Job" {
-				spec, _ := doc["spec"].(map[string]any)
-				template, _ := spec["template"].(map[string]any)
-				podSpec, _ := template["spec"].(map[string]any)
-				containers, ok := podSpec["containers"].([]any)
-				if !ok || len(containers) == 0 {
-					t.Errorf("Job containers missing in %s", path)
-				}
+			if documents == 0 {
+				t.Errorf("no documents in %s", path)
 			}
-		}
-		if documents == 0 {
-			t.Errorf("no documents in %s", path)
-		}
-		return nil
-	})
+			return nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +152,8 @@ func TestResourceSetsReferenceGeneratedSecrets(t *testing.T) {
 		if err := yaml.Unmarshal(raw, &secret); err != nil {
 			t.Fatal(err)
 		}
-		if secret.Kind != secretKind || secret.Type != "addons.cluster.x-k8s.io/resource-set" || secret.Metadata.Name == "" || secrets[secret.Metadata.Name] {
+		if secret.Kind != secretKind || secret.Type != "addons.cluster.x-k8s.io/resource-set" || secret.Metadata.Name == "" ||
+			secrets[secret.Metadata.Name] {
 			t.Fatalf("invalid or duplicate generated Secret %s", name)
 		}
 		secrets[secret.Metadata.Name] = true
@@ -234,9 +242,13 @@ func TestClusterResourceSetSelectorsMatchCluster(t *testing.T) {
 			}
 			selector := &metav1.LabelSelector{MatchLabels: crs.Spec.ClusterSelector.MatchLabels}
 			for _, e := range crs.Spec.ClusterSelector.MatchExpressions {
-				selector.MatchExpressions = append(selector.MatchExpressions, metav1.LabelSelectorRequirement{Key: e.Key, Operator: metav1.LabelSelectorOperator(e.Operator), Values: e.Values})
+				selector.MatchExpressions = append(
+					selector.MatchExpressions,
+					metav1.LabelSelectorRequirement{Key: e.Key, Operator: metav1.LabelSelectorOperator(e.Operator), Values: e.Values},
+				)
 			}
-			if crs.Kind != resourceSetKind || len(selector.MatchLabels)+len(selector.MatchExpressions) == 0 || len(crs.Spec.Resources) == 0 {
+			if crs.Kind != resourceSetKind || len(selector.MatchLabels)+len(selector.MatchExpressions) == 0 ||
+				len(crs.Spec.Resources) == 0 {
 				t.Fatal("invalid resource set")
 			}
 			matcher, err := metav1.LabelSelectorAsSelector(selector)
@@ -301,7 +313,10 @@ func TestCommittedClusterTopology(t *testing.T) {
 			continue
 		}
 		found++
-		if doc.Metadata.Name != "k8labs" || doc.Metadata.Namespace != "default" || len(doc.Metadata.Labels) == 0 || doc.Spec.Topology.Version != lock.Kubernetes.Version || doc.Spec.Topology.ClassRef.Name != "hypervisor-cluster-template" || doc.Spec.Topology.ControlPlane.Replicas != 1 {
+		if doc.Metadata.Name != "k8labs" || doc.Metadata.Namespace != "default" || len(doc.Metadata.Labels) == 0 ||
+			doc.Spec.Topology.Version != lock.Kubernetes.Version ||
+			doc.Spec.Topology.ClassRef.Name != "hypervisor-cluster-template" ||
+			doc.Spec.Topology.ControlPlane.Replicas != 1 {
 			t.Error("unexpected Cluster metadata or topology")
 		}
 		workers := map[string]string{}

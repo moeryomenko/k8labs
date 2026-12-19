@@ -24,6 +24,7 @@ func relativeToRoot(root, path string) (string, error) {
 	}
 	return rel, nil
 }
+
 func openParent(root *os.File, relative string) (parent *os.File, leaf string, resultErr error) {
 	parts := strings.Split(relative, string(filepath.Separator))
 	if len(parts) == 0 {
@@ -57,6 +58,7 @@ func walkParentDirectories(root *os.File, parts []string) (parent *os.File, leaf
 	}
 	return current, name, nil
 }
+
 func openPilot(root *os.File, relative string) (*os.File, error) {
 	parent, name, err := openParent(root, relative)
 	if err != nil {
@@ -75,13 +77,19 @@ func openPilot(root *os.File, relative string) (*os.File, error) {
 	}
 	return f, nil
 }
+
 func writeFresh(root *os.File, relative string, data []byte) error {
 	parent, name, err := openParent(root, relative)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = parent.Close() }()
-	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	fd, err := unix.Openat(
+		int(parent.Fd()),
+		name,
+		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC,
+		0o600,
+	)
 	if err != nil {
 		return err
 	}
@@ -109,6 +117,7 @@ func writeFresh(root *os.File, relative string, data []byte) error {
 	success = true
 	return nil
 }
+
 func freezeCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet(freezeLabel, flag.ContinueOnError)
 	f.SetOutput(io.Discard)

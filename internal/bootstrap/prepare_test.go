@@ -26,7 +26,10 @@ func TestPrepareRendersBootstrapOnlyAfterAllInputsValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(result.Secrets) != 4 || !strings.Contains(string(result.CoreComponents), "ClusterTopology=true") ||
-		strings.Contains(string(result.ProviderRelease), "../agent") || !strings.Contains(result.Corefile, "host.containers.internal") ||
+		strings.Contains(
+			string(result.ProviderRelease),
+			"../agent",
+		) || !strings.Contains(result.Corefile, "host.containers.internal") ||
 		!strings.Contains(string(result.ProviderDeployment), "--agent-address=") || len(result.NetworkPolicy) == 0 {
 		t.Fatal("incomplete rendered plan")
 	}

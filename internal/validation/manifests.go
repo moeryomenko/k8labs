@@ -49,7 +49,8 @@ func ParseManifests(paths []string) ([]Object, error) {
 				_ = f.Close()
 				return nil, fmt.Errorf("%s document %d: %w", p, doc, err)
 			}
-			if strings.TrimSpace(obj.APIVersion) == "" || strings.TrimSpace(obj.Kind) == "" || strings.TrimSpace(obj.Metadata.Name) == "" {
+			if strings.TrimSpace(obj.APIVersion) == "" || strings.TrimSpace(obj.Kind) == "" ||
+				strings.TrimSpace(obj.Metadata.Name) == "" {
 				_ = f.Close()
 				return nil, fmt.Errorf("%s document %d: missing apiVersion, kind or metadata.name", p, doc)
 			}

@@ -41,6 +41,7 @@ func read(path string, limit int64) ([]byte, error) {
 	}
 	return b, nil
 }
+
 func emit(c *cobra.Command, v any) error {
 	enc := json.NewEncoder(c.OutOrStdout())
 	enc.SetIndent("", "  ")

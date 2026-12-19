@@ -24,7 +24,14 @@ func ParseStress(raw []byte) (map[string]float64, error) {
 	if len(rows) != 1 {
 		return nil, errors.New("missing or ambiguous stress CPU row")
 	}
-	keys := []string{"bogo_ops", "real_time", "user_time", "system_time", "bogo_ops_per_sec_real", "bogo_ops_per_sec_total"}
+	keys := []string{
+		"bogo_ops",
+		"real_time",
+		"user_time",
+		"system_time",
+		"bogo_ops_per_sec_real",
+		"bogo_ops_per_sec_total",
+	}
 	result := make(map[string]float64, len(keys))
 	for i, key := range keys {
 		v, err := strconv.ParseFloat(string(rows[0][i+1]), 64)
@@ -97,7 +104,15 @@ func AnalyzeTrace(raw []byte, before, after map[string]uint64) (TraceSummary, er
 	if err := calculateCgroupDeltas(before, after, delta); err != nil {
 		return out, err
 	}
-	out = TraceSummary{Scope: "offline aggregate; target identity, collection completeness and causality are not established", DurationSeconds: float64(last-first) / 1e9, TotalEvents: count, EventCounts: counts, UsageUsec: delta["usage_usec"], ThrottledUsec: delta["throttled_usec"], ThrottledPeriods: delta["nr_throttled"]}
+	out = TraceSummary{
+		Scope:            "offline aggregate; target identity, collection completeness and causality are not established",
+		DurationSeconds:  float64(last-first) / 1e9,
+		TotalEvents:      count,
+		EventCounts:      counts,
+		UsageUsec:        delta["usage_usec"],
+		ThrottledUsec:    delta["throttled_usec"],
+		ThrottledPeriods: delta["nr_throttled"],
+	}
 	denom := float64(out.UsageUsec) + float64(out.ThrottledUsec)
 	if denom > 0 {
 		v := float64(out.ThrottledUsec) / denom

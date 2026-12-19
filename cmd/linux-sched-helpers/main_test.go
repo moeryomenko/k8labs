@@ -10,10 +10,12 @@ import (
 
 func TestShuffleGolden(t *testing.T) {
 	var out bytes.Buffer
-	if err := run([]string{"shuffle", "--seed", "20261015", "--arms", "eevdf scx_bpfland scx_lavd scx_mavd scx_mlfq scx_nitosis"}, &out); err != nil || out.String() != "scx_lavd eevdf scx_mlfq scx_mavd scx_nitosis scx_bpfland\n" {
+	if err := run([]string{"shuffle", "--seed", "20261015", "--arms", "eevdf scx_bpfland scx_lavd scx_mavd scx_mlfq scx_nitosis"}, &out); err != nil ||
+		out.String() != "scx_lavd eevdf scx_mlfq scx_mavd scx_nitosis scx_bpfland\n" {
 		t.Fatal(out.String(), err)
 	}
 }
+
 func TestQuotaAndCalibration(t *testing.T) {
 	dir := t.TempDir()
 	quota := filepath.Join(dir, "quota.yaml")
@@ -21,7 +23,8 @@ func TestQuotaAndCalibration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"quota-get", fileFlag, quota, workloadFlag, httpProtocol}, &out); err != nil || out.String() != "750m\n" {
+	if err := run([]string{"quota-get", fileFlag, quota, workloadFlag, httpProtocol}, &out); err != nil ||
+		out.String() != "750m\n" {
 		t.Fatal(out.String(), err)
 	}
 	if err := run([]string{"quota-get", fileFlag, quota, workloadFlag, "missing"}, &out); err == nil {

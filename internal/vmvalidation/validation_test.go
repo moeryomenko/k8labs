@@ -34,8 +34,18 @@ func inputs(t *testing.T) (Inputs, *fakeFence) {
 	fw, fwSHA := write("firmware", []byte("firmware"))
 	disk, diskSHA := write("disk", []byte(strings.Repeat("d", 512)))
 	fence := &fakeFence{}
-	return Inputs{Binary: bin, Firmware: fw, RawDisk: disk, BinarySHA256: binSHA, FirmwareSHA256: fwSHA, RawSHA256: diskSHA, TempRoot: t.TempDir(), Fence: fence}, fence
+	return Inputs{
+		Binary:         bin,
+		Firmware:       fw,
+		RawDisk:        disk,
+		BinarySHA256:   binSHA,
+		FirmwareSHA256: fwSHA,
+		RawSHA256:      diskSHA,
+		TempRoot:       t.TempDir(),
+		Fence:          fence,
+	}, fence
 }
+
 func TestPreflightOffline(t *testing.T) {
 	root := t.TempDir()
 	r := Preflight(root, false, false)
@@ -55,6 +65,7 @@ func TestPreflightOffline(t *testing.T) {
 		t.Fatalf("report %+v", r)
 	}
 }
+
 func TestInjectedBootWitness(t *testing.T) {
 	in, fence := inputs(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -85,6 +96,7 @@ func TestInjectedBootWitness(t *testing.T) {
 		t.Fatal("original disk changed")
 	}
 }
+
 func TestUnwitnessedNonzeroCancelledAndWrongHashFail(t *testing.T) {
 	in, _ := inputs(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -105,7 +117,8 @@ func TestUnwitnessedNonzeroCancelledAndWrongHashFail(t *testing.T) {
 	}
 	in.RawSHA256 = strings.Repeat("0", 64)
 	calls := 0
-	if _, err := RunQualified(ctx, in, func(context.Context, Request) (ProcessResult, error) { calls++; return ProcessResult{}, nil }); err == nil || calls != 0 {
+	if _, err := RunQualified(ctx, in, func(context.Context, Request) (ProcessResult, error) { calls++; return ProcessResult{}, nil }); err == nil ||
+		calls != 0 {
 		t.Fatal("invalid hash invoked runner")
 	}
 	cancelled, stop := context.WithCancel(ctx)

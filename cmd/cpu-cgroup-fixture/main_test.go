@@ -13,7 +13,16 @@ import (
 func TestFixtureCaptureAndDeltas(t *testing.T) {
 	root := t.TempDir()
 	dirs := []string{"qos", "qos/pod", "qos/pod/app.scope"}
-	files := map[string]string{"cpu.weight": "100\n", "cpu.max": "50000 100000\n", "cpu.stat": "usage_usec 10\nnr_periods 5\nnr_throttled 2\nthrottled_usec 1\n", "cpu.pressure": "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n", "memory.current": "1024\n", "memory.peak": "2048\n", "cgroup.type": "domain\n", "cgroup.controllers": "cpu memory\n"}
+	files := map[string]string{
+		"cpu.weight":         "100\n",
+		"cpu.max":            "50000 100000\n",
+		"cpu.stat":           "usage_usec 10\nnr_periods 5\nnr_throttled 2\nthrottled_usec 1\n",
+		"cpu.pressure":       "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n",
+		"memory.current":     "1024\n",
+		"memory.peak":        "2048\n",
+		"cgroup.type":        "domain\n",
+		"cgroup.controllers": "cpu memory\n",
+	}
 	for _, dir := range dirs {
 		p := filepath.Join(root, dir)
 		if err := os.MkdirAll(p, 0o700); err != nil {
@@ -31,7 +40,25 @@ func TestFixtureCaptureAndDeltas(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := make([]string, 0, 18)
-	args = append(args, "--root", root, "--inventory", inv, "--pod-uid", "uid", "--run-id", "run", "--block-id", "1", "--cell-id", "cell", "--node", "node", "--captured-at", "2026-01-01T00:00:00Z")
+	args = append(
+		args,
+		"--root",
+		root,
+		"--inventory",
+		inv,
+		"--pod-uid",
+		"uid",
+		"--run-id",
+		"run",
+		"--block-id",
+		"1",
+		"--cell-id",
+		"cell",
+		"--node",
+		"node",
+		"--captured-at",
+		"2026-01-01T00:00:00Z",
+	)
 	var out bytes.Buffer
 	if err := run(args, &out); err != nil {
 		t.Fatal(err)
@@ -40,7 +67,8 @@ func TestFixtureCaptureAndDeltas(t *testing.T) {
 		Qualification string               `json:"qualification"`
 		Snapshot      cpuobserver.Snapshot `json:"snapshot"`
 	}
-	if err := json.Unmarshal(out.Bytes(), &first); err != nil || first.Qualification != "fixture-only" || len(first.Snapshot.Levels) != 3 {
+	if err := json.Unmarshal(out.Bytes(), &first); err != nil || first.Qualification != "fixture-only" ||
+		len(first.Snapshot.Levels) != 3 {
 		t.Fatalf("capture: %s %v", out.String(), err)
 	}
 	old := append([]byte(nil), out.Bytes()...)

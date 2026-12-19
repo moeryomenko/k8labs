@@ -40,7 +40,10 @@ func TestValidateEveryRegisteredPlan(t *testing.T) {
 			var data []byte
 			var err error
 			if id == phase8CaseID {
-				p, e := phase8.Compile([]phase8.Factor{{Name: "threads", Levels: []int{1, 2}}}, phase8.Config{Repetitions: 2, Seed: 17, BudgetCap: 8, SecondsPerTrial: 600, CPUMillicoresPerTrial: 500})
+				p, e := phase8.Compile(
+					[]phase8.Factor{{Name: "threads", Levels: []int{1, 2}}},
+					phase8.Config{Repetitions: 2, Seed: 17, BudgetCap: 8, SecondsPerTrial: 600, CPUMillicoresPerTrial: 500},
+				)
 				if e != nil {
 					t.Fatal(e)
 				}

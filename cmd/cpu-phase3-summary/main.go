@@ -18,7 +18,14 @@ import (
 var histogram = regexp.MustCompile(`^\[([0-9]+),\s*([0-9]+)\)\s+([0-9]+)\s+\|@*\|(?:\s+([0-9]+))?\s*$`)
 
 func parse(kind, text string) (map[string]any, error) {
-	fields := map[string]string{"Total scheduling events": "total_events", "Total latency": "total_latency_us", "Average latency": "avg_latency_us", "Voluntary switches": "voluntary", "Involuntary switches": "involuntary", "Switches in": "switches_in"}
+	fields := map[string]string{
+		"Total scheduling events": "total_events",
+		"Total latency":           "total_latency_us",
+		"Average latency":         "avg_latency_us",
+		"Voluntary switches":      "voluntary",
+		"Involuntary switches":    "involuntary",
+		"Switches in":             "switches_in",
+	}
 	if kind != histogramLabel && kind != fieldSwitches {
 		return nil, errors.New("kind must be histogram or switches")
 	}
@@ -64,7 +71,12 @@ func parse(kind, text string) (map[string]any, error) {
 	if len(numbers) == 0 && len(buckets) == 0 {
 		return nil, errors.New("no recognized observations")
 	}
-	return map[string]any{"kind": kind, "qualification": "historical text; source identity and loss unverified", "counters": numbers, "buckets": buckets}, nil
+	return map[string]any{
+		"kind":          kind,
+		"qualification": "historical text; source identity and loss unverified",
+		"counters":      numbers,
+		"buckets":       buckets,
+	}, nil
 }
 
 func parseSummaryField(numbers map[string]uint64, value, key string) error {
@@ -107,6 +119,7 @@ func parseHistogramBucket(buckets map[string]uint64, m []string) error {
 	buckets[name] = count
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase3-summary", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -128,6 +141,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(v)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

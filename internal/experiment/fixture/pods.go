@@ -14,8 +14,10 @@ import (
 	"github.com/moeryomenko/k8labs/internal/kube"
 )
 
-const RunLabel = "k8labs.io/run-id"
-const OwnerLabel = "k8labs.io/owner-uid"
+const (
+	RunLabel   = "k8labs.io/run-id"
+	OwnerLabel = "k8labs.io/owner-uid"
+)
 
 type PodRef struct {
 	Name string
@@ -35,7 +37,12 @@ type PodCleaner struct {
 func (c PodCleaner) Cleanup(ctx context.Context, refs []PodRef) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if c.Workload.Reader == nil || c.Workload.Client == nil || c.Workload.Identity.SystemNamespaceUID == "" || c.Namespace == "" || c.NamespaceUID == "" || c.RunID == "" || c.OwnerUID == "" || len(refs) == 0 {
+	if c.Workload.Reader == nil || c.Workload.Client == nil || c.Workload.Identity.SystemNamespaceUID == "" ||
+		c.Namespace == "" ||
+		c.NamespaceUID == "" ||
+		c.RunID == "" ||
+		c.OwnerUID == "" ||
+		len(refs) == 0 {
 		return errors.New("incomplete cleanup identity")
 	}
 	return verifyPodsBeforeCleanup(c, ctx, refs)
@@ -92,6 +99,7 @@ func deleteObservedPods(c PodCleaner, ctx context.Context, refs []PodRef) error 
 	}
 	return nil
 }
+
 func (c PodCleaner) verifyNamespace(ctx context.Context) error {
 	var system corev1.Namespace
 	if err := c.Workload.Reader.Get(ctx, client.ObjectKey{Name: "kube-system"}, &system); err != nil {
@@ -109,6 +117,7 @@ func (c PodCleaner) verifyNamespace(ctx context.Context) error {
 	}
 	return nil
 }
+
 func (c PodCleaner) observe(ctx context.Context, ref PodRef) (*corev1.Pod, error) {
 	var pod corev1.Pod
 	if err := c.Workload.Reader.Get(ctx, client.ObjectKey{Namespace: c.Namespace, Name: ref.Name}, &pod); err != nil {

@@ -59,6 +59,7 @@ func printManifest(cmd *cobra.Command, report manifestReport) error {
 	}
 	return nil
 }
+
 func printJSON(cmd *cobra.Command, value any) error {
 	b, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
@@ -67,6 +68,7 @@ func printJSON(cmd *cobra.Command, value any) error {
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(b))
 	return err
 }
+
 func wantsJSON(cmd *cobra.Command) bool {
 	output, _ := cmd.Flags().GetString("output")
 	global, _ := cmd.Flags().GetBool(jsonFormat)
@@ -194,11 +196,27 @@ func validateConfigured(cmd *cobra.Command, args []string) error {
 	for _, r := range reports {
 		problems = append(problems, r.Problems...)
 	}
-	report := validationReport{len(problems) == 0, configPath, names, c.DefaultCluster, config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home), len(inventory.Artifacts), len(inventory.Images), reports, []string{}}
+	report := validationReport{
+		len(problems) == 0,
+		configPath,
+		names,
+		c.DefaultCluster,
+		config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home),
+		len(inventory.Artifacts),
+		len(inventory.Images),
+		reports,
+		[]string{},
+	}
 	return reportValidation(cmd, names, reports, problems, report)
 }
 
-func reportValidation(cmd *cobra.Command, names []string, reports []manifestReport, problems []string, report validationReport) error {
+func reportValidation(
+	cmd *cobra.Command,
+	names []string,
+	reports []manifestReport,
+	problems []string,
+	report validationReport,
+) error {
 	var reportErr error
 	if !report.OK {
 		reportErr = fmt.Errorf("validation error: %s", strings.Join(problems, "; "))
@@ -262,7 +280,15 @@ func checkManifestSet(paths []string, addon, imageRoot, expected string, deep bo
 	}
 	for _, o := range objects {
 		switch o.Kind {
-		case "ClusterClass", "Cluster", "ClusterResourceSet", "HypervisorClusterTemplate", "HypervisorControlPlaneTemplate", "HypervisorMachineTemplate", "HypervisorConfigTemplate", "Secret", "ConfigMap":
+		case "ClusterClass",
+			"Cluster",
+			"ClusterResourceSet",
+			"HypervisorClusterTemplate",
+			"HypervisorControlPlaneTemplate",
+			"HypervisorMachineTemplate",
+			"HypervisorConfigTemplate",
+			"Secret",
+			"ConfigMap":
 		default:
 			return fmt.Errorf("unsupported manifest kind %s", o.Kind)
 		}
@@ -283,6 +309,7 @@ func checkManifestSet(paths []string, addon, imageRoot, expected string, deep bo
 	}
 	return nil
 }
+
 func validateManifests(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "validate manifests", started)

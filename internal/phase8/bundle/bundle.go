@@ -76,6 +76,7 @@ func mapping(value any, field string, allowed ...string) (map[string]any, error)
 	}
 	return object, nil
 }
+
 func text(value any, field string) (string, error) {
 	s, ok := value.(string)
 	if !ok || s == "" {
@@ -83,6 +84,7 @@ func text(value any, field string) (string, error) {
 	}
 	return s, nil
 }
+
 func number(value any, field string) (float64, error) {
 	n, ok := value.(json.Number)
 	if !ok {
@@ -94,6 +96,7 @@ func number(value any, field string) (float64, error) {
 	}
 	return f, nil
 }
+
 func integer(value any, field string, minimum int64) (int64, error) {
 	n, ok := value.(json.Number)
 	if !ok || strings.ContainsAny(n.String(), ".eE") {
@@ -105,6 +108,7 @@ func integer(value any, field string, minimum int64) (int64, error) {
 	}
 	return v, nil
 }
+
 func list(value any, field string, nonempty bool) ([]any, error) {
 	v, ok := value.([]any)
 	if !ok || (nonempty && len(v) == 0) {
@@ -114,7 +118,20 @@ func list(value any, field string, nonempty bool) ([]any, error) {
 }
 
 func validate(doc map[string]any) error {
-	allowed := []string{"schema_version", "model_id", "model_hash", "created_at", "provenance", "workload", "telemetry", "factors", "slo", "policy_defaults", "response", "exclusions"}
+	allowed := []string{
+		"schema_version",
+		"model_id",
+		"model_hash",
+		"created_at",
+		"provenance",
+		"workload",
+		"telemetry",
+		"factors",
+		"slo",
+		"policy_defaults",
+		"response",
+		"exclusions",
+	}
 	if _, err := mapping(doc, "bundle", allowed...); err != nil {
 		return err
 	}
@@ -176,7 +193,17 @@ func validateSections(doc map[string]any) error {
 }
 
 func validateProvenance(value any) error {
-	p, err := mapping(value, "provenance", "generator", "campaign_id", "protocol_version", "git_revision", "trials_total", "trials_usable", "cluster_baseline")
+	p, err := mapping(
+		value,
+		"provenance",
+		"generator",
+		"campaign_id",
+		"protocol_version",
+		"git_revision",
+		"trials_total",
+		"trials_usable",
+		"cluster_baseline",
+	)
 	if err != nil {
 		return err
 	}
@@ -213,6 +240,7 @@ func validateClusterBaseline(p map[string]any) error {
 	}
 	return nil
 }
+
 func validateWorkload(value any) error {
 	w, err := mapping(value, "workload", "profile", "contract_version", "containers")
 	if err != nil {
@@ -252,6 +280,7 @@ func validateContainers(containers []any) error {
 	}
 	return nil
 }
+
 func validateTelemetry(value any) error {
 	t, err := mapping(value, "telemetry", "contract_version", "required_signals")
 	if err != nil {
@@ -276,8 +305,21 @@ func validateTelemetry(value any) error {
 	}
 	return nil
 }
+
 func validateFactors(value any) error {
-	f, err := mapping(value, "factors", "cpu_limit_millicores", "replicas", "request_rate_per_second", "mix", "contention", "cpu_request_millicores", "node_capacity_millicores", "postgres_capacity", "redis_capacity")
+	f, err := mapping(
+		value,
+		"factors",
+		"cpu_limit_millicores",
+		"replicas",
+		"request_rate_per_second",
+		"mix",
+		"contention",
+		"cpu_request_millicores",
+		"node_capacity_millicores",
+		"postgres_capacity",
+		"redis_capacity",
+	)
 	if err != nil {
 		return err
 	}
@@ -315,8 +357,16 @@ func validateFactorValues(f map[string]any) error {
 	}
 	return nil
 }
+
 func validateSLO(value any) error {
-	s, err := mapping(value, "slo", "max_p99_latency_ms", "min_throughput_rps", "max_error_ratio", "min_availability_ratio")
+	s, err := mapping(
+		value,
+		"slo",
+		"max_p99_latency_ms",
+		"min_throughput_rps",
+		"max_error_ratio",
+		"min_availability_ratio",
+	)
 	if err != nil {
 		return err
 	}
@@ -333,13 +383,23 @@ func validateSLOValue(s map[string]any, k string) error {
 	if err != nil {
 		return err
 	}
-	if (k == "max_p99_latency_ms" && n <= 0) || (k == "min_throughput_rps" && n < 0) || ((k == "max_error_ratio" || k == "min_availability_ratio") && (n < 0 || n > 1)) {
+	if (k == "max_p99_latency_ms" && n <= 0) || (k == "min_throughput_rps" && n < 0) ||
+		((k == "max_error_ratio" || k == "min_availability_ratio") && (n < 0 || n > 1)) {
 		return fmt.Errorf("invalid slo.%s", k)
 	}
 	return nil
 }
+
 func validatePolicy(value any) error {
-	p, err := mapping(value, "policy_defaults", "confidence_level", "latency_margin_ratio", "headroom_ratio", "min_replicas", "max_replicas")
+	p, err := mapping(
+		value,
+		"policy_defaults",
+		"confidence_level",
+		"latency_margin_ratio",
+		"headroom_ratio",
+		"min_replicas",
+		"max_replicas",
+	)
 	if err != nil {
 		return err
 	}
@@ -376,9 +436,32 @@ func validatePolicyBounds(p map[string]any, confidence float64) error {
 	}
 	return nil
 }
+
 func validateRow(value any, index int) error {
 	field := fmt.Sprintf("response[%d]", index)
-	r, err := mapping(value, field, "conditions", "cpu_limit_millicores", "cpu_request_millicores", "replicas", "request_rate_per_second", "contention", "p50_latency_ms", "p99_latency_ms", "p99_upper_ms", "throughput_rps", "error_ratio", "availability_ratio", "cpu_usage_millicores", "throttle_ratio", "throttled_ms_per_second", "dependency_bound", "samples", "valid", "invalid_reason")
+	r, err := mapping(
+		value,
+		field,
+		"conditions",
+		"cpu_limit_millicores",
+		"cpu_request_millicores",
+		"replicas",
+		"request_rate_per_second",
+		"contention",
+		"p50_latency_ms",
+		"p99_latency_ms",
+		"p99_upper_ms",
+		"throughput_rps",
+		"error_ratio",
+		"availability_ratio",
+		"cpu_usage_millicores",
+		"throttle_ratio",
+		"throttled_ms_per_second",
+		"dependency_bound",
+		"samples",
+		"valid",
+		"invalid_reason",
+	)
 	if err != nil {
 		return err
 	}
@@ -394,7 +477,14 @@ func validateRow(value any, index int) error {
 			return fmt.Errorf("%s dependency bound invalid", field)
 		}
 	}
-	c, err := mapping(r["conditions"], field+".conditions", "mix", "postgres_capacity", "redis_capacity", "node_capacity_millicores")
+	c, err := mapping(
+		r["conditions"],
+		field+".conditions",
+		"mix",
+		"postgres_capacity",
+		"redis_capacity",
+		"node_capacity_millicores",
+	)
 	if err != nil {
 		return err
 	}

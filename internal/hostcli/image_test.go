@@ -19,6 +19,7 @@ func (b *fakeImageBuilder) Build(_ context.Context, o ImageBuildOptions) error {
 	b.got = o
 	return nil
 }
+
 func TestImageBuildRegistration(t *testing.T) {
 	b := &fakeImageBuilder{}
 	root := &cobra.Command{Use: labName, SilenceUsage: true, SilenceErrors: true}
@@ -33,8 +34,19 @@ func TestImageBuildRegistration(t *testing.T) {
 	if err := root.Execute(); err != nil || b.calls != 0 || !strings.Contains(out.String(), "image build") {
 		t.Fatalf("dry run: %q, %v, %d", out.String(), err, b.calls)
 	}
-	root.SetArgs([]string{"--dry-run=false", commandImage, commandBuild, "--kernel-only", "--reuse-base", "--var-file", "x.pkrvars.hcl"})
-	if err := root.Execute(); err != nil || b.calls != 1 || !b.got.KernelOnly || !b.got.ReuseBase || b.got.VarFile != "x.pkrvars.hcl" {
+	root.SetArgs(
+		[]string{
+			"--dry-run=false",
+			commandImage,
+			commandBuild,
+			"--kernel-only",
+			"--reuse-base",
+			"--var-file",
+			"x.pkrvars.hcl",
+		},
+	)
+	if err := root.Execute(); err != nil || b.calls != 1 || !b.got.KernelOnly || !b.got.ReuseBase ||
+		b.got.VarFile != "x.pkrvars.hcl" {
 		t.Fatalf("build: %+v, %v", b, err)
 	}
 }

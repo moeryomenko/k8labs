@@ -35,7 +35,18 @@ func LinuxRows(injected, full bool) []map[string]string {
 						value *= 0.80
 					}
 					value *= math.Exp(rng.Gauss(0, 0.01))
-					rows = append(rows, map[string]string{fieldBlockId: id, valueWorkload: workload, "scheduler": scheduler, valuePolicy: policy, fieldMetric: "throughput_ops", "direction": "higher-is-better", valueKey: fmt.Sprintf("%.3f", value)})
+					rows = append(
+						rows,
+						map[string]string{
+							fieldBlockId:  id,
+							valueWorkload: workload,
+							"scheduler":   scheduler,
+							valuePolicy:   policy,
+							fieldMetric:   "throughput_ops",
+							"direction":   "higher-is-better",
+							valueKey:      fmt.Sprintf("%.3f", value),
+						},
+					)
 				}
 			}
 			for _, scheduler := range schedulers {
@@ -43,14 +54,30 @@ func LinuxRows(injected, full bool) []map[string]string {
 				if injected && scheduler == policyScxMavd {
 					ratio *= 1.30
 				}
-				rows = append(rows, map[string]string{fieldBlockId: fmt.Sprintf("%s-throttle-%d", workload, block), valueWorkload: workload, "scheduler": scheduler, valuePolicy: modeLimited, fieldMetric: "throttled_period_ratio", "direction": "lower-is-better", valueKey: fmt.Sprintf("%.5f", ratio)})
+				rows = append(
+					rows,
+					map[string]string{
+						fieldBlockId:  fmt.Sprintf("%s-throttle-%d", workload, block),
+						valueWorkload: workload,
+						"scheduler":   scheduler,
+						valuePolicy:   modeLimited,
+						fieldMetric:   "throttled_period_ratio",
+						"direction":   "lower-is-better",
+						valueKey:      fmt.Sprintf("%.5f", ratio),
+					},
+				)
 			}
 		}
 	}
 	return addFullThrottlingRows(full, linuxWorkloads, blocks, rows)
 }
 
-func addFullThrottlingRows(full bool, linuxWorkloads []string, blocks int, rows []map[string]string) []map[string]string {
+func addFullThrottlingRows(
+	full bool,
+	linuxWorkloads []string,
+	blocks int,
+	rows []map[string]string,
+) []map[string]string {
 	if full {
 		extra := make([]map[string]string, 0, len(linuxWorkloads)*blocks*6)
 		for i, row := range rows {

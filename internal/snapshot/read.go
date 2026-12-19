@@ -72,6 +72,7 @@ func decode(data []byte, target any) error {
 	}
 	return nil
 }
+
 func ReadMetadata(path string) (Metadata, error) {
 	var m Metadata
 	b, err := os.ReadFile(path)
@@ -91,8 +92,15 @@ func ReadMetadata(path string) (Metadata, error) {
 }
 
 func invalidMetadataIdentity(m *Metadata) bool {
-	return m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" || (m.Status != statusComplete && m.Status != statusFailed) || m.Paths.Etcd == "" || m.Paths.KindConfig == "" || m.Paths.CAPIState == "" || m.Paths.Journal == "" || len(m.Etcd) == 0
+	return m.SchemaVersion != 2 || m.ID == "" || m.Cluster == "" ||
+		(m.Status != statusComplete && m.Status != statusFailed) ||
+		m.Paths.Etcd == "" ||
+		m.Paths.KindConfig == "" ||
+		m.Paths.CAPIState == "" ||
+		m.Paths.Journal == "" ||
+		len(m.Etcd) == 0
 }
+
 func ReadJournal(path string) (Journal, error) {
 	var j Journal
 	b, err := os.ReadFile(path)
@@ -117,6 +125,7 @@ func VerifyFiles(dir string, m Metadata) (result error) {
 	defer func() { result = errors.Join(result, root.Close()) }()
 	return verifyRoot(root, m)
 }
+
 func verifyRoot(root *os.Root, m Metadata) error {
 	seen := map[string]bool{}
 	for _, entry := range m.Files {
@@ -143,7 +152,9 @@ func verifyRoot(root *os.Root, m Metadata) error {
 }
 
 func invalidSnapshotEntry(entry File) bool {
-	return entry.Name == "" || filepath.IsAbs(entry.Name) || filepath.Clean(entry.Name) != entry.Name || entry.Name == ".." || strings.HasPrefix(entry.Name, "../")
+	return entry.Name == "" || filepath.IsAbs(entry.Name) || filepath.Clean(entry.Name) != entry.Name ||
+		entry.Name == ".." ||
+		strings.HasPrefix(entry.Name, "../")
 }
 
 func verifySnapshotFile(entry File, f *os.File) error {
@@ -240,7 +251,9 @@ func VerifySnapshot(store, cluster, id string) (result error) {
 }
 
 func invalidSnapshotIdentity(cluster, id string) bool {
-	return id == "" || id == "." || id == ".." || filepath.Base(id) != id || cluster == "" || filepath.Base(cluster) != cluster || cluster == ".."
+	return id == "" || id == "." || id == ".." || filepath.Base(id) != id || cluster == "" ||
+		filepath.Base(cluster) != cluster ||
+		cluster == ".."
 }
 
 func validateSnapshotMetadata(cluster, id string, root *os.Root, data []byte) error {
@@ -248,7 +261,10 @@ func validateSnapshotMetadata(cluster, id string, root *os.Root, data []byte) er
 	if err := decode(data, &m); err != nil {
 		return err
 	}
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster || (m.Status != statusComplete && m.Status != statusFailed) || len(m.Etcd) == 0 || len(m.Kind) == 0 {
+	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster ||
+		(m.Status != statusComplete && m.Status != statusFailed) ||
+		len(m.Etcd) == 0 ||
+		len(m.Kind) == 0 {
 		return fmt.Errorf("invalid snapshot identity or metadata")
 	}
 	if err := validateNested(m); err != nil {
@@ -282,7 +298,9 @@ func validateNested(m Metadata) error {
 func ReadPublished(store, cluster, id string) (metadata Metadata, journal Journal, result error) {
 	var m Metadata
 	var j Journal
-	if id == "" || filepath.Base(id) != id || id == "." || id == ".." || cluster == "" || filepath.Base(cluster) != cluster || cluster == ".." {
+	if id == "" || filepath.Base(id) != id || id == "." || id == ".." || cluster == "" ||
+		filepath.Base(cluster) != cluster ||
+		cluster == ".." {
 		return m, j, fmt.Errorf("invalid snapshot identity")
 	}
 	outer, err := os.OpenRoot(store)
@@ -317,7 +335,8 @@ func ReadPublished(store, cluster, id string) (metadata Metadata, journal Journa
 	if err := decode(b, &m); err != nil {
 		return m, j, err
 	}
-	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster || (m.Status != statusComplete && m.Status != statusFailed) {
+	if m.SchemaVersion != 2 || m.ID != id || m.Cluster != cluster ||
+		(m.Status != statusComplete && m.Status != statusFailed) {
 		return m, j, fmt.Errorf("invalid snapshot metadata identity")
 	}
 	if err := validateNested(m); err != nil {

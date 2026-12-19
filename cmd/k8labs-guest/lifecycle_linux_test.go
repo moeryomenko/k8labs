@@ -24,12 +24,18 @@ func TestGuestMonitorHelper(t *testing.T) {
 	if os.Getenv("GUEST_MONITOR_TEST") != "yes" {
 		return
 	}
-	s := guest.CPUService{Root: os.Getenv("GUEST_ROOT"), Binary: os.Getenv("GUEST_BINARY"), ApprovedDigest: os.Getenv("GUEST_DIGEST"), Now: time.Now}
+	s := guest.CPUService{
+		Root:           os.Getenv("GUEST_ROOT"),
+		Binary:         os.Getenv("GUEST_BINARY"),
+		ApprovedDigest: os.Getenv("GUEST_DIGEST"),
+		Now:            time.Now,
+	}
 	if err := s.Monitor(context.Background(), os.Getenv("GUEST_TOKEN")); err != nil {
 		os.Exit(1)
 	}
 	os.Exit(0)
 }
+
 func TestTypedGuestLifecycleOverFakeSSH(t *testing.T) {
 	cc, err := exec.LookPath("cc")
 	if err != nil {
@@ -60,7 +66,14 @@ func TestTypedGuestLifecycleOverFakeSSH(t *testing.T) {
 	svc.Launch = func(token string) error {
 		cmd := exec.Command(exe, "-test.run=^TestGuestMonitorHelper$")
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		cmd.Env = []string{"GUEST_MONITOR_TEST=yes", "GUEST_ROOT=" + dir, "GUEST_BINARY=" + binary, "GUEST_DIGEST=" + digest, "GUEST_TOKEN=" + token, "GORACE=atexit_sleep_ms=0"}
+		cmd.Env = []string{
+			"GUEST_MONITOR_TEST=yes",
+			"GUEST_ROOT=" + dir,
+			"GUEST_BINARY=" + binary,
+			"GUEST_DIGEST=" + digest,
+			"GUEST_TOKEN=" + token,
+			"GORACE=atexit_sleep_ms=0",
+		}
 		if err := cmd.Start(); err != nil {
 			return err
 		}
@@ -69,12 +82,36 @@ func TestTypedGuestLifecycleOverFakeSSH(t *testing.T) {
 	deadline := time.Now().Add(8 * time.Second)
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
-	ssh := guest.SSH{Binary: "/usr/bin/ssh", KnownHosts: "/trusted/known_hosts", PrivateKey: "/trusted/key", Target: "guest@node", Run: func(ctx context.Context, p execx.Request) (execx.Result, error) {
-		var out bytes.Buffer
-		err := runConfigured(ctx, bytes.NewReader(p.Stdin), &out, func(context.Context) (string, error) { return boot, nil }, time.Now, func() (guest.CPUService, error) { return svc, nil })
-		return execx.Result{Stdout: out.Bytes()}, err
-	}}
-	r := guest.Request{Version: guest.Version, Method: guest.Prepare, Operation: "cpu-burn", Identity: guest.Identity{RunID: "r", AttemptID: "a", OperationID: "o", BootID: boot}, Deadline: deadline, CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: 20}, {Threads: 1, DurationMillis: 20}}, Expires: time.Now().Add(4 * time.Second)}}
+	ssh := guest.SSH{
+		Binary:     "/usr/bin/ssh",
+		KnownHosts: "/trusted/known_hosts",
+		PrivateKey: "/trusted/key",
+		Target:     "guest@node",
+		Run: func(ctx context.Context, p execx.Request) (execx.Result, error) {
+			var out bytes.Buffer
+			err := runConfigured(
+				ctx,
+				bytes.NewReader(p.Stdin),
+				&out,
+				func(context.Context) (string, error) { return boot, nil },
+				time.Now,
+				func() (guest.CPUService, error) { return svc, nil },
+			)
+			return execx.Result{Stdout: out.Bytes()}, err
+		},
+	}
+	r := guest.Request{
+		Version:   guest.Version,
+		Method:    guest.Prepare,
+		Operation: "cpu-burn",
+		Identity:  guest.Identity{RunID: "r", AttemptID: "a", OperationID: "o", BootID: boot},
+		Deadline:  deadline,
+		CPU: &guest.CPUManifest{
+			BinarySHA256: digest,
+			Workers:      []guest.CPUWorker{{Threads: 1, DurationMillis: 20}, {Threads: 1, DurationMillis: 20}},
+			Expires:      time.Now().Add(4 * time.Second),
+		},
+	}
 	if _, err = ssh.Call(ctx, r); err != nil {
 		t.Fatal(err)
 	}

@@ -25,18 +25,23 @@ func quantity(s string) (float64, error) {
 	}
 	return v, nil
 }
+
 func format(v float64) string {
 	if v >= 1000 && math.Mod(v, 1000) == 0 {
 		return strconv.FormatFloat(v/1000, 'f', -1, 64)
 	}
 	return strconv.FormatFloat(v, 'f', -1, 64) + "m"
 }
+
 func next(current string, observed, target, step float64) (string, error) {
 	v, err := quantity(current)
 	if err != nil {
 		return "", err
 	}
-	if math.IsNaN(observed) || math.IsNaN(target) || math.IsNaN(step) || observed < 0 || observed > 1 || target < 0 || target > 1 || step <= 0 || step >= 1 {
+	if math.IsNaN(observed) || math.IsNaN(target) || math.IsNaN(step) || observed < 0 || observed > 1 || target < 0 ||
+		target > 1 ||
+		step <= 0 ||
+		step >= 1 {
 		return "", fmt.Errorf("invalid calibration settings")
 	}
 	if observed < target {
@@ -49,6 +54,7 @@ func next(current string, observed, target, step float64) (string, error) {
 	}
 	return format(v), nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-quota-calibration", flag.ContinueOnError)
 	current := f.String("current", "", "current CPU limit")
@@ -82,6 +88,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintln(out, value)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

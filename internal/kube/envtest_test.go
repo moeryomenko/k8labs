@@ -45,7 +45,12 @@ func TestDisposableControlPlanes(t *testing.T) {
 	start := func() (*rest.Config, *kubernetes.Clientset) {
 		t.Helper()
 		existing := false
-		e := &envtest.Environment{BinaryAssetsDirectory: assets, UseExistingCluster: &existing, ControlPlaneStartTimeout: 45 * time.Second, ControlPlaneStopTimeout: 15 * time.Second}
+		e := &envtest.Environment{
+			BinaryAssetsDirectory:    assets,
+			UseExistingCluster:       &existing,
+			ControlPlaneStartTimeout: 45 * time.Second,
+			ControlPlaneStopTimeout:  15 * time.Second,
+		}
 		cfg, err := e.Start()
 		if err != nil {
 			t.Fatal(err)
@@ -77,7 +82,13 @@ func TestDisposableControlPlanes(t *testing.T) {
 		}
 		raw := clientcmdapi.NewConfig()
 		raw.Clusters[modeLocal] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
-		raw.AuthInfos[modeLocal] = &clientcmdapi.AuthInfo{ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}
+		raw.AuthInfos[modeLocal] = &clientcmdapi.AuthInfo{
+			ClientCertificateData: cfg.CertData,
+			ClientKeyData:         cfg.KeyData,
+			Token:                 cfg.BearerToken,
+			Username:              cfg.Username,
+			Password:              cfg.Password,
+		}
 		raw.Contexts[modeLocal] = &clientcmdapi.Context{Cluster: modeLocal, AuthInfo: modeLocal}
 		raw.CurrentContext = modeLocal
 		data, err := clientcmd.Write(*raw)
@@ -107,7 +118,8 @@ func TestDisposableControlPlanes(t *testing.T) {
 	if err = Distinct(boundManagement, boundWorkload); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := DiscoveryReady(management.Discovery(), []RequiredResource{{Resource: schema.GroupVersionResource{Version: "v1", Resource: configmapsLabel}, Verbs: []string{commandGet, "patch"}}}); err != nil || !ok {
+	if ok, err := DiscoveryReady(management.Discovery(), []RequiredResource{{Resource: schema.GroupVersionResource{Version: "v1", Resource: configmapsLabel}, Verbs: []string{commandGet, "patch"}}}); err != nil ||
+		!ok {
 		t.Fatalf("production discovery: %v %v", ok, err)
 	}
 	resources, err := management.Discovery().ServerResourcesForGroupVersion("v1")
@@ -123,12 +135,19 @@ func TestDisposableControlPlanes(t *testing.T) {
 	if !found {
 		t.Fatal("configmaps missing from discovery")
 	}
-	watch, err := management.CoreV1().ConfigMaps(defaultLabel).Watch(ctx, metav1.ListOptions{LabelSelector: "k8labs-test=watch"})
+	watch, err := management.CoreV1().
+		ConfigMaps(defaultLabel).
+		Watch(ctx, metav1.ListOptions{LabelSelector: "k8labs-test=watch"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer watch.Stop()
-	cm := &corev1.ConfigMap{Name: "observed", Namespace: defaultLabel, Labels: map[string]string{"k8labs-test": "watch"}, Data: map[string]string{"value": "one"}}
+	cm := &corev1.ConfigMap{
+		Name:      "observed",
+		Namespace: defaultLabel,
+		Labels:    map[string]string{"k8labs-test": "watch"},
+		Data:      map[string]string{"value": "one"},
+	}
 	created, err := management.CoreV1().ConfigMaps(defaultLabel).Create(ctx, cm, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -145,12 +164,21 @@ func TestDisposableControlPlanes(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if _, err = workload.CoreV1().ConfigMaps(defaultLabel).Get(ctx, "observed", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+	if _, err = workload.CoreV1().ConfigMaps(defaultLabel).Get(ctx, "observed", metav1.GetOptions{}); !apierrors.IsNotFound(
+		err,
+	) {
 		t.Fatalf("management object leaked to workload: %v", err)
 	}
 	apply := func(manager, value string) error {
-		body := []byte(fmt.Sprintf(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"applied","namespace":"default"},"data":{"value":%q}}`, value))
-		_, e := management.CoreV1().ConfigMaps(defaultLabel).Patch(ctx, "applied", types.ApplyPatchType, body, metav1.PatchOptions{FieldManager: manager})
+		body := []byte(
+			fmt.Sprintf(
+				`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"applied","namespace":"default"},"data":{"value":%q}}`,
+				value,
+			),
+		)
+		_, e := management.CoreV1().
+			ConfigMaps(defaultLabel).
+			Patch(ctx, "applied", types.ApplyPatchType, body, metav1.PatchOptions{FieldManager: manager})
 		return e
 	}
 	if err = apply("first", "one"); err != nil {
@@ -161,28 +189,57 @@ func TestDisposableControlPlanes(t *testing.T) {
 	}
 
 	// Exercise the production guarded writer on an existing, owned object.
-	initial := []byte(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"guarded","namespace":"default","labels":{"owner":"lab"}},"data":{"value":"old"}}`)
-	target, err := management.CoreV1().ConfigMaps(defaultLabel).Patch(ctx, "guarded", types.ApplyPatchType, initial, metav1.PatchOptions{FieldManager: "k8labs"})
+	initial := []byte(
+		`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"guarded","namespace":"default","labels":{"owner":"lab"}},"data":{"value":"old"}}`,
+	)
+	target, err := management.CoreV1().
+		ConfigMaps(defaultLabel).
+		Patch(ctx, "guarded", types.ApplyPatchType, initial, metav1.PatchOptions{FieldManager: "k8labs"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := ownership.Identity{Installation: labLabel, Network: "n", ClusterUID: commandCluster, OwnerUID: "node", Generation: 1}
-	desired := &corev1.ConfigMap{APIVersion: "v1", Kind: "ConfigMap", Name: "guarded", Namespace: defaultLabel, Labels: map[string]string{"owner": labLabel}, Data: map[string]string{"value": "new"}}
-	req := ApplyRequest{Key: "apply", FieldManager: "k8labs", Desired: desired, TargetUID: target.UID, TargetGeneration: target.Generation, Owner: owner, Journal: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, VerifyOwner: func(_ context.Context, obj crclient.Object) (ownership.Identity, error) {
-		if obj.GetLabels()["owner"] != labLabel {
-			return ownership.Identity{}, fmt.Errorf("foreign owner")
-		}
-		return owner, nil
-	}, ValidateDesired: func(_ crclient.Object, d crclient.Object) error {
-		if d.GetLabels()["owner"] != labLabel {
-			return fmt.Errorf("owner mutation")
-		}
-		return nil
-	}, JournalProjection: func(obj crclient.Object) (json.RawMessage, error) {
-		return json.Marshal(struct {
-			Value string `json:"value"`
-		}{obj.(*corev1.ConfigMap).Data["value"]})
-	}, Satisfied: func(obj crclient.Object) bool { return obj.(*corev1.ConfigMap).Data["value"] == "new" }}
+	owner := ownership.Identity{
+		Installation: labLabel,
+		Network:      "n",
+		ClusterUID:   commandCluster,
+		OwnerUID:     "node",
+		Generation:   1,
+	}
+	desired := &corev1.ConfigMap{
+		APIVersion: "v1",
+		Kind:       "ConfigMap",
+		Name:       "guarded",
+		Namespace:  defaultLabel,
+		Labels:     map[string]string{"owner": labLabel},
+		Data:       map[string]string{"value": "new"},
+	}
+	req := ApplyRequest{
+		Key:              "apply",
+		FieldManager:     "k8labs",
+		Desired:          desired,
+		TargetUID:        target.UID,
+		TargetGeneration: target.Generation,
+		Owner:            owner,
+		Journal:          ownership.Store{Path: filepath.Join(t.TempDir(), "journal")},
+		VerifyOwner: func(_ context.Context, obj crclient.Object) (ownership.Identity, error) {
+			if obj.GetLabels()["owner"] != labLabel {
+				return ownership.Identity{}, fmt.Errorf("foreign owner")
+			}
+			return owner, nil
+		},
+		ValidateDesired: func(_ crclient.Object, d crclient.Object) error {
+			if d.GetLabels()["owner"] != labLabel {
+				return fmt.Errorf("owner mutation")
+			}
+			return nil
+		},
+		JournalProjection: func(obj crclient.Object) (json.RawMessage, error) {
+			return json.Marshal(struct {
+				Value string `json:"value"`
+			}{obj.(*corev1.ConfigMap).Data["value"]})
+		},
+		Satisfied: func(obj crclient.Object) bool { return obj.(*corev1.ConfigMap).Data["value"] == "new" },
+	}
 	if err = boundManagement.ApplyExisting(ctx, req); err != nil {
 		t.Fatal(err)
 	}
@@ -198,17 +255,44 @@ func TestDisposableControlPlanes(t *testing.T) {
 	if err = boundManagement.ApplyExisting(ctx, req); !apierrors.IsConflict(err) {
 		t.Fatalf("expected guarded apply conflict: %v", err)
 	}
-	policy := &admissionv1.ValidatingAdmissionPolicy{Name: "deny-blocked.k8labs.test", Spec: admissionv1.ValidatingAdmissionPolicySpec{MatchConstraints: &admissionv1.MatchResources{ResourceRules: []admissionv1.NamedRuleWithOperations{{Operations: []admissionv1.OperationType{admissionv1.Create}, APIGroups: []string{""}, APIVersions: []string{"v1"}, Resources: []string{configmapsLabel}}}}, Validations: []admissionv1.Validation{{Expression: "object.metadata.name != \u0027blocked\u0027", Message: "blocked by test policy"}}}}
+	policy := &admissionv1.ValidatingAdmissionPolicy{
+		Name: "deny-blocked.k8labs.test",
+		Spec: admissionv1.ValidatingAdmissionPolicySpec{
+			MatchConstraints: &admissionv1.MatchResources{
+				ResourceRules: []admissionv1.NamedRuleWithOperations{
+					{
+						Operations:  []admissionv1.OperationType{admissionv1.Create},
+						APIGroups:   []string{""},
+						APIVersions: []string{"v1"},
+						Resources:   []string{configmapsLabel},
+					},
+				},
+			},
+			Validations: []admissionv1.Validation{
+				{Expression: "object.metadata.name != \u0027blocked\u0027", Message: "blocked by test policy"},
+			},
+		},
+	}
 	if _, err = management.AdmissionregistrationV1().ValidatingAdmissionPolicies().Create(ctx, policy, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	binding := &admissionv1.ValidatingAdmissionPolicyBinding{Name: "deny-blocked.k8labs.test", Spec: admissionv1.ValidatingAdmissionPolicyBindingSpec{PolicyName: policy.Name, ValidationActions: []admissionv1.ValidationAction{admissionv1.Deny}}}
+	binding := &admissionv1.ValidatingAdmissionPolicyBinding{
+		Name: "deny-blocked.k8labs.test",
+		Spec: admissionv1.ValidatingAdmissionPolicyBindingSpec{
+			PolicyName:        policy.Name,
+			ValidationActions: []admissionv1.ValidationAction{admissionv1.Deny},
+		},
+	}
 	if _, err = management.AdmissionregistrationV1().ValidatingAdmissionPolicyBindings().Create(ctx, binding, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	for {
-		_, err = management.CoreV1().ConfigMaps(defaultLabel).Create(ctx, &corev1.ConfigMap{Name: "blocked", Namespace: defaultLabel}, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
-		if err != nil && (apierrors.IsForbidden(err) || apierrors.IsInvalid(err)) && strings.Contains(err.Error(), "deny-blocked.k8labs.test") && strings.Contains(err.Error(), "blocked by test policy") {
+		_, err = management.CoreV1().
+			ConfigMaps(defaultLabel).
+			Create(ctx, &corev1.ConfigMap{Name: "blocked", Namespace: defaultLabel}, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
+		if err != nil && (apierrors.IsForbidden(err) || apierrors.IsInvalid(err)) &&
+			strings.Contains(err.Error(), "deny-blocked.k8labs.test") &&
+			strings.Contains(err.Error(), "blocked by test policy") {
 			break
 		}
 		if err != nil {

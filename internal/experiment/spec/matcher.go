@@ -20,9 +20,11 @@ func (placementMatcher) Match(actual any) (bool, error) {
 	}
 	return evidence.ValidatePlacement(b) == nil, nil
 }
+
 func (placementMatcher) FailureMessage(actual any) string {
 	return fmt.Sprintf("expected valid simulated placement evidence, got %+v", actual)
 }
+
 func (placementMatcher) NegatedFailureMessage(actual any) string {
 	return fmt.Sprintf("expected invalid placement evidence, got %+v", actual)
 }

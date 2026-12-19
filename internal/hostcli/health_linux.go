@@ -134,5 +134,9 @@ func queryAgentAddress(ctx context.Context, rootDir *os.File, ip netip.Addr) (st
 	if err != nil {
 		return "", fmt.Errorf("agent error: %w", err)
 	}
-	return fmt.Sprintf("HostAgent RPC: healthy (%s, Cloud Hypervisor path %s)\n", response.GetNodeId(), response.GetCloudHypervisor()), nil
+	return fmt.Sprintf(
+		"HostAgent RPC: healthy (%s, Cloud Hypervisor path %s)\n",
+		response.GetNodeId(),
+		response.GetCloudHypervisor(),
+	), nil
 }

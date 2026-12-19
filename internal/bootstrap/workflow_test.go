@@ -25,6 +25,7 @@ func (r *recordingBackend) record(name string) error {
 func (r *recordingBackend) Check(context.Context, Prepared) error { return r.record(commandCheck) }
 func (r *recordingBackend) DNS(context.Context, string) error     { return r.record("dns") }
 func (r *recordingBackend) CertManager(context.Context) error     { return r.record("cert-manager") }
+
 func (r *recordingBackend) WaitCertManager(context.Context) error {
 	return r.record("cert-manager readiness")
 }
@@ -32,6 +33,7 @@ func (r *recordingBackend) Core(context.Context, []byte) error { return r.record
 func (r *recordingBackend) Credentials(context.Context, [][]byte) error {
 	return r.record("credentials")
 }
+
 func (r *recordingBackend) Provider(context.Context, ReleaseTree) error {
 	return r.record("provider")
 }
@@ -51,7 +53,15 @@ func TestBootstrapWorkflowWithInjectedBackend(t *testing.T) {
 	if err := os.Chmod(destination, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	tree, err := MaterializeRelease(boundedTestContext(t), archive, destination, digest, in.ProviderImage, in.Material.Address, in.Material.ServerName)
+	tree, err := MaterializeRelease(
+		boundedTestContext(t),
+		archive,
+		destination,
+		digest,
+		in.ProviderImage,
+		in.Material.Address,
+		in.Material.ServerName,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +81,25 @@ func TestBootstrapWorkflowWithInjectedBackend(t *testing.T) {
 	if err := Run(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{commandCheck, "dns", commandCheck, "cert-manager", commandCheck, "cert-manager readiness", commandCheck, "core", commandCheck, "credentials", commandCheck, "provider", commandCheck, "policy", commandCheck, "management readiness", commandCheck}
+	want := []string{
+		commandCheck,
+		"dns",
+		commandCheck,
+		"cert-manager",
+		commandCheck,
+		"cert-manager readiness",
+		commandCheck,
+		"core",
+		commandCheck,
+		"credentials",
+		commandCheck,
+		"provider",
+		commandCheck,
+		"policy",
+		commandCheck,
+		"management readiness",
+		commandCheck,
+	}
 	if !reflect.DeepEqual(backend.calls, want) {
 		t.Fatalf("calls %v", backend.calls)
 	}

@@ -40,8 +40,20 @@ func TestForbiddenAndAllowedExamples(t *testing.T) {
 		{"yaml", "task.yml", "run: |\n  python3 -m pytest\n", 0o600, true},
 		{"docker", "Dockerfile", "RUN cargo build --release\n", 0o600, true},
 		{"go exec", mainGoFile, `package main; import "os/exec"; func x(){ exec.Command("python3", "-V") }`, 0o600, true},
-		{"go shell", mainGoFile, `package main; import "os/exec"; func x(){ exec.Command("sh", "-c", "python3 -m pytest") }`, 0o600, true},
-		{"go variable", mainGoFile, `package main; import "os/exec"; func x(){ p := "python" + "3"; exec.Command(p, "-V") }`, 0o600, true},
+		{
+			"go shell",
+			mainGoFile,
+			`package main; import "os/exec"; func x(){ exec.Command("sh", "-c", "python3 -m pytest") }`,
+			0o600,
+			true,
+		},
+		{
+			"go variable",
+			mainGoFile,
+			`package main; import "os/exec"; func x(){ p := "python" + "3"; exec.Command(p, "-V") }`,
+			0o600,
+			true,
+		},
 		{"mise", "mise.toml", "[tools]\nuv = \"1.0\"\n", 0o600, true},
 		{"package dependency", buildShFile, "dnf install -y \\\n  python3 python3-bcc gcc\n", 0o600, false},
 		{"package then execute", buildShFile, "dnf install python3 && python3 -m pytest\n", 0o600, true},
@@ -84,6 +96,7 @@ func TestCompilersAndEmbeddedScripts(t *testing.T) {
 		t.Fatalf("version metadata: %v, %v", got, err)
 	}
 }
+
 func TestArchiveFallbackAndExclusions(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, body string) {

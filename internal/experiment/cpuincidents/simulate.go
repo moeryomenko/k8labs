@@ -43,7 +43,12 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 	if err := validateSimulationInputs(plan, a); err != nil {
 		return Simulation{}, err
 	}
-	out := Simulation{Format: "k8labs.cpu-incident-simulation/v1", Synthetic: true, Scope: "capacity-only synthetic illustration; not measurements or an HPA prediction", Assumptions: a}
+	out := Simulation{
+		Format:      "k8labs.cpu-incident-simulation/v1",
+		Synthetic:   true,
+		Scope:       "capacity-only synthetic illustration; not measurements or an HPA prediction",
+		Assumptions: a,
+	}
 	for _, scenario := range plan.Scenarios {
 		item := SimulatedScenario{Name: scenario.Name}
 		arms := scenario.Arms
@@ -77,8 +82,16 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 						if scenario.Name == commandDrain && scenario.PDBMinimum != nil {
 							available = float64(*scenario.PDBMinimum)
 						}
-						capacity = (remaining*available + (float64(w.DurationSeconds)-remaining)*3) / float64(w.DurationSeconds) * a.ReplicaCapacityRPS
-						served = remaining*math.Min(float64(w.Rate), available*a.ReplicaCapacityRPS) + (float64(w.DurationSeconds)-remaining)*math.Min(float64(w.Rate), 3*a.ReplicaCapacityRPS)
+						capacity = (remaining*available + (float64(w.DurationSeconds)-remaining)*3) / float64(
+							w.DurationSeconds,
+						) * a.ReplicaCapacityRPS
+						served = remaining*math.Min(
+							float64(w.Rate),
+							available*a.ReplicaCapacityRPS,
+						) + (float64(w.DurationSeconds)-remaining)*math.Min(
+							float64(w.Rate),
+							3*a.ReplicaCapacityRPS,
+						)
 						elapsedAfterEvent += float64(w.DurationSeconds)
 					}
 				default:
@@ -88,7 +101,10 @@ func Simulate(plan Plan, a Assumptions) (Simulation, error) {
 					served = math.Min(float64(w.Rate), capacity) * float64(w.DurationSeconds)
 				}
 				offered := float64(w.Rate * w.DurationSeconds)
-				result.Windows = append(result.Windows, SimulatedWindow{w.Phase, w.Rate, w.DurationSeconds, capacity, served, offered - served})
+				result.Windows = append(
+					result.Windows,
+					SimulatedWindow{w.Phase, w.Rate, w.DurationSeconds, capacity, served, offered - served},
+				)
 			}
 			item.Arms = append(item.Arms, result)
 		}

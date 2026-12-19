@@ -5,8 +5,10 @@ import (
 	"testing"
 )
 
-const pilotBlocks = "run_id,block_id,cell_id,workload,policy,status,phase,synthetic\nr,b1,c1,cpu-bound,burstable-low,complete,pilot,false\nr,b2,c1,cpu-bound,burstable-low,complete,pilot,false\n"
-const pilotGroups = "run_id,block_id,cell_id,window,level,key,value\nr,b1,c1,measurement_delta,pod_slice,cpu.stat.nr_periods,20\nr,b1,c1,measurement_delta,pod_slice,cpu.stat.nr_throttled,5\nr,b1,c1,end,pod_slice,cpu.max.quota,50000\nr,b1,c1,end,pod_slice,cpu.max.period,100000\nr,b2,c1,measurement_delta,pod_slice,cpu.stat.nr_periods,20\nr,b2,c1,measurement_delta,pod_slice,cpu.stat.nr_throttled,7\nr,b2,c1,end,pod_slice,cpu.max.quota,50000\nr,b2,c1,end,pod_slice,cpu.max.period,100000\n"
+const (
+	pilotBlocks = "run_id,block_id,cell_id,workload,policy,status,phase,synthetic\nr,b1,c1,cpu-bound,burstable-low,complete,pilot,false\nr,b2,c1,cpu-bound,burstable-low,complete,pilot,false\n"
+	pilotGroups = "run_id,block_id,cell_id,window,level,key,value\nr,b1,c1,measurement_delta,pod_slice,cpu.stat.nr_periods,20\nr,b1,c1,measurement_delta,pod_slice,cpu.stat.nr_throttled,5\nr,b1,c1,end,pod_slice,cpu.max.quota,50000\nr,b1,c1,end,pod_slice,cpu.max.period,100000\nr,b2,c1,measurement_delta,pod_slice,cpu.stat.nr_periods,20\nr,b2,c1,measurement_delta,pod_slice,cpu.stat.nr_throttled,7\nr,b2,c1,end,pod_slice,cpu.max.quota,50000\nr,b2,c1,end,pod_slice,cpu.max.period,100000\n"
+)
 
 func TestCalibrateCPUPreservesEvidenceAndFailure(t *testing.T) {
 	v, err := CalibrateCPU(strings.NewReader(pilotBlocks), strings.NewReader(pilotGroups))
@@ -17,7 +19,9 @@ func TestCalibrateCPUPreservesEvidenceAndFailure(t *testing.T) {
 		t.Fatalf("result=%+v", v)
 	}
 	p := v.Policies[0]
-	if p.Workload != workloadCpuBound || p.Status != statusPASS || p.Low != 500 || len(p.Evidence) != 2 || p.Evidence[0].Ratio != .25 || p.Evidence[1].Ratio != .35 {
+	if p.Workload != workloadCpuBound || p.Status != statusPASS || p.Low != 500 || len(p.Evidence) != 2 ||
+		p.Evidence[0].Ratio != .25 ||
+		p.Evidence[1].Ratio != .35 {
 		t.Fatalf("policy=%+v", p)
 	}
 	for _, p := range v.Policies[1:] {
@@ -26,6 +30,7 @@ func TestCalibrateCPUPreservesEvidenceAndFailure(t *testing.T) {
 		}
 	}
 }
+
 func TestCalibrateCPURejectsAmbiguousOrSyntheticInput(t *testing.T) {
 	for _, tc := range []struct{ name, blocks, groups string }{{"synthetic", strings.Replace(pilotBlocks, "pilot,false", "pilot,true", 1), pilotGroups}, {"wrong phase", strings.Replace(pilotBlocks, "pilot,false", "confirmatory,false", 1), pilotGroups}, {"duplicate cell", pilotBlocks + "r,b1,c1,cpu-bound,burstable-low,complete,pilot,false\n", pilotGroups}, {"conflicting quota", pilotBlocks, pilotGroups + "r,b1,c1,start,pod_slice,cpu.max.quota,60000\n"}, {"missing quota", pilotBlocks, strings.Replace(pilotGroups, "r,b1,c1,end,pod_slice,cpu.max.quota,50000\n", "", 1)}, {"invalid ratio", pilotBlocks, strings.Replace(pilotGroups, "nr_throttled,5", "nr_throttled,21", 1)}} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,6 +40,7 @@ func TestCalibrateCPURejectsAmbiguousOrSyntheticInput(t *testing.T) {
 		})
 	}
 }
+
 func TestCalibrateCPUNeverJoinsDifferentRun(t *testing.T) {
 	groups := strings.ReplaceAll(pilotGroups, "r,b1,", "other,b1,")
 	v, err := CalibrateCPU(strings.NewReader(pilotBlocks), strings.NewReader(groups))

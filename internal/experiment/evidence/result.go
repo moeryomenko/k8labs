@@ -29,7 +29,11 @@ func ValidatePlacement(raw []byte) error {
 }
 
 func invalidPlacementLatency(seen map[string]bool, l placement.Latency) bool {
-	return l.UID == "" || seen[l.UID] || l.Created.IsZero() || l.Scheduled.IsZero() || l.Scheduled.Before(l.Created) || l.Milliseconds != l.Scheduled.Sub(l.Created).Milliseconds() || l.Source != "kubernetes pod timestamps" || l.Precision != "1s" || l.Censored != (l.Scheduled.Sub(l.Created) < time.Second)
+	return l.UID == "" || seen[l.UID] || l.Created.IsZero() || l.Scheduled.IsZero() || l.Scheduled.Before(l.Created) ||
+		l.Milliseconds != l.Scheduled.Sub(l.Created).Milliseconds() ||
+		l.Source != "kubernetes pod timestamps" ||
+		l.Precision != "1s" ||
+		l.Censored != (l.Scheduled.Sub(l.Created) < time.Second)
 }
 
 // ValidatePlacementForFixture binds stable UID and creation timestamps to

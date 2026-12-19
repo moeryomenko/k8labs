@@ -105,7 +105,9 @@ func validateWorkerCapacity(ref WorkerRef, n *corev1.Node) error {
 			ready = true
 		}
 	}
-	if !ready || n.Status.Capacity.Cpu().MilliValue() < 2000 || n.Status.Capacity.Memory().Value() < 4*1024*1024*1024 || n.Status.Allocatable.Cpu().MilliValue() <= 0 || n.Status.Allocatable.Memory().Value() <= 0 {
+	if !ready || n.Status.Capacity.Cpu().MilliValue() < 2000 || n.Status.Capacity.Memory().Value() < 4*1024*1024*1024 ||
+		n.Status.Allocatable.Cpu().MilliValue() <= 0 ||
+		n.Status.Allocatable.Memory().Value() <= 0 {
 		return fmt.Errorf("worker %s is not eligible", ref.Name)
 	}
 	return nil

@@ -17,6 +17,7 @@ func resolve(value string, set bool) (string, error) {
 	}
 	return "", fmt.Errorf("cgroup parent rejected: %q", value)
 }
+
 func run(out io.Writer) error {
 	value, set := os.LookupEnv("LINUX_SCHED_NITOSIS_CGROUP_PARENT")
 	parent, err := resolve(value, set)
@@ -26,6 +27,7 @@ func run(out io.Writer) error {
 	_, err = fmt.Fprintln(out, "nitosis workload cgroup parent:", parent)
 	return err
 }
+
 func main() {
 	if len(os.Args) != 1 {
 		fmt.Fprintln(os.Stderr, "unexpected arguments")

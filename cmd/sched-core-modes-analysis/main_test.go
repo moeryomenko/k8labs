@@ -68,7 +68,8 @@ func TestHistoricalReferenceReports(t *testing.T) {
 	if err = json.Unmarshal(b, &summary); err != nil {
 		t.Fatal(err)
 	}
-	if len(summary.Wide) != len(f.Wide) || len(summary.Metrics) != len(f.Metrics) || summary.CampaignEligible || summary.Scope != "historical-unverified" {
+	if len(summary.Wide) != len(f.Wide) || len(summary.Metrics) != len(f.Metrics) || summary.CampaignEligible ||
+		summary.Scope != "historical-unverified" {
 		t.Fatal("wrong report scope or row counts")
 	}
 	for _, pair := range []struct{ got, want []json.RawMessage }{{summary.Wide, f.Wide}, {summary.Metrics, f.Metrics}, {summary.Pods, f.Pods}} {

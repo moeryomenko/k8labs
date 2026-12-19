@@ -123,6 +123,7 @@ func envPath(key, suffix string) string {
 	}
 	return filepath.Join(v, suffix)
 }
+
 func defaults() Config {
 	cacheRoot := envPath("K8LABS_CACHE_ROOT", "")
 	if cacheRoot == "" {
@@ -143,8 +144,46 @@ func defaults() Config {
 	if locks == "" {
 		locks = "~/.local/state/k8labs/locks"
 	}
-	return Config{Global: Global{CacheRoot: cacheRoot, AgentConfigDir: agent, SnapshotDir: snapshots, LockDir: locks, BaseImage: "build/k8labs-base.qcow2", Firmware: "build/CLOUDHV.fd", Tools: Tools{Kind: "kind", Kubectl: "kubectl", Clusterctl: "clusterctl", Podman: "podman", Skopeo: "skopeo", CloudHypervisor: "cloud-hypervisor", Systemctl: "systemctl", Openssl: "openssl", Etcdctl: "etcdctl"}, Timeouts: Timeouts{600, 300, 300, 1800, 600, 600, 120}, Concurrency: Concurrency{4, 2, 1}, Build: Build{"localhost/k8labs-bake:dev", "packer", "cloud-hypervisor.base", "vars.pkrvars.hcl", "scripts/prepare-esp-image.sh"}}, Management: Management{Name: "k8labs-mgmt", KindConfig: "kind.yaml", LockFile: "versions.lock.yaml", CAPINamespace: "capi-system", ProviderNamespace: "hypervisor-system"}, Snapshots: Snapshots{Retention: Retention{3, 7}, AutoPrune: true, OnDown: "snapshot"}}
+	return Config{
+		Global: Global{
+			CacheRoot:      cacheRoot,
+			AgentConfigDir: agent,
+			SnapshotDir:    snapshots,
+			LockDir:        locks,
+			BaseImage:      "build/k8labs-base.qcow2",
+			Firmware:       "build/CLOUDHV.fd",
+			Tools: Tools{
+				Kind:            "kind",
+				Kubectl:         "kubectl",
+				Clusterctl:      "clusterctl",
+				Podman:          "podman",
+				Skopeo:          "skopeo",
+				CloudHypervisor: "cloud-hypervisor",
+				Systemctl:       "systemctl",
+				Openssl:         "openssl",
+				Etcdctl:         "etcdctl",
+			},
+			Timeouts:    Timeouts{600, 300, 300, 1800, 600, 600, 120},
+			Concurrency: Concurrency{4, 2, 1},
+			Build: Build{
+				"localhost/k8labs-bake:dev",
+				"packer",
+				"cloud-hypervisor.base",
+				"vars.pkrvars.hcl",
+				"scripts/prepare-esp-image.sh",
+			},
+		},
+		Management: Management{
+			Name:              "k8labs-mgmt",
+			KindConfig:        "kind.yaml",
+			LockFile:          "versions.lock.yaml",
+			CAPINamespace:     "capi-system",
+			ProviderNamespace: "hypervisor-system",
+		},
+		Snapshots: Snapshots{Retention: Retention{3, 7}, AutoPrune: true, OnDown: "snapshot"},
+	}
 }
+
 func Parse(data []byte) (Config, error) {
 	c := defaults()
 	var fields map[string]any
@@ -248,12 +287,18 @@ func (c Config) Validate() error {
 		}
 		for _, r := range name {
 			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-				p = append(p, fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name))
+				p = append(
+					p,
+					fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
+				)
 				return
 			}
 		}
 		if strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-") {
-			p = append(p, fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name))
+			p = append(
+				p,
+				fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
+			)
 		}
 	}
 	if c.SchemaVersion != 1 {
@@ -386,6 +431,7 @@ func Discover(explicit, start string) (Config, string, error) {
 	}
 	return c, path, nil
 }
+
 func ExpandPath(path, root, home string) string {
 	if path == "~" {
 		return home
@@ -402,7 +448,18 @@ func ExpandPath(path, root, home string) string {
 // UnmarshalYAML applies defaults separately for each map entry.
 func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 	type clusterAlias Cluster
-	v := clusterAlias{Namespace: "default", Manifest: "capi/cluster.yaml", Network: Network{BridgeName: "k8sbr0", CIDR: "192.168.124.0/24", Gateway: "192.168.124.1", DNS: "192.168.124.1", NATTable: "k8slab"}, Retention: Retention{Keep: 3, StagingRetentionDays: 7}}
+	v := clusterAlias{
+		Namespace: "default",
+		Manifest:  "capi/cluster.yaml",
+		Network: Network{
+			BridgeName: "k8sbr0",
+			CIDR:       "192.168.124.0/24",
+			Gateway:    "192.168.124.1",
+			DNS:        "192.168.124.1",
+			NATTable:   "k8slab",
+		},
+		Retention: Retention{Keep: 3, StagingRetentionDays: 7},
+	}
 	// Decode through a strict decoder because Node.Decode does not inherit KnownFields.
 	b, err := yaml.Marshal(node)
 	if err != nil {

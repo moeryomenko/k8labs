@@ -23,6 +23,7 @@ func env(name, def string) string {
 	}
 	return def
 }
+
 func envInt(name string, def int) (int, error) {
 	raw, ok := os.LookupEnv(name)
 	if !ok {
@@ -34,6 +35,7 @@ func envInt(name string, def int) (int, error) {
 	}
 	return v, nil
 }
+
 func run(ctx context.Context) (result error) {
 	pgSize, err := envInt("POSTGRES_POOL_SIZE", 16)
 	if err != nil {
@@ -112,7 +114,13 @@ func run(ctx context.Context) (result error) {
 		case <-timer.C:
 		}
 	}
-	server := &http.Server{Addr: address, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 30 * time.Second}
+	server := &http.Server{
+		Addr:              address,
+		Handler:           app.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      35 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
 	select {

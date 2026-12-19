@@ -27,12 +27,14 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-const maxOutput = 8 << 20
-const program = `BEGIN { printf("K8LABS_CFS_V1\n"); }
+const (
+	maxOutput = 8 << 20
+	program   = `BEGIN { printf("K8LABS_CFS_V1\n"); }
 kprobe:throttle_cfs_rq_work { printf("throttle_work,%%llu,%%d\n", nsecs, pid); }
 kprobe:unthrottle_cfs_rq { printf("unthrottle,%%llu,%%d\n", nsecs, pid); }
 interval:s:%d { exit(); }
 END { printf("K8LABS_CFS_END\n"); }`
+)
 
 type event struct {
 	Kind      string `json:"kind"`
@@ -48,7 +50,11 @@ type result struct {
 }
 
 func parse(raw []byte) (result, error) {
-	r := result{Scope: "global kernel kprobes", Qualification: "unqualified; no cgroup attribution, duration or loss proof", Events: []event{}}
+	r := result{
+		Scope:         "global kernel kprobes",
+		Qualification: "unqualified; no cgroup attribution, duration or loss proof",
+		Events:        []event{},
+	}
 	if len(raw) > maxOutput {
 		return r, errors.New("trace output too large")
 	}
@@ -175,6 +181,7 @@ func checkedOutput(stdout, stderr *bounded) ([]byte, error) {
 	}
 	return stdout.buf.Bytes(), nil
 }
+
 func run(ctx context.Context, args []string, out io.Writer, r runner) error {
 	f := flag.NewFlagSet("cpu-phase3-trace", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -186,7 +193,12 @@ func run(ctx context.Context, args []string, out io.Writer, r runner) error {
 		return err
 	}
 	d, e := hex.DecodeString(*digest)
-	if f.NArg() != 0 || !*confirm || !filepath.IsAbs(*binary) || filepath.Clean(*binary) != *binary || len(d) != 32 || e != nil || strings.ToLower(*digest) != *digest || *duration < 1 || *duration > 120 || r == nil {
+	if f.NArg() != 0 || !*confirm || !filepath.IsAbs(*binary) || filepath.Clean(*binary) != *binary || len(d) != 32 ||
+		e != nil ||
+		strings.ToLower(*digest) != *digest ||
+		*duration < 1 ||
+		*duration > 120 ||
+		r == nil {
 		return errors.New("explicit global capture, absolute pinned bpftrace and duration 1-120 required")
 	}
 	boundedCtx, cancel := context.WithTimeout(ctx, time.Duration(*duration+10)*time.Second)
@@ -214,7 +226,9 @@ func mainExit() int {
 	defer cancel()
 	if err := run(ctx, os.Args[1:], os.Stdout, execRunner{}); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Println("Usage: cpu-phase3-trace --binary /absolute/bpftrace --sha256 HASH --duration 1..120 --confirm-global-kprobes")
+			fmt.Println(
+				"Usage: cpu-phase3-trace --binary /absolute/bpftrace --sha256 HASH --duration 1..120 --confirm-global-kprobes",
+			)
 			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)

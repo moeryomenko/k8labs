@@ -50,7 +50,8 @@ type OfflineLoad struct {
 }
 
 func (s *OfflineSample) sample() (CgroupSample, error) {
-	if s == nil || s.AtSeconds == nil || s.Periods == nil || s.ThrottledPeriods == nil || s.ThrottledUsec == nil || s.UsageUsec == nil {
+	if s == nil || s.AtSeconds == nil || s.Periods == nil || s.ThrottledPeriods == nil || s.ThrottledUsec == nil ||
+		s.UsageUsec == nil {
 		return CgroupSample{}, errors.New("missing cgroup counter")
 	}
 	return CgroupSample{*s.AtSeconds, *s.Periods, *s.ThrottledPeriods, *s.ThrottledUsec, *s.UsageUsec}, nil
@@ -68,7 +69,10 @@ type OfflineReport struct {
 // AnalyzeOffline derives a bounded bracket from explicitly supplied evidence.
 // It makes no claim that the evidence was collected on an owned cluster.
 func AnalyzeOffline(input OfflineInput) (OfflineReport, error) {
-	if input.Format != "k8labs.phase8-pilot-input/v1" || input.NodeCapacityMillicores < 1 || input.MaxLimitMillicores > 250 || input.MaxCells < 1 || input.MaxCells > 2 {
+	if input.Format != "k8labs.phase8-pilot-input/v1" || input.NodeCapacityMillicores < 1 ||
+		input.MaxLimitMillicores > 250 ||
+		input.MaxCells < 1 ||
+		input.MaxCells > 2 {
 		return OfflineReport{}, errors.New("invalid pilot input or active budget")
 	}
 	return evaluateOfflineTrials(input)
@@ -84,7 +88,11 @@ func evaluateOfflineTrials(input OfflineInput) (OfflineReport, error) {
 	if sloErr != nil {
 		return OfflineReport{}, sloErr
 	}
-	report := OfflineReport{Format: "k8labs.phase8-pilot-report/v1", Scope: "offline supplied measurements", PlannedLimits: limits}
+	report := OfflineReport{
+		Format:        "k8labs.phase8-pilot-report/v1",
+		Scope:         "offline supplied measurements",
+		PlannedLimits: limits,
+	}
 	for i, m := range input.Measurements {
 		if err := validateOfflineMeasurement(limits, i, m); err != nil {
 			return OfflineReport{}, err
@@ -93,7 +101,10 @@ func evaluateOfflineTrials(input OfflineInput) (OfflineReport, error) {
 		if outcomeErr != nil {
 			return OfflineReport{}, outcomeErr
 		}
-		report.Trials = append(report.Trials, phase8.Trial{LimitMillicores: m.LimitMillicores, Outcome: outcome, Reason: reason})
+		report.Trials = append(
+			report.Trials,
+			phase8.Trial{LimitMillicores: m.LimitMillicores, Outcome: outcome, Reason: reason},
+		)
 		if outcome == phase8.MeetsSLO && i != len(input.Measurements)-1 {
 			return OfflineReport{}, errors.New("measurements continue after first passing cell")
 		}
@@ -124,7 +135,16 @@ func evaluateOfflineMeasurement(slo SLO, m OfflineMeasurement) (phase8.Outcome, 
 	if err != nil {
 		return "", "", err
 	}
-	load := LoadReport{m.Load.P50LatencyMS, m.Load.P99LatencyMS, m.Load.AchievedRateRPS, m.Load.ErrorRatio, *m.Load.Completed, *m.Load.Errors, *m.Load.Valid, m.Load.InvalidReason}
+	load := LoadReport{
+		m.Load.P50LatencyMS,
+		m.Load.P99LatencyMS,
+		m.Load.AchievedRateRPS,
+		m.Load.ErrorRatio,
+		*m.Load.Completed,
+		*m.Load.Errors,
+		*m.Load.Valid,
+		m.Load.InvalidReason,
+	}
 	obs, err := ObservationFrom(load, cpu, m.TargetReached)
 	if err != nil {
 		return "", "", err
@@ -147,10 +167,16 @@ func validateOfflineMeasurement(limits []int, i int, m OfflineMeasurement) error
 }
 
 func validateOfflineInputs(input OfflineInput, limits []int) (SLO, error) {
-	if input.SLO.MaxP99LatencyMS == nil || input.SLO.MinThroughputRPS == nil || input.SLO.MaxErrorRatio == nil || input.SLO.MinAvailabilityRatio == nil {
+	if input.SLO.MaxP99LatencyMS == nil || input.SLO.MinThroughputRPS == nil || input.SLO.MaxErrorRatio == nil ||
+		input.SLO.MinAvailabilityRatio == nil {
 		return SLO{}, errors.New("missing SLO threshold")
 	}
-	slo := SLO{*input.SLO.MaxP99LatencyMS, *input.SLO.MinThroughputRPS, *input.SLO.MaxErrorRatio, *input.SLO.MinAvailabilityRatio}
+	slo := SLO{
+		*input.SLO.MaxP99LatencyMS,
+		*input.SLO.MinThroughputRPS,
+		*input.SLO.MaxErrorRatio,
+		*input.SLO.MinAvailabilityRatio,
+	}
 	if err := validateSLO(slo, .5); err != nil {
 		return SLO{}, err
 	}

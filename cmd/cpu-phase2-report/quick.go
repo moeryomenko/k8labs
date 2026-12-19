@@ -91,6 +91,7 @@ func snapshots(before, after cgroupField, required []string) (beforeSnapshot, af
 	}
 	return before.Value, after.Value, nil
 }
+
 func parseCPUMax(raw string) (quota *uint64, period uint64, err error) {
 	fields := strings.Fields(raw)
 	if len(fields) != 2 {
@@ -142,6 +143,7 @@ func parseCPUStat(raw string) (map[string]uint64, error) {
 	}
 	return out, nil
 }
+
 func quickReport(path string, out io.Writer) error {
 	raw, err := evidencefile.ReadJSON(path, 8<<20)
 	if err != nil {
@@ -162,7 +164,11 @@ func quickReport(path string, out io.Writer) error {
 		if err := writeQuickIdentity(&b, row); err != nil {
 			return err
 		}
-		baseline, final, e := snapshots(row.Baseline, row.Final, []string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField})
+		baseline, final, e := snapshots(
+			row.Baseline,
+			row.Final,
+			[]string{"usage_usec", throttledUsecField, fieldNrPeriods, nrThrottledField},
+		)
 		if e != nil {
 			return e
 		}
@@ -183,10 +189,18 @@ func quickReport(path string, out io.Writer) error {
 }
 
 func writeQuickIdentity(b *strings.Builder, row *quickExperiment) error {
-	if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
+	if row.Name == "" || row.QoS == "" || row.Workload == "" || row.Duration <= 0 ||
+		!validQualification(row.Qualification) {
 		return errors.New("missing or invalid experiment identity or duration")
 	}
-	fmt.Fprintf(b, "\nExperiment: %s\n  QoS Class: %s\n  Workload Type: %s\n  Duration: %.1fs\n", row.Name, row.QoS, row.Workload, row.Duration)
+	fmt.Fprintf(
+		b,
+		"\nExperiment: %s\n  QoS Class: %s\n  Workload Type: %s\n  Duration: %.1fs\n",
+		row.Name,
+		row.QoS,
+		row.Workload,
+		row.Duration,
+	)
 	if row.Qualification != "" {
 		fmt.Fprintf(b, "  Input qualification: %s\n", row.Qualification)
 	}
@@ -240,6 +254,7 @@ func collectQuickDeltas(before, after, delta map[string]uint64) error {
 	}
 	return nil
 }
+
 func quickCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("quick", flag.ContinueOnError)
 	f.SetOutput(io.Discard)

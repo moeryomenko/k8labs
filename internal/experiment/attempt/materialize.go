@@ -22,6 +22,7 @@ import (
 func MaterializeReplacement(rootPath, runID, blockID string) (string, error) {
 	return materializeReplacement(rootPath, runID, blockID, nil)
 }
+
 func materializeReplacement(rootPath, runID, blockID string, fault func(string) error) (string, error) {
 	if !filepath.IsAbs(rootPath) || filepath.Base(runID) != runID || !strings.HasPrefix(runID, "attempt-") {
 		return "", errors.New("invalid original attempt path")
@@ -69,7 +70,9 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	if err := parseJSON(data[valueDesignJson], &design); err != nil {
 		return "", err
 	}
-	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil || design.Replacement.Rule != "whole-block-once" || design.Replacement.MaxReplacements != 1 {
+	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil ||
+		design.Replacement.Rule != "whole-block-once" ||
+		design.Replacement.MaxReplacements != 1 {
 		return "", errors.New("frozen design does not permit replacement")
 	}
 	if err := validateReservedBlockOrder(blockID, &reserved, &design); err != nil {
@@ -80,7 +83,16 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 	}
 	dest := "attempt-" + reserved.ReplacementAttemptID
 	stage := ".replacement-stage-" + reserved.ReplacementAttemptID
-	next := Attempt{Format: attemptSchemaV1, RunID: dest, BlockID: blockID, AttemptID: reserved.ReplacementAttemptID, DesignDigest: reserved.DesignDigest, BindingDigest: reserved.BindingDigest, State: statusReserved, Cells: []Cell{}}
+	next := Attempt{
+		Format:        attemptSchemaV1,
+		RunID:         dest,
+		BlockID:       blockID,
+		AttemptID:     reserved.ReplacementAttemptID,
+		DesignDigest:  reserved.DesignDigest,
+		BindingDigest: reserved.BindingDigest,
+		State:         statusReserved,
+		Cells:         []Cell{},
+	}
 	if err := Validate(next, reserved.OrderedCells); err != nil {
 		return "", err
 	}
@@ -99,7 +111,13 @@ func materializeReplacement(rootPath, runID, blockID string, fault func(string) 
 		return "", err
 	}
 	cellsBytes = append(cellsBytes, '\n')
-	expected := map[string][]byte{attemptJsonFile: attemptBytes, valueDesignJson: data[valueDesignJson], valueBindingJson: data[valueBindingJson], "reservation.json": reservationBytes, "ordered-cells.json": cellsBytes}
+	expected := map[string][]byte{
+		attemptJsonFile:      attemptBytes,
+		valueDesignJson:      data[valueDesignJson],
+		valueBindingJson:     data[valueBindingJson],
+		"reservation.json":   reservationBytes,
+		"ordered-cells.json": cellsBytes,
+	}
 	verifyDir := func(name string, complete bool) error {
 		st, e := root.Lstat(name)
 		if e != nil {
@@ -259,7 +277,9 @@ func validateReservedBlockOrder(blockID string, reserved *Reservation, design *r
 }
 
 func validateOriginalAttempt(runID, blockID string, reserved *Reservation, old *Attempt) error {
-	if old.RunID != runID || old.BlockID != blockID || old.AttemptID != reserved.OriginalAttemptID || old.DesignDigest != reserved.DesignDigest || old.BindingDigest != reserved.BindingDigest {
+	if old.RunID != runID || old.BlockID != blockID || old.AttemptID != reserved.OriginalAttemptID ||
+		old.DesignDigest != reserved.DesignDigest ||
+		old.BindingDigest != reserved.BindingDigest {
 		return errors.New("original identity changed")
 	}
 	if old.AttemptID != "1" || !old.CleanupVerified || (old.State != statusInterrupted && old.State != valueInvalid) {

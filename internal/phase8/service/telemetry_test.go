@@ -18,7 +18,10 @@ type metricCollector struct {
 	names map[string]bool
 }
 
-func (c *metricCollector) Export(_ context.Context, r *metricsv1.ExportMetricsServiceRequest) (*metricsv1.ExportMetricsServiceResponse, error) {
+func (c *metricCollector) Export(
+	_ context.Context,
+	r *metricsv1.ExportMetricsServiceRequest,
+) (*metricsv1.ExportMetricsServiceResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, res := range r.ResourceMetrics {
@@ -37,7 +40,10 @@ type traceCollector struct {
 	count int
 }
 
-func (c *traceCollector) Export(_ context.Context, r *tracev1.ExportTraceServiceRequest) (*tracev1.ExportTraceServiceResponse, error) {
+func (c *traceCollector) Export(
+	_ context.Context,
+	r *tracev1.ExportTraceServiceRequest,
+) (*tracev1.ExportTraceServiceResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, res := range r.ResourceSpans {
@@ -47,6 +53,7 @@ func (c *traceCollector) Export(_ context.Context, r *tracev1.ExportTraceService
 	}
 	return &tracev1.ExportTraceServiceResponse{}, nil
 }
+
 func TestOTLPExportToLocalCollector(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

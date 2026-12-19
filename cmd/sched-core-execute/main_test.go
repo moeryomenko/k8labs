@@ -19,7 +19,8 @@ func TestSimulationAndLiveGate(t *testing.T) {
 		Eligible bool   `json:"campaign_eligible"`
 		Rows     []any  `json:"rows"`
 	}
-	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Scope != "synthetic" || result.Eligible || len(result.Rows) == 0 {
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Scope != "synthetic" || result.Eligible ||
+		len(result.Rows) == 0 {
 		t.Fatal(result, err)
 	}
 }

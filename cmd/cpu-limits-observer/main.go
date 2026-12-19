@@ -49,7 +49,11 @@ func run(ctx context.Context, args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	h := cpuobserver.Handler{Root: *root, Node: *node, Inventory: cpuobserver.LiveSource(client, *root, *inventory, *namespace, *node, *runID)}
+	h := cpuobserver.Handler{
+		Root:      *root,
+		Node:      *node,
+		Inventory: cpuobserver.LiveSource(client, *root, *inventory, *namespace, *node, *runID),
+	}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-K8labs-Qualification", "unqualified")
 		h.ServeHTTP(w, r)
@@ -63,7 +67,14 @@ func run(ctx context.Context, args []string) (retErr error) {
 			retErr = errors.Join(retErr, err)
 		}
 	}()
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	select {

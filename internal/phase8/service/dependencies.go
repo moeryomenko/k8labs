@@ -68,9 +68,11 @@ func (b *Backend) Migrate(ctx context.Context) error {
 	_, err := b.pg.Exec(ctx, "CREATE TABLE IF NOT EXISTS items (id BIGINT PRIMARY KEY, payload TEXT NOT NULL)")
 	return err
 }
+
 func (b *Backend) Ping(ctx context.Context) error {
 	return errors.Join(b.pg.Ping(ctx), b.redis.Ping(ctx).Err())
 }
+
 func (b *Backend) postgres(ctx context.Context, operation string, fn func(*pgxpool.Conn) error) error {
 	start := time.Now()
 	conn, err := b.pg.Acquire(ctx)
@@ -82,9 +84,14 @@ func (b *Backend) postgres(ctx context.Context, operation string, fn func(*pgxpo
 	b.metrics.pgWait.Record(ctx, float64(time.Since(start))/float64(time.Millisecond), attrs)
 	start = time.Now()
 	err = fn(conn)
-	b.metrics.pgDuration.Record(ctx, float64(time.Since(start))/float64(time.Millisecond), metric.WithAttributes(attribute.String("db.system", "postgresql"), attribute.String("db.operation.name", operation)))
+	b.metrics.pgDuration.Record(
+		ctx,
+		float64(time.Since(start))/float64(time.Millisecond),
+		metric.WithAttributes(attribute.String("db.system", "postgresql"), attribute.String("db.operation.name", operation)),
+	)
 	return err
 }
+
 func (b *Backend) cache(ctx context.Context, operation string, fn func() error) error {
 	start := time.Now()
 	select {
@@ -93,12 +100,21 @@ func (b *Backend) cache(ctx context.Context, operation string, fn func() error) 
 		return ctx.Err()
 	}
 	defer func() { <-b.slots }()
-	b.metrics.redisWait.Record(ctx, float64(time.Since(start))/float64(time.Millisecond), metric.WithAttributes(attribute.String("cache.system", "redis")))
+	b.metrics.redisWait.Record(
+		ctx,
+		float64(time.Since(start))/float64(time.Millisecond),
+		metric.WithAttributes(attribute.String("cache.system", "redis")),
+	)
 	start = time.Now()
 	err := fn()
-	b.metrics.redisDuration.Record(ctx, float64(time.Since(start))/float64(time.Millisecond), metric.WithAttributes(attribute.String("cache.system", "redis"), attribute.String("db.operation.name", operation)))
+	b.metrics.redisDuration.Record(
+		ctx,
+		float64(time.Since(start))/float64(time.Millisecond),
+		metric.WithAttributes(attribute.String("cache.system", "redis"), attribute.String("db.operation.name", operation)),
+	)
 	return err
 }
+
 func (b *Backend) Read(ctx context.Context, id int64) error {
 	key := "item:" + strconv.FormatInt(id, 10)
 	var value string
@@ -122,6 +138,7 @@ func (b *Backend) Read(ctx context.Context, id int64) error {
 	}
 	return b.cache(ctx, "set", func() error { return b.redis.Set(ctx, key, value, 60*time.Second).Err() })
 }
+
 func (b *Backend) Write(ctx context.Context, id int64, payload string) error {
 	if err := b.postgres(ctx, "upsert", func(c *pgxpool.Conn) error {
 		_, err := c.Exec(ctx, "INSERT INTO items (id, payload) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload", id, payload)

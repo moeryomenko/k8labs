@@ -27,6 +27,7 @@ func (f *fake) Preflight(context.Context, Request) error {
 	}
 	return nil
 }
+
 func (f *fake) Reserve(context.Context, Request) (Reservation, error) {
 	f.calls = append(f.calls, commandReserve)
 	if f.cancelAt == commandReserve {
@@ -34,6 +35,7 @@ func (f *fake) Reserve(context.Context, Request) (Reservation, error) {
 	}
 	return Reservation{ID: "op"}, nil
 }
+
 func (f *fake) Create(_ context.Context, r Request, _ Reservation) (Target, error) {
 	f.calls = append(f.calls, commandCreate)
 	if f.cancelAt == commandCreate {
@@ -44,6 +46,7 @@ func (f *fake) Create(_ context.Context, r Request, _ Reservation) (Target, erro
 	}
 	return Target{UID: "uid", Node: r.Node, CellID: r.CellID}, nil
 }
+
 func (f *fake) Measure(_ context.Context, r Request, _ Reservation, t Target) (Evidence, error) {
 	f.calls = append(f.calls, commandMeasure)
 	if f.cancel != nil && (f.cancelAt == "" || f.cancelAt == commandMeasure) {
@@ -55,6 +58,7 @@ func (f *fake) Measure(_ context.Context, r Request, _ Reservation, t Target) (E
 	}
 	return Evidence{UID: uid, Node: r.Node, CellID: r.CellID, Payload: []byte("data")}, nil
 }
+
 func (f *fake) Cleanup(ctx context.Context, _ Request, _ Reservation) (bool, error) {
 	f.calls = append(f.calls, commandCleanup)
 	if f.cancelAt == commandCleanup {
@@ -87,7 +91,8 @@ func TestCancellationBetweenTransitions(t *testing.T) {
 			defer cancel()
 			f := &fake{cancel: cancel, cancelAt: tc.stage}
 			result, err := Run(ctx, req, f)
-			if err == nil || result.Status == statusComplete || f.published.Status == statusComplete || f.evidence != nil || !reflect.DeepEqual(f.calls, tc.calls) {
+			if err == nil || result.Status == statusComplete || f.published.Status == statusComplete || f.evidence != nil ||
+				!reflect.DeepEqual(f.calls, tc.calls) {
 				t.Fatalf("result=%+v published=%+v err=%v calls=%v", result, f.published, err, f.calls)
 			}
 		})
@@ -100,6 +105,7 @@ func TestCancellationBetweenTransitions(t *testing.T) {
 		t.Fatalf("expired cleanup accepted: %+v %+v %v", result, f.published, err)
 	}
 }
+
 func (f *fake) Publish(_ context.Context, _ Request, _ Reservation, r Result, e *Evidence) error {
 	f.calls = append(f.calls, commandPublish)
 	if f.fail == commandPublish {
@@ -109,6 +115,7 @@ func (f *fake) Publish(_ context.Context, _ Request, _ Reservation, r Result, e 
 	f.evidence = e
 	return nil
 }
+
 func TestGuardedCellLifecycle(t *testing.T) {
 	req := Request{RunID: "r", BlockID: "b", CellID: "solo-cpu-bound-fit", Node: "n"}
 	for _, tc := range []struct {
@@ -131,7 +138,8 @@ func TestGuardedCellLifecycle(t *testing.T) {
 				f.cancel = cancel
 			}
 			result, err := Run(ctx, req, f)
-			if (err == nil) != tc.success || (result.Status == statusComplete) != tc.success || !reflect.DeepEqual(f.calls, tc.calls) {
+			if (err == nil) != tc.success || (result.Status == statusComplete) != tc.success ||
+				!reflect.DeepEqual(f.calls, tc.calls) {
 				t.Fatalf("result=%+v err=%v calls=%v", result, err, f.calls)
 			}
 			if tc.success && (f.evidence == nil || result.Qualification != "unqualified") {

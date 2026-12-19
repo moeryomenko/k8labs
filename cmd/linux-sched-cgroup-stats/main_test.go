@@ -13,8 +13,10 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/cgroupstats"
 )
 
-const before = "usage_usec 100\nuser_usec 75\nsystem_usec 25\nnr_periods 10\nnr_throttled 2\nthrottled_usec 40\n"
-const after = "usage_usec 190\nuser_usec 135\nsystem_usec 55\nnr_periods 20\nnr_throttled 5\nthrottled_usec 100\n"
+const (
+	before = "usage_usec 100\nuser_usec 75\nsystem_usec 25\nnr_periods 10\nnr_throttled 2\nthrottled_usec 40\n"
+	after  = "usage_usec 190\nuser_usec 135\nsystem_usec 55\nnr_periods 20\nnr_throttled 5\nthrottled_usec 100\n"
+)
 
 func TestSnapshots(t *testing.T) {
 	b, err := cgroupstats.Parse(strings.NewReader(before))
@@ -29,7 +31,9 @@ func TestSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d["usage_usec"] != uint64(90) || d["nr_periods"] != uint64(10) || d["nr_throttled"] != uint64(3) || d["throttled_usec"] != uint64(60) || d["throttled_period_ratio"] != 0.3 {
+	if d["usage_usec"] != uint64(90) || d["nr_periods"] != uint64(10) || d["nr_throttled"] != uint64(3) ||
+		d["throttled_usec"] != uint64(60) ||
+		d["throttled_period_ratio"] != 0.3 {
 		t.Fatalf("%v", d)
 	}
 	total, err := cgroupstats.Sum(map[string]map[string]uint64{"a": b, "b": a})

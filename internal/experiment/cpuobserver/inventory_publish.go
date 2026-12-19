@@ -27,7 +27,11 @@ import (
 // concurrent workload replacement and provide an authenticated node channel.
 // Publication and observations remain unqualified for experiment admission.
 func PublishInventory(ctx context.Context, root string, client kubernetes.Interface, inv LiveInventory) (retErr error) {
-	if ctx == nil || client == nil || root == "" || len(validation.IsDNS1123Label(inv.Namespace)) != 0 || len(validation.IsDNS1123Subdomain(inv.Node)) != 0 || inv.RunID == "" || len(validation.IsValidLabelValue(inv.RunID)) != 0 || len(inv.Targets) > 256 {
+	if ctx == nil || client == nil || root == "" || len(validation.IsDNS1123Label(inv.Namespace)) != 0 ||
+		len(validation.IsDNS1123Subdomain(inv.Node)) != 0 ||
+		inv.RunID == "" ||
+		len(validation.IsValidLabelValue(inv.RunID)) != 0 ||
+		len(inv.Targets) > 256 {
 		return errors.New("invalid inventory scope")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -40,7 +44,12 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
-	lockFD, err := unix.Openat(fd, ".inventory.lock", unix.O_CREAT|unix.O_RDWR|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	lockFD, err := unix.Openat(
+		fd,
+		".inventory.lock",
+		unix.O_CREAT|unix.O_RDWR|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC,
+		0o600,
+	)
 	if err != nil {
 		return err
 	}
@@ -168,7 +177,11 @@ func PublishInventory(ctx context.Context, root string, client kubernetes.Interf
 }
 
 func validatePublishedTarget(seen, names map[string]bool, previous map[string]LiveTarget, p LiveTarget) error {
-	if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.CellID == "" || len(validation.IsValidLabelValue(p.CellID)) != 0 || p.BlockID < 1 || seen[p.UID] || names[p.Name] {
+	if !podUUID.MatchString(p.UID) || len(validation.IsDNS1123Subdomain(p.Name)) != 0 || p.CellID == "" ||
+		len(validation.IsValidLabelValue(p.CellID)) != 0 ||
+		p.BlockID < 1 ||
+		seen[p.UID] ||
+		names[p.Name] {
 		return errors.New("invalid or duplicate target")
 	}
 	seen[p.UID] = true
@@ -180,7 +193,13 @@ func validatePublishedTarget(seen, names map[string]bool, previous map[string]Li
 }
 
 func publishedPodMismatch(inv LiveInventory, p LiveTarget, pod *corev1.Pod) bool {
-	return string(pod.UID) != p.UID || pod.Namespace != inv.Namespace || pod.Name != p.Name || pod.Spec.NodeName != inv.Node || pod.DeletionTimestamp != nil || pod.ResourceVersion == "" || pod.Status.Phase != corev1.PodRunning || pod.Labels["cpu-limits.k8labs.io/run-id"] != inv.RunID || pod.Labels["cpu-limits.k8labs.io/cell-id"] != p.CellID
+	return string(pod.UID) != p.UID || pod.Namespace != inv.Namespace || pod.Name != p.Name ||
+		pod.Spec.NodeName != inv.Node ||
+		pod.DeletionTimestamp != nil ||
+		pod.ResourceVersion == "" ||
+		pod.Status.Phase != corev1.PodRunning ||
+		pod.Labels["cpu-limits.k8labs.io/run-id"] != inv.RunID ||
+		pod.Labels["cpu-limits.k8labs.io/cell-id"] != p.CellID
 }
 
 func validatePublishedPodReadiness(pod *corev1.Pod) error {

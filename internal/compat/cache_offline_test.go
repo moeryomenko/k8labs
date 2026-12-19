@@ -27,7 +27,10 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 	lockPath := filepath.Join(dir, "lock.yaml")
 	data := []byte("artifact")
 	h := sha256.Sum256(data)
-	lock := fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n", h)
+	lock := fmt.Sprintf(
+		"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n",
+		h,
+	)
 	if err = os.WriteFile(lockPath, []byte(lock), 0o600); err != nil {
 		t.Fatal(err)
 	}

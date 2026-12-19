@@ -10,7 +10,11 @@ import (
 
 func source(t *testing.T, root string, n int) {
 	t.Helper()
-	files := []struct{ name, content string }{{"include/uapi/linux/bpf.h", "#define BPF_F_ARENA_SCALAR 1\n"}, {"arch/x86/net/bpf_jit_comp.c", "bpf_jit_supports_arena_scalar\n"}, {"kernel/sched/ext/internal.h", "sub_cid_sched_updated\n"}}
+	files := []struct{ name, content string }{
+		{"include/uapi/linux/bpf.h", "#define BPF_F_ARENA_SCALAR 1\n"},
+		{"arch/x86/net/bpf_jit_comp.c", "bpf_jit_supports_arena_scalar\n"},
+		{"kernel/sched/ext/internal.h", "sub_cid_sched_updated\n"},
+	}
 	for _, f := range files[:n] {
 		path := filepath.Join(root, f.name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -21,6 +25,7 @@ func source(t *testing.T, root string, n int) {
 		}
 	}
 }
+
 func TestStatesAndSourceGate(t *testing.T) {
 	pin := Default()
 	for _, tc := range []struct {
@@ -41,6 +46,7 @@ func TestStatesAndSourceGate(t *testing.T) {
 		})
 	}
 }
+
 func TestGitMismatch(t *testing.T) {
 	root := t.TempDir()
 	source(t, root, 3)
@@ -59,6 +65,7 @@ func TestGitMismatch(t *testing.T) {
 		t.Fatalf("issues %v", issues)
 	}
 }
+
 func TestPinnedYAMLAndMissingInput(t *testing.T) {
 	p, err := Load("../../kernel_source_pinned.yaml")
 	if err != nil || p.Commit != Commit || p.Tag != Tag {
@@ -96,6 +103,7 @@ func TestPinOnlyRejectsInvalidInputs(t *testing.T) {
 		}
 	}
 }
+
 func TestDefaultDiscoversPinnedYAML(t *testing.T) {
 	dir := t.TempDir()
 	data := []byte("pinned_commit: 1111111111111111111111111111111111111111\npinned_tag: local\nrequired_interfaces: []\n")
@@ -108,6 +116,7 @@ func TestDefaultDiscoversPinnedYAML(t *testing.T) {
 		t.Fatalf("pin %+v err=%v", p, err)
 	}
 }
+
 func TestUnreadableGitHEADFailsClosed(t *testing.T) {
 	root := t.TempDir()
 	source(t, root, 3)

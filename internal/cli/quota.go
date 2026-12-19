@@ -22,7 +22,9 @@ type quotaDesign struct {
 }
 
 func validateQuotaDesign(q quotaDesign) error {
-	if q.Format != "k8labs.quota-frozen-design/v1" || !strings.HasPrefix(q.Design.Case, "linux-sched/quota-v3/") || q.Design.Protocol == nil || q.SampleSize.Workload != strings.TrimPrefix(q.Design.Case, "linux-sched/quota-v3/") {
+	if q.Format != "k8labs.quota-frozen-design/v1" || !strings.HasPrefix(q.Design.Case, "linux-sched/quota-v3/") ||
+		q.Design.Protocol == nil ||
+		q.SampleSize.Workload != strings.TrimPrefix(q.Design.Case, "linux-sched/quota-v3/") {
 		return fmt.Errorf("invalid quota design identity")
 	}
 	return validateQuotaSampling(q)
@@ -100,7 +102,8 @@ func registerQuota(experiment *cobra.Command) {
 		if err := evidence.WriteNewBytes(outputPath, append(data, 10)); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{"blocks": size.Blocks, "cells_per_block": 12, "executable": false})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{"blocks": size.Blocks, "cells_per_block": 12, "executable": false})
 	}}
 	build.Flags().StringVar(&previewPath, planCommand, "", "registered quota preview")
 	build.Flags().StringVar(&sizePath, "sample-size", "", "separately frozen sample size")
@@ -137,7 +140,8 @@ func registerQuotaValidation(experiment *cobra.Command) {
 		if err := plan.ValidateQuotaBlock(q.Design, blockID, statuses); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "cells": len(statuses), "artifact_provenance_verified": false})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{statusValid: true, "cells": len(statuses), "artifact_provenance_verified": false})
 	}}
 	validate.Flags().StringVar(&designPath, "design", "", "frozen quota design")
 	validate.Flags().StringVar(&blockID, "block", "", "block ID")
@@ -148,7 +152,8 @@ func registerQuotaValidation(experiment *cobra.Command) {
 func registerQuotaAdmission(experiment *cobra.Command) {
 	var designPath, block, statusesPath, quotaPath, bandwidthPath, outputPath string
 	cmd := &cobra.Command{Use: "admit-quota-block", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if designPath == "" || block == "" || statusesPath == "" || quotaPath == "" || bandwidthPath == "" || outputPath == "" {
+		if designPath == "" || block == "" || statusesPath == "" || quotaPath == "" || bandwidthPath == "" ||
+			outputPath == "" {
 			return UsageError{fmt.Errorf("--design, --block, --statuses, --quota, --bandwidth and --out are required")}
 		}
 		paths := []string{designPath, statusesPath, quotaPath, bandwidthPath}
@@ -200,7 +205,17 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		if validationErr != nil {
 			diagnostic = validationErr.Error()
 		}
-		record := map[string]any{"format": "k8labs.quota-admission/v1", statusValid: validationErr == nil, "diagnostic": diagnostic, "block": block, "design_sha256": evidence.Hash(inputs[0]), "statuses": inputs[1], "quota": inputs[2], "bandwidth": inputs[3], fieldLiveExecutionQualified: false}
+		record := map[string]any{
+			"format":                    "k8labs.quota-admission/v1",
+			statusValid:                 validationErr == nil,
+			"diagnostic":                diagnostic,
+			"block":                     block,
+			"design_sha256":             evidence.Hash(inputs[0]),
+			"statuses":                  inputs[1],
+			"quota":                     inputs[2],
+			"bandwidth":                 inputs[3],
+			fieldLiveExecutionQualified: false,
+		}
 		data, err := json.MarshalIndent(record, "", "  ")
 		if err != nil {
 			return err
@@ -211,7 +226,8 @@ func registerQuotaAdmission(experiment *cobra.Command) {
 		if validationErr != nil {
 			return validationErr
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, pathKey: outputPath, fieldLiveExecutionQualified: false})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{statusValid: true, pathKey: outputPath, fieldLiveExecutionQualified: false})
 	}}
 	cmd.Flags().StringVar(&designPath, "design", "", "frozen quota design")
 	cmd.Flags().StringVar(&block, "block", "", "block ID")

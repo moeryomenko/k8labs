@@ -57,6 +57,7 @@ func (p Plan) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.Obser
 	}
 	return reconcile.Observation{Done: true}, nil
 }
+
 func (p Plan) Actions() []reconcile.Action {
 	return []reconcile.Action{p.Network.Action(), p.Agent.Action()}
 }

@@ -116,7 +116,8 @@ func TestG02CompiledSuiteCleanupBlocksRootUntilRecovery(t *testing.T) {
 	if err != nil || status.State != expectedAttemptDirty || !status.RecoveryRequired || status.CompleteVerified {
 		t.Fatalf("dirty attempt: %+v %v", status, err)
 	}
-	if err = Simulate(context.Background(), binary, plan, fixture, output); err == nil || !strings.Contains(err.Error(), "requires recovery") {
+	if err = Simulate(context.Background(), binary, plan, fixture, output); err == nil ||
+		!strings.Contains(err.Error(), "requires recovery") {
 		t.Fatalf("dirty root accepted: %v", err)
 	}
 	entries, err = readAttempts(output)
@@ -143,7 +144,12 @@ func TestG03CompiledSyntheticRegressionPublishedOnce(t *testing.T) {
 	if output, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("build suite: %v: %s", e, output)
 	}
-	path, err := AnalyzeSyntheticFactorial(context.Background(), binary, filepath.Join(root, "testdata", "migration", "reference", "synthetic", "linux-injected.json"), t.TempDir())
+	path, err := AnalyzeSyntheticFactorial(
+		context.Background(),
+		binary,
+		filepath.Join(root, "testdata", "migration", "reference", "synthetic", "linux-injected.json"),
+		t.TempDir(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +198,18 @@ func TestCompiledSimulation(t *testing.T) {
 	badDir := t.TempDir()
 	badManifest := release.Current()
 	badManifest.Release = "mismatch"
-	badDescriptor := evidence.Descriptor{Release: badManifest, Version: "k8labs.simulation/v1", Run: "r", Block: firstBlockID, Attempt: 1, Directory: badDir, Cells: []evidence.Cell{{ID: firstProfileID, Profile: "least-allocated"}, {ID: secondProfileID, Profile: "most-allocated"}}}
+	badDescriptor := evidence.Descriptor{
+		Release:   badManifest,
+		Version:   "k8labs.simulation/v1",
+		Run:       "r",
+		Block:     firstBlockID,
+		Attempt:   1,
+		Directory: badDir,
+		Cells: []evidence.Cell{
+			{ID: firstProfileID, Profile: "least-allocated"},
+			{ID: secondProfileID, Profile: "most-allocated"},
+		},
+	}
 	badPath := filepath.Join(badDir, "descriptor.json")
 	if err = evidence.WriteJSON(badPath, badDescriptor); err != nil {
 		t.Fatal(err)
@@ -251,7 +268,10 @@ func TestCompiledSimulation(t *testing.T) {
 	if err = json.Unmarshal(rawAttempt, &a); err != nil {
 		t.Fatal(err)
 	}
-	if err = attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil || a.State != expectedAttemptComplete || a.DesignDigest != evidence.Hash(design) || a.BindingDigest != digest {
+	if err = attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil ||
+		a.State != expectedAttemptComplete ||
+		a.DesignDigest != evidence.Hash(design) ||
+		a.BindingDigest != digest {
 		t.Fatalf("invalid attempt: %+v %v", a, err)
 	}
 	records, dirty, err := (ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}).Read()
@@ -259,7 +279,8 @@ func TestCompiledSimulation(t *testing.T) {
 		t.Fatalf("invalid cleanup journal: %+v %v", records, err)
 	}
 	inspection, err := Inspect(dir)
-	if err != nil || !inspection.CompleteVerified || !inspection.Synthetic || inspection.ResumeEligible || inspection.VerdictAllowed {
+	if err != nil || !inspection.CompleteVerified || !inspection.Synthetic || inspection.ResumeEligible ||
+		inspection.VerdictAllowed {
 		t.Fatalf("invalid inspection: %+v %v", inspection, err)
 	}
 	for _, id := range []string{firstProfileID, secondProfileID} {
@@ -310,7 +331,19 @@ func TestManifestChecks(t *testing.T) {
 	cell := evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}
 	d := evidence.Descriptor{Run: "r", Block: firstBlockID, Attempt: 1, DesignHash: "design", FixtureHash: "fixture"}
 	result := validPlacementResult(t)
-	m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: d.Run, Block: d.Block, Attempt: 1, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(result), Simulated: true, CleanupVerified: true, Result: result}
+	m := evidence.Manifest{
+		Version:         simulatedCellSchemaV1,
+		Run:             d.Run,
+		Block:           d.Block,
+		Attempt:         1,
+		Cell:            cell,
+		DesignHash:      d.DesignHash,
+		FixtureHash:     d.FixtureHash,
+		ResultHash:      evidence.Hash(result),
+		Simulated:       true,
+		CleanupVerified: true,
+		Result:          result,
+	}
 	if err := validateManifest(m, d, cell); err != nil {
 		t.Fatalf("valid slower result must pass: %v", err)
 	}
@@ -345,6 +378,7 @@ func TestSupervisorCancellationAndEmptyOutput(t *testing.T) {
 		t.Fatal("accepted canceled run")
 	}
 }
+
 func TestG04CancellationFencesChildProcessGroup(t *testing.T) {
 	root, err := filepath.Abs("../../..")
 	if err != nil {
@@ -401,11 +435,22 @@ func TestG01RejectsSkippedSelection(t *testing.T) {
 		t.Fatal("skip accepted")
 	}
 }
+
 func TestG02RejectsFailedCleanup(t *testing.T) {
 	cell := evidence.Cell{ID: firstProfileID}
 	d := evidence.Descriptor{Run: "r", Block: firstBlockID, Attempt: 1}
 	raw := validPlacementResult(t)
-	m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: "r", Block: firstBlockID, Attempt: 1, Cell: cell, Simulated: true, CleanupVerified: true, Result: raw, ResultHash: evidence.Hash(raw)}
+	m := evidence.Manifest{
+		Version:         simulatedCellSchemaV1,
+		Run:             "r",
+		Block:           firstBlockID,
+		Attempt:         1,
+		Cell:            cell,
+		Simulated:       true,
+		CleanupVerified: true,
+		Result:          raw,
+		ResultHash:      evidence.Hash(raw),
+	}
 	if err := validateManifest(m, d, cell); err != nil {
 		t.Fatal(err)
 	}
@@ -414,21 +459,34 @@ func TestG02RejectsFailedCleanup(t *testing.T) {
 		t.Fatal("failed cleanup accepted")
 	}
 }
+
 func TestG03AcceptsSlowMeasurement(t *testing.T) {
 	cell := evidence.Cell{ID: firstProfileID}
 	d := evidence.Descriptor{Run: "r", Block: firstBlockID, Attempt: 1}
 	raw := validPlacementResult(t)
-	m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: "r", Block: firstBlockID, Attempt: 1, Cell: cell, Simulated: true, CleanupVerified: true, Result: raw, ResultHash: evidence.Hash(raw)}
+	m := evidence.Manifest{
+		Version:         simulatedCellSchemaV1,
+		Run:             "r",
+		Block:           firstBlockID,
+		Attempt:         1,
+		Cell:            cell,
+		Simulated:       true,
+		CleanupVerified: true,
+		Result:          raw,
+		ResultHash:      evidence.Hash(raw),
+	}
 	if err := validateManifest(m, d, cell); err != nil {
 		t.Fatal(err)
 	}
 }
+
 func TestG05RejectsRetry(t *testing.T) {
 	report := `[{"SuiteSucceeded":true,"SpecReports":[{"State":"passed","NumAttempts":2,"LeafNodeText":"simulated block b001","LeafNodeLabels":["block-b001"],"ReportEntries":[{"Name":"descriptor","Value":{"AsJSON":"\"d\""}}]}]}]`
 	if validateReport([]byte(report), "d") == nil {
 		t.Fatal("retry accepted")
 	}
 }
+
 func TestG06RejectsStaleReport(t *testing.T) {
 	report := `[{"SuiteSucceeded":true,"SpecReports":[{"State":"passed","NumAttempts":1,"LeafNodeText":"simulated block b001","LeafNodeLabels":["block-b001"],"ReportEntries":[{"Name":"descriptor","Value":{"AsJSON":"\"old\""}}]}]}]`
 	if validateReport([]byte(report), "new") == nil {

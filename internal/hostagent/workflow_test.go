@@ -33,7 +33,9 @@ func (r *recordingInstall) record(name string) error {
 	}
 	return nil
 }
+
 func (r *recordingInstall) Check(context.Context, InstallPlan) error { return r.record(commandCheck) }
+
 func (r *recordingInstall) Credentials(context.Context, InstallPlan) error {
 	return r.record("credentials")
 }
@@ -41,11 +43,18 @@ func (r *recordingInstall) Stage(context.Context, InstallPlan) error   { return 
 func (r *recordingInstall) Publish(context.Context, InstallPlan) error { return r.record("publish") }
 func (r *recordingInstall) Reload(context.Context, InstallPlan) error  { return r.record("reload") }
 func (r *recordingInstall) Restart(context.Context, InstallPlan) error { return r.record("restart") }
+
 func (r *recordingInstall) Observe(context.Context, InstallPlan) error { return r.record("observe") }
 
 func TestInstallWorkflowWithInjectedBackend(t *testing.T) {
 	network := []byte(`[{"subnets":[{"subnet":"10.89.0.0/24","gateway":"10.89.0.1"}]}]`)
-	in := agent.QuadletInputs{Image: "example/provider@sha256:" + strings.Repeat("a", 64), Root: "/owned/agent", RuntimeDir: "/run/user/1000", UnitDir: "/owned/units", CloudHypervisor: "/usr/bin/cloud-hypervisor"}
+	in := agent.QuadletInputs{
+		Image:           "example/provider@sha256:" + strings.Repeat("a", 64),
+		Root:            "/owned/agent",
+		RuntimeDir:      "/run/user/1000",
+		UnitDir:         "/owned/units",
+		CloudHypervisor: "/usr/bin/cloud-hypervisor",
+	}
 	plan, err := PlanInstall(network, "", in)
 	if err != nil || plan.Address != "10.89.0.2" || !strings.Contains(plan.Unit, "IP=10.89.0.2") {
 		t.Fatalf("plan: %+v %v", plan, err)

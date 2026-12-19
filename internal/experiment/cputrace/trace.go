@@ -15,7 +15,24 @@ import (
 
 // Columns returns a copy of the stable normalized trace CSV contract.
 func Columns() []string {
-	return []string{"protocol", "run_id", "block_id", "cell_id", "source", "event", "ts_ns", "cpu", "pid", "tgid", "comm", "target_pid", "latency_ns", "runtime_ns", "prev_state", "cgroup_path"}
+	return []string{
+		"protocol",
+		"run_id",
+		"block_id",
+		"cell_id",
+		"source",
+		"event",
+		"ts_ns",
+		"cpu",
+		"pid",
+		"tgid",
+		"comm",
+		"target_pid",
+		"latency_ns",
+		"runtime_ns",
+		"prev_state",
+		"cgroup_path",
+	}
 }
 
 type Event struct {
@@ -182,7 +199,17 @@ func related(e Event, targets map[uint64]bool) bool {
 // Summarize pairs explicit target PIDs. It does not verify PID identity,
 // collection coverage, lost events or ownership; callers must do so.
 func Summarize(events []Event, ids []uint64) (Summary, error) {
-	s := Summary{Protocol: "cpu-limits-v1", Qualification: "Unqualified trace: PID identity continuity, collection coverage, lost events and ownership are not established by this summary.", TargetPIDs: []uint64{}, Delays: []Delay{}, OnCPU: []Interval{}, OffCPU: []Interval{}, Switches: map[string]uint64{}, Throttle: []TimedEvent{}, Runtime: []RuntimeSample{}}
+	s := Summary{
+		Protocol:      "cpu-limits-v1",
+		Qualification: "Unqualified trace: PID identity continuity, collection coverage, lost events and ownership are not established by this summary.",
+		TargetPIDs:    []uint64{},
+		Delays:        []Delay{},
+		OnCPU:         []Interval{},
+		OffCPU:        []Interval{},
+		Switches:      map[string]uint64{},
+		Throttle:      []TimedEvent{},
+		Runtime:       []RuntimeSample{},
+	}
 	if len(ids) == 0 {
 		return s, errors.New("explicit target PIDs required")
 	}

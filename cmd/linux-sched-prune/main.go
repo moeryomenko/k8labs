@@ -32,6 +32,7 @@ func dirs(root *os.Root, path string) (entries []fs.DirEntry, result error) {
 	defer func() { result = errors.Join(result, f.Close()) }()
 	return f.ReadDir(-1)
 }
+
 func blocks(root *os.Root, path string) ([]string, error) {
 	entries, err := dirs(root, path)
 	if err != nil {
@@ -60,6 +61,7 @@ func blocks(root *os.Root, path string) ([]string, error) {
 	})
 	return out, nil
 }
+
 func planPrune(root *os.Root, keep int) (plan, error) {
 	var p plan
 	if keep < 0 {
@@ -130,7 +132,8 @@ func planPrune(root *os.Root, keep int) (plan, error) {
 					return fmt.Errorf("file changed during scan")
 				}
 				name := d.Name()
-				bulk := strings.HasPrefix(name, "perf.data") || name == "sched-trace.csv.gz" || strings.HasPrefix(name, "sched-trace.txt")
+				bulk := strings.HasPrefix(name, "perf.data") || name == "sched-trace.csv.gz" ||
+					strings.HasPrefix(name, "sched-trace.txt")
 				if i < cut && bulk {
 					p.files = append(p.files, candidate{path, info})
 					p.removable += info.Size()
@@ -159,11 +162,13 @@ func removeCandidate(root *os.Root, c candidate) (result error) {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || !os.SameFile(info, c.info) || info.Size() != c.info.Size() || !info.ModTime().Equal(c.info.ModTime()) {
+	if !info.Mode().IsRegular() || !os.SameFile(info, c.info) || info.Size() != c.info.Size() ||
+		!info.ModTime().Equal(c.info.ModTime()) {
 		return fmt.Errorf("planned file changed: %s", c.path)
 	}
 	return parent.Remove(filepath.Base(c.path))
 }
+
 func human(n int64) string {
 	v := float64(n)
 	for _, unit := range []string{"B", "KiB", "MiB", "GiB", "TiB"} {
@@ -174,6 +179,7 @@ func human(n int64) string {
 	}
 	return ""
 }
+
 func run(args []string, out io.Writer) (result error) {
 	f := flag.NewFlagSet("linux-sched-prune", flag.ContinueOnError)
 	path := f.String("data-root", "", "")
@@ -229,6 +235,7 @@ func reportAndPrune(out io.Writer, path string, keep int, apply bool, root *os.R
 	_, err = fmt.Fprintf(out, "removed %d file(s), freeing about %s\n", removed, human(p.removable))
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

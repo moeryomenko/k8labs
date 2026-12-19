@@ -35,7 +35,10 @@ func project(t *testing.T, id, name string, payload []byte) (projectRoot, resolv
 			t.Fatal(e)
 		}
 	}
-	copyFile(filepath.Join(repo, "extensions", "download-sysexts.sh"), filepath.Join(root, "extensions", "download-sysexts.sh"))
+	copyFile(
+		filepath.Join(repo, "extensions", "download-sysexts.sh"),
+		filepath.Join(root, "extensions", "download-sysexts.sh"),
+	)
 	lockBytes, err := os.ReadFile(filepath.Join(repo, "versions.lock.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +109,7 @@ cp -- "$FAKE_RESPONSE" "$out"
 	}
 	return root, resolver, tmp
 }
+
 func run(t *testing.T, root, resolver, tmp, name string, payload []byte, offline bool) (string, error) {
 	t.Helper()
 	response := filepath.Join(tmp, "response")
@@ -114,10 +118,18 @@ func run(t *testing.T, root, resolver, tmp, name string, payload []byte, offline
 	}
 	cmd := exec.Command("sh", filepath.Join(root, "extensions", "download-sysexts.sh"), "--sequential", name)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"), "RESOLVER="+resolver, "FAKE_RESPONSE="+response, "CURL_LOG="+filepath.Join(tmp, "curl.log"), fmt.Sprintf("OFFLINE=%d", map[bool]int{false: 0, true: 1}[offline]))
+	cmd.Env = append(
+		os.Environ(),
+		"PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"),
+		"RESOLVER="+resolver,
+		"FAKE_RESPONSE="+response,
+		"CURL_LOG="+filepath.Join(tmp, "curl.log"),
+		fmt.Sprintf("OFFLINE=%d", map[bool]int{false: 0, true: 1}[offline]),
+	)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
+
 func TestTamperAndStaleCache(t *testing.T) {
 	expected := []byte("pinned kubelet bytes")
 	root, resolver, tmp := project(t, "kubelet-v1.37.0", "kubelet", expected)
@@ -132,7 +144,8 @@ func TestTamperAndStaleCache(t *testing.T) {
 	if out, err = run(t, root, resolver, tmp, "kubelet", expected, false); err != nil {
 		t.Fatalf("%s %v", out, err)
 	}
-	if out, err = run(t, root, resolver, tmp, "kubelet", expected, true); err != nil || !strings.Contains(out, "already available") {
+	if out, err = run(t, root, resolver, tmp, "kubelet", expected, true); err != nil ||
+		!strings.Contains(out, "already available") {
 		t.Fatalf("offline cache hit: %s %v", out, err)
 	}
 	if err = os.WriteFile(target, []byte("stale"), 0o600); err != nil {
@@ -150,6 +163,7 @@ func TestTamperAndStaleCache(t *testing.T) {
 		t.Fatalf("curl log %q %v", log, err)
 	}
 }
+
 func TestStaleCRIOExtractionIsNotReused(t *testing.T) {
 	data := []byte("pinned crio archive")
 	root, resolver, tmp := project(t, "cri-o-v1.37.0", "cri-o", data)
@@ -197,7 +211,13 @@ func TestOfflineDryRunDoesNotCallCurlOrCreateLock(t *testing.T) {
 	root, resolver, tmp := project(t, "kubelet-v1.37.0", "kubelet", expected)
 	cmd := exec.Command("sh", filepath.Join(root, "extensions", "download-sysexts.sh"), "--dry-run", "kubelet")
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "OFFLINE=1", "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"), "RESOLVER="+resolver, "CURL_LOG="+filepath.Join(tmp, "curl.log"))
+	cmd.Env = append(
+		os.Environ(),
+		"OFFLINE=1",
+		"PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"),
+		"RESOLVER="+resolver,
+		"CURL_LOG="+filepath.Join(tmp, "curl.log"),
+	)
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "[DRY-RUN]") {
 		t.Fatalf("%s %v", out, err)

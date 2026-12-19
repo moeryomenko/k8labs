@@ -26,10 +26,12 @@ func (f *fakeReader) List(_ context.Context, _ metav1.ListOptions) (*corev1.PodL
 	}
 	return f.lists[i].DeepCopy(), nil
 }
+
 func (f *fakeReader) Watch(_ context.Context, _ metav1.ListOptions) (watch.Interface, error) {
 	close(f.ready)
 	return f.stream, nil
 }
+
 func TestP08WatchExpiryRelistsAndInvalidatesContinuity(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "same UID", true: "replacement UID"}[changed], func(t *testing.T) {
@@ -40,7 +42,11 @@ func TestP08WatchExpiryRelistsAndInvalidatesContinuity(t *testing.T) {
 			if changed {
 				next.Items[0].UID = "replacement"
 			}
-			reader := &fakeReader{lists: []*corev1.PodList{old, next}, stream: watch.NewRaceFreeFake(), ready: make(chan struct{})}
+			reader := &fakeReader{
+				lists:  []*corev1.PodList{old, next},
+				stream: watch.NewRaceFreeFake(),
+				ready:  make(chan struct{}),
+			}
 			result := make(chan error, 1)
 			go func() {
 				result <- Observe(context.Background(), reader, map[string]types.UID{valueProbe: originalLabel}, func(Event) error { return nil })

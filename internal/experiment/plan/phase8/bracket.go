@@ -31,7 +31,9 @@ type Bracket struct {
 // PlanLimits mirrors the legacy ascending multiplicative search, bounded by
 // node capacity and the trial budget. It never schedules a measurement.
 func PlanLimits(minimum, capacity int, growth float64, maxCells int) ([]int, error) {
-	if minimum < 1 || capacity < minimum || maxCells < 1 || maxCells > 100000 || math.IsNaN(growth) || math.IsInf(growth, 0) || growth <= 1 {
+	if minimum < 1 || capacity < minimum || maxCells < 1 || maxCells > 100000 || math.IsNaN(growth) ||
+		math.IsInf(growth, 0) ||
+		growth <= 1 {
 		return nil, errors.New("invalid pilot bounds")
 	}
 	return buildLimitSeries(minimum, capacity, growth, maxCells)
@@ -102,11 +104,18 @@ func evaluateOrderedTrials(trials []Trial, capacity int) (Bracket, error) {
 	if passing == capacity {
 		stop = "capacity-reached"
 	}
-	return Bracket{PassingMillicores: passing, FailingBelowMillicores: failing, Trials: append([]Trial(nil), trials...), Stop: stop, NodeCapacityMillicores: capacity}, nil
+	return Bracket{
+		PassingMillicores:      passing,
+		FailingBelowMillicores: failing,
+		Trials:                 append([]Trial(nil), trials...),
+		Stop:                   stop,
+		NodeCapacityMillicores: capacity,
+	}, nil
 }
 
 func validateTrial(trial Trial, capacity, previousLimit int) error {
-	if trial.LimitMillicores < 1 || trial.LimitMillicores > capacity || (previousLimit > 0 && trial.LimitMillicores <= previousLimit) {
+	if trial.LimitMillicores < 1 || trial.LimitMillicores > capacity ||
+		(previousLimit > 0 && trial.LimitMillicores <= previousLimit) {
 		return fmt.Errorf("invalid trial limit %d", trial.LimitMillicores)
 	}
 	if trial.Outcome != MeetsSLO && trial.Outcome != BreachesSLO && trial.Outcome != Invalid {

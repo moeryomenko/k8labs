@@ -78,7 +78,18 @@ func list(cmd *cobra.Command, args []string) error {
 		for _, w := range cl.Workers {
 			workers += uint64(w.Replicas)
 		}
-		entries = append(entries, listEntry{name, name == c.DefaultCluster, cl.Namespace, capi, cl.KubernetesVersion, workers, config.ExpandPath(cl.Manifest, cwd, home)})
+		entries = append(
+			entries,
+			listEntry{
+				name,
+				name == c.DefaultCluster,
+				cl.Namespace,
+				capi,
+				cl.KubernetesVersion,
+				workers,
+				config.ExpandPath(cl.Manifest, cwd, home),
+			},
+		)
 	}
 	return printImageList(cmd, entries)
 }
@@ -152,7 +163,13 @@ func timing(cmd *cobra.Command, operation string, started time.Time) {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
 		return
 	}
-	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO operation finished operation=%s duration_ms=%d\n", stamp, operation, ms)
+	_, _ = fmt.Fprintf(
+		cmd.ErrOrStderr(),
+		"%s  INFO operation finished operation=%s duration_ms=%d\n",
+		stamp,
+		operation,
+		ms,
+	)
 }
 
 // Register installs qualified read-only commands. Other legacy operations remain
@@ -167,7 +184,14 @@ func Register(root *cobra.Command) {
 	snapList := &cobra.Command{Use: commandList, Short: "List snapshots", Args: cobra.NoArgs, RunE: listSnapshots}
 	outputFlag(snapList.Flags())
 	snapshotGroup.AddCommand(snapList)
-	snapshotGroup.AddCommand(&cobra.Command{Use: "verify [snapshot]", Short: "Verify snapshot checksums", Args: cobra.MaximumNArgs(1), RunE: verifySnapshots})
+	snapshotGroup.AddCommand(
+		&cobra.Command{
+			Use:   "verify [snapshot]",
+			Short: "Verify snapshot checksums",
+			Args:  cobra.MaximumNArgs(1),
+			RunE:  verifySnapshots,
+		},
+	)
 	root.AddCommand(snapshotGroup)
 	cacheGroup := &cobra.Command{Use: commandCache, Short: "Inspect the artifact cache"}
 	verify := &cobra.Command{Use: verifyCommand, Short: "Verify the cache", Args: cobra.NoArgs, RunE: verifyCache}
@@ -231,22 +255,30 @@ func registerCompatibilityCommands(root *cobra.Command) {
 	status.Flags().String("management-kubeconfig", "", "explicit management kubeconfig")
 	status.Flags().String("workload-kubeconfig", "", "explicit workload kubeconfig")
 	cluster.AddCommand(status)
-	adopt := &cobra.Command{Use: "adopt NAME", Short: "Adoption is not supported", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		defer timing(cmd, "cluster adopt", time.Now())
-		cwd, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		explicit, _ := cmd.Flags().GetString("config")
-		c, _, err := config.Discover(explicit, cwd)
-		if err != nil {
-			return err
-		}
-		if _, err := selectedCluster(cmd, c); err != nil {
-			return err
-		}
-		return fmt.Errorf("cluster error: `cluster adopt %s` is not implemented: taking ownership of a cluster created outside k8labs needs an ownership record the management plane does not carry yet", args[0])
-	}}
+	adopt := &cobra.Command{
+		Use:   "adopt NAME",
+		Short: "Adoption is not supported",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			defer timing(cmd, "cluster adopt", time.Now())
+			cwd, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+			explicit, _ := cmd.Flags().GetString("config")
+			c, _, err := config.Discover(explicit, cwd)
+			if err != nil {
+				return err
+			}
+			if _, err := selectedCluster(cmd, c); err != nil {
+				return err
+			}
+			return fmt.Errorf(
+				"cluster error: `cluster adopt %s` is not implemented: taking ownership of a cluster created outside k8labs needs an ownership record the management plane does not carry yet",
+				args[0],
+			)
+		},
+	}
 	adopt.Flags().String("namespace", "", "namespace")
 	cluster.AddCommand(adopt)
 	root.AddCommand(cluster)

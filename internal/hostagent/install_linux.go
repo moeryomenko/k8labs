@@ -64,7 +64,14 @@ func NewFilesystemBackend(inputs FilesystemInputs, guard UnitGuard) (*Filesystem
 	if err := validateSSHKey(inputs.SSHPrivate, inputs.SSHPublic); err != nil {
 		return nil, err
 	}
-	inputs.TLS = Certificates{CACert: bytes.Clone(inputs.TLS.CACert), CAKey: bytes.Clone(inputs.TLS.CAKey), ServerCert: bytes.Clone(inputs.TLS.ServerCert), ServerKey: bytes.Clone(inputs.TLS.ServerKey), ManagerCert: bytes.Clone(inputs.TLS.ManagerCert), ManagerKey: bytes.Clone(inputs.TLS.ManagerKey)}
+	inputs.TLS = Certificates{
+		CACert:      bytes.Clone(inputs.TLS.CACert),
+		CAKey:       bytes.Clone(inputs.TLS.CAKey),
+		ServerCert:  bytes.Clone(inputs.TLS.ServerCert),
+		ServerKey:   bytes.Clone(inputs.TLS.ServerKey),
+		ManagerCert: bytes.Clone(inputs.TLS.ManagerCert),
+		ManagerKey:  bytes.Clone(inputs.TLS.ManagerKey),
+	}
 	inputs.SSHPrivate, inputs.SSHPublic = bytes.Clone(inputs.SSHPrivate), bytes.Clone(inputs.SSHPublic)
 	inputs.Artifacts.Images = append([]Image(nil), inputs.Artifacts.Images...)
 	return &FilesystemBackend{inputs: inputs, guard: guard}, nil
@@ -107,10 +114,12 @@ func (b *FilesystemBackend) Credentials(ctx context.Context, plan InstallPlan) e
 	_, err := PublishSSHKey(ctx, b.inputs.Quadlet.Root, b.inputs.SSHPrivate, b.inputs.SSHPublic, fence)
 	return err
 }
+
 func (b *FilesystemBackend) Stage(ctx context.Context, plan InstallPlan) error {
 	_, err := Stage(ctx, b.inputs.Quadlet.Root, b.inputs.Artifacts, filesystemFence{backend: b, plan: plan})
 	return err
 }
+
 func (b *FilesystemBackend) Publish(ctx context.Context, plan InstallPlan) error {
 	if err := b.Check(ctx, plan); err != nil {
 		return err
@@ -140,7 +149,16 @@ func publishQuadlet(b *FilesystemBackend, ctx context.Context, plan InstallPlan)
 			return fmt.Errorf("publication target must be absent: %s", target)
 		}
 	}
-	settings, err := json.Marshal(map[string]string{"agent_address": plan.Address, "server_name": agent.HostAgentServerName, "manager_identity": agent.ManagerIdentity, "unit": unitPath, "tls_dir": filepath.Join(root, "tls"), "ssh_public_key": filepath.Join(root, "ssh", "id_ed25519.pub")})
+	settings, err := json.Marshal(
+		map[string]string{
+			"agent_address":    plan.Address,
+			"server_name":      agent.HostAgentServerName,
+			"manager_identity": agent.ManagerIdentity,
+			"unit":             unitPath,
+			"tls_dir":          filepath.Join(root, "tls"),
+			"ssh_public_key":   filepath.Join(root, "ssh", "id_ed25519.pub"),
+		},
+	)
 	if err != nil {
 		return err
 	}

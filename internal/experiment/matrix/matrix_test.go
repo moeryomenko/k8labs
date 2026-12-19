@@ -16,15 +16,30 @@ func request(t *testing.T) Request {
 	for _, k := range []string{fieldCpu, workloadWakeup, modePeriodic, workloadChurn, workloadPingpong} {
 		bins[k] = filepath.Join(dir, k)
 	}
-	return Request{Family: modesLabel, Scenario: "qos_nested", Mode: tasksLabel, RunID: "run", Node: "node", Kernel: "kernel", WorkDir: dir, CPUs: 2, Rep: 1, ParentWeight: 300, Duration: .001, Binaries: bins}
+	return Request{
+		Family:       modesLabel,
+		Scenario:     "qos_nested",
+		Mode:         tasksLabel,
+		RunID:        "run",
+		Node:         "node",
+		Kernel:       "kernel",
+		WorkDir:      dir,
+		CPUs:         2,
+		Rep:          1,
+		ParentWeight: 300,
+		Duration:     .001,
+		Binaries:     bins,
+	}
 }
+
 func TestBuildNestedAndQuota(t *testing.T) {
 	r := request(t)
 	p, err := Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Parents["qos-burstable-pod-a"] != "qos-burstable" || !p.Configs["qos-burstable"].Subtree || len(p.Workloads) != 3 {
+	if p.Parents["qos-burstable-pod-a"] != "qos-burstable" || !p.Configs["qos-burstable"].Subtree ||
+		len(p.Workloads) != 3 {
 		t.Fatal(p)
 	}
 	r.Scenario = modeQuota
@@ -37,6 +52,7 @@ func TestBuildNestedAndQuota(t *testing.T) {
 		t.Fatal("unknown scenario")
 	}
 }
+
 func TestSimulationCoversCatalog(t *testing.T) {
 	for _, family := range []string{modesLabel, deltaLabel} {
 		t.Run(family, func(t *testing.T) {
@@ -65,6 +81,7 @@ func TestSimulationCoversCatalog(t *testing.T) {
 		})
 	}
 }
+
 func TestSimulationRequiresDeadline(t *testing.T) {
 	if _, err := Simulate(context.Background(), modesLabel); err == nil {
 		t.Fatal("unbounded simulation")

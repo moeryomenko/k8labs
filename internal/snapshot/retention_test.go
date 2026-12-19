@@ -68,12 +68,21 @@ func TestRetentionPlansOnlyWithFencedCompleteInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	fenced := false
-	req := RetentionRequest{Store: p.Store, LeaseDir: p.LeaseDir, Cluster: p.Cluster, Keep: 1, Owner: p.Owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return p.Owner, nil }, Fence: func(context.Context) error { fenced = true; return nil }, ObservePinned: func(context.Context) ([]string, error) {
-		if !fenced {
-			return nil, errors.New("no fence")
-		}
-		return nil, nil
-	}}
+	req := RetentionRequest{
+		Store:        p.Store,
+		LeaseDir:     p.LeaseDir,
+		Cluster:      p.Cluster,
+		Keep:         1,
+		Owner:        p.Owner,
+		ObserveOwner: func(context.Context) (ownership.Identity, error) { return p.Owner, nil },
+		Fence:        func(context.Context) error { fenced = true; return nil },
+		ObservePinned: func(context.Context) ([]string, error) {
+			if !fenced {
+				return nil, errors.New("no fence")
+			}
+			return nil, nil
+		},
+	}
 	candidates, err := PlanRetention(ctx, req)
 	if err != nil || len(candidates) != 1 || candidates[0] != p.ID {
 		t.Fatalf("candidates %v: %v", candidates, err)

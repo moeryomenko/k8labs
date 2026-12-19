@@ -33,7 +33,12 @@ func TestRequestTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Config{Mix: "balanced", Profile: "test", CPUIterations: 1}, new(fakeDeps), m, tracenoop.NewTracerProvider().Tracer("test"))
+	s, err := New(
+		Config{Mix: "balanced", Profile: "test", CPUIterations: 1},
+		new(fakeDeps),
+		m,
+		tracenoop.NewTracerProvider().Tracer("test"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +64,7 @@ func (f *fakeDeps) Ping(context.Context) error {
 	}
 	return nil
 }
+
 func (f *fakeDeps) Read(context.Context, int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -68,6 +74,7 @@ func (f *fakeDeps) Read(context.Context, int64) error {
 	}
 	return nil
 }
+
 func (f *fakeDeps) Write(context.Context, int64, string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,13 +84,19 @@ func (f *fakeDeps) Write(context.Context, int64, string) error {
 	}
 	return nil
 }
+
 func TestHTTPMixAndMetrics(t *testing.T) {
 	m, err := NewMetrics(noop.NewMeterProvider().Meter("test"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	dep := new(fakeDeps)
-	s, err := New(Config{Mix: "balanced", Profile: "test", CPUIterations: 1}, dep, m, tracenoop.NewTracerProvider().Tracer("test"))
+	s, err := New(
+		Config{Mix: "balanced", Profile: "test", CPUIterations: 1},
+		dep,
+		m,
+		tracenoop.NewTracerProvider().Tracer("test"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +121,8 @@ func TestHTTPMixAndMetrics(t *testing.T) {
 	}
 	w = httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/meta", http.NoBody))
-	if !strings.Contains(w.Body.String(), `"served":10`) || !strings.Contains(w.Body.String(), `"contract_version":"db-cache-mixed/v1"`) {
+	if !strings.Contains(w.Body.String(), `"served":10`) ||
+		!strings.Contains(w.Body.String(), `"contract_version":"db-cache-mixed/v1"`) {
 		t.Fatal(w.Body.String())
 	}
 	dep.fail = true
@@ -128,6 +142,7 @@ func TestHTTPMixAndMetrics(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
 func TestTelemetryValidation(t *testing.T) {
 	if _, err := NewTelemetry(context.Background(), "invalid", "p", "balanced", .1); err == nil {
 		t.Fatal("accepted invalid endpoint")

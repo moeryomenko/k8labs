@@ -24,6 +24,7 @@ func TestThrottleReport(t *testing.T) {
 		}
 	}
 }
+
 func TestThrottleRejectsResetsAndBadTimes(t *testing.T) {
 	for _, second := range []string{`{"timestamp":"2026-01-01T00:00:02Z","cpu_stat":"nr_periods 5\nnr_throttled 2\nthrottled_usec 20"}`, `{"timestamp":"2025-01-01T00:00:00Z","cpu_stat":"nr_periods 30\nnr_throttled 7\nthrottled_usec 30"}`} {
 		dir := t.TempDir()
@@ -37,6 +38,7 @@ func TestThrottleRejectsResetsAndBadTimes(t *testing.T) {
 		}
 	}
 }
+
 func TestCPUWeightRepresentations(t *testing.T) {
 	for _, tc := range []struct {
 		raw     string

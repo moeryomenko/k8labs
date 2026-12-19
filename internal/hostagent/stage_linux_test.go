@@ -32,6 +32,7 @@ func artifact(t *testing.T, dir, name string, data []byte) (artifactPath, digest
 	sum := sha256.Sum256(data)
 	return p, fmt.Sprintf("%x", sum)
 }
+
 func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "host")
@@ -49,7 +50,10 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 	fence := &fakeFence{}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	images := []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: digest}, {Name: "k8labs-custom-kernel.qcow2", Source: custom, SHA256: customDigest}}
+	images := []Image{
+		{Name: k8labsBaseQcow2File, Source: image, SHA256: digest},
+		{Name: "k8labs-custom-kernel.qcow2", Source: custom, SHA256: customDigest},
+	}
 	paths, err := Stage(ctx, root, Input{Images: images, FirmwareSource: fw, FirmwareSHA256: fwHash}, fence)
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +83,7 @@ func TestStageApprovedArtifactsAndVerify(t *testing.T) {
 		t.Fatal("overwrote state")
 	}
 }
+
 func TestRejectsUnapprovedAndUnfencedArtifacts(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "host")
@@ -87,7 +92,11 @@ func TestRejectsUnapprovedAndUnfencedArtifacts(t *testing.T) {
 	}
 	img, digest := artifact(t, dir, "image", []byte("not qcow"))
 	fw, fwHash := artifact(t, dir, "firmware", []byte("firmware"))
-	in := Input{Images: []Image{{Name: "base.qcow2", Source: img, SHA256: digest}}, FirmwareSource: fw, FirmwareSHA256: fwHash}
+	in := Input{
+		Images:         []Image{{Name: "base.qcow2", Source: img, SHA256: digest}},
+		FirmwareSource: fw,
+		FirmwareSHA256: fwHash,
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if _, err := Stage(ctx, root, in, nil); err == nil {

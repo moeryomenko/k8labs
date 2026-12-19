@@ -26,7 +26,8 @@ func TestOperationalLockValidation(t *testing.T) {
 	if lock["schema_version"] != float64(2) || lock["images"].(map[string]any)["policy"] != "digest-only" {
 		t.Fatal("unexpected lock schema or image policy")
 	}
-	if !strings.Contains(string(canonical), `"version":"v1.37.0"`) || !strings.Contains(string(canonical), `"node_image":"kindest/node:v1.37.0@sha256:`) {
+	if !strings.Contains(string(canonical), `"version":"v1.37.0"`) ||
+		!strings.Contains(string(canonical), `"node_image":"kindest/node:v1.37.0@sha256:`) {
 		t.Fatal("missing locked Kind or Kubernetes version")
 	}
 	images := map[string]bool{}
@@ -44,20 +45,31 @@ func TestOperationalLockValidation(t *testing.T) {
 	if err != nil || gotDigest != "8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af" {
 		t.Fatalf("canonical lock digest %s: %v", gotDigest, err)
 	}
-	cases := map[string]func(map[string]any){"schema": func(m map[string]any) { m["schema_version"] = 1 }, "mutable": func(m map[string]any) { m["cilium"].(map[string]any)[versionKey] = "latest" }, "unlocked image": func(m map[string]any) { m["kind"].(map[string]any)["node_image"] = "image:tag" }, "bad provider": func(m map[string]any) { m["cluster_api_hypervisor"].(map[string]any)["commit"] = "abc" }, "unsafe artifact": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["cache_path"] = "a/../escape" }, "bad sha": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["sha256"] = "wrong" }, "insecure url": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["url"] = "http://example.test/a" }, "duplicate ID": func(m map[string]any) {
-		a := m["artifacts"].([]any)
-		v := map[string]any{}
-		for k, x := range a[0].(map[string]any) {
-			v[k] = x
-		}
-		v["cache_path"] = "different"
-		m["artifacts"] = append(a, v)
-	}, "minor mismatch": func(m map[string]any) {
-		m["kubernetes_upgrade_matrix"].([]any)[0].(map[string]any)["cri_o"] = "v1.99.0"
-	}, "missing stage": func(m map[string]any) {
-		a := m["kubernetes_upgrade_matrix"].([]any)
-		m["kubernetes_upgrade_matrix"] = append(a[:1], a[2:]...)
-	}}
+	cases := map[string]func(map[string]any){
+		"schema":          func(m map[string]any) { m["schema_version"] = 1 },
+		"mutable":         func(m map[string]any) { m["cilium"].(map[string]any)[versionKey] = "latest" },
+		"unlocked image":  func(m map[string]any) { m["kind"].(map[string]any)["node_image"] = "image:tag" },
+		"bad provider":    func(m map[string]any) { m["cluster_api_hypervisor"].(map[string]any)["commit"] = "abc" },
+		"unsafe artifact": func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["cache_path"] = "a/../escape" },
+		"bad sha":         func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["sha256"] = "wrong" },
+		"insecure url":    func(m map[string]any) { m["artifacts"].([]any)[0].(map[string]any)["url"] = "http://example.test/a" },
+		"duplicate ID": func(m map[string]any) {
+			a := m["artifacts"].([]any)
+			v := map[string]any{}
+			for k, x := range a[0].(map[string]any) {
+				v[k] = x
+			}
+			v["cache_path"] = "different"
+			m["artifacts"] = append(a, v)
+		},
+		"minor mismatch": func(m map[string]any) {
+			m["kubernetes_upgrade_matrix"].([]any)[0].(map[string]any)["cri_o"] = "v1.99.0"
+		},
+		"missing stage": func(m map[string]any) {
+			a := m["kubernetes_upgrade_matrix"].([]any)
+			m["kubernetes_upgrade_matrix"] = append(a[:1], a[2:]...)
+		},
+	}
 	cases["provider URL"] = func(m map[string]any) {
 		m["cluster_api_hypervisor"].(map[string]any)["source"].(map[string]any)["url"] = "http://example.test/a"
 	}

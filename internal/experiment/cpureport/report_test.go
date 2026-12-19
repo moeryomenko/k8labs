@@ -13,8 +13,28 @@ func TestReportCompletenessAndSafeEvidence(t *testing.T) {
 	}
 	x := 1.1
 	ns := 3000.0
-	s := ReportSummary{Phase: modePilot, Cells: []ReportCell{{BlockID: "b1"}}, Contrasts: []ReportContrast{{Family: "f|[x](url)<script>", Workload: "cpu", Metric: "throughput", Decision: "pilot descriptive", Estimate: &x, Low: &x, High: &x, Paired: []string{"b1"}}}, Traces: []ReportTrace{{CellID: "x", Event: "runqueue_delay", Latency: &ns}}}
-	o := ReportOptions{SummaryText: "<img src=x> [bad](url)", Environment: map[string]json.RawMessage{"host": json.RawMessage(`"machine"`)}, Figures: []string{"fig.svg"}}
+	s := ReportSummary{
+		Phase: modePilot,
+		Cells: []ReportCell{{BlockID: "b1"}},
+		Contrasts: []ReportContrast{
+			{
+				Family:   "f|[x](url)<script>",
+				Workload: "cpu",
+				Metric:   "throughput",
+				Decision: "pilot descriptive",
+				Estimate: &x,
+				Low:      &x,
+				High:     &x,
+				Paired:   []string{"b1"},
+			},
+		},
+		Traces: []ReportTrace{{CellID: "x", Event: "runqueue_delay", Latency: &ns}},
+	}
+	o := ReportOptions{
+		SummaryText: "<img src=x> [bad](url)",
+		Environment: map[string]json.RawMessage{"host": json.RawMessage(`"machine"`)},
+		Figures:     []string{"fig.svg"},
+	}
 	s.Cells[0].Workload, s.Cells[0].Policy, s.Cells[0].Condition = "cpu-bound", "fit", "solo"
 	s.Cells[0].CPUUsage = &x
 	s.Cells[0].Metrics = map[string]json.RawMessage{"bogo_ops_per_second": json.RawMessage(`12.5`)}
@@ -39,7 +59,18 @@ func TestReportCompletenessAndSafeEvidence(t *testing.T) {
 func TestPilotWorkloadAccountingAndUnavailableValues(t *testing.T) {
 	cpu := 2.0
 	s := ReportSummary{Phase: modePilot, Cells: []ReportCell{
-		{BlockID: "b1", Workload: "io-bound", Policy: "fit", Condition: "solo", CPUUsage: &cpu, Parameters: map[string]json.RawMessage{"cpu.max.quota": json.RawMessage(`"max"`)}, Metrics: map[string]json.RawMessage{"requests_per_second": json.RawMessage(`10`), "latency_p99_ms": json.RawMessage(`2`)}},
+		{
+			BlockID:    "b1",
+			Workload:   "io-bound",
+			Policy:     "fit",
+			Condition:  "solo",
+			CPUUsage:   &cpu,
+			Parameters: map[string]json.RawMessage{"cpu.max.quota": json.RawMessage(`"max"`)},
+			Metrics: map[string]json.RawMessage{
+				"requests_per_second": json.RawMessage(`10`),
+				"latency_p99_ms":      json.RawMessage(`2`),
+			},
+		},
 	}}
 	text, err := Render(s, ReportOptions{})
 	if err != nil {

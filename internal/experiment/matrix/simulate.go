@@ -42,6 +42,7 @@ func (o simObserver) Start(context.Context) error {
 	o.s.sampling = true
 	return nil
 }
+
 func (o simObserver) Stop(context.Context) (map[string]any, error) {
 	o.s.mu.Lock()
 	defer o.s.mu.Unlock()
@@ -49,8 +50,15 @@ func (o simObserver) Stop(context.Context) (map[string]any, error) {
 		return nil, errors.New("sampler not started")
 	}
 	o.s.sampling = false
-	return map[string]any{"samples": 2, "steal_pct_total": 0.0, "steal_pct_busy": 0.0, "ctxt": uint64(1), "preferred_changes": 0}, nil
+	return map[string]any{
+		"samples":           2,
+		"steal_pct_total":   0.0,
+		"steal_pct_busy":    0.0,
+		"ctxt":              uint64(1),
+		"preferred_changes": 0,
+	}, nil
 }
+
 func (o simObserver) Abort(context.Context) error {
 	o.s.mu.Lock()
 	defer o.s.mu.Unlock()
@@ -61,6 +69,7 @@ func (o simObserver) Abort(context.Context) error {
 func (s *simulated) identity(context.Context) (ownership.Identity, string, error) {
 	return s.owner, simulationBootLabel, nil
 }
+
 func (s *simulated) Inspect(_ context.Context, r tuning.Resource) (tuning.Observed, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -76,6 +85,7 @@ func (s *simulated) Inspect(_ context.Context, r tuning.Resource) (tuning.Observ
 	raw, err := json.Marshal(value)
 	return tuning.Observed{Owner: s.owner, BootID: simulationBootLabel, Value: raw}, err
 }
+
 func (s *simulated) Write(_ context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -100,6 +110,7 @@ func (s *simulated) Write(_ context.Context, r tuning.Resource, old, next json.R
 	}
 	return nil
 }
+
 func (s *simulated) Fence(context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -108,12 +119,14 @@ func (s *simulated) Fence(context.Context) error {
 	}
 	return nil
 }
+
 func (s *simulated) Present(_ context.Context, n string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, ok := s.groups[n]
 	return ok, nil
 }
+
 func (s *simulated) Create(_ context.Context, n string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -129,6 +142,7 @@ func (s *simulated) Create(_ context.Context, n string) error {
 	s.groups[n] = tuning.GroupConfig{Weight: 100, CPUMax: unlimitedCPUQuota}
 	return nil
 }
+
 func (s *simulated) Remove(_ context.Context, n string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -148,6 +162,7 @@ func (s *simulated) Remove(_ context.Context, n string) error {
 	delete(s.groups, n)
 	return nil
 }
+
 func (s *simulated) ReadConfig(_ context.Context, n string) (tuning.GroupConfig, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -157,6 +172,7 @@ func (s *simulated) ReadConfig(_ context.Context, n string) (tuning.GroupConfig,
 	}
 	return c, nil
 }
+
 func (s *simulated) WriteConfig(_ context.Context, n string, b, a tuning.GroupConfig, key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -166,6 +182,7 @@ func (s *simulated) WriteConfig(_ context.Context, n string, b, a tuning.GroupCo
 	s.groups[n] = a
 	return nil
 }
+
 func (s *simulated) Allows(kind string) bool {
 	switch kind {
 	case fieldCpu, workloadWakeup, modePeriodic, workloadChurn, workloadPingpong:
@@ -173,6 +190,7 @@ func (s *simulated) Allows(kind string) bool {
 	}
 	return false
 }
+
 func (s *simulated) Start(_ context.Context, group, kind string, _ []string) (worker.Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,6 +200,7 @@ func (s *simulated) Start(_ context.Context, group, kind string, _ []string) (wo
 	s.active++
 	return &simProcess{state: s, kind: kind}, nil
 }
+
 func (s *simulated) Release(_ context.Context, path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -191,6 +210,7 @@ func (s *simulated) Release(_ context.Context, path string) error {
 	s.barriers[path] = true
 	return nil
 }
+
 func (s *simulated) ReadCounters(_ context.Context, group string) (tuning.CPUStat, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -199,7 +219,14 @@ func (s *simulated) ReadCounters(_ context.Context, group string) (tuning.CPUSta
 	}
 	s.reads[group]++
 	v := s.reads[group] * 100
-	return tuning.CPUStat{"usage_usec": v, "user_usec": v / 2, "system_usec": v / 2, "nr_periods": v, "nr_throttled": v / 10, "throttled_usec": v / 10}, nil
+	return tuning.CPUStat{
+		"usage_usec":     v,
+		"user_usec":      v / 2,
+		"system_usec":    v / 2,
+		"nr_periods":     v,
+		"nr_throttled":   v / 10,
+		"throttled_usec": v / 10,
+	}, nil
 }
 
 type simProcess struct {
@@ -231,6 +258,7 @@ func (p *simProcess) Wait(ctx context.Context) ([]byte, error) {
 	}
 	return nil, errors.New("unsupported simulated workload")
 }
+
 func (p *simProcess) Stop(context.Context) error {
 	p.once.Do(func() { p.state.mu.Lock(); defer p.state.mu.Unlock(); p.state.active-- })
 	return nil
@@ -358,6 +386,7 @@ func validateSelectedScenarios(sel Selection, available []string) error {
 	}
 	return nil
 }
+
 func validateSelection(values, available []string) error {
 	valid := map[string]bool{}
 	for _, v := range available {
@@ -375,9 +404,33 @@ func validateSelection(values, available []string) error {
 	}
 	return nil
 }
-func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir string, index, rep int) ([]map[string]any, error) {
-	owner := ownership.Identity{Installation: modeSim, Network: modeSim, ClusterUID: modeSim, OwnerUID: modeSim, Generation: 1}
-	r := Request{Family: family, Scenario: scenario, Mode: mode, RunID: modeSimulation, Node: modeSimulation, Kernel: modeSimulation, WorkDir: dir, CPUs: 2, Rep: rep, ParentWeight: 300, Duration: .001, Binaries: map[string]string{}}
+
+func simulateCell(
+	ctx context.Context,
+	family, scenario, mode, arm, block, dir string,
+	index, rep int,
+) ([]map[string]any, error) {
+	owner := ownership.Identity{
+		Installation: modeSim,
+		Network:      modeSim,
+		ClusterUID:   modeSim,
+		OwnerUID:     modeSim,
+		Generation:   1,
+	}
+	r := Request{
+		Family:       family,
+		Scenario:     scenario,
+		Mode:         mode,
+		RunID:        modeSimulation,
+		Node:         modeSimulation,
+		Kernel:       modeSimulation,
+		WorkDir:      dir,
+		CPUs:         2,
+		Rep:          rep,
+		ParentWeight: 300,
+		Duration:     .001,
+		Binaries:     map[string]string{},
+	}
 	for _, kind := range []string{fieldCpu, workloadWakeup, modePeriodic, workloadChurn, workloadPingpong} {
 		r.Binaries[kind] = filepath.Join(dir, kind)
 	}
@@ -391,13 +444,33 @@ func simulateCell(ctx context.Context, family, scenario, mode, arm, block, dir s
 	if err != nil {
 		return nil, err
 	}
-	s := &simulated{owner: owner, parents: p.Parents, groups: map[string]tuning.GroupConfig{}, mode: tasksLabel, reads: map[string]uint64{}, barriers: map[string]bool{}}
+	s := &simulated{
+		owner:    owner,
+		parents:  p.Parents,
+		groups:   map[string]tuning.GroupConfig{},
+		mode:     tasksLabel,
+		reads:    map[string]uint64{},
+		barriers: map[string]bool{},
+	}
 	allowed := map[string]bool{matrixRootLabel: true}
 	for _, g := range p.Groups {
 		allowed[g.Name] = true
 	}
 	env := worker.GroupEnvironment{Base: s, FS: s, ConfigFS: s, Allowed: allowed, Identity: s.identity}
-	cell := worker.Cell{Session: tuning.Session{Store: ownership.Store{Path: filepath.Join(dir, "journal")}, Env: env, Owner: owner, BootID: simulationBootLabel}, LeaseDir: dir, MarkerDir: dir, Node: modeSimulation, RunID: modeSimulation, ID: fmt.Sprintf("cell-%d", index), CleanupTimeout: time.Second}
+	cell := worker.Cell{
+		Session: tuning.Session{
+			Store:  ownership.Store{Path: filepath.Join(dir, "journal")},
+			Env:    env,
+			Owner:  owner,
+			BootID: simulationBootLabel,
+		},
+		LeaseDir:       dir,
+		MarkerDir:      dir,
+		Node:           modeSimulation,
+		RunID:          modeSimulation,
+		ID:             fmt.Sprintf("cell-%d", index),
+		CleanupTimeout: time.Second,
+	}
 	rows, err := Run(ctx, p, cell, s, s, simObserver{s}, func(_ context.Context, got Plan) error {
 		if len(got.Parents) != len(p.Parents) {
 			return errors.New("scope mismatch")

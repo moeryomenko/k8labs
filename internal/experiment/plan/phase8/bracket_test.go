@@ -12,7 +12,8 @@ func TestBoundedPilotBracket(t *testing.T) {
 	}
 	trials := []Trial{{100, BreachesSLO, ""}, {200, Invalid, ""}, {400, MeetsSLO, ""}}
 	bracket, err := EvaluateTrials(trials, 1000)
-	if err != nil || bracket.PassingMillicores != 400 || bracket.FailingBelowMillicores == nil || *bracket.FailingBelowMillicores != 100 {
+	if err != nil || bracket.PassingMillicores != 400 || bracket.FailingBelowMillicores == nil ||
+		*bracket.FailingBelowMillicores != 100 {
 		t.Fatalf("bracket %+v: %v", bracket, err)
 	}
 	if _, err = EvaluateTrials(trials[:2], 1000); err == nil {

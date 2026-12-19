@@ -30,7 +30,23 @@ func TestHistoricalPlanOrdersAndScenarioDefinitions(t *testing.T) {
 			if err = json.Unmarshal(raw, &fixture); err != nil {
 				t.Fatal(err)
 			}
-			got, err := plan(tc.family, tc.arm, "01", "test", 3, 8, 2, tc.cooldown, 20261024, tc.scenarios, tc.modes, 10000, 2, "kernel", "node")
+			got, err := plan(
+				tc.family,
+				tc.arm,
+				"01",
+				"test",
+				3,
+				8,
+				2,
+				tc.cooldown,
+				20261024,
+				tc.scenarios,
+				tc.modes,
+				10000,
+				2,
+				"kernel",
+				"node",
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +99,10 @@ func TestModesMatchTypedPlan(t *testing.T) {
 		}
 		for i, g := range cell.Groups {
 			w := want[i]
-			if g.Name != w.Name || g.Kind != w.Kind || g.Parent != w.Parent || g.Weight != w.Weight || g.Threads != w.Threads || g.CPUMax != w.CPUMax || g.Workload != w.Workload || g.Subtree != w.Subtree {
+			if g.Name != w.Name || g.Kind != w.Kind || g.Parent != w.Parent || g.Weight != w.Weight || g.Threads != w.Threads ||
+				g.CPUMax != w.CPUMax ||
+				g.Workload != w.Workload ||
+				g.Subtree != w.Subtree {
 				t.Fatalf("%s group %d: %+v != %+v", cell.Scenario, i, g, w)
 			}
 		}
@@ -140,7 +159,8 @@ func TestDeltaScenarioAndMetricContracts(t *testing.T) {
 		if s.Direction != "higher" && s.Direction != "lower" && s.Direction != equivalentLabel {
 			t.Fatalf("invalid direction %s", s.Direction)
 		}
-		if s.Expected != "" && s.Expected != "improve" && s.Expected != "regress" && s.Expected != equivalentLabel && s.Expected != "descriptive" {
+		if s.Expected != "" && s.Expected != "improve" && s.Expected != "regress" && s.Expected != equivalentLabel &&
+			s.Expected != "descriptive" {
 			t.Fatalf("invalid expectation %s", s.Expected)
 		}
 		if s.Scenario == quotaLabel && s.Expected == equivalentLabel {
@@ -154,6 +174,7 @@ func TestDeltaScenarioAndMetricContracts(t *testing.T) {
 		t.Fatal("quota equivalence control missing")
 	}
 }
+
 func TestPlanRejectsInvalidInputs(t *testing.T) {
 	for _, tc := range []struct {
 		family, arm string

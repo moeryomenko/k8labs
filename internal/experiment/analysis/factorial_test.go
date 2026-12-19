@@ -68,7 +68,13 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			checkKeys(actual.Verdicts, reference.Expected.Verdicts)
 			checkKeys(actual.Skipped, reference.Expected.Skipped)
 			if len(got.Verdicts) != len(f.Expected.Verdicts) || len(got.Skipped) != len(f.Expected.Skipped) {
-				t.Fatalf("verdicts %d/%d skips %d/%d", len(got.Verdicts), len(f.Expected.Verdicts), len(got.Skipped), len(f.Expected.Skipped))
+				t.Fatalf(
+					"verdicts %d/%d skips %d/%d",
+					len(got.Verdicts),
+					len(f.Expected.Verdicts),
+					len(got.Skipped),
+					len(f.Expected.Skipped),
+				)
 			}
 			for i, w := range f.Expected.Skipped {
 				if got.Skipped[i] != w {
@@ -77,7 +83,18 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			}
 			for i, w := range f.Expected.Verdicts {
 				g := got.Verdicts[i]
-				if g.Workload != w.Workload || g.Metric != w.Metric || g.Scheduler != w.Scheduler || g.Contrast != w.Contrast || g.Family != w.Family || g.Policy != w.Policy || g.Blocks != w.Blocks || g.Effect != w.Effect || g.Descriptive != w.Descriptive || g.Decision != w.Decision || math.Abs(g.Ratio-w.Ratio) > 1e-9 || math.Abs(g.CILow-w.CILow) > 1e-9 || math.Abs(g.CIHigh-w.CIHigh) > 1e-9 || math.Abs(g.BootstrapLow-w.BootstrapLow) > 1e-9 || math.Abs(g.BootstrapHigh-w.BootstrapHigh) > 1e-9 {
+				if g.Workload != w.Workload || g.Metric != w.Metric || g.Scheduler != w.Scheduler || g.Contrast != w.Contrast ||
+					g.Family != w.Family ||
+					g.Policy != w.Policy ||
+					g.Blocks != w.Blocks ||
+					g.Effect != w.Effect ||
+					g.Descriptive != w.Descriptive ||
+					g.Decision != w.Decision ||
+					math.Abs(g.Ratio-w.Ratio) > 1e-9 ||
+					math.Abs(g.CILow-w.CILow) > 1e-9 ||
+					math.Abs(g.CIHigh-w.CIHigh) > 1e-9 ||
+					math.Abs(g.BootstrapLow-w.BootstrapLow) > 1e-9 ||
+					math.Abs(g.BootstrapHigh-w.BootstrapHigh) > 1e-9 {
 					t.Fatalf("row %d: got %+v want %+v", i, g, w)
 				}
 			}
@@ -86,7 +103,19 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 }
 
 func TestFactorialRejectsUnknownArm(t *testing.T) {
-	_, err := AnalyzeFactorial([]FactorialRow{{Block: "b1", Workload: "http", Metric: "throughput", Scheduler: "unknown", Policy: modeUnlimited, Direction: "higher-is-better", Value: "1"}})
+	_, err := AnalyzeFactorial(
+		[]FactorialRow{
+			{
+				Block:     "b1",
+				Workload:  "http",
+				Metric:    "throughput",
+				Scheduler: "unknown",
+				Policy:    modeUnlimited,
+				Direction: "higher-is-better",
+				Value:     "1",
+			},
+		},
+	)
 	if err == nil {
 		t.Fatal("unknown scheduler accepted")
 	}

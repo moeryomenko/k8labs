@@ -32,6 +32,7 @@ func tempContained(path string) error {
 	}
 	return nil
 }
+
 func syncDir(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -40,6 +41,7 @@ func syncDir(path string) error {
 	defer func() { _ = f.Close() }()
 	return f.Sync()
 }
+
 func createJSON(path string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -86,7 +88,8 @@ func Stage(ctx context.Context, p Plan, tempRoot string) (Workspace, error) {
 	if err := tempContained(dir); err != nil {
 		return zero, err
 	}
-	if rel, e := filepath.Rel(p.source, dir); e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+	if rel, e := filepath.Rel(p.source, dir); e == nil && rel != ".." &&
+		!strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return zero, errors.New("workspace overlaps source")
 	}
 	return populateWorkspace(ctx, p, dir)

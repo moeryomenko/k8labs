@@ -34,7 +34,12 @@ func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUM
 	return runCPUBlockHeld(ctx, binary, approvedDigest, dir, m, lease)
 }
 
-func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m CPUManifest, lease *os.File) (cleanupResult error) {
+func runCPUBlockHeld(
+	ctx context.Context,
+	binary, approvedDigest, dir string,
+	m CPUManifest,
+	lease *os.File,
+) (cleanupResult error) {
 	if err := validateCPUWorkloadInput(ctx, binary, approvedDigest, dir, m); err != nil {
 		return err
 	}
@@ -79,7 +84,16 @@ func runCPUBlockHeld(ctx context.Context, binary, approvedDigest, dir string, m 
 			startErr = e
 			break
 		}
-		args := []string{"--threads", strconv.Itoa(w.Threads), "--duration", strconv.FormatFloat(float64(w.DurationMillis)/1000, byte(102), 3, 64), "--wait-file", barrier, "--output", filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))}
+		args := []string{
+			"--threads",
+			strconv.Itoa(w.Threads),
+			"--duration",
+			strconv.FormatFloat(float64(w.DurationMillis)/1000, byte(102), 3, 64),
+			"--wait-file",
+			barrier,
+			"--output",
+			filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i)),
+		}
 		cmd := exec.Command("/proc/self/fd/3", args...)
 		cmd.ExtraFiles = []*os.File{f, lease}
 		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
@@ -212,7 +226,11 @@ func validateCPUWorkloadInput(ctx context.Context, binary, approvedDigest, dir s
 // The shared inode is never unlinked or explicitly unlocked; child processes
 // inherit the open-file description, so a crash cannot release it early.
 func acquireWorkers(dir string) (*os.File, error) {
-	fd, err := unix.Open(filepath.Join(dir, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
+	fd, err := unix.Open(
+		filepath.Join(dir, ".workers.lock"),
+		unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW,
+		0o600,
+	)
 	if err != nil {
 		return nil, err
 	}

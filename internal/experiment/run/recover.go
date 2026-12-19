@@ -18,16 +18,27 @@ import (
 type simulatedRecovery struct{}
 
 func recoveryOwner() ownership.Identity {
-	return ownership.Identity{Installation: modeSimulated, Network: modeSimulated, ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+	return ownership.Identity{
+		Installation: modeSimulated,
+		Network:      modeSimulated,
+		ClusterUID:   "simulated-cluster",
+		OwnerUID:     "simulated-owner",
+		Generation:   1,
+	}
 }
 
 func (simulatedRecovery) Fence(context.Context) error { return nil }
-func (simulatedRecovery) Inspect(_ context.Context, r ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
+
+func (simulatedRecovery) Inspect(
+	_ context.Context,
+	r ownership.Record,
+) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	if r.Owner != recoveryOwner() || r.Action != simulatedProfileLabel || string(r.Before) != `{"profile":"baseline"}` {
 		return ownership.Identity{}, false, nil, errors.New("unexpected simulated recovery record")
 	}
 	return recoveryOwner(), true, json.RawMessage(`{"profile":"baseline"}`), nil
 }
+
 func (simulatedRecovery) Restore(context.Context, ownership.Record, string) error {
 	return errors.New("synthetic fixture state unexpectedly persisted")
 }
@@ -112,7 +123,9 @@ func recoverSimulationAttempt(ctx context.Context, dir string, store ownership.S
 func validateRecoveryRecords(records []ownership.Record) error {
 	for recordIndex := range records {
 		r := &records[recordIndex]
-		if r.Owner != recoveryOwner() || r.Action != simulatedProfileLabel || (r.Key != firstProfileID && r.Key != secondProfileID) || string(r.Before) != `{"profile":"baseline"}` {
+		if r.Owner != recoveryOwner() || r.Action != simulatedProfileLabel ||
+			(r.Key != firstProfileID && r.Key != secondProfileID) ||
+			string(r.Before) != `{"profile":"baseline"}` {
 			return errors.New("unexpected simulated journal identity")
 		}
 	}

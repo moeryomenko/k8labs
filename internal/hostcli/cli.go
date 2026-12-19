@@ -71,10 +71,16 @@ func preview(c *cobra.Command) error {
 	_, err := fmt.Fprintf(c.OutOrStdout(), "dry-run: %s %s (no changes)\n", c.Parent().Name(), c.Name())
 	return err
 }
+
 func options(c *cobra.Command) Options {
 	f := c.Root().PersistentFlags().Lookup("cluster")
-	return Options{ConfigPath: flagString(c, "config"), Cluster: flagString(c, "cluster"), ClusterExplicit: f != nil && f.Changed}
+	return Options{
+		ConfigPath:      flagString(c, "config"),
+		Cluster:         flagString(c, "cluster"),
+		ClusterExplicit: f != nil && f.Changed,
+	}
 }
+
 func writeJSON(w io.Writer, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -83,12 +89,14 @@ func writeJSON(w io.Writer, v any) error {
 	_, err = fmt.Fprintln(w, string(b))
 	return err
 }
+
 func yes(v bool, a, b string) string {
 	if v {
 		return a
 	}
 	return b
 }
+
 func renderAgent(w io.Writer, r AgentReport) error {
 	if _, err := fmt.Fprintf(w, "HostAgent: %s at %s\n  service: %s\n  TLS inputs: %s\n  artifact manifest: %s\n", yes(r.Healthy, "healthy", "degraded"), r.Address, yes(r.Active, "active", "inactive"), yes(r.Certificate, "present", "missing"), yes(r.Manifest, "present", "missing")); err != nil {
 		return err
@@ -105,6 +113,7 @@ func renderAgent(w io.Writer, r AgentReport) error {
 	}
 	return nil
 }
+
 func renderNetwork(w io.Writer, r NetworkReport) error {
 	bridge := "absent"
 	if r.Present {
@@ -118,7 +127,11 @@ func renderNetwork(w io.Writer, r NetworkReport) error {
 		return err
 	}
 	if !r.Present && len(r.Attached) == 0 && r.K8netdActive {
-		_, err := fmt.Fprintf(w, "  note: %s is active but no bridge interface is visible here; run this as a user that can read the host network namespace\n", r.K8netdUnit)
+		_, err := fmt.Fprintf(
+			w,
+			"  note: %s is active but no bridge interface is visible here; run this as a user that can read the host network namespace\n",
+			r.K8netdUnit,
+		)
 		return err
 	}
 	return nil
@@ -133,6 +146,7 @@ func RegisterWithTiming(root *cobra.Command, timing TimingFunc) {
 
 // RegisterWith injects read-only probes for isolated tests.
 func RegisterWith(root *cobra.Command, p Probes) { register(root, p, nil) }
+
 func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	agent := &cobra.Command{Use: commandAgent, Short: "Inspect HostAgent"}
 	network := &cobra.Command{Use: networkCommand, Short: "Inspect the host network"}

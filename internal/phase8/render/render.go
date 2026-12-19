@@ -11,14 +11,16 @@ import (
 	"strings"
 )
 
-var cellPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
-var mixPattern = regexp.MustCompile(`^(read-heavy|write-heavy|balanced|cpu-heavy)$`)
-var iterationsPattern = regexp.MustCompile(`^[1-9]\d{2,7}$`)
-var poolSizePattern = regexp.MustCompile(`^[1-9]\d?$`)
-var sampleRatioPattern = regexp.MustCompile(`^(0(\.\d+)?|1(\.0+)?)$`)
-var millicoresPattern = regexp.MustCompile(`^[1-9]\d{1,4}m$`)
-var placeholder = regexp.MustCompile(`\{\{([A-Z_]+)\}\}`)
-var quantity = regexp.MustCompile(`^[1-9]\d*$`)
+var (
+	cellPattern        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+	mixPattern         = regexp.MustCompile(`^(read-heavy|write-heavy|balanced|cpu-heavy)$`)
+	iterationsPattern  = regexp.MustCompile(`^[1-9]\d{2,7}$`)
+	poolSizePattern    = regexp.MustCompile(`^[1-9]\d?$`)
+	sampleRatioPattern = regexp.MustCompile(`^(0(\.\d+)?|1(\.0+)?)$`)
+	millicoresPattern  = regexp.MustCompile(`^[1-9]\d{1,4}m$`)
+	placeholder        = regexp.MustCompile(`\{\{([A-Z_]+)\}\}`)
+	quantity           = regexp.MustCompile(`^[1-9]\d*$`)
+)
 
 // Millicores accepts canonical whole-core or millicore quantities, with overflow checks.
 func Millicores(value string) (int64, error) {

@@ -80,7 +80,8 @@ func render(src, policy, limit string) (string, error) {
 						cpuIndex = i
 					}
 				}
-				if cpuIndex >= 0 && (limits.Content[cpuIndex+1].Kind != yaml.ScalarNode || limits.Content[cpuIndex+1].Value != "__CPU_LIMIT__") {
+				if cpuIndex >= 0 &&
+					(limits.Content[cpuIndex+1].Kind != yaml.ScalarNode || limits.Content[cpuIndex+1].Value != "__CPU_LIMIT__") {
 					return "", fmt.Errorf("unexpected CPU limit template")
 				}
 				if policy == "unlimited" && cpuIndex >= 0 {
@@ -88,7 +89,11 @@ func render(src, policy, limit string) (string, error) {
 				}
 				if policy == modeLimited {
 					if cpuIndex < 0 {
-						limits.Content = append(limits.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cpu"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: limit})
+						limits.Content = append(
+							limits.Content,
+							&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cpu"},
+							&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: limit},
+						)
 					} else {
 						limits.Content[cpuIndex+1].Value = limit
 					}

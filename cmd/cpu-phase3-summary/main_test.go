@@ -33,6 +33,7 @@ func TestHistoricalParsers(t *testing.T) {
 		}
 	}
 }
+
 func TestReadOnlyInputs(t *testing.T) {
 	d := t.TempDir()
 	p := filepath.Join(d, "data")

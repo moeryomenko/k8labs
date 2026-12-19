@@ -5,7 +5,17 @@ import "testing"
 func TestSLODistinguishesServiceBreachFromInvalidMeasurement(t *testing.T) {
 	value := func(v float64) *float64 { return &v }
 	s := SLO{MaxP99LatencyMS: 100, MinThroughputRPS: 45, MaxErrorRatio: .01, MinAvailabilityRatio: .99}
-	o := Observation{P50LatencyMS: value(10), P99LatencyMS: value(90), ThroughputRPS: value(50), ErrorRatio: value(0), AvailabilityRatio: value(1), CPUUsageMillicores: value(500), ThrottledMSPerSecond: value(0), CompletedRequests: 100, LoadgenValid: true}
+	o := Observation{
+		P50LatencyMS:         value(10),
+		P99LatencyMS:         value(90),
+		ThroughputRPS:        value(50),
+		ErrorRatio:           value(0),
+		AvailabilityRatio:    value(1),
+		CPUUsageMillicores:   value(500),
+		ThrottledMSPerSecond: value(0),
+		CompletedRequests:    100,
+		LoadgenValid:         true,
+	}
 	if got, err := EvaluateSLO(o, s); err != nil || got != MeetsSLO {
 		t.Fatalf("passing: %s %v", got, err)
 	}

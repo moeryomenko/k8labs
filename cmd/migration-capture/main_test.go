@@ -54,6 +54,7 @@ func compare(path string, a, b any) error {
 	}
 	return nil
 }
+
 func compareFiles(name string, a, b []byte) error {
 	if bytes.Equal(a, b) {
 		return nil
@@ -106,6 +107,7 @@ func compareFiles(name string, a, b []byte) error {
 	}
 	return fmt.Errorf("%s differs bytewise", name)
 }
+
 func TestCaptureRegeneratesAll22WithoutReadingReferences(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {

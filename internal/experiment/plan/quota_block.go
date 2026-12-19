@@ -45,7 +45,8 @@ func validateQuotaCellStatuses(design FactorialPreview, block *FactorialBlock, b
 	directories := make(map[string]bool)
 	for _, cell := range block.OrderedCells {
 		status, ok := byID[cell.ID]
-		if !ok || cell.ObserverDirectory == "" || status.ObserverDirectory != cell.ObserverDirectory || directories[cell.ObserverDirectory] {
+		if !ok || cell.ObserverDirectory == "" || status.ObserverDirectory != cell.ObserverDirectory ||
+			directories[cell.ObserverDirectory] {
 			return fmt.Errorf("invalid observer directory for %s", cell.ID)
 		}
 		directories[cell.ObserverDirectory] = true

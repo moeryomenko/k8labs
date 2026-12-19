@@ -4,7 +4,22 @@ import "testing"
 
 func TestSnapshotDeltasIdentityAndCounters(t *testing.T) {
 	makeSnapshot := func(time string, n uint64) Snapshot {
-		return Snapshot{Protocol: "cpu-limits-v1", RunID: "r", BlockID: 1, CellID: "cell", Node: "node", PodUID: "uid", CapturedAt: time, Levels: []SnapshotLevel{{Path: "pod", Kind: "pod_slice", CPUStat: map[string]uint64{"usage_usec": n, "nr_periods": n, "nr_throttled": n, "throttled_usec": n}}}}
+		return Snapshot{
+			Protocol:   "cpu-limits-v1",
+			RunID:      "r",
+			BlockID:    1,
+			CellID:     "cell",
+			Node:       "node",
+			PodUID:     "uid",
+			CapturedAt: time,
+			Levels: []SnapshotLevel{
+				{
+					Path:    "pod",
+					Kind:    "pod_slice",
+					CPUStat: map[string]uint64{"usage_usec": n, "nr_periods": n, "nr_throttled": n, "throttled_usec": n},
+				},
+			},
+		}
 	}
 	before := makeSnapshot("2026-01-01T00:00:00Z", 4)
 	after := makeSnapshot("2026-01-01T00:00:01Z", 7)

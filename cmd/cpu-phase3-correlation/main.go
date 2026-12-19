@@ -158,21 +158,26 @@ func read(evidenceDir, bpfDir string) ([]observation, error) {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows, nil
 }
+
 func value(x *float64) string {
 	if x == nil {
 		return statusUnavailable
 	}
 	return fmt.Sprintf("%.3f", *x)
 }
+
 func md(s string) string {
-	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "[", "\\[", "]", "\\]", "(", "\\(", ")", "\\)", "!", "\\!", "`", "\\`", "\n", " ", "\r", " ").Replace(html.EscapeString(s))
+	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "[", "\\[", "]", "\\]", "(", "\\(", ")", "\\)", "!", "\\!", "`", "\\`", "\n", " ", "\r", " ").
+		Replace(html.EscapeString(s))
 }
+
 func count(x *uint64) string {
 	if x == nil {
 		return statusUnavailable
 	}
 	return strconv.FormatUint(*x, 10)
 }
+
 func artifacts(rows []observation) (map[string][]byte, error) {
 	data, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {
@@ -180,9 +185,17 @@ func artifacts(rows []observation) (map[string][]byte, error) {
 	}
 	data = append(data, '\n')
 	var report, svg strings.Builder
-	report.WriteString("# Phase 3 historical comparison\n\nCPU values are paired counter deltas. BPF records are unqualified: identity continuity, collection coverage and loss were not verified here. These descriptive observations do not establish correlation or causality. Missing values are unavailable.\n\n| run | workload | QoS | CPU seconds | throttled seconds | throttled-period ratio | BPF events | BPF throttle mean (us) | BPF latency mean (us) | involuntary switches |\n|---|---|---|---:|---:|---:|---:|---:|---:|---:|\n")
+	report.WriteString(
+		"# Phase 3 historical comparison\n\nCPU values are paired counter deltas. BPF records are unqualified: identity continuity, collection coverage and loss were not verified here. These descriptive observations do not establish correlation or causality. Missing values are unavailable.\n\n| run | workload | QoS | CPU seconds | throttled seconds | throttled-period ratio | BPF events | BPF throttle mean (us) | BPF latency mean (us) | involuntary switches |\n|---|---|---|---:|---:|---:|---:|---:|---:|---:|\n",
+	)
 	height := 120 + len(rows)*48
-	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>Throttled periods by run</title><rect width="1000" height="%d" fill="white"/><text x="30" y="35">Throttled-period ratio (paired counters; descriptive only)</text>`, height, height, height)
+	fmt.Fprintf(
+		&svg,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="%d" viewBox="0 0 1000 %d" role="img"><title>Throttled periods by run</title><rect width="1000" height="%d" fill="white"/><text x="30" y="35">Throttled-period ratio (paired counters; descriptive only)</text>`,
+		height,
+		height,
+		height,
+	)
 	for i, r := range rows {
 		events, duration, latency, switches := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
 		if r.BPF != nil {
@@ -197,14 +210,33 @@ func artifacts(rows []observation) (map[string][]byte, error) {
 				switches = count(r.BPF.Switches.Involuntary)
 			}
 		}
-		fmt.Fprintf(&report, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", md(r.ID), md(r.Workload), md(r.QoS), value(r.CPUUse), value(r.ThrottleSeconds), value(r.ThrottleRatio), events, duration, latency, switches)
+		fmt.Fprintf(
+			&report,
+			"| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+			md(r.ID),
+			md(r.Workload),
+			md(r.QoS),
+			value(r.CPUUse),
+			value(r.ThrottleSeconds),
+			value(r.ThrottleRatio),
+			events,
+			duration,
+			latency,
+			switches,
+		)
 		label := []rune(r.ID)
 		short := r.ID
 		if len(label) > 34 {
 			short = string(label[:14]) + "..." + string(label[len(label)-14:])
 		}
 		y := 85 + i*48
-		fmt.Fprintf(&svg, `<text x="20" y="%d"><title>%s</title>%s</text>`, y+15, html.EscapeString(r.ID), html.EscapeString(short))
+		fmt.Fprintf(
+			&svg,
+			`<text x="20" y="%d"><title>%s</title>%s</text>`,
+			y+15,
+			html.EscapeString(r.ID),
+			html.EscapeString(short),
+		)
 		if r.ThrottleRatio == nil {
 			fmt.Fprintf(&svg, `<text x="350" y="%d">NOT MEASURED</text>`, y+15)
 		} else {
@@ -212,8 +244,13 @@ func artifacts(rows []observation) (map[string][]byte, error) {
 		}
 	}
 	svg.WriteString(`</svg>`)
-	return map[string][]byte{"correlation-data.json": data, "analysis-report.md": []byte(report.String()), "throttled-periods.svg": []byte(svg.String())}, nil
+	return map[string][]byte{
+		"correlation-data.json": data,
+		"analysis-report.md":    []byte(report.String()),
+		"throttled-periods.svg": []byte(svg.String()),
+	}, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase3-correlation", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -240,6 +277,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %d descriptive observations\n", len(rows))
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase3-correlation:", err)

@@ -23,7 +23,10 @@ func TestBuildValidateAndTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"model_hash":"sha256:0cadc60f9f80e6053717ffe5b12e17373ce0e52ef17db2de7edd330314bf951f"`) {
+	if !strings.Contains(
+		string(raw),
+		`"model_hash":"sha256:0cadc60f9f80e6053717ffe5b12e17373ce0e52ef17db2de7edd330314bf951f"`,
+	) {
 		t.Fatal("legacy canonical hash differs")
 	}
 	if err := Validate(raw); err != nil {

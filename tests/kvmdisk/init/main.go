@@ -26,6 +26,7 @@ func end(ok bool, detail string) {
 		time.Sleep(time.Second)
 	}
 }
+
 func main() {
 	if err := guardGuest(); err != nil {
 		fmt.Fprintln(os.Stderr, "refusing non-disposable guest:", err)

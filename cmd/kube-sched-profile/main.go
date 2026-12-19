@@ -26,6 +26,7 @@ func order(seed int64, control string, profiles []string) []string {
 	}
 	return out
 }
+
 func validate(data []byte) error {
 	var doc struct {
 		Kind       string `yaml:"kind"`
@@ -35,11 +36,13 @@ func validate(data []byte) error {
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return err
 	}
-	if doc.Kind != "KubeSchedulerConfiguration" || !strings.HasPrefix(doc.APIVersion, "kubescheduler.config.k8s.io/") || len(doc.Profiles) == 0 {
+	if doc.Kind != "KubeSchedulerConfiguration" || !strings.HasPrefix(doc.APIVersion, "kubescheduler.config.k8s.io/") ||
+		len(doc.Profiles) == 0 {
 		return errors.New("not a valid KubeSchedulerConfiguration")
 	}
 	return nil
 }
+
 func main() {
 	if len(os.Args) < 3 {
 		fmt.Fprintln(os.Stderr, "usage: kube-sched-profile validate PATH | order SEED CONTROL [PROFILE...]")

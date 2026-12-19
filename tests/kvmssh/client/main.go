@@ -34,6 +34,7 @@ func requireNamespace() error {
 	}
 	return nil
 }
+
 func main() {
 	if err := requireNamespace(); err != nil {
 		fail("refusing SSH test: %v", err)
@@ -68,8 +69,20 @@ func main() {
 	if boot == "" {
 		fail("guest readiness/boot identity timed out")
 	}
-	s := guest.SSH{Binary: "/usr/bin/ssh", KnownHosts: filepath.Join(d, "known_hosts"), PrivateKey: filepath.Join(d, "client"), Target: "root@127.0.0.1", Run: execx.Run}
-	request := guest.Request{Version: guest.Version, Method: guest.Inspect, Identity: guest.Identity{RunID: "kvmssh", AttemptID: identityLabel, OperationID: identityLabel, BootID: boot}, Deadline: time.Now().Add(90 * time.Second), Operation: identityLabel}
+	s := guest.SSH{
+		Binary:     "/usr/bin/ssh",
+		KnownHosts: filepath.Join(d, "known_hosts"),
+		PrivateKey: filepath.Join(d, "client"),
+		Target:     "root@127.0.0.1",
+		Run:        execx.Run,
+	}
+	request := guest.Request{
+		Version:   guest.Version,
+		Method:    guest.Inspect,
+		Identity:  guest.Identity{RunID: "kvmssh", AttemptID: identityLabel, OperationID: identityLabel, BootID: boot},
+		Deadline:  time.Now().Add(90 * time.Second),
+		Operation: identityLabel,
+	}
 	call := func(transport guest.SSH, r guest.Request) (guest.Response, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
@@ -87,7 +100,8 @@ func main() {
 		sshError = string(res.Stderr)
 		return res, e
 	}
-	if _, err = call(bad, request); err == nil || (!strings.Contains(sshError, "Host key verification failed") && !strings.Contains(sshError, "REMOTE HOST IDENTIFICATION HAS CHANGED")) {
+	if _, err = call(bad, request); err == nil ||
+		(!strings.Contains(sshError, "Host key verification failed") && !strings.Contains(sshError, "REMOTE HOST IDENTIFICATION HAS CHANGED")) {
 		fail("wrong host key not rejected by SSH: %v %s", err, sshError)
 	}
 	wrong := request
@@ -101,7 +115,18 @@ func main() {
 		fail("digest: %v", err)
 	}
 	digest := strings.TrimSpace(string(digestData))
-	r := guest.Request{Version: guest.Version, Method: guest.Prepare, Identity: guest.Identity{RunID: "kvmssh", AttemptID: "attempt", OperationID: "cpu", BootID: boot}, Deadline: time.Now().Add(60 * time.Second), Operation: "cpu-burn", CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: 100}, {Threads: 1, DurationMillis: 100}}, Expires: time.Now().Add(30 * time.Second)}}
+	r := guest.Request{
+		Version:   guest.Version,
+		Method:    guest.Prepare,
+		Identity:  guest.Identity{RunID: "kvmssh", AttemptID: "attempt", OperationID: "cpu", BootID: boot},
+		Deadline:  time.Now().Add(60 * time.Second),
+		Operation: "cpu-burn",
+		CPU: &guest.CPUManifest{
+			BinarySHA256: digest,
+			Workers:      []guest.CPUWorker{{Threads: 1, DurationMillis: 100}, {Threads: 1, DurationMillis: 100}},
+			Expires:      time.Now().Add(30 * time.Second),
+		},
+	}
 	resp, err = call(s, r)
 	if err != nil || resp.State != "prepared" {
 		fail("prepare: %+v %v", resp, err)

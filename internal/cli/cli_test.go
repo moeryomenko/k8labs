@@ -14,7 +14,9 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 	p := filepath.Join(dir, "design.json")
 	var out, errs bytes.Buffer
 	c := New(&out, &errs)
-	c.SetArgs([]string{commandExperiment, planCommand, capacityCaseID, phaseFlag, modeSmoke, seedFlag, "20261015", outFlag, p})
+	c.SetArgs(
+		[]string{commandExperiment, planCommand, capacityCaseID, phaseFlag, modeSmoke, seedFlag, "20261015", outFlag, p},
+	)
 	if err := c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +26,9 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 	}
 	p2 := filepath.Join(dir, "second.json")
 	c = New(&out, &errs)
-	c.SetArgs([]string{commandExperiment, planCommand, capacityCaseID, phaseFlag, modeSmoke, seedFlag, "20261015", outFlag, p2})
+	c.SetArgs(
+		[]string{commandExperiment, planCommand, capacityCaseID, phaseFlag, modeSmoke, seedFlag, "20261015", outFlag, p2},
+	)
 	if err = c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +46,8 @@ func TestOfflinePlanAndReplay(t *testing.T) {
 		Rejected  int  `json:"rejected"`
 		Simulated bool `json:"simulated"`
 	}
-	if err = json.Unmarshal(out.Bytes(), &result); err != nil || result.Bound != 12 || result.Rejected != 3 || !result.Simulated {
+	if err = json.Unmarshal(out.Bytes(), &result); err != nil || result.Bound != 12 || result.Rejected != 3 ||
+		!result.Simulated {
 		t.Fatalf("%+v %v", result, err)
 	}
 }
@@ -54,12 +59,41 @@ func TestPhase8Budget(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := New(&out, &errs)
-	c.SetArgs([]string{commandExperiment, planCommand, phase8CaseID, "--factors", path, "--repetitions", "2", seedFlag, "17", "--budget-cap", "8"})
+	c.SetArgs(
+		[]string{
+			commandExperiment,
+			planCommand,
+			phase8CaseID,
+			"--factors",
+			path,
+			"--repetitions",
+			"2",
+			seedFlag,
+			"17",
+			"--budget-cap",
+			"8",
+		},
+	)
 	if err := c.Execute(); err == nil || ExitCode(err) != 2 {
 		t.Fatalf("expected usage budget rejection, got %v", err)
 	}
 	c = New(&out, &errs)
-	c.SetArgs([]string{commandExperiment, planCommand, phase8CaseID, "--factors", path, "--repetitions", "2", seedFlag, "17", "--budget-cap", "8", "--allow-fractional"})
+	c.SetArgs(
+		[]string{
+			commandExperiment,
+			planCommand,
+			phase8CaseID,
+			"--factors",
+			path,
+			"--repetitions",
+			"2",
+			seedFlag,
+			"17",
+			"--budget-cap",
+			"8",
+			"--allow-fractional",
+		},
+	)
 	if err := c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +109,14 @@ func TestPhase8Budget(t *testing.T) {
 func TestSyntheticFactorialAnalyze(t *testing.T) {
 	var out, errs bytes.Buffer
 	c := New(&out, &errs)
-	c.SetArgs([]string{commandExperiment, "analyze", fixtureFlag, "../../testdata/migration/reference/synthetic/linux-injected.json"})
+	c.SetArgs(
+		[]string{
+			commandExperiment,
+			"analyze",
+			fixtureFlag,
+			"../../testdata/migration/reference/synthetic/linux-injected.json",
+		},
+	)
 	if err := c.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +215,7 @@ func TestS06FixtureFailsBeforeRunEffects(t *testing.T) {
 		t.Fatalf("unexpected output side effect: %v", e)
 	}
 }
+
 func TestFreezeRefusesOverwriteAndSymlink(t *testing.T) {
 	dir := t.TempDir()
 	plan := filepath.Join(dir, "design.json")
@@ -213,7 +255,26 @@ func TestFreezeRefusesOverwriteAndSymlink(t *testing.T) {
 func TestExperimentDryRunRejectsBeforeEffects(t *testing.T) {
 	dir := t.TempDir()
 	output := filepath.Join(dir, "design.json")
-	calls := [][]string{{dryRunFlag, commandExperiment, planCommand, capacityCaseID, outFlag, output}, {dryRunFlag, commandExperiment, "freeze", planFlag, output, fixtureFlag, statusMissing, outFlag, output}, {dryRunFlag, commandExperiment, "simulate", "--suite", statusMissing, planFlag, output, fixtureFlag, statusMissing, outFlag, dir}, {dryRunFlag, commandExperiment, commandPreflight, planFlag, output}, {dryRunFlag, commandExperiment, "recover", "--dir", dir}, {dryRunFlag, commandExperiment, "plot", fixtureFlag, statusMissing, outFlag, output}}
+	calls := [][]string{
+		{dryRunFlag, commandExperiment, planCommand, capacityCaseID, outFlag, output},
+		{dryRunFlag, commandExperiment, "freeze", planFlag, output, fixtureFlag, statusMissing, outFlag, output},
+		{
+			dryRunFlag,
+			commandExperiment,
+			"simulate",
+			"--suite",
+			statusMissing,
+			planFlag,
+			output,
+			fixtureFlag,
+			statusMissing,
+			outFlag,
+			dir,
+		},
+		{dryRunFlag, commandExperiment, commandPreflight, planFlag, output},
+		{dryRunFlag, commandExperiment, "recover", "--dir", dir},
+		{dryRunFlag, commandExperiment, "plot", fixtureFlag, statusMissing, outFlag, output},
+	}
 	for _, args := range calls {
 		c := New(&bytes.Buffer{}, &bytes.Buffer{})
 		c.SetArgs(args)
@@ -226,6 +287,7 @@ func TestExperimentDryRunRejectsBeforeEffects(t *testing.T) {
 		}
 	}
 }
+
 func TestPlanRefusesExistingDestination(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "design.json")
 	if e := os.WriteFile(path, []byte("original"), 0o600); e != nil {

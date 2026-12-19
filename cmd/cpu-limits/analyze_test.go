@@ -101,7 +101,11 @@ func TestAnalyzeSyntheticAndUnqualifiedOutput(t *testing.T) {
 			P        *float64 `json:"p_value"`
 		} `json:"contrasts"`
 	}
-	if err = json.Unmarshal(raw, &historical); err != nil || historical.Status != statusUNQUALIFIED || historical.Admissible || len(historical.Contrasts) != 16 || historical.Contrasts[0].Decision != "unqualified descriptive" || historical.Contrasts[0].P != nil {
+	if err = json.Unmarshal(raw, &historical); err != nil || historical.Status != statusUNQUALIFIED ||
+		historical.Admissible ||
+		len(historical.Contrasts) != 16 ||
+		historical.Contrasts[0].Decision != "unqualified descriptive" ||
+		historical.Contrasts[0].P != nil {
 		t.Fatalf("historical output: %+v %v", historical, err)
 	}
 }

@@ -15,12 +15,15 @@ import (
 )
 
 // CPUTimes are Linux /proc/stat ticks, not microseconds.
-type CPUTimes struct{ Total, Idle, Steal uint64 }
-type ProcStat struct {
-	Aggregate       CPUTimes
-	CPUs            map[int]CPUTimes
-	ContextSwitches uint64
-}
+type (
+	CPUTimes struct{ Total, Idle, Steal uint64 }
+	ProcStat struct {
+		Aggregate       CPUTimes
+		CPUs            map[int]CPUTimes
+		ContextSwitches uint64
+	}
+)
+
 type CPUPercent struct {
 	CPU      int
 	StealPct float64

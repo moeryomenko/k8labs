@@ -48,7 +48,14 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 		return fmt.Errorf("unsupported lifecycle goal")
 	}
 	driver := reconcile.Driver{Lock: func(ctx context.Context) (func(), error) {
-		return ownership.Acquire(ctx, e.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: e.Owner.Installation}, {Level: ownership.Cluster, Name: e.Owner.ClusterUID}})
+		return ownership.Acquire(
+			ctx,
+			e.LeaseDir,
+			[]ownership.Scope{
+				{Level: ownership.Host, Name: e.Owner.Installation},
+				{Level: ownership.Cluster, Name: e.Owner.ClusterUID},
+			},
+		)
 	}, Observe: func(ctx context.Context, _ reconcile.Goal) (reconcile.Observation, error) {
 		if err := validateLabJournal(&e); err != nil {
 			return reconcile.Observation{}, err
@@ -84,63 +91,80 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 	}}
 	for _, d := range []Decision{Create, Publish, Release, Recover} {
 		decision := d
-		driver.Actions = append(driver.Actions, reconcile.Action{ID: string(decision), Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) {
-			fresh, err := e.Adapter.Observe(ctx, goal)
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-			if goal == Restore || goal == Up && fresh.NamedSnapshot != "" {
-				if err := ValidateRestore(e.Owner, fresh); err != nil {
-					return reconcile.Result{}, err
-				}
-			}
-			if goal == Down && (fresh.SnapshotPublished || fresh.DisksReleased) {
-				if err := ValidatePublication(e.Owner, e.PlanDigest, fresh); err != nil {
-					return reconcile.Result{}, err
-				}
-			}
-			now, err := Decide(goal, e.Owner, fresh)
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-			if now != decision {
-				return reconcile.Result{}, fmt.Errorf("lifecycle decision changed before effect")
-			}
-			before, conditions, err := e.Adapter.Intent(ctx, decision)
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-			if !nonEmptyObject(before) || !nonEmptyObject(conditions) {
-				return reconcile.Result{}, fmt.Errorf("invalid before-image or preconditions")
-			}
-			wrapped, err := json.Marshal(struct {
-				PlanDigest string             `json:"plan_sha256"`
-				Owner      ownership.Identity `json:"owner"`
-				Adapter    json.RawMessage    `json:"adapter"`
-			}{e.PlanDigest, e.Owner, conditions})
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-			effect := reconcile.OwnedEffect{Journal: ownership.Store{Path: e.JournalPath}, Record: ownership.Record{Key: e.OperationKey + "/" + string(decision), Action: string(decision), Owner: e.Owner, Before: before, Preconditions: wrapped}, Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-				return e.Adapter.InspectEffect(ctx, decision)
-			}, Apply: func(ctx context.Context, key string) (json.RawMessage, error) {
-				return e.Adapter.ApplyEffect(ctx, decision, key)
-			}}
-			done, err := effect.Step(ctx)
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-			if !done {
-				done, err = effect.Step(ctx)
-				if err != nil {
-					return reconcile.Result{}, err
-				}
-				if !done {
-					return reconcile.Result{}, fmt.Errorf("effect not verified")
-				}
-			}
-			return reconcile.Result{}, nil
-		}})
+		driver.Actions = append(
+			driver.Actions,
+			reconcile.Action{
+				ID: string(decision),
+				Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) {
+					fresh, err := e.Adapter.Observe(ctx, goal)
+					if err != nil {
+						return reconcile.Result{}, err
+					}
+					if goal == Restore || goal == Up && fresh.NamedSnapshot != "" {
+						if err := ValidateRestore(e.Owner, fresh); err != nil {
+							return reconcile.Result{}, err
+						}
+					}
+					if goal == Down && (fresh.SnapshotPublished || fresh.DisksReleased) {
+						if err := ValidatePublication(e.Owner, e.PlanDigest, fresh); err != nil {
+							return reconcile.Result{}, err
+						}
+					}
+					now, err := Decide(goal, e.Owner, fresh)
+					if err != nil {
+						return reconcile.Result{}, err
+					}
+					if now != decision {
+						return reconcile.Result{}, fmt.Errorf("lifecycle decision changed before effect")
+					}
+					before, conditions, err := e.Adapter.Intent(ctx, decision)
+					if err != nil {
+						return reconcile.Result{}, err
+					}
+					if !nonEmptyObject(before) || !nonEmptyObject(conditions) {
+						return reconcile.Result{}, fmt.Errorf("invalid before-image or preconditions")
+					}
+					wrapped, err := json.Marshal(struct {
+						PlanDigest string             `json:"plan_sha256"`
+						Owner      ownership.Identity `json:"owner"`
+						Adapter    json.RawMessage    `json:"adapter"`
+					}{e.PlanDigest, e.Owner, conditions})
+					if err != nil {
+						return reconcile.Result{}, err
+					}
+					effect := reconcile.OwnedEffect{
+						Journal: ownership.Store{Path: e.JournalPath},
+						Record: ownership.Record{
+							Key:           e.OperationKey + "/" + string(decision),
+							Action:        string(decision),
+							Owner:         e.Owner,
+							Before:        before,
+							Preconditions: wrapped,
+						},
+						Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+							return e.Adapter.InspectEffect(ctx, decision)
+						},
+						Apply: func(ctx context.Context, key string) (json.RawMessage, error) {
+							return e.Adapter.ApplyEffect(ctx, decision, key)
+						},
+					}
+					done, err := effect.Step(ctx)
+					if err != nil {
+						return reconcile.Result{}, err
+					}
+					if !done {
+						done, err = effect.Step(ctx)
+						if err != nil {
+							return reconcile.Result{}, err
+						}
+						if !done {
+							return reconcile.Result{}, fmt.Errorf("effect not verified")
+						}
+					}
+					return reconcile.Result{}, nil
+				},
+			},
+		)
 	}
 	return driver.Run(ctx, rg, e.PlanDigest)
 }
@@ -163,7 +187,10 @@ func validateLabJournal(e *Executor) error {
 }
 
 func validateLabExecutor(e *Executor) error {
-	if e.Adapter == nil || e.LeaseDir == "" || e.JournalPath == "" || !filepath.IsAbs(e.LeaseDir) || !filepath.IsAbs(e.JournalPath) || e.PlanDigest == "" || e.OperationKey == "" {
+	if e.Adapter == nil || e.LeaseDir == "" || e.JournalPath == "" || !filepath.IsAbs(e.LeaseDir) ||
+		!filepath.IsAbs(e.JournalPath) ||
+		e.PlanDigest == "" ||
+		e.OperationKey == "" {
 		return fmt.Errorf("missing lifecycle inputs")
 	}
 	digest, err := hex.DecodeString(e.PlanDigest)
@@ -191,7 +218,14 @@ func (e Executor) Recover(ctx context.Context, adapter ownership.RecoveryAdapter
 }
 
 func recoverOwnedOperations(e Executor, ctx context.Context, adapter ownership.RecoveryAdapter) error {
-	release, err := ownership.Acquire(ctx, e.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: e.Owner.Installation}, {Level: ownership.Cluster, Name: e.Owner.ClusterUID}})
+	release, err := ownership.Acquire(
+		ctx,
+		e.LeaseDir,
+		[]ownership.Scope{
+			{Level: ownership.Host, Name: e.Owner.Installation},
+			{Level: ownership.Cluster, Name: e.Owner.ClusterUID},
+		},
+	)
 	if err != nil {
 		return err
 	}

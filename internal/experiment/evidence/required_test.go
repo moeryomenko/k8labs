@@ -9,7 +9,10 @@ import (
 )
 
 func TestS03RequiredEvidenceRejectsLossAndBadChecksums(t *testing.T) {
-	p := dsl.Protocol{Observers: []dsl.Observer{{Name: traceLabel, Required: true}}, RequiredEvidence: []dsl.EvidenceRequirement{{Name: "trace.jsonl", Observer: traceLabel}}}
+	p := dsl.Protocol{
+		Observers:        []dsl.Observer{{Name: traceLabel, Required: true}},
+		RequiredEvidence: []dsl.EvidenceRequirement{{Name: "trace.jsonl", Observer: traceLabel}},
+	}
 	payload := []byte("sample\n")
 	h := sha256.Sum256(payload)
 	artifact := Artifact{Name: "trace.jsonl", Observer: traceLabel, SHA256: hex.EncodeToString(h[:]), Data: payload}
@@ -18,7 +21,11 @@ func TestS03RequiredEvidenceRejectsLossAndBadChecksums(t *testing.T) {
 	if e := ValidateRequired(p, good, []Artifact{artifact}); e != nil {
 		t.Fatal(e)
 	}
-	if ValidateRequired(p, []ObserverStatus{{Name: traceLabel, Complete: true, LostEvents: 1}}, []Artifact{artifact}) == nil {
+	if ValidateRequired(
+		p,
+		[]ObserverStatus{{Name: traceLabel, Complete: true, LostEvents: 1}},
+		[]Artifact{artifact},
+	) == nil {
 		t.Fatal("observer loss accepted")
 	}
 	wrongObserver := artifact

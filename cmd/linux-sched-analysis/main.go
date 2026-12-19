@@ -22,21 +22,24 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 )
 
-type key struct{ workload, metric, direction string }
-type verdict struct {
-	Workload    string   `json:"workload"`
-	Metric      string   `json:"metric"`
-	Scheduler   string   `json:"scheduler"`
-	Blocks      int      `json:"blocks"`
-	Ratio       float64  `json:"geometric_mean_ratio"`
-	Low         *float64 `json:"ci_low"`
-	High        *float64 `json:"ci_high"`
-	BootLow     *float64 `json:"bootstrap_low"`
-	BootHigh    *float64 `json:"bootstrap_high"`
-	Decision    string   `json:"decision"`
-	Effect      float64  `json:"effect"`
-	Descriptive bool     `json:"descriptive"`
-}
+type (
+	key     struct{ workload, metric, direction string }
+	verdict struct {
+		Workload    string   `json:"workload"`
+		Metric      string   `json:"metric"`
+		Scheduler   string   `json:"scheduler"`
+		Blocks      int      `json:"blocks"`
+		Ratio       float64  `json:"geometric_mean_ratio"`
+		Low         *float64 `json:"ci_low"`
+		High        *float64 `json:"ci_high"`
+		BootLow     *float64 `json:"bootstrap_low"`
+		BootHigh    *float64 `json:"bootstrap_high"`
+		Decision    string   `json:"decision"`
+		Effect      float64  `json:"effect"`
+		Descriptive bool     `json:"descriptive"`
+	}
+)
+
 type comparison struct {
 	v        verdict
 	mean, se float64
@@ -54,6 +57,7 @@ func lower(metric, direction string) bool {
 	}
 	return false
 }
+
 func score(x, se float64) float64 {
 	if se > 0 {
 		return x / se
@@ -103,7 +107,9 @@ func parse(data []byte) (map[key]map[string]map[string]float64, error) {
 		k := key{get(workloadLabel), get(fieldMetric), get("direction")}
 		arm, block := get(schedulerLabel), get("block_id")
 		v, err := strconv.ParseFloat(get("value"), 64)
-		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" || block == "" || (k.direction != "" && k.direction != "lower-is-better" && k.direction != "higher-is-better") {
+		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" ||
+			block == "" ||
+			(k.direction != "" && k.direction != "lower-is-better" && k.direction != "higher-is-better") {
 			return nil, fmt.Errorf("invalid observation")
 		}
 		if groups[k] == nil {
@@ -119,7 +125,11 @@ func parse(data []byte) (map[key]map[string]map[string]float64, error) {
 	}
 	return groups, nil
 }
-func analyze(groups map[key]map[string]map[string]float64, required map[[2]string]int) ([]verdict, []map[string]any, error) {
+
+func analyze(
+	groups map[key]map[string]map[string]float64,
+	required map[[2]string]int,
+) ([]verdict, []map[string]any, error) {
 	keys := make([]key, 0, len(groups))
 	for k := range groups {
 		keys = append(keys, k)
@@ -140,7 +150,10 @@ func analyze(groups map[key]map[string]map[string]float64, required map[[2]strin
 		g := groups[k]
 		control := g["eevdf"]
 		if len(control) == 0 {
-			skipped = append(skipped, map[string]any{workloadLabel: k.workload, fieldMetric: k.metric, "reason": "no control arm"})
+			skipped = append(
+				skipped,
+				map[string]any{workloadLabel: k.workload, fieldMetric: k.metric, "reason": "no control arm"},
+			)
 			continue
 		}
 		arms := []string{}
@@ -159,7 +172,16 @@ func analyze(groups map[key]map[string]map[string]float64, required map[[2]strin
 			}
 			sort.Strings(ids)
 			if len(ids) < 3 {
-				skipped = append(skipped, map[string]any{workloadLabel: k.workload, fieldMetric: k.metric, schedulerLabel: arm, "reason": "fewer than 3 paired blocks", "shared_blocks": len(ids)})
+				skipped = append(
+					skipped,
+					map[string]any{
+						workloadLabel:   k.workload,
+						fieldMetric:     k.metric,
+						schedulerLabel:  arm,
+						"reason":        "fewer than 3 paired blocks",
+						"shared_blocks": len(ids),
+					},
+				)
 				continue
 			}
 			logs := make([]float64, 0, len(ids))
@@ -177,7 +199,16 @@ func analyze(groups map[key]map[string]map[string]float64, required map[[2]strin
 			if k.metric == fieldLatencyP99Ms {
 				effect = .2
 			}
-			v := verdict{Workload: k.workload, Metric: k.metric, Scheduler: arm, Blocks: len(logs), Ratio: round(math.Exp(mean)), Effect: effect, Descriptive: k.workload == "mixed-http-ffmpeg", Decision: "inconclusive"}
+			v := verdict{
+				Workload:    k.workload,
+				Metric:      k.metric,
+				Scheduler:   arm,
+				Blocks:      len(logs),
+				Ratio:       round(math.Exp(mean)),
+				Effect:      effect,
+				Descriptive: k.workload == "mixed-http-ffmpeg",
+				Decision:    "inconclusive",
+			}
 			if want := required[[2]string{k.workload, k.metric}]; want > len(logs) {
 				v.Decision = "incomplete"
 				results = append(results, v)
@@ -211,7 +242,16 @@ func analyze(groups map[key]map[string]map[string]float64, required map[[2]strin
 			if v.Descriptive {
 				v.Decision = "descriptive"
 			}
-			comparisons = append(comparisons, comparison{v: v, mean: mean, se: se, df: len(logs) - 1, scores: [3]float64{score(mean, se), score(mean-math.Log(1-effect), se), score(mean-math.Log(1+effect), se)}})
+			comparisons = append(
+				comparisons,
+				comparison{
+					v:      v,
+					mean:   mean,
+					se:     se,
+					df:     len(logs) - 1,
+					scores: [3]float64{score(mean, se), score(mean-math.Log(1-effect), se), score(mean-math.Log(1+effect), se)},
+				},
+			)
 		}
 	}
 	indices := []int{}
@@ -265,9 +305,11 @@ func analyze(groups map[key]map[string]map[string]float64, required map[[2]strin
 	}
 	return results, skipped, nil
 }
+
 func requiredCounts(data []byte) (map[[2]string]int, error) {
 	return sizing.ParseCounts(data)
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-analysis", flag.ContinueOnError)
 	blocks := f.String("blocks", "", "")
@@ -313,7 +355,28 @@ func run(args []string, out io.Writer) error {
 	if len(verdicts) == 0 {
 		return fmt.Errorf("no comparable paired blocks")
 	}
-	summary := map[string]any{"schema_version": 2, "scope": "historical-unverified", "control_scheduler": "eevdf", "practical_effect": .05, "practical_effect_by_metric": map[string]float64{fieldLatencyP99Ms: .2}, "descriptive_workloads": []string{"mixed-http-ffmpeg"}, "min_blocks_for_verdict": 3, "primary_contrasts": 10, "multiplicity": "holm step-down over the predeclared family", "lower_is_better_fallback": []string{"latency_p50_ms", fieldLatencyP99Ms, "runqlat_p99_us", "runqlen_p99", "submit_to_scheduled_p99_ms"}, "bootstrap_resamples": 10000, "bootstrap_seed": 20261015, "verdicts": verdicts, "skipped": skipped}
+	summary := map[string]any{
+		"schema_version":             2,
+		"scope":                      "historical-unverified",
+		"control_scheduler":          "eevdf",
+		"practical_effect":           .05,
+		"practical_effect_by_metric": map[string]float64{fieldLatencyP99Ms: .2},
+		"descriptive_workloads":      []string{"mixed-http-ffmpeg"},
+		"min_blocks_for_verdict":     3,
+		"primary_contrasts":          10,
+		"multiplicity":               "holm step-down over the predeclared family",
+		"lower_is_better_fallback": []string{
+			"latency_p50_ms",
+			fieldLatencyP99Ms,
+			"runqlat_p99_us",
+			"runqlen_p99",
+			"submit_to_scheduled_p99_ms",
+		},
+		"bootstrap_resamples": 10000,
+		"bootstrap_seed":      20261015,
+		"verdicts":            verdicts,
+		"skipped":             skipped,
+	}
 	raw, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
 		return err
@@ -321,7 +384,23 @@ func run(args []string, out io.Writer) error {
 	raw = append(raw, '\n')
 	var csvout bytes.Buffer
 	w := csv.NewWriter(&csvout)
-	_ = w.Write([]string{"scope", workloadLabel, fieldMetric, schedulerLabel, "blocks", "geometric_mean_ratio", "ci_low", "ci_high", "bootstrap_low", "bootstrap_high", "decision", "effect", "descriptive"})
+	_ = w.Write(
+		[]string{
+			"scope",
+			workloadLabel,
+			fieldMetric,
+			schedulerLabel,
+			"blocks",
+			"geometric_mean_ratio",
+			"ci_low",
+			"ci_high",
+			"bootstrap_low",
+			"bootstrap_high",
+			"decision",
+			"effect",
+			"descriptive",
+		},
+	)
 	num := func(v *float64) string {
 		if v == nil {
 			return "nan"
@@ -334,7 +413,23 @@ func run(args []string, out io.Writer) error {
 		if v.Descriptive {
 			desc = "yes"
 		}
-		_ = w.Write([]string{"historical-unverified", v.Workload, v.Metric, v.Scheduler, strconv.Itoa(v.Blocks), fmt.Sprintf("%.6f", v.Ratio), num(v.Low), num(v.High), num(v.BootLow), num(v.BootHigh), v.Decision, fmt.Sprintf("%.2f", v.Effect), desc})
+		_ = w.Write(
+			[]string{
+				"historical-unverified",
+				v.Workload,
+				v.Metric,
+				v.Scheduler,
+				strconv.Itoa(v.Blocks),
+				fmt.Sprintf("%.6f", v.Ratio),
+				num(v.Low),
+				num(v.High),
+				num(v.BootLow),
+				num(v.BootHigh),
+				v.Decision,
+				fmt.Sprintf("%.2f", v.Effect),
+				desc,
+			},
+		)
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {
@@ -367,6 +462,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %d historical-unverified verdicts to %s\n", len(verdicts), *output)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

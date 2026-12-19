@@ -8,9 +8,15 @@ import (
 )
 
 func TestBracketOutcomes(t *testing.T) {
-	trials := []phase8.Trial{{LimitMillicores: 50, Outcome: phase8.Invalid}, {LimitMillicores: 100, Outcome: phase8.BreachesSLO}, {LimitMillicores: 200, Outcome: phase8.MeetsSLO}}
+	trials := []phase8.Trial{
+		{LimitMillicores: 50, Outcome: phase8.Invalid},
+		{LimitMillicores: 100, Outcome: phase8.BreachesSLO},
+		{LimitMillicores: 200, Outcome: phase8.MeetsSLO},
+	}
 	got, err := EvaluateTrials(trials, 200)
-	if err != nil || got.PassingMillicores != 200 || got.FailingBelowMillicores == nil || *got.FailingBelowMillicores != 100 || got.Stop != "capacity-reached" {
+	if err != nil || got.PassingMillicores != 200 || got.FailingBelowMillicores == nil ||
+		*got.FailingBelowMillicores != 100 ||
+		got.Stop != "capacity-reached" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	for _, tc := range []struct {

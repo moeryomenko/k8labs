@@ -31,7 +31,10 @@ func run(ctx context.Context, args []string, out, errout io.Writer) int {
 	f.IntVar(&warmup, "warmup-secs", 10, "warmup seconds")
 	f.IntVar(&timeout, "timeout-ms", 5000, "request timeout")
 	f.StringVar(&output, "output", "", "optional new report file")
-	if err := f.Parse(args); err != nil || f.NArg() != 0 || duration < 1 || duration > 86400 || warmup < 0 || warmup > 86400 || timeout < 1 || timeout > 300000 {
+	if err := f.Parse(args); err != nil || f.NArg() != 0 || duration < 1 || duration > 86400 || warmup < 0 ||
+		warmup > 86400 ||
+		timeout < 1 ||
+		timeout > 300000 {
 		_, _ = fmt.Fprintln(errout, "invalid flags or duration")
 		return 2
 	}
@@ -48,7 +51,11 @@ func run(ctx context.Context, args []string, out, errout io.Writer) int {
 			return 1
 		}
 	}
-	report, err := loadgen.Run(ctx, c, &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: max(c.Concurrency, 64)}})
+	report, err := loadgen.Run(
+		ctx,
+		c,
+		&http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: max(c.Concurrency, 64)}},
+	)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

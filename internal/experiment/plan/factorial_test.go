@@ -27,7 +27,10 @@ func TestS01QuotaPreviewPairsPoliciesAndIsNotExecutable(t *testing.T) {
 	}
 	cells := d.Blocks[0].OrderedCells
 	for i := 0; i < len(cells); i += 2 {
-		if cells[i].Factors[schedulerLabel] != cells[i+1].Factors[schedulerLabel] || cells[i].Factors["policy"] != "unlimited" || cells[i+1].Factors["policy"] != "limited" || cells[i].ObserverDirectory == cells[i+1].ObserverDirectory {
+		if cells[i].Factors[schedulerLabel] != cells[i+1].Factors[schedulerLabel] ||
+			cells[i].Factors["policy"] != "unlimited" ||
+			cells[i+1].Factors["policy"] != "limited" ||
+			cells[i].ObserverDirectory == cells[i+1].ObserverDirectory {
 			t.Fatal("invalid pair")
 		}
 	}

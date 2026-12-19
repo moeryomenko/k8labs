@@ -32,14 +32,23 @@ func (a *countingLabAdapter) Observe(context.Context, lab.Goal) (lab.Observation
 	a.observations.Add(1)
 	return lab.Observation{}, errObserved
 }
-func (a *countingLabAdapter) Intent(context.Context, lab.Decision) (resultBefore, resultAfter json.RawMessage, resultErr error) {
+
+func (a *countingLabAdapter) Intent(
+	context.Context,
+	lab.Decision,
+) (resultBefore, resultAfter json.RawMessage, resultErr error) {
 	a.effects.Add(1)
 	return nil, nil, errors.New("unexpected intent")
 }
-func (a *countingLabAdapter) InspectEffect(context.Context, lab.Decision) (effectOwner ownership.Identity, effectPresent bool, effectData json.RawMessage, effectErr error) {
+
+func (a *countingLabAdapter) InspectEffect(
+	context.Context,
+	lab.Decision,
+) (effectOwner ownership.Identity, effectPresent bool, effectData json.RawMessage, effectErr error) {
 	a.effects.Add(1)
 	return ownership.Identity{}, false, nil, errors.New("unexpected inspect")
 }
+
 func (a *countingLabAdapter) ApplyEffect(context.Context, lab.Decision, string) (json.RawMessage, error) {
 	a.effects.Add(1)
 	return nil, errors.New("unexpected effect")
@@ -72,7 +81,14 @@ func TestL05InheritedRunLeaseBlocksDownUntilChildDies(t *testing.T) {
 		t.Fatal(err)
 	}
 	supervisor := exec.Command(exe, "-test.run=^TestLeaseSupervisorHelper$")
-	supervisor.Env = append(os.Environ(), "K8LABS_TEST_LEASE_SUPERVISOR=1", "K8LABS_TEST_FAULT=L05_HOLD", "K8LABS_TEST_LEASE_READY="+ready, "K8LABS_TEST_REPO="+root, "K8LABS_TEST_OUTPUT="+out)
+	supervisor.Env = append(
+		os.Environ(),
+		"K8LABS_TEST_LEASE_SUPERVISOR=1",
+		"K8LABS_TEST_FAULT=L05_HOLD",
+		"K8LABS_TEST_LEASE_READY="+ready,
+		"K8LABS_TEST_REPO="+root,
+		"K8LABS_TEST_OUTPUT="+out,
+	)
 	if err = supervisor.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +134,14 @@ func TestL05InheritedRunLeaseBlocksDownUntilChildDies(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter := &countingLabAdapter{}
-	executor := lab.Executor{LeaseDir: leaseDir, JournalPath: filepath.Join(t.TempDir(), "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "down", Owner: owner, Adapter: adapter}
+	executor := lab.Executor{
+		LeaseDir:     leaseDir,
+		JournalPath:  filepath.Join(t.TempDir(), "journal.json"),
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "down",
+		Owner:        owner,
+		Adapter:      adapter,
+	}
 	blocked := func() {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)

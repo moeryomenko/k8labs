@@ -9,7 +9,18 @@ import (
 )
 
 func fixtureValues() map[string]string {
-	return map[string]string{"CELL": "cpu-500m-balanced", "MIX": "balanced", "CPU_ITERATIONS": "20000", "POSTGRES_POOL_SIZE": "16", "REDIS_POOL_SIZE": "16", "TRACE_SAMPLE_RATIO": "0.1", "CPU_REQUEST": "250m", "CPU_LIMIT": "500m", "SIDECAR_CPU_REQUEST": "50m", "SIDECAR_CPU_LIMIT": "100m"}
+	return map[string]string{
+		"CELL":                "cpu-500m-balanced",
+		"MIX":                 "balanced",
+		"CPU_ITERATIONS":      "20000",
+		"POSTGRES_POOL_SIZE":  "16",
+		"REDIS_POOL_SIZE":     "16",
+		"TRACE_SAMPLE_RATIO":  "0.1",
+		"CPU_REQUEST":         "250m",
+		"CPU_LIMIT":           "500m",
+		"SIDECAR_CPU_REQUEST": "50m",
+		"SIDECAR_CPU_LIMIT":   "100m",
+	}
 }
 
 func TestRenderWorkloadTemplateAndRejectInvalidInputs(t *testing.T) {
@@ -48,11 +59,14 @@ func TestRenderWorkloadTemplateAndRejectInvalidInputs(t *testing.T) {
 	if err := decoder.Decode(&deployment); err != nil {
 		t.Fatal(err)
 	}
-	if deployment.Kind != "Deployment" || deployment.Spec.Selector.MatchLabels["cpu-limit-autoscale/cell"] != values["CELL"] || len(deployment.Spec.Template.Spec.Containers) != 2 {
+	if deployment.Kind != "Deployment" ||
+		deployment.Spec.Selector.MatchLabels["cpu-limit-autoscale/cell"] != values["CELL"] ||
+		len(deployment.Spec.Template.Spec.Containers) != 2 {
 		t.Fatal("invalid deployment identity")
 	}
 	app := deployment.Spec.Template.Spec.Containers[0]
-	if app.Name != "app" || app.Resources.Requests["cpu"] != "250m" || app.Resources.Limits["cpu"] != "500m" || deployment.Spec.Template.Spec.Containers[1].Name != "sidecar" {
+	if app.Name != "app" || app.Resources.Requests["cpu"] != "250m" || app.Resources.Limits["cpu"] != "500m" ||
+		deployment.Spec.Template.Spec.Containers[1].Name != "sidecar" {
 		t.Fatal("invalid resource policy")
 	}
 	var service struct {

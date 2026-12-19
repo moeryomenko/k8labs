@@ -21,6 +21,7 @@ type fakeGroups struct {
 func (f *fakeGroups) Present(_ context.Context, name string) (bool, error) {
 	return f.exists[name], nil
 }
+
 func (f *fakeGroups) Create(_ context.Context, name string) error {
 	if f.exists[name] {
 		return errors.New("exists")
@@ -29,6 +30,7 @@ func (f *fakeGroups) Create(_ context.Context, name string) error {
 	f.events = append(f.events, "create/"+name)
 	return nil
 }
+
 func (f *fakeGroups) Remove(_ context.Context, name string) error {
 	if f.failRemove {
 		return errors.New("injected remove failure")
@@ -40,27 +42,42 @@ func (f *fakeGroups) Remove(_ context.Context, name string) error {
 	f.events = append(f.events, "remove/"+name)
 	return nil
 }
+
 func TestGroupEnvironmentJournalsAndRestores(t *testing.T) {
 	cell, base := fixture(t)
 	fs := &fakeGroups{exists: map[string]bool{}}
 	cell.Groups = []string{statusOwned, secondLabel}
-	cell.Session.Env = GroupEnvironment{Base: base, FS: fs, Allowed: map[string]bool{statusOwned: true, secondLabel: true}, Identity: func(context.Context) (ownership.Identity, string, error) { return cell.Session.Owner, bootLabel, nil }}
+	cell.Session.Env = GroupEnvironment{
+		Base:     base,
+		FS:       fs,
+		Allowed:  map[string]bool{statusOwned: true, secondLabel: true},
+		Identity: func(context.Context) (ownership.Identity, string, error) { return cell.Session.Owner, bootLabel, nil },
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := cell.Run(ctx, func(context.Context, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(fs.events, []string{"create/owned", "create/second", "remove/second", "remove/owned"}) || len(fs.exists) != 0 || !base.fenced {
+	if !reflect.DeepEqual(fs.events, []string{"create/owned", "create/second", "remove/second", "remove/owned"}) ||
+		len(fs.exists) != 0 ||
+		!base.fenced {
 		t.Fatalf("events=%v groups=%v fenced=%v", fs.events, fs.exists, base.fenced)
 	}
 }
+
 func TestGroupEnvironmentRejectsUnownedAndNonCgroupFS(t *testing.T) {
 	cell, base := fixture(t)
 	fs := &fakeGroups{exists: map[string]bool{}}
-	cell.Session.Env = GroupEnvironment{Base: base, FS: fs, Allowed: map[string]bool{}, Identity: func(context.Context) (ownership.Identity, string, error) { return cell.Session.Owner, bootLabel, nil }}
+	cell.Session.Env = GroupEnvironment{
+		Base:     base,
+		FS:       fs,
+		Allowed:  map[string]bool{},
+		Identity: func(context.Context) (ownership.Identity, string, error) { return cell.Session.Owner, bootLabel, nil },
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := cell.Run(ctx, func(context.Context, string) error { return nil }); err == nil || len(fs.events) != 0 || base.fenced {
+	if err := cell.Run(ctx, func(context.Context, string) error { return nil }); err == nil || len(fs.events) != 0 ||
+		base.fenced {
 		t.Fatal("unowned group caused effects")
 	}
 	linux := LinuxGroupFS{Root: t.TempDir(), Verify: func(context.Context, string, string) error { return nil }}

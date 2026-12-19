@@ -52,9 +52,16 @@ func (r *fakeCommand) Run(ctx context.Context, args []string, input []byte) ([]b
 	}
 	if len(args) > 5 && args[4] == "get" {
 		if r.corefile != "" {
-			return json.Marshal(map[string]any{metadataLabel: map[string]string{"uid": "fake-uid", "resourceVersion": "5"}, dataLabel: map[string]string{"Corefile": r.corefile}})
+			return json.Marshal(
+				map[string]any{
+					metadataLabel: map[string]string{"uid": "fake-uid", "resourceVersion": "5"},
+					dataLabel:     map[string]string{"Corefile": r.corefile},
+				},
+			)
 		}
-		return []byte(`{"metadata":{"uid":"fake-uid","resourceVersion":"5"},"data":{"Corefile":".:53 {\n errors\n forward . /etc/resolv.conf\n}\n"}}`), nil
+		return []byte(
+			`{"metadata":{"uid":"fake-uid","resourceVersion":"5"},"data":{"Corefile":".:53 {\n errors\n forward . /etc/resolv.conf\n}\n"}}`,
+		), nil
 	}
 	return nil, nil
 }
@@ -70,7 +77,15 @@ func TestKubectlBackendWithInjectedRunner(t *testing.T) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	tree, err := MaterializeRelease(boundedTestContext(t), archive, dir, digest, in.ProviderImage, in.Material.Address, in.Material.ServerName)
+	tree, err := MaterializeRelease(
+		boundedTestContext(t),
+		archive,
+		dir,
+		digest,
+		in.ProviderImage,
+		in.Material.Address,
+		in.Material.ServerName,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,10 +154,15 @@ func TestKubectlBackendWithInjectedRunner(t *testing.T) {
 		}
 	}
 	patch := strings.Join(runner.calls[1], " ")
-	if !strings.Contains(patch, "--type=json") || !strings.Contains(patch, "/metadata/uid") || !strings.Contains(patch, "/metadata/resourceVersion") || !strings.Contains(patch, "/data/Corefile") {
+	if !strings.Contains(patch, "--type=json") || !strings.Contains(patch, "/metadata/uid") ||
+		!strings.Contains(patch, "/metadata/resourceVersion") ||
+		!strings.Contains(patch, "/data/Corefile") {
 		t.Fatal("DNS patch lacks observed identity preconditions")
 	}
-	if !strings.Contains(strings.Join(runner.calls[9], " "), "apply --server-side --force-conflicts -k "+tree.Kustomization) {
+	if !strings.Contains(
+		strings.Join(runner.calls[9], " "),
+		"apply --server-side --force-conflicts -k "+tree.Kustomization,
+	) {
 		t.Fatalf("provider command %v", runner.calls[9])
 	}
 	if !strings.Contains(strings.Join(runner.calls[16], " "), "rollout status deployment/controller-manager") {

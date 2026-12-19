@@ -12,14 +12,16 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/phase8"
 )
 
-type SLO struct{ MaxP99LatencyMS, MinThroughputRPS, MaxErrorRatio, MinAvailabilityRatio float64 }
-type Observation struct {
-	P50LatencyMS, P99LatencyMS, ThroughputRPS, ErrorRatio, AvailabilityRatio, CPUUsageMillicores, ThrottledMSPerSecond *float64
-	CompletedRequests                                                                                                  int
-	LoadgenValid                                                                                                       bool
-	LoadgenInvalidReason                                                                                               string
-	TargetReached                                                                                                      *bool
-}
+type (
+	SLO         struct{ MaxP99LatencyMS, MinThroughputRPS, MaxErrorRatio, MinAvailabilityRatio float64 }
+	Observation struct {
+		P50LatencyMS, P99LatencyMS, ThroughputRPS, ErrorRatio, AvailabilityRatio, CPUUsageMillicores, ThrottledMSPerSecond *float64
+		CompletedRequests                                                                                                  int
+		LoadgenValid                                                                                                       bool
+		LoadgenInvalidReason                                                                                               string
+		TargetReached                                                                                                      *bool
+	}
+)
 
 var failedRequests = regexp.MustCompile(`^(\d+) of (\d+) requests failed`)
 
@@ -36,8 +38,16 @@ func validateSLO(slo SLO, threshold float64) error {
 }
 
 func invalidSLOThresholds(slo SLO) bool {
-	return !finite(slo.MaxP99LatencyMS) || slo.MaxP99LatencyMS <= 0 || !finite(slo.MinThroughputRPS) || slo.MinThroughputRPS < 0 || !finite(slo.MaxErrorRatio) || slo.MaxErrorRatio < 0 || slo.MaxErrorRatio > 1 || !finite(slo.MinAvailabilityRatio) || slo.MinAvailabilityRatio < 0 || slo.MinAvailabilityRatio > 1
+	return !finite(slo.MaxP99LatencyMS) || slo.MaxP99LatencyMS <= 0 || !finite(slo.MinThroughputRPS) ||
+		slo.MinThroughputRPS < 0 ||
+		!finite(slo.MaxErrorRatio) ||
+		slo.MaxErrorRatio < 0 ||
+		slo.MaxErrorRatio > 1 ||
+		!finite(slo.MinAvailabilityRatio) ||
+		slo.MinAvailabilityRatio < 0 ||
+		slo.MinAvailabilityRatio > 1
 }
+
 func Verdict(o Observation, slo SLO, required []string, threshold float64) (phase8.Outcome, string, error) {
 	if err := validateSLO(slo, threshold); err != nil {
 		return "", "", err
@@ -52,9 +62,25 @@ func Verdict(o Observation, slo SLO, required []string, threshold float64) (phas
 	if o.CompletedRequests < 1 {
 		return phase8.Invalid, "no requests completed in the measured window", nil
 	}
-	fields := map[string]*float64{"p50_latency_ms": o.P50LatencyMS, p99LatencyMetric: o.P99LatencyMS, throughputMetric: o.ThroughputRPS, errorRatioMetric: o.ErrorRatio, fieldAvailabilityRatio: o.AvailabilityRatio, "cpu_usage_millicores": o.CPUUsageMillicores, "throttled_ms_per_second": o.ThrottledMSPerSecond}
+	fields := map[string]*float64{
+		"p50_latency_ms":          o.P50LatencyMS,
+		p99LatencyMetric:          o.P99LatencyMS,
+		throughputMetric:          o.ThroughputRPS,
+		errorRatioMetric:          o.ErrorRatio,
+		fieldAvailabilityRatio:    o.AvailabilityRatio,
+		"cpu_usage_millicores":    o.CPUUsageMillicores,
+		"throttled_ms_per_second": o.ThrottledMSPerSecond,
+	}
 	if required == nil {
-		required = []string{"p50_latency_ms", p99LatencyMetric, throughputMetric, errorRatioMetric, fieldAvailabilityRatio, "cpu_usage_millicores", "throttled_ms_per_second"}
+		required = []string{
+			"p50_latency_ms",
+			p99LatencyMetric,
+			throughputMetric,
+			errorRatioMetric,
+			fieldAvailabilityRatio,
+			"cpu_usage_millicores",
+			"throttled_ms_per_second",
+		}
 	}
 	return evaluateSLO(o, slo, required, fields)
 }
@@ -68,7 +94,12 @@ func classifyLoadFailure(o Observation, threshold float64, reason string) (phase
 			if e1 == nil && e2 == nil && d > 0 && n <= d {
 				share := float64(n) / float64(d)
 				if share >= threshold {
-					return phase8.BreachesSLO, fmt.Sprintf("service failed %.1f%% of offered requests, at or above the %.0f%% breach threshold: %s", share*100, threshold*100, reason), nil
+					return phase8.BreachesSLO, fmt.Sprintf(
+						"service failed %.1f%% of offered requests, at or above the %.0f%% breach threshold: %s",
+						share*100,
+						threshold*100,
+						reason,
+					), nil
 				}
 			}
 		}
@@ -76,7 +107,12 @@ func classifyLoadFailure(o Observation, threshold float64, reason string) (phase
 	return phase8.Invalid, "load generator invalid: " + reason, nil
 }
 
-func evaluateSLO(o Observation, slo SLO, required []string, fields map[string]*float64) (phase8.Outcome, string, error) {
+func evaluateSLO(
+	o Observation,
+	slo SLO,
+	required []string,
+	fields map[string]*float64,
+) (phase8.Outcome, string, error) {
 	missing, missingErr := collectSLOFields(required, fields)
 	if missingErr != nil {
 		return "", "", missingErr

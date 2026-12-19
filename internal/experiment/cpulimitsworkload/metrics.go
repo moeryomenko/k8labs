@@ -13,13 +13,17 @@ type Measurement struct {
 	Unit  string
 }
 
-var requestRate = regexp.MustCompile(`Requests/sec:\s*([0-9.]+)`)
-var named50 = regexp.MustCompile(`(?m)^\s*50%\s+([0-9.]+)(us|µs|ms|s)\s*$`)
-var named99 = regexp.MustCompile(`(?m)^\s*99%\s+([0-9.]+)(us|µs|ms|s)\s*$`)
-var histogram = regexp.MustCompile(`(?m)^\s*([0-9.]+)\s+([0-9.]+)\s+\d+\s+(?:[0-9.]+|inf)\s*$`)
-var bogoInline = regexp.MustCompile(`([0-9.]+)\s+bogo ops/s`)
-var bogoTable = regexp.MustCompile(`(?m)^stress-ng: info:\s+\[\d+\]\s+\S+\s+\d+\s+[0-9.]+\s+[0-9.]+\s+[0-9.]+\s+([0-9.]+)\s+[0-9.]+\s*$`)
-var fpsPattern = regexp.MustCompile(`fps=\s*([0-9.]+)`)
+var (
+	requestRate = regexp.MustCompile(`Requests/sec:\s*([0-9.]+)`)
+	named50     = regexp.MustCompile(`(?m)^\s*50%\s+([0-9.]+)(us|µs|ms|s)\s*$`)
+	named99     = regexp.MustCompile(`(?m)^\s*99%\s+([0-9.]+)(us|µs|ms|s)\s*$`)
+	histogram   = regexp.MustCompile(`(?m)^\s*([0-9.]+)\s+([0-9.]+)\s+\d+\s+(?:[0-9.]+|inf)\s*$`)
+	bogoInline  = regexp.MustCompile(`([0-9.]+)\s+bogo ops/s`)
+	bogoTable   = regexp.MustCompile(
+		`(?m)^stress-ng: info:\s+\[\d+\]\s+\S+\s+\d+\s+[0-9.]+\s+[0-9.]+\s+[0-9.]+\s+([0-9.]+)\s+[0-9.]+\s*$`,
+	)
+	fpsPattern = regexp.MustCompile(`fps=\s*([0-9.]+)`)
+)
 
 func observed(s string) (float64, error) {
 	f, e := strconv.ParseFloat(s, 64)

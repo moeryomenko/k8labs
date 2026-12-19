@@ -14,10 +14,14 @@ func TestHistoricalPilot(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := r["scenarios"].([]scenario)[0]
-	if s.Raw != 3 || s.Floored != 12 || s.Count != 12 || s.Upper != 12 || len(s.Contrasts) != 1 || s.Contrasts[0].SD != .000291 || s.Contrasts[0].Upper != .001465 || s.Contrasts[0].Kind != "performance" {
+	if s.Raw != 3 || s.Floored != 12 || s.Count != 12 || s.Upper != 12 || len(s.Contrasts) != 1 ||
+		s.Contrasts[0].SD != .000291 ||
+		s.Contrasts[0].Upper != .001465 ||
+		s.Contrasts[0].Kind != "performance" {
 		t.Fatal(s)
 	}
 }
+
 func TestInteractionsAndThrottle(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("block_id,scheduler,workload,metric,value,direction,policy\n")
@@ -38,6 +42,7 @@ func TestInteractionsAndThrottle(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
 func TestInvalid(t *testing.T) {
 	for _, s := range []string{pilot + "b1,eevdf,http,throughput_rps,100,higher-is-better,limited\n", strings.Replace(pilot, "b1,eevdf,http,throughput_rps,100,higher-is-better,limited\n", "", 1), strings.Replace(pilot, ",100,", ",NaN,", 1)} {
 		if _, err := build([]byte(s)); err == nil {

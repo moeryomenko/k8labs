@@ -79,6 +79,7 @@ func TestFailureStageContract(t *testing.T) {
 		}
 	}
 }
+
 func TestLauncherRequiresOptIn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

@@ -30,7 +30,14 @@ type Backend interface {
 // This package registers no live backend. An uncertain reply stops the sequence;
 // callers must reconcile the previous step before any retry.
 func Run(ctx context.Context, plan Prepared, backend Backend) error {
-	if backend == nil || len(plan.CoreComponents) == 0 || len(plan.ProviderDeployment) == 0 || len(plan.ProviderWebhooks) == 0 || len(plan.ProviderRelease) == 0 || plan.ReleaseTree.Root == "" || plan.ReleaseTree.Kustomization == "" || len(plan.NetworkPolicy) == 0 || plan.Corefile == "" || len(plan.Secrets) != 4 {
+	if backend == nil || len(plan.CoreComponents) == 0 || len(plan.ProviderDeployment) == 0 ||
+		len(plan.ProviderWebhooks) == 0 ||
+		len(plan.ProviderRelease) == 0 ||
+		plan.ReleaseTree.Root == "" ||
+		plan.ReleaseTree.Kustomization == "" ||
+		len(plan.NetworkPolicy) == 0 ||
+		plan.Corefile == "" ||
+		len(plan.Secrets) != 4 {
 		return errors.New("qualified backend and complete bootstrap plan required")
 	}
 	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint {
@@ -48,7 +55,8 @@ func Run(ctx context.Context, plan Prepared, backend Backend) error {
 		run  func(context.Context) error
 	}{
 		{"dns", func(ctx context.Context) error { return backend.DNS(ctx, plan.Corefile) }},
-		{"cert-manager", backend.CertManager}, {"cert-manager readiness", backend.WaitCertManager},
+		{"cert-manager", backend.CertManager},
+		{"cert-manager readiness", backend.WaitCertManager},
 		{"core", func(ctx context.Context) error { return backend.Core(ctx, plan.CoreComponents) }},
 		{"credentials", func(ctx context.Context) error { return backend.Credentials(ctx, plan.Secrets) }},
 		{"provider", func(ctx context.Context) error {

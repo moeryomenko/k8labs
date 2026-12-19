@@ -2,10 +2,9 @@ package migration
 
 import (
 	"crypto/sha256"
-	"io"
-
 	"encoding/csv"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"

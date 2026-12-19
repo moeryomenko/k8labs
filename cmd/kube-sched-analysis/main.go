@@ -16,8 +16,10 @@ import (
 	"strings"
 )
 
-const control = "least-allocated"
-const latency = "submit_to_scheduled_p99_ms"
+const (
+	control = "least-allocated"
+	latency = "submit_to_scheduled_p99_ms"
+)
 
 type pod struct {
 	block, profile   string
@@ -92,10 +94,20 @@ func readPodRows(c *csv.Reader, indices map[string]int) ([]pod, error) {
 		if e != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 			return nil, errors.New("invalid latency")
 		}
-		rows = append(rows, pod{strings.TrimSpace(a[indices["block_id"]]), strings.TrimSpace(a[indices["profile"]]), v, truth(a[indices["unschedulable"]]), truth(a[indices["correct"]])})
+		rows = append(
+			rows,
+			pod{
+				strings.TrimSpace(a[indices["block_id"]]),
+				strings.TrimSpace(a[indices["profile"]]),
+				v,
+				truth(a[indices["unschedulable"]]),
+				truth(a[indices["correct"]]),
+			},
+		)
 	}
 	return rows, nil
 }
+
 func percentile(v []float64, p float64) (float64, error) {
 	if len(v) == 0 {
 		return 0, errors.New("empty percentile")
@@ -108,6 +120,7 @@ func percentile(v []float64, p float64) (float64, error) {
 	f := rank - float64(lo)
 	return v[lo]*(1-f) + v[hi]*f, nil
 }
+
 func blockMetrics(rows []pod) []metric {
 	type key struct{ b, p string }
 	groups := map[key][]pod{}
@@ -145,6 +158,7 @@ func blockMetrics(rows []pod) []metric {
 	}
 	return result
 }
+
 func decision(lo, hi, point float64) string {
 	band := math.Log(1.05)
 	if lo > 0 && point >= band {
@@ -236,11 +250,23 @@ func compare(ms []metric) (summary, error) {
 			d := float64(n - 1)
 			t := z + (z3+z)/(4*d) + (5*z5+16*z3+3*z)/(96*d*d) + (3*z7+19*z5+17*z3-15*z)/(384*d*d*d)
 			half := t * math.Sqrt(variance/d/float64(n))
-			r.Comparisons = append(r.Comparisons, comparison{name, arm, n, rounded(math.Exp(mean)), rounded(math.Exp(mean - half)), rounded(math.Exp(mean + half)), decision(mean-half, mean+half, mean)})
+			r.Comparisons = append(
+				r.Comparisons,
+				comparison{
+					name,
+					arm,
+					n,
+					rounded(math.Exp(mean)),
+					rounded(math.Exp(mean - half)),
+					rounded(math.Exp(mean + half)),
+					decision(mean-half, mean+half, mean),
+				},
+			)
 		}
 	}
 	return r, nil
 }
+
 func run(input, dir string) error {
 	f, e := os.Open(input)
 	if e != nil {
@@ -266,7 +292,17 @@ func run(input, dir string) error {
 	e = w.Write([]string{"metric", "profile", "blocks", "geometric_mean_ratio", "ci_low", "ci_high", "decision"})
 	for _, v := range r.Comparisons {
 		if e == nil {
-			e = w.Write([]string{v.Metric, v.Profile, strconv.Itoa(v.Blocks), fmt.Sprintf("%.6f", v.Ratio), fmt.Sprintf("%.6f", v.Low), fmt.Sprintf("%.6f", v.High), v.Decision})
+			e = w.Write(
+				[]string{
+					v.Metric,
+					v.Profile,
+					strconv.Itoa(v.Blocks),
+					fmt.Sprintf("%.6f", v.Ratio),
+					fmt.Sprintf("%.6f", v.Low),
+					fmt.Sprintf("%.6f", v.High),
+					v.Decision,
+				},
+			)
 		}
 	}
 	w.Flush()
@@ -303,6 +339,7 @@ func writeAnalysisSummary(dir string, r summary) error {
 	fmt.Printf("wrote %d comparisons to %s\n", len(r.Comparisons), dir)
 	return nil
 }
+
 func main() {
 	p := flag.String("pods", "", "pod CSV")
 	d := flag.String("output-dir", "", "output directory")

@@ -13,7 +13,32 @@ func TestCappedAndComplete(t *testing.T) {
 		cap                bool
 	}{{"4", "420,430,415,425", true}, {"9", "200,200,200,200,200,200,200,200,200", false}} {
 		out := filepath.Join(t.TempDir(), "summary.json")
-		args := []string{"--out", out, "--protocol", "v2", "--phase", "confirmatory", "--scenario", "postgres", "--first", "1", "--last", "9", "--completed", tc.completed, "--cap-s", "14400", "--elapsed-s", "15000", "--duration-s", "30", "--warmup-s", "30", "--block-seconds", tc.seconds}
+		args := []string{
+			"--out",
+			out,
+			"--protocol",
+			"v2",
+			"--phase",
+			"confirmatory",
+			"--scenario",
+			"postgres",
+			"--first",
+			"1",
+			"--last",
+			"9",
+			"--completed",
+			tc.completed,
+			"--cap-s",
+			"14400",
+			"--elapsed-s",
+			"15000",
+			"--duration-s",
+			"30",
+			"--warmup-s",
+			"30",
+			"--block-seconds",
+			tc.seconds,
+		}
 		if tc.cap {
 			args = append(args, "--cap-reached")
 		}
@@ -44,7 +69,30 @@ func TestRefusesSymlink(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"--out", link, "--protocol", "v2", "--phase", "pilot", "--scenario", "x", "--first", "2", "--last", "2", "--completed", "1", "--cap-s", "1", "--elapsed-s", "1", "--duration-s", "1", "--block-seconds", "1"}
+	args := []string{
+		"--out",
+		link,
+		"--protocol",
+		"v2",
+		"--phase",
+		"pilot",
+		"--scenario",
+		"x",
+		"--first",
+		"2",
+		"--last",
+		"2",
+		"--completed",
+		"1",
+		"--cap-s",
+		"1",
+		"--elapsed-s",
+		"1",
+		"--duration-s",
+		"1",
+		"--block-seconds",
+		"1",
+	}
 	if err := run(args); err == nil {
 		t.Fatal("accepted output symlink")
 	}

@@ -20,7 +20,13 @@ func TestHelpCLI(t *testing.T) {
 
 func TestOfflineEvidence(t *testing.T) {
 	hash := strings.Repeat("a", 64)
-	id := identity{Scheduler: "scx_mavd", BinarySHA256: hash, KernelRelease: "7.3.0-test", BTFSHA256: strings.Repeat("b", 64), BootID: "01234567-89ab-cdef-0123-456789abcdef"}
+	id := identity{
+		Scheduler:     "scx_mavd",
+		BinarySHA256:  hash,
+		KernelRelease: "7.3.0-test",
+		BTFSHA256:     strings.Repeat("b", 64),
+		BootID:        "01234567-89ab-cdef-0123-456789abcdef",
+	}
 	missing, err := evaluate(nil, id)
 	if err != nil || missing.ObservationsComplete || missing.Eligible || missing.Checks["verifier"] != statusUnverified {
 		t.Fatal(missing, err)
@@ -66,7 +72,13 @@ func TestOfflineEvidence(t *testing.T) {
 
 func TestEvidenceFiles(t *testing.T) {
 	hash := strings.Repeat("a", 64)
-	id := identity{Scheduler: "scx_mlfq", BinarySHA256: hash, KernelRelease: "test", BTFSHA256: hash, BootID: "01234567-89ab-cdef-0123-456789abcdef"}
+	id := identity{
+		Scheduler:     "scx_mlfq",
+		BinarySHA256:  hash,
+		KernelRelease: "test",
+		BTFSHA256:     hash,
+		BootID:        "01234567-89ab-cdef-0123-456789abcdef",
+	}
 	sum := sha256.Sum256([]byte("evidence"))
 	digest := fmt.Sprintf("%x", sum)
 	rec := record{Format: "k8labs.scheduler-runtime-observation/v1", Identity: id, Checks: map[string]observation{}}

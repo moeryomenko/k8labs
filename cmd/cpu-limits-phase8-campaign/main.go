@@ -49,6 +49,7 @@ func factorsFrom(r io.Reader) ([]campaign.Factor, error) {
 	}
 	return factors, nil
 }
+
 func run(args []string, out, errout io.Writer) int {
 	flags := flag.NewFlagSet("cpu-limits-phase8-campaign", flag.ContinueOnError)
 	flags.SetOutput(errout)
@@ -81,7 +82,18 @@ func run(args []string, out, errout io.Writer) int {
 		_, _ = fmt.Fprintln(errout, "invalid factors:", errors.Join(err, closeErr))
 		return 2
 	}
-	plan, err := campaign.Compile(factors, phase8.Config{Repetitions: *reps, Seed: *seed, BudgetCap: *budget, Confirmed: *confirm, AllowFractional: *fractional, SecondsPerTrial: 600, CPUMillicoresPerTrial: 500})
+	plan, err := campaign.Compile(
+		factors,
+		phase8.Config{
+			Repetitions:           *reps,
+			Seed:                  *seed,
+			BudgetCap:             *budget,
+			Confirmed:             *confirm,
+			AllowFractional:       *fractional,
+			SecondsPerTrial:       600,
+			CPUMillicoresPerTrial: 500,
+		},
+	)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 2

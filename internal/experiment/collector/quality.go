@@ -86,7 +86,8 @@ func validateProbeProvenance(p Provenance) error {
 	if p.BinarySHA256 != "" && !sha.MatchString(p.BinarySHA256) {
 		return errors.New("invalid binary digest")
 	}
-	if p.ImageDigest != "" && (len(p.ImageDigest) != 71 || p.ImageDigest[:7] != "sha256:" || !sha.MatchString(p.ImageDigest[7:])) {
+	if p.ImageDigest != "" &&
+		(len(p.ImageDigest) != 71 || p.ImageDigest[:7] != "sha256:" || !sha.MatchString(p.ImageDigest[7:])) {
 		return errors.New("invalid image digest")
 	}
 	if p.BinarySHA256 != "" && p.Compiler == "" {

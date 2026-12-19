@@ -35,6 +35,7 @@ func imageInputs(cmd *cobra.Command) (configuration config.Config, workingDir, h
 	home, err := os.UserHomeDir()
 	return c, cwd, home, err
 }
+
 func inspectImage(path string) (imageFile, error) {
 	result := imageFile{Path: path}
 	info, err := os.Lstat(path)
@@ -52,11 +53,13 @@ func inspectImage(path string) (imageFile, error) {
 	result.SizeBytes = &size
 	return result, nil
 }
+
 func imageJSON(cmd *cobra.Command) bool {
 	output, _ := cmd.Flags().GetString("output")
 	global, _ := cmd.Flags().GetBool(jsonFormat)
 	return global || output == jsonFormat
 }
+
 func imageList(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "image list", started)
@@ -111,6 +114,7 @@ func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) err
 	}
 	return nil
 }
+
 func imageStatus(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "image status", started)
@@ -141,6 +145,14 @@ func imageStatus(cmd *cobra.Command, args []string) error {
 		}
 		return "missing"
 	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "base image: %s (%s)\nfirmware:   %s (%s)\nbake image: %s\n", base.Path, present(base), firmware.Path, present(firmware), c.Global.Build.BakeImage)
+	_, err = fmt.Fprintf(
+		cmd.OutOrStdout(),
+		"base image: %s (%s)\nfirmware:   %s (%s)\nbake image: %s\n",
+		base.Path,
+		present(base),
+		firmware.Path,
+		present(firmware),
+		c.Global.Build.BakeImage,
+	)
 	return err
 }

@@ -20,8 +20,10 @@ import (
 	"github.com/moeryomenko/k8labs/internal/tempfile"
 )
 
-const base = "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed"
-const lockDigest = "8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af"
+const (
+	base       = "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed"
+	lockDigest = "8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af"
+)
 
 func jsonBytes(value any) ([]byte, error) {
 	b, err := json.MarshalIndent(value, "", "  ")
@@ -43,6 +45,7 @@ func gitRevision(ctx context.Context, root string) (string, error) {
 	}
 	return strings.TrimSpace(string(head)), nil
 }
+
 func capture(ctx context.Context, checkout, out string, lookup revisionLookup) error {
 	root, err := filepath.Abs(checkout)
 	if err != nil {
@@ -186,6 +189,7 @@ func generate(ctx context.Context, root, out string) (result error) {
 	cleanup.Published()
 	return nil
 }
+
 func main() {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "usage: migration-capture CHECKOUT NEW_OUTPUT")

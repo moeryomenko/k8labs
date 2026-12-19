@@ -38,5 +38,6 @@ func SelectCPU(slots []preflight.SlotEvidence) (int64, error) {
 }
 
 func invalidWorkerSlot(seen map[string]bool, slot preflight.SlotEvidence) bool {
-	return slot.Worker == "" || seen[slot.Worker] || slot.CPUMillicores < 4 || slot.MemoryBytes < 5*MemoryBytes || slot.PodSlots < 5
+	return slot.Worker == "" || seen[slot.Worker] || slot.CPUMillicores < 4 || slot.MemoryBytes < 5*MemoryBytes ||
+		slot.PodSlots < 5
 }

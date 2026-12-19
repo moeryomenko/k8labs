@@ -55,7 +55,8 @@ func Validate(a Attempt, planned []string) error {
 }
 
 func validateAttemptIdentityAndState(a Attempt) error {
-	if a.Format != attemptSchemaV1 || a.RunID == "" || a.BlockID == "" || a.AttemptID == "" || !digest(a.DesignDigest) || !digest(a.BindingDigest) {
+	if a.Format != attemptSchemaV1 || a.RunID == "" || a.BlockID == "" || a.AttemptID == "" || !digest(a.DesignDigest) ||
+		!digest(a.BindingDigest) {
 		return errors.New("invalid attempt identity")
 	}
 	switch a.State {
@@ -97,7 +98,8 @@ func validateAttemptCellState(a Attempt, cell Cell) error {
 
 // ReplacementAllowed never permits redispatch under the original attempt ID.
 func ReplacementAllowed(original Attempt, replacementID string, policyAllows, baselineVerified bool) error {
-	if replacementID == "" || replacementID == original.AttemptID || !policyAllows || !baselineVerified || !original.CleanupVerified {
+	if replacementID == "" || replacementID == original.AttemptID || !policyAllows || !baselineVerified ||
+		!original.CleanupVerified {
 		return errors.New("replacement not eligible")
 	}
 	if original.State != statusInterrupted && original.State != valueInvalid {

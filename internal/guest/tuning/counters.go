@@ -49,6 +49,7 @@ func ReadCPUStat(r io.Reader) (CPUStat, error) {
 	}
 	return out, nil
 }
+
 func CPUStatDelta(before, after CPUStat) (CPUStat, error) {
 	if len(before) == 0 || len(before) != len(after) {
 		return nil, errors.New("counter set changed")

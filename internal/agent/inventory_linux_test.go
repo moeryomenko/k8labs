@@ -27,6 +27,7 @@ func qcow(backing string) []byte {
 	}
 	return b
 }
+
 func TestVerifiedDiskInventory(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "state", "vms"), 0o700); err != nil {
@@ -43,7 +44,14 @@ func TestVerifiedDiskInventory(t *testing.T) {
 	}
 	now := time.Now()
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	src := inventorySource{DiskObservation{Owner: owner, ObservedAt: now, Complete: true, Disks: []DiskIdentity{{UID: "d", Path: "state/vms/disk"}}}}
+	src := inventorySource{
+		DiskObservation{
+			Owner:      owner,
+			ObservedAt: now,
+			Complete:   true,
+			Disks:      []DiskIdentity{{UID: "d", Path: "state/vms/disk"}},
+		},
+	}
 	v, err := VerifyDiskInventory(context.Background(), root, owner, time.Minute, now, src)
 	if err != nil || len(v.Disks) != 1 || len(v.Disks[0].Backing) != 1 || v.Disks[0].Backing[0] != "snapshots/base" {
 		t.Fatalf("%+v %v", v, err)

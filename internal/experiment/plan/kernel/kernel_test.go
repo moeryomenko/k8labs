@@ -36,6 +36,7 @@ func TestModesAndDeltaMatrices(t *testing.T) {
 		t.Fatal("steal order", e)
 	}
 }
+
 func TestQoSIsSeparateSanityCheck(t *testing.T) {
 	p := QoS(17)
 	if p.Executable || !p.Secondary || len(p.Jobs) != 4 {

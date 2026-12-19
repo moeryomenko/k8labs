@@ -19,7 +19,19 @@ import (
 )
 
 func allowedArtifacts() map[string]bool {
-	return map[string]bool{"result.json": true, "failure.json": true, "binding.json": true, "least/observations.json": true, "most/observations.json": true, "least/pods-journal.json": true, "most/pods-journal.json": true, "least/ready.json": true, "most/ready.json": true, "least/pods-intent.json": true, "most/pods-intent.json": true}
+	return map[string]bool{
+		"result.json":             true,
+		"failure.json":            true,
+		"binding.json":            true,
+		"least/observations.json": true,
+		"most/observations.json":  true,
+		"least/pods-journal.json": true,
+		"most/pods-journal.json":  true,
+		"least/ready.json":        true,
+		"most/ready.json":         true,
+		"least/pods-intent.json":  true,
+		"most/pods-intent.json":   true,
+	}
 }
 
 func safe(v any) bool {
@@ -49,6 +61,7 @@ func safe(v any) bool {
 	}
 	return true
 }
+
 func extract(serial io.Reader, dir string) (result error) {
 	allowed := allowedArtifacts()
 	all, err := io.ReadAll(io.LimitReader(serial, (16<<20)+1))
@@ -125,7 +138,11 @@ func extract(serial io.Reader, dir string) (result error) {
 	return nil
 }
 
-func readExportRecords(allowed map[string]bool, s *bufio.Scanner, files map[string][]byte) (clusterDeleted, exportComplete bool, resultErr error) {
+func readExportRecords(
+	allowed map[string]bool,
+	s *bufio.Scanner,
+	files map[string][]byte,
+) (clusterDeleted, exportComplete bool, resultErr error) {
 	deleted, exported := false, false
 	for s.Scan() {
 		line := strings.TrimSuffix(s.Text(), "\r")
@@ -186,6 +203,7 @@ func decodeExportedArtifact(files map[string][]byte, parts []string) error {
 	files[parts[1]] = data
 	return nil
 }
+
 func main() {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "expected serial log and private output directory")

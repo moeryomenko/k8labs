@@ -15,10 +15,25 @@ import (
 )
 
 func TestCommandWritesReportAndRefusesOverwrite(t *testing.T) {
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	s := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }),
+	)
 	defer s.Close()
 	output := filepath.Join(t.TempDir(), "report.json")
-	args := []string{"--url", s.URL, "--mode", "open", "--rate", "10", "--duration-secs", "1", "--warmup-secs", "0", "--output", output}
+	args := []string{
+		"--url",
+		s.URL,
+		"--mode",
+		"open",
+		"--rate",
+		"10",
+		"--duration-secs",
+		"1",
+		"--warmup-secs",
+		"0",
+		"--output",
+		output,
+	}
 	var stdout, stderr bytes.Buffer
 	if status := run(context.Background(), args, &stdout, &stderr); status != 0 {
 		t.Fatalf("status %d: %s", status, stderr.String())
@@ -49,14 +64,31 @@ func TestCompiledCommand(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, output)
 	}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	s := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }),
+	)
 	defer s.Close()
-	cmd := exec.CommandContext(ctx, binary, "--url", s.URL, "--mode", "closed", "--duration-secs", "1", "--warmup-secs", "0", "--concurrency", "1")
+	cmd := exec.CommandContext(
+		ctx,
+		binary,
+		"--url",
+		s.URL,
+		"--mode",
+		"closed",
+		"--duration-secs",
+		"1",
+		"--warmup-secs",
+		"0",
+		"--concurrency",
+		"1",
+	)
 	output, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(output), `"mode": "closed"`) || !strings.Contains(string(output), `"valid": true`) {
+	if err != nil || !strings.Contains(string(output), `"mode": "closed"`) ||
+		!strings.Contains(string(output), `"valid": true`) {
 		t.Fatalf("command: %v: %s", err, output)
 	}
 }
+
 func TestCommandRejectsBadArguments(t *testing.T) {
 	var out, errout bytes.Buffer
 	if status := run(context.Background(), []string{"--url", "http://example.test", "--duration-secs", "-1"}, &out, &errout); status != 2 {

@@ -63,8 +63,10 @@ type pilotOutput struct {
 	Cells         []pilotCell `json:"cells"`
 }
 
-var blockPattern = regexp.MustCompile(`^block-\d{1,6}$`)
-var safeUID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$`)
+var (
+	blockPattern = regexp.MustCompile(`^block-\d{1,6}$`)
+	safeUID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$`)
+)
 
 func strictJSON(raw []byte, out any) error {
 	if err := evidencefile.ValidateJSON(raw, 4<<20); err != nil {
@@ -74,6 +76,7 @@ func strictJSON(raw []byte, out any) error {
 	d.DisallowUnknownFields()
 	return d.Decode(out)
 }
+
 func pilot(root, bindingPath, dest string, out io.Writer) error {
 	if root == "" || bindingPath == "" || dest == "" {
 		return errors.New("pilot root, PID bindings and fresh output directory required")
@@ -98,7 +101,13 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 	for _, b := range mapping.Cells {
 		key := b.Block + "/" + b.CellID
 		blockNumber, blockErr := strconv.Atoi(strings.TrimPrefix(b.Block, "block-"))
-		if !blockPattern.MatchString(b.Block) || blockErr != nil || blockNumber < 1 || b.RunID == "" || len(validation.IsValidLabelValue(b.RunID)) != 0 || !known[b.CellID] || !safeUID.MatchString(b.PodUID) || len(b.PIDs) == 0 || len(b.PIDs) > 128 || seen[key] {
+		if !blockPattern.MatchString(b.Block) || blockErr != nil || blockNumber < 1 || b.RunID == "" ||
+			len(validation.IsValidLabelValue(b.RunID)) != 0 ||
+			!known[b.CellID] ||
+			!safeUID.MatchString(b.PodUID) ||
+			len(b.PIDs) == 0 ||
+			len(b.PIDs) > 128 ||
+			seen[key] {
 			return errors.New("invalid or duplicate cell binding")
 		}
 		if runID == "" {
@@ -114,7 +123,12 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		}
 		return mapping.Cells[i].CellID < mapping.Cells[j].CellID
 	})
-	result := pilotOutput{Protocol: "cpu-limits-v1", Qualification: "Unqualified historical trace: supplied PID bindings are not proof of process identity, coverage, loss, run ownership or continuity.", Rows: []pilotRow{}, Cells: []pilotCell{}}
+	result := pilotOutput{
+		Protocol:      "cpu-limits-v1",
+		Qualification: "Unqualified historical trace: supplied PID bindings are not proof of process identity, coverage, loss, run ownership or continuity.",
+		Rows:          []pilotRow{},
+		Cells:         []pilotCell{},
+	}
 	files := map[string][]byte{}
 	totalTraceBytes, totalEvents := 0, 0
 	for _, binding := range mapping.Cells {
@@ -167,15 +181,28 @@ func pilot(root, bindingPath, dest string, out io.Writer) error {
 		before := len(result.Rows)
 		for _, d := range summary.Delays {
 			latency := d.Delay
-			result.Rows = append(result.Rows, pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "runqueue_delay", d.Switch, d.PID, &latency})
+			result.Rows = append(
+				result.Rows,
+				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "runqueue_delay", d.Switch, d.PID, &latency},
+			)
 		}
 		for _, v := range summary.OnCPU {
-			result.Rows = append(result.Rows, pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_start", v.Start, v.PID, nil}, pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_end", v.End, v.PID, nil})
+			result.Rows = append(
+				result.Rows,
+				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_start", v.Start, v.PID, nil},
+				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, "on_cpu_end", v.End, v.PID, nil},
+			)
 		}
 		for _, v := range summary.Throttle {
-			result.Rows = append(result.Rows, pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, v.Event, v.Timestamp, v.PID, nil})
+			result.Rows = append(
+				result.Rows,
+				pilotRow{binding.RunID, binding.Block, binding.CellID, binding.PodUID, v.Event, v.Timestamp, v.PID, nil},
+			)
 		}
-		result.Cells = append(result.Cells, pilotCell{binding.RunID, binding.Block, binding.CellID, binding.PodUID, len(result.Rows) - before})
+		result.Cells = append(
+			result.Cells,
+			pilotCell{binding.RunID, binding.Block, binding.CellID, binding.PodUID, len(result.Rows) - before},
+		)
 	}
 	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
@@ -221,11 +248,14 @@ func validateCellStatus(binding binding, raw []byte) error {
 		return errors.New("invalid start time")
 	}
 	end, e := time.Parse(time.RFC3339Nano, status.Finished)
-	if e != nil || end.Before(start) || status.Status != "complete" || status.Teardown != "complete" || status.PodUID != binding.PodUID || !bytes.Equal(bytes.TrimSpace(status.Error), []byte("null")) {
+	if e != nil || end.Before(start) || status.Status != "complete" || status.Teardown != "complete" ||
+		status.PodUID != binding.PodUID ||
+		!bytes.Equal(bytes.TrimSpace(status.Error), []byte("null")) {
 		return errors.New("incomplete or mismatched cell status")
 	}
 	return nil
 }
+
 func pilotCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("pilot", flag.ContinueOnError)
 	f.SetOutput(io.Discard)

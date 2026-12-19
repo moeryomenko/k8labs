@@ -32,11 +32,14 @@ type DiskObservation struct {
 	Complete   bool
 	Disks      []DiskIdentity
 }
-type DiskIdentity struct{ UID, Path string }
-type VerifiedDisk struct {
-	UID, Path string
-	Backing   []string
-}
+type (
+	DiskIdentity struct{ UID, Path string }
+	VerifiedDisk struct {
+		UID, Path string
+		Backing   []string
+	}
+)
+
 type VerifiedInventory struct {
 	Owner       ownership.Identity
 	ObservedAt  time.Time
@@ -47,7 +50,14 @@ type VerifiedInventory struct {
 // VerifyDiskInventory checks a fresh complete source observation against actual
 // qcow2 headers. Root is explicit, and every disk and backing file must remain
 // beneath it without symlinks. No host command or write is performed.
-func VerifyDiskInventory(ctx context.Context, root string, expected ownership.Identity, maxAge time.Duration, now time.Time, source DiskInventorySource) (VerifiedInventory, error) {
+func VerifyDiskInventory(
+	ctx context.Context,
+	root string,
+	expected ownership.Identity,
+	maxAge time.Duration,
+	now time.Time,
+	source DiskInventorySource,
+) (VerifiedInventory, error) {
 	var result VerifiedInventory
 	if err := validateInventoryScope(root, expected, maxAge, source); err != nil {
 		return result, err
@@ -94,7 +104,14 @@ func openInventoryFile(rootFD int, path string) (*os.File, error) {
 	if !filepath.IsLocal(path) {
 		return nil, errors.New("path escapes inventory root")
 	}
-	fd, err := unix.Openat2(rootFD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err := unix.Openat2(
+		rootFD,
+		path,
+		&unix.OpenHow{
+			Flags:   unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -102,21 +119,36 @@ func openInventoryFile(rootFD int, path string) (*os.File, error) {
 }
 
 func validateDiskIdentity(uid, path, vmDir string, uids, paths map[string]bool) error {
-	if uid == "" || uids[uid] || paths[path] || !filepath.IsLocal(path) || !strings.HasPrefix(path, vmDir+string(filepath.Separator)) {
+	if uid == "" || uids[uid] || paths[path] || !filepath.IsLocal(path) ||
+		!strings.HasPrefix(path, vmDir+string(filepath.Separator)) {
 		return errors.New("invalid or duplicate disk identity")
 	}
 	return nil
 }
 
-func validateInventoryScope(root string, expected ownership.Identity, maxAge time.Duration, source DiskInventorySource) error {
-	if !filepath.IsAbs(root) || source == nil || maxAge <= 0 || expected.Installation == "" || expected.Network == "" || expected.ClusterUID == "" || expected.OwnerUID == "" || expected.Generation <= 0 {
+func validateInventoryScope(
+	root string,
+	expected ownership.Identity,
+	maxAge time.Duration,
+	source DiskInventorySource,
+) error {
+	if !filepath.IsAbs(root) || source == nil || maxAge <= 0 || expected.Installation == "" || expected.Network == "" ||
+		expected.ClusterUID == "" ||
+		expected.OwnerUID == "" ||
+		expected.Generation <= 0 {
 		return errors.New("invalid inventory scope")
 	}
 	return nil
 }
 
-func validateInventoryObservation(obs DiskObservation, expected ownership.Identity, maxAge time.Duration, now time.Time) error {
-	if !obs.Complete || obs.Owner != expected || obs.ObservedAt.IsZero() || obs.ObservedAt.After(now) || now.Sub(obs.ObservedAt) > maxAge {
+func validateInventoryObservation(
+	obs DiskObservation,
+	expected ownership.Identity,
+	maxAge time.Duration,
+	now time.Time,
+) error {
+	if !obs.Complete || obs.Owner != expected || obs.ObservedAt.IsZero() || obs.ObservedAt.After(now) ||
+		now.Sub(obs.ObservedAt) > maxAge {
 		return errors.New("incomplete, stale, or mismatched inventory")
 	}
 	return nil
@@ -186,7 +218,9 @@ func validateDiskBackingHeader(info os.FileInfo, version uint32, offset uint64, 
 	if fileSize < 0 {
 		return 0, errors.New("invalid qcow2 backing header")
 	}
-	if offset > math.MaxInt64 || version != 2 && version != 3 || (offset == 0) != (size == 0) || size > 4096 || offset > uint64(fileSize) || uint64(size) > uint64(fileSize)-offset {
+	if offset > math.MaxInt64 || version != 2 && version != 3 || (offset == 0) != (size == 0) || size > 4096 ||
+		offset > uint64(fileSize) ||
+		uint64(size) > uint64(fileSize)-offset {
 		return 0, errors.New("invalid qcow2 backing header")
 	}
 	return int64(offset), nil

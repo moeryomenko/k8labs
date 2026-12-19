@@ -73,6 +73,7 @@ func check(args []string) error {
 	}
 	return nil
 }
+
 func image(args []string) error {
 	if len(args) != 3 {
 		return errors.New("image requires kind, file and cwd")
@@ -91,7 +92,19 @@ func image(args []string) error {
 	case "list":
 		want = map[string]any{"directory": filepath.Join(args[2], "build"), "images": []any{}}
 	case "status":
-		want = map[string]any{"base_image": map[string]any{"path": filepath.Join(args[2], "build", "k8labs-base.qcow2"), "present": false, "size_bytes": nil}, "firmware": map[string]any{"path": filepath.Join(args[2], "build", "CLOUDHV.fd"), "present": false, "size_bytes": nil}, "bake_image": "localhost/k8labs-bake:dev"}
+		want = map[string]any{
+			"base_image": map[string]any{
+				"path":       filepath.Join(args[2], "build", "k8labs-base.qcow2"),
+				"present":    false,
+				"size_bytes": nil,
+			},
+			"firmware": map[string]any{
+				"path":       filepath.Join(args[2], "build", "CLOUDHV.fd"),
+				"present":    false,
+				"size_bytes": nil,
+			},
+			"bake_image": "localhost/k8labs-bake:dev",
+		}
 	default:
 		return errors.New("unknown image check")
 	}
@@ -100,6 +113,7 @@ func image(args []string) error {
 	}
 	return nil
 }
+
 func negative(args []string) error {
 	if len(args) != 1 {
 		return errors.New("negative requires destination")
@@ -155,6 +169,7 @@ func writeNegativeFixtures(directory string, config, manifest []byte) error {
 	}
 	return nil
 }
+
 func fixture(args []string) error {
 	if len(args) != 1 {
 		return errors.New("fixture requires home")
@@ -186,7 +201,39 @@ func fixture(args []string) error {
 		records = append(records, record{f.name, len(b), hex.EncodeToString(sum[:])})
 	}
 	sum := sha256.Sum256([]byte("kind: Cluster"))
-	metadata := map[string]any{"schema_version": 2, "id": id, "cluster": "k8labs", "kind_cluster": kindLabel, "created_at": 123, "status": "complete", "tool_version": "test", "paths": map[string]string{etcdLabel: etcdDbFile, "kind_config": kindYAMLFile, "capi_state": "capi.json", "journal": "journal.json"}, etcdLabel: map[string]any{"file": etcdDbFile, "member": "m", "peer_url": "p", "endpoint": "e", "revision": 1, "keys": 1, "size": 7, "server_version": "v"}, kindLabel: map[string]any{"name": kindLabel, "node": "node", "config_file": kindYAMLFile, "config_sha256": hex.EncodeToString(sum[:])}, "restore_path": etcdLabel, "files": records}
+	metadata := map[string]any{
+		"schema_version": 2,
+		"id":             id,
+		"cluster":        "k8labs",
+		"kind_cluster":   kindLabel,
+		"created_at":     123,
+		"status":         "complete",
+		"tool_version":   "test",
+		"paths": map[string]string{
+			etcdLabel:     etcdDbFile,
+			"kind_config": kindYAMLFile,
+			"capi_state":  "capi.json",
+			"journal":     "journal.json",
+		},
+		etcdLabel: map[string]any{
+			"file":           etcdDbFile,
+			"member":         "m",
+			"peer_url":       "p",
+			"endpoint":       "e",
+			"revision":       1,
+			"keys":           1,
+			"size":           7,
+			"server_version": "v",
+		},
+		kindLabel: map[string]any{
+			"name":          kindLabel,
+			"node":          "node",
+			"config_file":   kindYAMLFile,
+			"config_sha256": hex.EncodeToString(sum[:]),
+		},
+		"restore_path": etcdLabel,
+		"files":        records,
+	}
 	b, err := json.Marshal(metadata)
 	if err != nil {
 		return err
@@ -196,6 +243,7 @@ func fixture(args []string) error {
 	}
 	return baseRoot.Symlink(filepath.Join("snapshots", id), filepath.Join(root, "current"))
 }
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "operation required")

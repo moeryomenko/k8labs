@@ -45,6 +45,7 @@ func TestComparisonUsesPairedEvidenceAndLabelsBPF(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 }
+
 func TestRejectsUnsafeIdentityAndMissingCounters(t *testing.T) {
 	for _, data := range []string{`{"experiment_id":"../bad","workload_type":"cpu","qos_class":"best"}`, `{"experiment_id":"safe","workload_type":"cpu","qos_class":"best","baseline_cgroup":{"cpu_stat":"nr_periods 1"},"final_cgroup":{"cpu_stat":"nr_periods 2"}}`} {
 		dir := t.TempDir()

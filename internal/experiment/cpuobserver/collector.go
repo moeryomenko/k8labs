@@ -15,7 +15,14 @@ import (
 type metricFamily struct{ name, help, kind string }
 
 func readAt(root int, p string) (value string, present bool, retErr error) {
-	fd, e := unix.Openat2(root, p, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, e := unix.Openat2(
+		root,
+		p,
+		&unix.OpenHow{
+			Flags:   unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if errors.Is(e, unix.ENOENT) {
 		return "", false, nil
 	}
@@ -40,6 +47,7 @@ func readAt(root int, p string) (value string, present bool, retErr error) {
 	}
 	return string(raw), true, nil
 }
+
 func number(s string) (uint64, bool) {
 	if s == "" {
 		return 0, false
@@ -47,6 +55,7 @@ func number(s string) (uint64, bool) {
 	n, e := strconv.ParseUint(strings.TrimSpace(s), 10, 64)
 	return n, e == nil
 }
+
 func statMap(s string) (map[string]uint64, error) {
 	m := map[string]uint64{}
 	for _, line := range strings.Split(s, "\n") {
@@ -73,11 +82,17 @@ func intValue(n uint64) string { return strconv.FormatUint(n, 10) }
 func escaped(s string) string {
 	return strings.NewReplacer("\\", "\\\\", "\n", "\\n", `"`, `\"`).Replace(s)
 }
+
 func labels(t *Target, node string) string {
 	fields := []struct{ name, value string }{
-		{"cell_id", t.CellID}, {"container", t.Container}, {"level", t.Level},
-		{"namespace", t.Namespace}, {"node", node}, {"pod", t.Pod},
-		{"pod_uid", t.UID}, {"qos", t.QoS},
+		{"cell_id", t.CellID},
+		{"container", t.Container},
+		{"level", t.Level},
+		{"namespace", t.Namespace},
+		{"node", node},
+		{"pod", t.Pod},
+		{"pod_uid", t.UID},
+		{"qos", t.QoS},
 	}
 	var out strings.Builder
 	out.WriteByte('{')
@@ -130,7 +145,26 @@ func Render(root string, targets []Target, node string) (output string, retErr e
 }
 
 func formatMetricFamilies(samples map[string][]string) string {
-	families := []metricFamily{{"container_cpu_usage_seconds_total", "Cumulative CPU time used by the target cgroup.", counterLabel}, {"container_cpu_cfs_periods_total", "Cumulative CPU quota periods for the target cgroup.", counterLabel}, {"container_cpu_cfs_throttled_periods_total", "Cumulative throttled CPU quota periods for the target cgroup.", counterLabel}, {"container_cpu_cfs_throttled_seconds_total", "Cumulative CPU throttled time for the target cgroup.", counterLabel}, {"container_memory_working_set_bytes", "Memory current minus inactive file cache for the target cgroup.", valueGauge}, {"container_pressure_cpu_waiting_seconds_total", "Cumulative CPU pressure waiting time for the target cgroup.", counterLabel}, {"k8labs_cgroup_cpu_weight", "Exact cgroup v2 cpu.weight value.", valueGauge}, {"k8labs_cgroup_cpu_max_quota", "Exact numeric cgroup v2 cpu.max quota in microseconds.", valueGauge}, {"k8labs_cgroup_cpu_max_period", "Exact cgroup v2 cpu.max period in microseconds.", valueGauge}, {"k8labs_cgroup_cpu_usage_seconds_total", "Exact cgroup v2 cpu.stat usage time in seconds.", counterLabel}}
+	families := []metricFamily{
+		{"container_cpu_usage_seconds_total", "Cumulative CPU time used by the target cgroup.", counterLabel},
+		{"container_cpu_cfs_periods_total", "Cumulative CPU quota periods for the target cgroup.", counterLabel},
+		{
+			"container_cpu_cfs_throttled_periods_total",
+			"Cumulative throttled CPU quota periods for the target cgroup.",
+			counterLabel,
+		},
+		{"container_cpu_cfs_throttled_seconds_total", "Cumulative CPU throttled time for the target cgroup.", counterLabel},
+		{"container_memory_working_set_bytes", "Memory current minus inactive file cache for the target cgroup.", valueGauge},
+		{
+			"container_pressure_cpu_waiting_seconds_total",
+			"Cumulative CPU pressure waiting time for the target cgroup.",
+			counterLabel,
+		},
+		{"k8labs_cgroup_cpu_weight", "Exact cgroup v2 cpu.weight value.", valueGauge},
+		{"k8labs_cgroup_cpu_max_quota", "Exact numeric cgroup v2 cpu.max quota in microseconds.", valueGauge},
+		{"k8labs_cgroup_cpu_max_period", "Exact cgroup v2 cpu.max period in microseconds.", valueGauge},
+		{"k8labs_cgroup_cpu_usage_seconds_total", "Exact cgroup v2 cpu.stat usage time in seconds.", counterLabel},
+	}
 	var out strings.Builder
 	for _, family := range families {
 		fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s %s\n", family.name, family.help, family.name, family.kind)
@@ -144,8 +178,14 @@ func formatMetricFamilies(samples map[string][]string) string {
 }
 
 func collectTargetMetrics(fd int, t *Target) (result map[string]string, retErr error) {
-
-	targetFD, err := unix.Openat2(fd, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	targetFD, err := unix.Openat2(
+		fd,
+		t.Path,
+		&unix.OpenHow{
+			Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -153,10 +193,12 @@ func collectTargetMetrics(fd int, t *Target) (result map[string]string, retErr e
 	values := map[string]string{}
 	read := func(name string) (string, bool, error) { return readAt(targetFD, name) }
 	return readTargetMetrics(values, read)
-
 }
 
-func readTargetMetrics(values map[string]string, read func(name string) (string, bool, error)) (map[string]string, error) {
+func readTargetMetrics(
+	values map[string]string,
+	read func(name string) (string, bool, error),
+) (map[string]string, error) {
 	raw, ok, err := read(valueCpuStat)
 	if err != nil {
 		return nil, err
@@ -226,7 +268,12 @@ func collectCPUStat(values map[string]string, raw string, ok bool) error {
 	return nil
 }
 
-func collectMemoryMetrics(values map[string]string, read func(name string) (string, bool, error), raw string, ok bool) error {
+func collectMemoryMetrics(
+	values map[string]string,
+	read func(name string) (string, bool, error),
+	raw string,
+	ok bool,
+) error {
 	if ok {
 		current, valid := number(raw)
 		if !valid {
@@ -289,7 +336,7 @@ func collectCPUPressure(values map[string]string, raw string, ok bool) (map[stri
 			found = true
 			foundTotal := false
 			for _, part := range parts[1:] {
-				if !(strings.HasPrefix(part, "total=")) {
+				if !strings.HasPrefix(part, "total=") {
 					continue
 				}
 

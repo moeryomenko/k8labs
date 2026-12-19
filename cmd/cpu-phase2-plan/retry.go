@@ -111,5 +111,6 @@ func retry(args []string, out io.Writer) error {
 			return err
 		}
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"qualification": "UNQUALIFIED retry selection only; no dispatch", "choices": choices, "workloads": items})
+	return json.NewEncoder(out).
+		Encode(map[string]any{"qualification": "UNQUALIFIED retry selection only; no dispatch", "choices": choices, "workloads": items})
 }

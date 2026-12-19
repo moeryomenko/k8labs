@@ -14,6 +14,7 @@ func artifact(name, content string) string {
 	sum := sha256.Sum256([]byte(content))
 	return fmt.Sprintf("SINGLE-ARTIFACT %s %x %s\n", name, sum, base64.StdEncoding.EncodeToString([]byte(content)))
 }
+
 func TestRequiresCleanupAndRejectsSecrets(t *testing.T) {
 	payload := artifact("failure.json", `{"token":"secret"}`)
 	if err := extract(strings.NewReader(payload), t.TempDir()); err == nil {
@@ -52,7 +53,12 @@ func TestExactSuccessAndNoMixedFailure(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "binding.json")); err != nil {
 		t.Fatal(err)
 	}
-	mixed := strings.Replace(stream.String(), "SINGLE-PASS artifact-export", artifact("failure.json", `{"stage":"error"}`)+"SINGLE-PASS artifact-export", 1)
+	mixed := strings.Replace(
+		stream.String(),
+		"SINGLE-PASS artifact-export",
+		artifact("failure.json", `{"stage":"error"}`)+"SINGLE-PASS artifact-export",
+		1,
+	)
 	if err := extract(strings.NewReader(mixed), t.TempDir()); err == nil {
 		t.Fatal("accepted mixed outcome")
 	}

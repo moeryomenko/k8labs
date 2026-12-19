@@ -11,6 +11,7 @@ type CgroupSample struct {
 	AtSeconds                                           float64
 	Periods, ThrottledPeriods, ThrottledUsec, UsageUsec uint64
 }
+
 type CPUMetrics struct{ ThrottleRatio, ThrottledMSPerSecond, CPUUsageMillicores, CPULimitMillicores, Periods, PeriodsThrottled, ElapsedSeconds float64 }
 
 type LoadReport struct {
@@ -34,7 +35,19 @@ func ObservationFrom(load LoadReport, cpu CPUMetrics, targetReached *bool) (Obse
 	if !finite(usage) || !finite(throttled) || usage < 0 || throttled < 0 {
 		return Observation{}, errors.New("invalid CPU metrics")
 	}
-	return Observation{P50LatencyMS: load.P50LatencyMS, P99LatencyMS: load.P99LatencyMS, ThroughputRPS: load.AchievedRateRPS, ErrorRatio: load.ErrorRatio, AvailabilityRatio: availability, CPUUsageMillicores: &usage, ThrottledMSPerSecond: &throttled, CompletedRequests: load.Completed, LoadgenValid: load.Valid, LoadgenInvalidReason: load.InvalidReason, TargetReached: targetReached}, nil
+	return Observation{
+		P50LatencyMS:         load.P50LatencyMS,
+		P99LatencyMS:         load.P99LatencyMS,
+		ThroughputRPS:        load.AchievedRateRPS,
+		ErrorRatio:           load.ErrorRatio,
+		AvailabilityRatio:    availability,
+		CPUUsageMillicores:   &usage,
+		ThrottledMSPerSecond: &throttled,
+		CompletedRequests:    load.Completed,
+		LoadgenValid:         load.Valid,
+		LoadgenInvalidReason: load.InvalidReason,
+		TargetReached:        targetReached,
+	}, nil
 }
 
 // ParseCPUStat tolerates unknown kernel fields but rejects missing, duplicate
@@ -67,14 +80,23 @@ func ParseCPUStat(raw string, at float64) (CgroupSample, error) {
 			return CgroupSample{}, fmt.Errorf("cpu.stat is missing %s", name)
 		}
 	}
-	return CgroupSample{AtSeconds: at, UsageUsec: values["usage_usec"], Periods: values["nr_periods"], ThrottledPeriods: values["nr_throttled"], ThrottledUsec: values["throttled_usec"]}, nil
+	return CgroupSample{
+		AtSeconds:        at,
+		UsageUsec:        values["usage_usec"],
+		Periods:          values["nr_periods"],
+		ThrottledPeriods: values["nr_throttled"],
+		ThrottledUsec:    values["throttled_usec"],
+	}, nil
 }
+
 func DeriveCPUMetrics(before, after CgroupSample, limit int) (CPUMetrics, error) {
 	elapsed := after.AtSeconds - before.AtSeconds
 	if !finite(elapsed) || elapsed <= 0 || limit < 1 {
 		return CPUMetrics{}, errors.New("invalid cgroup time or limit")
 	}
-	if after.UsageUsec < before.UsageUsec || after.ThrottledUsec < before.ThrottledUsec || after.Periods < before.Periods || after.ThrottledPeriods < before.ThrottledPeriods {
+	if after.UsageUsec < before.UsageUsec || after.ThrottledUsec < before.ThrottledUsec ||
+		after.Periods < before.Periods ||
+		after.ThrottledPeriods < before.ThrottledPeriods {
 		return CPUMetrics{}, errors.New("cgroup counters decreased; container may have been replaced")
 	}
 	usage := float64(after.UsageUsec-before.UsageUsec) / elapsed / 1000
@@ -86,5 +108,13 @@ func DeriveCPUMetrics(before, after CgroupSample, limit int) (CPUMetrics, error)
 	if ratio > 1 {
 		ratio = 1
 	}
-	return CPUMetrics{ThrottleRatio: ratio, ThrottledMSPerSecond: throttled, CPUUsageMillicores: usage, CPULimitMillicores: float64(limit), Periods: float64(after.Periods - before.Periods), PeriodsThrottled: float64(after.ThrottledPeriods - before.ThrottledPeriods), ElapsedSeconds: elapsed}, nil
+	return CPUMetrics{
+		ThrottleRatio:        ratio,
+		ThrottledMSPerSecond: throttled,
+		CPUUsageMillicores:   usage,
+		CPULimitMillicores:   float64(limit),
+		Periods:              float64(after.Periods - before.Periods),
+		PeriodsThrottled:     float64(after.ThrottledPeriods - before.ThrottledPeriods),
+		ElapsedSeconds:       elapsed,
+	}, nil
 }

@@ -20,13 +20,19 @@ func TestCPUMonitorHelper(t *testing.T) {
 	if os.Getenv("K8LABS_TEST_MONITOR") != "yes" {
 		return
 	}
-	s := CPUService{Root: os.Getenv("K8LABS_TEST_ROOT"), Binary: os.Getenv("K8LABS_TEST_BINARY"), ApprovedDigest: os.Getenv("K8LABS_TEST_DIGEST"), Now: time.Now}
+	s := CPUService{
+		Root:           os.Getenv("K8LABS_TEST_ROOT"),
+		Binary:         os.Getenv("K8LABS_TEST_BINARY"),
+		ApprovedDigest: os.Getenv("K8LABS_TEST_DIGEST"),
+		Now:            time.Now,
+	}
 	if err := s.Monitor(context.Background(), os.Getenv("K8LABS_TEST_TOKEN")); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	os.Exit(0)
 }
+
 func TestCPUServiceDetachedLifecycle(t *testing.T) {
 	cc, err := exec.LookPath("cc")
 	if err != nil {
@@ -55,7 +61,14 @@ func TestCPUServiceDetachedLifecycle(t *testing.T) {
 	s := CPUService{Root: base, Binary: binary, ApprovedDigest: digest, Now: time.Now}
 	s.Launch = func(token string) error {
 		cmd := exec.Command(exe, "-test.run=^TestCPUMonitorHelper$")
-		cmd.Env = []string{"K8LABS_TEST_MONITOR=yes", "K8LABS_TEST_ROOT=" + base, "K8LABS_TEST_BINARY=" + binary, "K8LABS_TEST_DIGEST=" + digest, "K8LABS_TEST_TOKEN=" + token, "GORACE=atexit_sleep_ms=0"}
+		cmd.Env = []string{
+			"K8LABS_TEST_MONITOR=yes",
+			"K8LABS_TEST_ROOT=" + base,
+			"K8LABS_TEST_BINARY=" + binary,
+			"K8LABS_TEST_DIGEST=" + digest,
+			"K8LABS_TEST_TOKEN=" + token,
+			"GORACE=atexit_sleep_ms=0",
+		}
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
 		if err := cmd.Start(); err != nil {
@@ -66,7 +79,18 @@ func TestCPUServiceDetachedLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	newRequest := func(id string, duration int64, expiry time.Duration) Request {
-		return Request{Version: Version, Method: Prepare, Identity: Identity{RunID: "run", AttemptID: id, OperationID: "op", BootID: strings.TrimSpace(string(boot))}, Deadline: time.Now().Add(7 * time.Second), Operation: "cpu-burn", CPU: &CPUManifest{BinarySHA256: digest, Workers: []CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}}, Expires: time.Now().Add(expiry)}}
+		return Request{
+			Version:   Version,
+			Method:    Prepare,
+			Identity:  Identity{RunID: "run", AttemptID: id, OperationID: "op", BootID: strings.TrimSpace(string(boot))},
+			Deadline:  time.Now().Add(7 * time.Second),
+			Operation: "cpu-burn",
+			CPU: &CPUManifest{
+				BinarySHA256: digest,
+				Workers:      []CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}},
+				Expires:      time.Now().Add(expiry),
+			},
+		}
 	}
 	r := newRequest("done", 20, 3*time.Second)
 	if _, err = s.Handle(ctx, r); err != nil {

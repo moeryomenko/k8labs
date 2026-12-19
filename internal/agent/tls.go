@@ -23,13 +23,19 @@ func ClientTLS(caPEM, certPEM, keyPEM []byte, serverName string) (*tls.Config, e
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool, ServerName: serverName, Certificates: []tls.Certificate{cert}}, nil
+	return &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		RootCAs:      pool,
+		ServerName:   serverName,
+		Certificates: []tls.Certificate{cert},
+	}, nil
 }
 
 // DialTLS verifies both the selected endpoint and server certificate. A TLS
 // handshake alone does not establish HostAgent protocol or workload readiness.
 func DialTLS(ctx context.Context, address string, config *tls.Config) (*tls.Conn, error) {
-	if config == nil || config.InsecureSkipVerify || config.ServerName == "" || config.RootCAs == nil || len(config.Certificates) == 0 {
+	if config == nil || config.InsecureSkipVerify || config.ServerName == "" || config.RootCAs == nil ||
+		len(config.Certificates) == 0 {
 		return nil, errors.New("unverified agent TLS configuration")
 	}
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)

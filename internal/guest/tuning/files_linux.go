@@ -45,6 +45,7 @@ func (f Files) path(r Resource) (string, error) {
 	}
 	return p, nil
 }
+
 func readBounded(root *os.Root, p string) (string, error) {
 	f, err := root.Open(p)
 	if err != nil {
@@ -60,6 +61,7 @@ func readBounded(root *os.Root, p string) (string, error) {
 	}
 	return strings.TrimSpace(string(b)), nil
 }
+
 func modeValue(text string) (string, error) {
 	active := ""
 	count := 0
@@ -125,6 +127,7 @@ func inspectFile(f Files, ctx context.Context, r Resource) (Observed, error) {
 	o.Value, err = json.Marshal(value)
 	return o, err
 }
+
 func (f Files) Write(ctx context.Context, r Resource, expected, desired json.RawMessage, _ string) error {
 	p, err := f.path(r)
 	if err != nil {
@@ -162,7 +165,14 @@ func (f Files) Write(ctx context.Context, r Resource, expected, desired json.Raw
 	return verifyWrittenTuning(f, ctx, r, desired, err, file)
 }
 
-func verifyWrittenTuning(f Files, ctx context.Context, r Resource, desired json.RawMessage, err error, file *os.File) error {
+func verifyWrittenTuning(
+	f Files,
+	ctx context.Context,
+	r Resource,
+	desired json.RawMessage,
+	err error,
+	file *os.File,
+) error {
 	closeErr := file.Close()
 	if err != nil {
 		return err
@@ -179,6 +189,7 @@ func verifyWrittenTuning(f Files, ctx context.Context, r Resource, desired json.
 	}
 	return nil
 }
+
 func (f Files) Fence(ctx context.Context) error {
 	if f.FenceWork == nil {
 		return errors.New("missing process fence")

@@ -9,7 +9,19 @@ import (
 )
 
 func TestSyntheticPlotEscapesLabelsAndRejectsBadIntervals(t *testing.T) {
-	r := analysis.FactorialResult{Verdicts: []analysis.FactorialVerdict{{Workload: "<test>", Scheduler: "arm", Contrast: "performance", Policy: "unlimited", Ratio: 1, CILow: .9, CIHigh: 1.1}}}
+	r := analysis.FactorialResult{
+		Verdicts: []analysis.FactorialVerdict{
+			{
+				Workload:  "<test>",
+				Scheduler: "arm",
+				Contrast:  "performance",
+				Policy:    "unlimited",
+				Ratio:     1,
+				CILow:     .9,
+				CIHigh:    1.1,
+			},
+		},
+	}
 	b, e := FactorialSVG(r)
 	if e != nil || !bytes.Contains(b, []byte("&lt;test&gt;")) || !bytes.Contains(b, []byte("Synthetic paired ratios")) {
 		t.Fatal("invalid SVG", e)

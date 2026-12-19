@@ -15,7 +15,11 @@ func TestPlacementReduction(t *testing.T) {
 	if _, err := readPods(strings.NewReader("block_id,profile,pod\nb,x,p\n")); err == nil {
 		t.Fatal("missing columns accepted")
 	}
-	rows, err := readPods(strings.NewReader("block_id,profile,pod,latency_ms,unschedulable,correct\nb1,least-allocated,p1,10,0,1\nb1,least-allocated,p2,20,0,1\nb1,least-allocated,p3,30,0,0\nb1,least-allocated,p4,9999,1,1\n"))
+	rows, err := readPods(
+		strings.NewReader(
+			"block_id,profile,pod,latency_ms,unschedulable,correct\nb1,least-allocated,p1,10,0,1\nb1,least-allocated,p2,20,0,1\nb1,least-allocated,p3,30,0,0\nb1,least-allocated,p4,9999,1,1\n",
+		),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +106,8 @@ func TestPairedAndSkipped(t *testing.T) {
 		rows = append(rows, metric{b, control, latency, 100}, metric{b, "most-allocated", latency, 80})
 	}
 	r, err := compare(rows)
-	if err != nil || len(r.Comparisons) != 1 || r.Comparisons[0].Ratio != 1.25 || r.Comparisons[0].Decision != "improvement" {
+	if err != nil || len(r.Comparisons) != 1 || r.Comparisons[0].Ratio != 1.25 ||
+		r.Comparisons[0].Decision != "improvement" {
 		t.Fatalf("result %+v, %v", r, err)
 	}
 	if _, err = compare(append(rows, rows[0])); err == nil {

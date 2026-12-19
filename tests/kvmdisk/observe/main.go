@@ -24,7 +24,13 @@ import (
 )
 
 func fixtureOwner() ownership.Identity {
-	return ownership.Identity{Installation: "disposable-disk", Network: "none", ClusterUID: "cluster", OwnerUID: "guest", Generation: 1}
+	return ownership.Identity{
+		Installation: "disposable-disk",
+		Network:      "none",
+		ClusterUID:   "cluster",
+		OwnerUID:     "guest",
+		Generation:   1,
+	}
 }
 
 type adapter struct {
@@ -44,8 +50,19 @@ func (a *adapter) Observe(_ context.Context, goal lab.Goal) (lab.Observation, er
 		}
 		return lab.Observation{Known: true, Owner: fixtureOwner(), ExpectedDisks: expected, ActualDisks: actual}, nil
 	}
-	return lab.Observation{Known: true, Owner: fixtureOwner(), NamedSnapshot: "2026-10-15T12-00-00Z", SnapshotAvailable: statErr == nil, SnapshotVerified: valid, VerifiedSnapshotID: "2026-10-15T12-00-00Z", SnapshotOwner: fixtureOwner(), SnapshotScope: "root-disk", SnapshotPlanDigest: strings.Repeat("a", 64)}, nil
+	return lab.Observation{
+		Known:              true,
+		Owner:              fixtureOwner(),
+		NamedSnapshot:      "2026-10-15T12-00-00Z",
+		SnapshotAvailable:  statErr == nil,
+		SnapshotVerified:   valid,
+		VerifiedSnapshotID: "2026-10-15T12-00-00Z",
+		SnapshotOwner:      fixtureOwner(),
+		SnapshotScope:      "root-disk",
+		SnapshotPlanDigest: strings.Repeat("a", 64),
+	}, nil
 }
+
 func exerciseMissingDown(root string, m snapshot.Metadata) error {
 	base, err := os.OpenRoot(root)
 	if err != nil {
@@ -65,7 +82,14 @@ func exerciseMissingDown(root string, m snapshot.Metadata) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	journal := filepath.Join(state, "journal")
-	e := lab.Executor{LeaseDir: state, JournalPath: journal, PlanDigest: strings.Repeat("a", 64), OperationKey: "down-missing", Owner: fixtureOwner(), Adapter: a}
+	e := lab.Executor{
+		LeaseDir:     state,
+		JournalPath:  journal,
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "down-missing",
+		Owner:        fixtureOwner(),
+		Adapter:      a,
+	}
 	if err := e.Run(ctx, lab.Down); err == nil {
 		return errors.New("missing disk down accepted")
 	}
@@ -86,16 +110,23 @@ func exerciseMissingDown(root string, m snapshot.Metadata) error {
 	}
 	return nil
 }
+
 func (a *adapter) Intent(context.Context, lab.Decision) (before, after json.RawMessage, resultErr error) {
 	return json.RawMessage(`{"absent":true}`), json.RawMessage(`{"generation":1}`), nil
 }
-func (a *adapter) InspectEffect(context.Context, lab.Decision) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
+
+func (a *adapter) InspectEffect(
+	context.Context,
+	lab.Decision,
+) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
 	return fixtureOwner(), false, json.RawMessage(`{"restored":false}`), nil
 }
+
 func (a *adapter) ApplyEffect(_ context.Context, d lab.Decision, _ string) (json.RawMessage, error) {
 	a.calls = append(a.calls, d)
 	return nil, errors.New("fixture restore disabled")
 }
+
 func exerciseExecutor(root string, m snapshot.Metadata, label string, wantValid bool) error {
 	if label != "verified" && label != "missing" && label != "corrupt" {
 		return errors.New("invalid fixture label")
@@ -117,7 +148,14 @@ func exerciseExecutor(root string, m snapshot.Metadata, label string, wantValid 
 	a := &adapter{dir: root, metadata: m}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	e := lab.Executor{LeaseDir: state, JournalPath: filepath.Join(state, "journal"), PlanDigest: strings.Repeat("a", 64), OperationKey: "restore-" + label, Owner: fixtureOwner(), Adapter: a}
+	e := lab.Executor{
+		LeaseDir:     state,
+		JournalPath:  filepath.Join(state, "journal"),
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "restore-" + label,
+		Owner:        fixtureOwner(),
+		Adapter:      a,
+	}
 	err = e.Run(ctx, lab.Up)
 	if err == nil {
 		return errors.New("restore unexpectedly succeeded")
@@ -190,7 +228,19 @@ func run(path string) (result error) {
 		return err
 	}
 	markerHash := sha256.Sum256(marker)
-	m := snapshot.Metadata{Paths: snapshot.Paths{Etcd: metadataLabel, KindConfig: metadataLabel, CAPIState: metadataLabel, Journal: metadataLabel}, Files: []snapshot.File{{Name: metadataLabel, Size: uint64(len(marker)), SHA256: hex.EncodeToString(markerHash[:])}, {Name: "vm-disk.qcow2", Size: uint64(size), SHA256: hex.EncodeToString(hash.Sum(nil))}}, VMDisks: json.RawMessage(`[{"file":"vm-disk.qcow2"}]`)}
+	m := snapshot.Metadata{
+		Paths: snapshot.Paths{
+			Etcd:       metadataLabel,
+			KindConfig: metadataLabel,
+			CAPIState:  metadataLabel,
+			Journal:    metadataLabel,
+		},
+		Files: []snapshot.File{
+			{Name: metadataLabel, Size: uint64(len(marker)), SHA256: hex.EncodeToString(markerHash[:])},
+			{Name: "vm-disk.qcow2", Size: uint64(size), SHA256: hex.EncodeToString(hash.Sum(nil))},
+		},
+		VMDisks: json.RawMessage(`[{"file":"vm-disk.qcow2"}]`),
+	}
 	if err = snapshot.VerifyFiles(dir, m); err != nil {
 		return fmt.Errorf("valid disk rejected: %w", err)
 	}
@@ -220,6 +270,7 @@ func run(path string) (result error) {
 	}
 	return nil
 }
+
 func main() {
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "expected image")

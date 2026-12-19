@@ -20,8 +20,10 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-var safe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
-var hist = regexp.MustCompile(`^\s*([^:]+?)\s*:\s*(\d+)(?:\s|$)`)
+var (
+	safe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+	hist = regexp.MustCompile(`^\s*([^:]+?)\s*:\s*(\d+)(?:\s|$)`)
+)
 
 type bucket struct {
 	name  string
@@ -43,6 +45,7 @@ func histogram(text string) ([]bucket, error) {
 	}
 	return out, nil
 }
+
 func svg(title, subtitle, ylabel string, categories []string, series map[string][]float64) ([]byte, error) {
 	arms, top, armsErr := validatePlotSeries(categories, series)
 	if armsErr != nil {
@@ -54,12 +57,28 @@ func svg(title, subtitle, ylabel string, categories []string, series map[string]
 	sort.Strings(arms)
 	colors := []string{"#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf"}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><rect width="960" height="540" fill="#fff"/><text x="90" y="34">%s</text><text x="90" y="58">%s</text><text x="24" y="250">%s</text>`, html.EscapeString(title), html.EscapeString(subtitle), html.EscapeString(ylabel))
-	fmt.Fprint(&b, `<line x1="90" y1="90" x2="90" y2="420" stroke="#333"/><line x1="90" y1="420" x2="930" y2="420" stroke="#333"/>`)
+	fmt.Fprintf(
+		&b,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><rect width="960" height="540" fill="#fff"/><text x="90" y="34">%s</text><text x="90" y="58">%s</text><text x="24" y="250">%s</text>`,
+		html.EscapeString(title),
+		html.EscapeString(subtitle),
+		html.EscapeString(ylabel),
+	)
+	fmt.Fprint(
+		&b,
+		`<line x1="90" y1="90" x2="90" y2="420" stroke="#333"/><line x1="90" y1="420" x2="930" y2="420" stroke="#333"/>`,
+	)
 	for i := 0; i <= 5; i++ {
 		frac := float64(i) / 5
 		y := 420 - frac*330
-		fmt.Fprintf(&b, `<line x1="90" y1="%.1f" x2="930" y2="%.1f" stroke="#e5e5e5"/><text x="82" y="%.1f" text-anchor="end">%.3g</text>`, y, y, y+4, frac*top)
+		fmt.Fprintf(
+			&b,
+			`<line x1="90" y1="%.1f" x2="930" y2="%.1f" stroke="#e5e5e5"/><text x="82" y="%.1f" text-anchor="end">%.3g</text>`,
+			y,
+			y,
+			y+4,
+			frac*top,
+		)
 	}
 	width := 840 / float64(len(categories))
 	bar := math.Max(1, width*.8/float64(len(arms))-2)
@@ -68,9 +87,22 @@ func svg(title, subtitle, ylabel string, categories []string, series map[string]
 			v := series[arm][i]
 			h := v / top * 330
 			x := 90 + float64(i)*width + width*.1 + float64(j)*(bar+2)
-			fmt.Fprintf(&b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s"/>`, x, 420-h, bar, h, colors[j%len(colors)])
+			fmt.Fprintf(
+				&b,
+				`<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s"/>`,
+				x,
+				420-h,
+				bar,
+				h,
+				colors[j%len(colors)],
+			)
 		}
-		fmt.Fprintf(&b, `<text x="%.2f" y="440" text-anchor="middle">%s</text>`, 90+(float64(i)+.5)*width, html.EscapeString(category))
+		fmt.Fprintf(
+			&b,
+			`<text x="%.2f" y="440" text-anchor="middle">%s</text>`,
+			90+(float64(i)+.5)*width,
+			html.EscapeString(category),
+		)
 	}
 	for i, arm := range arms {
 		fmt.Fprintf(&b, `<text x="%d" y="510" fill="%s">%s</text>`, 90+i*130, colors[i%len(colors)], html.EscapeString(arm))
@@ -79,7 +111,10 @@ func svg(title, subtitle, ylabel string, categories []string, series map[string]
 	return b.Bytes(), nil
 }
 
-func validatePlotSeries(categories []string, series map[string][]float64) (seriesNames []string, maximum float64, resultErr error) {
+func validatePlotSeries(
+	categories []string,
+	series map[string][]float64,
+) (seriesNames []string, maximum float64, resultErr error) {
 	if len(categories) == 0 || len(series) == 0 {
 		return nil, 0, fmt.Errorf("empty plot")
 	}
@@ -145,7 +180,10 @@ func readRows(data []byte) ([]row, error) {
 		arm, workload, metric := get("scheduler"), get("workload"), get("metric")
 		block, e := strconv.Atoi(get("block_id"))
 		value, err := strconv.ParseFloat(get("value"), 64)
-		if e != nil || block < 1 || err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || !safe.MatchString(arm) || !safe.MatchString(workload) || !safe.MatchString(metric) {
+		if e != nil || block < 1 || err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 ||
+			!safe.MatchString(arm) ||
+			!safe.MatchString(workload) ||
+			!safe.MatchString(metric) {
 			return nil, fmt.Errorf("invalid plot row")
 		}
 		id := fmt.Sprintf("%s/%s/%s/%d", workload, metric, arm, block)
@@ -160,12 +198,14 @@ func readRows(data []byte) ([]row, error) {
 	}
 	return rows, nil
 }
+
 func publish(dir, name string, data []byte) error {
 	if !safe.MatchString(name) {
 		return fmt.Errorf("invalid plot filename")
 	}
 	return evidencefile.Publish(filepath.Join(dir, name), data, "")
 }
+
 func primary(rows []row, out string) ([]string, error) {
 	type group struct{ workload, metric string }
 	groups := map[group][]row{}
@@ -224,6 +264,7 @@ func primary(rows []row, out string) ([]string, error) {
 	}
 	return written, nil
 }
+
 func runq(root, out string) ([]string, error) {
 	scenarios, err := os.ReadDir(root)
 	if err != nil {
@@ -313,6 +354,7 @@ func runq(root, out string) ([]string, error) {
 	}
 	return written, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-plots", flag.ContinueOnError)
 	root := f.String("data-root", "", "")
@@ -358,6 +400,7 @@ func renderPlots(out io.Writer, root, output string) error {
 	}
 	return nil
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

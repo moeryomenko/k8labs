@@ -43,6 +43,7 @@ func guard() error {
 	}
 	return nil
 }
+
 func TestTimeoutSuite(t *testing.T) {
 	if os.Getenv("K8LABS_GINKGO_GUEST") != "1" {
 		t.Skip("explicit guest-only test")
@@ -53,6 +54,7 @@ func TestTimeoutSuite(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "guest timeout qualification")
 }
+
 func TestHostRefusal(t *testing.T) {
 	if os.Getenv("K8LABS_GINKGO_GUEST") != "1" {
 		if err := guard(); err == nil {
@@ -62,10 +64,14 @@ func TestHostRefusal(t *testing.T) {
 }
 
 var _ = ReportAfterSuite("classify", func(report Report) {
-	if report.SpecReports.CountWithState(types.SpecStateTimedout) == 1 && report.SpecReports.CountWithState(types.SpecStateFailed|types.SpecStatePanicked|types.SpecStateInterrupted|types.SpecStateAborted) == 0 {
+	if report.SpecReports.CountWithState(types.SpecStateTimedout) == 1 &&
+		report.SpecReports.CountWithState(
+			types.SpecStateFailed|types.SpecStatePanicked|types.SpecStateInterrupted|types.SpecStateAborted,
+		) == 0 {
 		fmt.Println("GINKGO-EXPECTED-TIMEOUT")
 	}
 })
+
 var _ = Describe("owned guest workload", func() {
 	It("cleans up after its actual spec timeout", func(ctx SpecContext) {
 		const runID = "g04-timeout-run-01"
@@ -122,7 +128,17 @@ var _ = Describe("owned guest workload", func() {
 		fd, e := syscall.Open(group, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
 		Expect(e).NotTo(HaveOccurred())
 		defer func() { _ = syscall.Close(fd) }()
-		cmd = exec.Command("/cpu_burn", "--threads", "1", "--duration", "30", "--wait-file", "/state/ginkgo-barrier", "--output", "/state/ginkgo-output.json")
+		cmd = exec.Command(
+			"/cpu_burn",
+			"--threads",
+			"1",
+			"--duration",
+			"30",
+			"--wait-file",
+			"/state/ginkgo-barrier",
+			"--output",
+			"/state/ginkgo-output.json",
+		)
 		cmd.SysProcAttr = &syscall.SysProcAttr{UseCgroupFD: true, CgroupFD: fd}
 		Expect(cmd.Start()).To(Succeed())
 		id, e = guest.ObserveProcess(cmd.Process.Pid)

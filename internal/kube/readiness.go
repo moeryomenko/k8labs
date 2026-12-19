@@ -102,7 +102,8 @@ func deploymentReadiness(d *appsv1.Deployment) (bool, error) {
 	if replicas < 1 {
 		return false, errors.New("deployment has no desired replicas")
 	}
-	if d.Status.ObservedGeneration < d.Generation || d.Status.ReadyReplicas < replicas || d.Status.AvailableReplicas < replicas {
+	if d.Status.ObservedGeneration < d.Generation || d.Status.ReadyReplicas < replicas ||
+		d.Status.AvailableReplicas < replicas {
 		return false, nil
 	}
 	for _, condition := range d.Status.Conditions {

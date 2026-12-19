@@ -55,7 +55,14 @@ func run(args []string) error {
 		}
 	})
 	r.Requested = r.Last - r.First + 1
-	if *out == "" || r.Protocol == "" || r.Phase == "" || r.Scenario == "" || r.First < 1 || r.Last < r.First || r.Completed < 0 || r.Completed > r.Requested || !capSet || r.Elapsed < 0 || r.Duration <= 0 || r.Warmup < 0 || f.NArg() != 0 {
+	if *out == "" || r.Protocol == "" || r.Phase == "" || r.Scenario == "" || r.First < 1 || r.Last < r.First ||
+		r.Completed < 0 ||
+		r.Completed > r.Requested ||
+		!capSet ||
+		r.Elapsed < 0 ||
+		r.Duration <= 0 ||
+		r.Warmup < 0 ||
+		f.NArg() != 0 {
 		return fmt.Errorf("invalid run summary")
 	}
 	if err := parseBlockDurations(&r, *seconds); err != nil {
@@ -88,6 +95,7 @@ func parseBlockDurations(r *record, seconds string) error {
 	}
 	return nil
 }
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)

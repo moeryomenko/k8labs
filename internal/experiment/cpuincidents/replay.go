@@ -148,7 +148,11 @@ func Replay(raw []byte) (ReplayReport, error) {
 	if err := parseIncidentEvidence(raw, &input); err != nil {
 		return ReplayReport{}, err
 	}
-	out := ReplayReport{Format: "k8labs.cpu-incident-replay/v1", Scope: "offline supplied historical observations; provenance and collection completeness are unverified", Error: input.Error}
+	out := ReplayReport{
+		Format: "k8labs.cpu-incident-replay/v1",
+		Scope:  "offline supplied historical observations; provenance and collection completeness are unverified",
+		Error:  input.Error,
+	}
 	seen := map[string]bool{}
 	for i := range input.Scenarios {
 		s := &input.Scenarios[i]
@@ -156,7 +160,26 @@ func Replay(raw []byte) (ReplayReport, error) {
 			return ReplayReport{}, errors.New("duplicate scenario or invalid status")
 		}
 		seen[s.Scenario] = true
-		item := ReplayScenario{Name: s.Scenario, Status: s.Status, Complete: s.Status == "ok", Recovered: s.Recovered, SecondsToRecover: s.SecondsToRecover, DrainSeconds: s.DrainSeconds, DrainNode: s.DrainNode, ReaderNode: s.ReaderNode, Victim: s.Victim, PDBMinimum: s.PDBMinimum, AllReplicasLeft: s.AllReplicasLeft, PodsBefore: s.PodsBefore, PodsAfter: s.PodsAfter, DrainRC: s.DrainRC, CordonRC: s.CordonRC, UncordonRC: s.UncordonRC, Error: s.Error, Reason: s.Reason}
+		item := ReplayScenario{
+			Name:             s.Scenario,
+			Status:           s.Status,
+			Complete:         s.Status == "ok",
+			Recovered:        s.Recovered,
+			SecondsToRecover: s.SecondsToRecover,
+			DrainSeconds:     s.DrainSeconds,
+			DrainNode:        s.DrainNode,
+			ReaderNode:       s.ReaderNode,
+			Victim:           s.Victim,
+			PDBMinimum:       s.PDBMinimum,
+			AllReplicasLeft:  s.AllReplicasLeft,
+			PodsBefore:       s.PodsBefore,
+			PodsAfter:        s.PodsAfter,
+			DrainRC:          s.DrainRC,
+			CordonRC:         s.CordonRC,
+			UncordonRC:       s.UncordonRC,
+			Error:            s.Error,
+			Reason:           s.Reason,
+		}
 		if err := validateRecoveryMeasurements(&input, s, &item); err != nil {
 			return ReplayReport{}, err
 		}
@@ -180,7 +203,13 @@ func Replay(raw []byte) (ReplayReport, error) {
 	return out, nil
 }
 
-func replayIncidentArms(s *historicalScenario, item *ReplayScenario, arms []historicalArm, armNames map[string]bool, expectedWindows []Window) error {
+func replayIncidentArms(
+	s *historicalScenario,
+	item *ReplayScenario,
+	arms []historicalArm,
+	armNames map[string]bool,
+	expectedWindows []Window,
+) error {
 	for _, arm := range arms {
 		if invalidIncidentArm(s, armNames, arm) {
 			return errors.New("invalid incident arm")
@@ -209,10 +238,27 @@ func replayIncidentArms(s *historicalScenario, item *ReplayScenario, arms []hist
 	return nil
 }
 
-func replayIncidentWindows(s *historicalScenario, item *ReplayScenario, expectedWindows []Window, arm historicalArm, windows []historicalWindow, a *ReplayArm) error {
+func replayIncidentWindows(
+	s *historicalScenario,
+	item *ReplayScenario,
+	expectedWindows []Window,
+	arm historicalArm,
+	windows []historicalWindow,
+	a *ReplayArm,
+) error {
 	for index := range windows {
 		w := &windows[index]
-		rw := ReplayWindow{Phase: w.Phase, OfferedRPS: w.Offered, DurationSeconds: w.Duration, ReadyEndpoints: w.ReadyEndpoints, CPU: w.CPU, Deployment: w.Deployment, HPA: w.HPA, ElapsedSinceKill: w.ElapsedSinceKill, ElapsedSinceCordon: w.ElapsedSinceCordon}
+		rw := ReplayWindow{
+			Phase:              w.Phase,
+			OfferedRPS:         w.Offered,
+			DurationSeconds:    w.Duration,
+			ReadyEndpoints:     w.ReadyEndpoints,
+			CPU:                w.CPU,
+			Deployment:         w.Deployment,
+			HPA:                w.HPA,
+			ElapsedSinceKill:   w.ElapsedSinceKill,
+			ElapsedSinceCordon: w.ElapsedSinceCordon,
+		}
 		if err := validateIncidentWindow(s, item, arm, w, &rw); err != nil {
 			return err
 		}
@@ -257,7 +303,13 @@ func replayIncidentWindows(s *historicalScenario, item *ReplayScenario, expected
 	return nil
 }
 
-func validateIncidentWindow(s *historicalScenario, item *ReplayScenario, arm historicalArm, w *historicalWindow, rw *ReplayWindow) error {
+func validateIncidentWindow(
+	s *historicalScenario,
+	item *ReplayScenario,
+	arm historicalArm,
+	w *historicalWindow,
+	rw *ReplayWindow,
+) error {
 	if err := validateWindowStatus(s, item, w, rw); err != nil {
 		return err
 	}
@@ -287,7 +339,8 @@ func parseIncidentEvidence(raw []byte, input *historical) error {
 }
 
 func validateObservedRequestCounts(item *ReplayScenario, l *historicalLoad) error {
-	if l.Dispatched != nil && ((l.Completed != nil && *l.Completed > *l.Dispatched) || (l.Errors != nil && *l.Errors > *l.Dispatched)) {
+	if l.Dispatched != nil &&
+		((l.Completed != nil && *l.Completed > *l.Dispatched) || (l.Errors != nil && *l.Errors > *l.Dispatched)) {
 		return errors.New("invalid request counts")
 	}
 	if err := validateRequestCounts(item, l); err != nil {
@@ -297,7 +350,8 @@ func validateObservedRequestCounts(item *ReplayScenario, l *historicalLoad) erro
 }
 
 func missingLoadMeasurements(rw *ReplayWindow, l *historicalLoad) bool {
-	return l.Dispatched == nil || l.Completed == nil || l.Errors == nil || rw.AchievedRPS == nil || rw.P99MS == nil || rw.OfferedRPS == nil
+	return l.Dispatched == nil || l.Completed == nil || l.Errors == nil || rw.AchievedRPS == nil || rw.P99MS == nil ||
+		rw.OfferedRPS == nil
 }
 
 func invalidIncidentArmForScenario(s *historicalScenario, arm historicalArm) bool {
@@ -305,19 +359,28 @@ func invalidIncidentArmForScenario(s *historicalScenario, arm historicalArm) boo
 }
 
 func recordRampKnee(s *historicalScenario, a *ReplayArm, rw *ReplayWindow, l *historicalLoad) {
-	if s.Scenario == rampLabel && a.KneeRPS == nil && rw.MissingReason == "" && *l.Dispatched > 0 && *rw.OfferedRPS > 0 && *rw.AchievedRPS < .95**rw.OfferedRPS {
+	if s.Scenario == rampLabel && a.KneeRPS == nil && rw.MissingReason == "" && *l.Dispatched > 0 && *rw.OfferedRPS > 0 &&
+		*rw.AchievedRPS < .95**rw.OfferedRPS {
 		v := *rw.OfferedRPS
 		a.KneeRPS = &v
 	}
 }
 
 func markMissingHPAMeasurements(item *ReplayScenario, arm historicalArm, w *historicalWindow) {
-	if arm.Arm == hpaLabel && (w.ReadyEndpoints == nil || len(w.HPA) == 0 || string(w.HPA) == "null" || len(w.Deployment) == 0 || string(w.Deployment) == "null") {
+	if arm.Arm == hpaLabel &&
+		(w.ReadyEndpoints == nil || len(w.HPA) == 0 || string(w.HPA) == "null" || len(w.Deployment) == 0 || string(w.Deployment) == "null") {
 		item.Complete = false
 	}
 }
 
-func matchExpectedWindow(s *historicalScenario, item *ReplayScenario, expectedWindows []Window, index int, w *historicalWindow, rw *ReplayWindow) (*historicalLoad, error) {
+func matchExpectedWindow(
+	s *historicalScenario,
+	item *ReplayScenario,
+	expectedWindows []Window,
+	index int,
+	w *historicalWindow,
+	rw *ReplayWindow,
+) (*historicalLoad, error) {
 	l := w.Load
 	if w.Offered != nil && l.Offered != nil && *w.Offered != *l.Offered {
 		return nil, errors.New("contradictory offered rates")
@@ -325,7 +388,8 @@ func matchExpectedWindow(s *historicalScenario, item *ReplayScenario, expectedWi
 	if rw.OfferedRPS == nil {
 		rw.OfferedRPS = l.Offered
 	}
-	if index >= len(expectedWindows) || rw.OfferedRPS == nil || *rw.OfferedRPS != float64(expectedWindows[index].Rate) || (s.Scenario != rampLabel && w.Phase != expectedWindows[index].Phase) {
+	if index >= len(expectedWindows) || rw.OfferedRPS == nil || *rw.OfferedRPS != float64(expectedWindows[index].Rate) ||
+		(s.Scenario != rampLabel && w.Phase != expectedWindows[index].Phase) {
 		item.Complete = false
 	}
 	return l, nil
@@ -416,11 +480,16 @@ func markIncompleteRecovery(s *historicalScenario, item *ReplayScenario) {
 }
 
 func incompleteDrain(s *historicalScenario) bool {
-	return s.Recovered == nil || !*s.Recovered || s.DrainRC == nil || *s.DrainRC != 0 || s.CordonRC == nil || *s.CordonRC != 0 || s.UncordonRC == nil || *s.UncordonRC != 0
+	return s.Recovered == nil || !*s.Recovered || s.DrainRC == nil || *s.DrainRC != 0 || s.CordonRC == nil ||
+		*s.CordonRC != 0 ||
+		s.UncordonRC == nil ||
+		*s.UncordonRC != 0
 }
 
 func invalidIncidentArm(s *historicalScenario, seen map[string]bool, arm historicalArm) bool {
-	return arm.Arm == "" || seen[arm.Arm] || (arm.Status != "ok" && arm.Status != statusFailed && arm.Status != valueSkipped) || invalidIncidentArmForScenario(s, arm)
+	return arm.Arm == "" || seen[arm.Arm] ||
+		(arm.Status != "ok" && arm.Status != statusFailed && arm.Status != valueSkipped) ||
+		invalidIncidentArmForScenario(s, arm)
 }
 
 func validateReplayMeasurements(rw ReplayWindow) error {

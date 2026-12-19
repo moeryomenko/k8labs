@@ -15,11 +15,13 @@ func TestRepositoryFirmwareManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	flat := Flatten(m)
-	if flat[firmwareCommitKey] != FirmwareCommit || flat[firmwareTagKey] != FirmwareTag || flat[fieldPublicKeyFingerprint] != PublicKeyFingerprint {
+	if flat[firmwareCommitKey] != FirmwareCommit || flat[firmwareTagKey] != FirmwareTag ||
+		flat[fieldPublicKeyFingerprint] != PublicKeyFingerprint {
 		t.Fatal("manifest pins differ")
 	}
 	uki, ok := m["uki"].(map[string]any)
-	if !ok || uki["install_path"] != "EFI/BOOT/BOOTX64.EFI" || uki["fallback_boot"] != true || uki["signed"] != true || m["secure_boot_enabled"] != true {
+	if !ok || uki["install_path"] != "EFI/BOOT/BOOTX64.EFI" || uki["fallback_boot"] != true || uki["signed"] != true ||
+		m["secure_boot_enabled"] != true {
 		t.Fatal("missing secure boot metadata")
 	}
 	for _, field := range []string{"uki_sha256", "qcow2_sha256"} {
@@ -32,10 +34,16 @@ func TestRepositoryFirmwareManifest(t *testing.T) {
 		t.Fatalf("issues %v err %v", issues, err)
 	}
 }
+
 func TestArtifactHashAndPrivateKeyScan(t *testing.T) {
 	root := t.TempDir()
 	manifest := filepath.Join(root, "manifest.yaml")
-	pins := fmt.Sprintf("firmware_source_repo: https://github.com/tianocore/edk2.git\nfirmware_source_commit: %s\nfirmware_source_tag: %s\nfirmware_arch: x86_64\npublic_key_fingerprint: %s\n", FirmwareCommit, FirmwareTag, PublicKeyFingerprint)
+	pins := fmt.Sprintf(
+		"firmware_source_repo: https://github.com/tianocore/edk2.git\nfirmware_source_commit: %s\nfirmware_source_tag: %s\nfirmware_arch: x86_64\npublic_key_fingerprint: %s\n",
+		FirmwareCommit,
+		FirmwareTag,
+		PublicKeyFingerprint,
+	)
 	if err := os.WriteFile(manifest, []byte(pins), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +80,12 @@ func TestArtifactHashAndPrivateKeyScan(t *testing.T) {
 func TestRejectsPinConflictsAndUnverifiedFirmware(t *testing.T) {
 	root := t.TempDir()
 	manifest := filepath.Join(root, "manifest.yaml")
-	pins := fmt.Sprintf("firmware_source_repo: https://github.com/tianocore/edk2.git\nfirmware_source_commit: %s\nfirmware_source_tag: %s\nfirmware_arch: x86_64\npublic_key_fingerprint: %s\n", FirmwareCommit, FirmwareTag, PublicKeyFingerprint)
+	pins := fmt.Sprintf(
+		"firmware_source_repo: https://github.com/tianocore/edk2.git\nfirmware_source_commit: %s\nfirmware_source_tag: %s\nfirmware_arch: x86_64\npublic_key_fingerprint: %s\n",
+		FirmwareCommit,
+		FirmwareTag,
+		PublicKeyFingerprint,
+	)
 	conflicting := pins + "firmware:\n  source_commit: 0000000000000000000000000000000000000000\n"
 	if err := os.WriteFile(manifest, []byte(conflicting), 0o600); err != nil {
 		t.Fatal(err)

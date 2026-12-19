@@ -16,11 +16,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const FirmwareCommit = "d46aa46c8361194521391aa581593e556c707c6e"
-const FirmwareTag = "edk2-stable202508"
-const PublicKeyFingerprint = "81b6f09f7be0746ca177e07fdc1503d44803dcf6e701b85c7777ba7f3dc017a4"
-const UKIPath = "build/uki/EFI/BOOT/BOOTX64.EFI"
-const QCOW2Path = "build/k8labs-custom-kernel.qcow2"
+const (
+	FirmwareCommit       = "d46aa46c8361194521391aa581593e556c707c6e"
+	FirmwareTag          = "edk2-stable202508"
+	PublicKeyFingerprint = "81b6f09f7be0746ca177e07fdc1503d44803dcf6e701b85c7777ba7f3dc017a4"
+	UKIPath              = "build/uki/EFI/BOOT/BOOTX64.EFI"
+	QCOW2Path            = "build/k8labs-custom-kernel.qcow2"
+)
 
 func LoadManifest(path string) (map[string]any, error) {
 	raw, err := os.ReadFile(path)
@@ -36,6 +38,7 @@ func LoadManifest(path string) (map[string]any, error) {
 	}
 	return m, nil
 }
+
 func Flatten(m map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range m {
@@ -73,6 +76,7 @@ func addManifestAliases(out map[string]any) {
 		}
 	}
 }
+
 func SHA256(path string) (string, error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -90,6 +94,7 @@ func SHA256(path string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
 func ScanPrivateKeys(root string) ([]string, error) {
 	input, err := os.OpenRoot(root)
 	if err != nil {
@@ -97,8 +102,27 @@ func ScanPrivateKeys(root string) ([]string, error) {
 	}
 	defer func() { _ = input.Close() }()
 	findings := []string{}
-	ignored := map[string]bool{".git": true, ".venv": true, "build": true, "__pycache__": true, ".pytest_cache": true, ".ruff_cache": true, "node_modules": true}
-	binary := map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".ico": true, ".qcow2": true, ".raw": true, ".fd": true, ".efi": true, ".rpm": true}
+	ignored := map[string]bool{
+		".git":          true,
+		".venv":         true,
+		"build":         true,
+		"__pycache__":   true,
+		".pytest_cache": true,
+		".ruff_cache":   true,
+		"node_modules":  true,
+	}
+	binary := map[string]bool{
+		".png":   true,
+		".jpg":   true,
+		".jpeg":  true,
+		".gif":   true,
+		".ico":   true,
+		".qcow2": true,
+		".raw":   true,
+		".fd":    true,
+		".efi":   true,
+		".rpm":   true,
+	}
 	markers := make([][]byte, 0, 5)
 	for _, p := range []string{"", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED "} {
 		markers = append(markers, []byte("-----BEGIN "+p+"PRIVATE KEY-----"))
@@ -155,6 +179,7 @@ func ScanPrivateKeys(root string) ([]string, error) {
 	})
 	return findings, err
 }
+
 func Check(manifestPath, root string) ([]string, error) {
 	m, err := LoadManifest(manifestPath)
 	if err != nil {
@@ -167,7 +192,13 @@ func checkFirmwareManifest(root string, m map[string]any) ([]string, error) {
 	flat := Flatten(m)
 	issues := validateFirmwareFields(flat)
 	if section, ok := m["firmware"].(map[string]any); ok {
-		nested := map[string]string{"source_repo": firmwareRepoKey, "source_commit": firmwareCommitKey, "source_tag": firmwareTagKey, "architecture": fieldFirmwareArch, fieldPublicKeyFingerprint: fieldPublicKeyFingerprint}
+		nested := map[string]string{
+			"source_repo":             firmwareRepoKey,
+			"source_commit":           firmwareCommitKey,
+			"source_tag":              firmwareTagKey,
+			"architecture":            fieldFirmwareArch,
+			fieldPublicKeyFingerprint: fieldPublicKeyFingerprint,
+		}
 		for name, flatName := range nested {
 			if value, present := section[name]; present && value != flat[flatName] {
 				issues = append(issues, "conflicting firmware pin: "+flatName)
@@ -227,7 +258,13 @@ func validateFirmwareFields(flat map[string]any) []string {
 			issues = append(issues, "missing required pin field: "+field)
 		}
 	}
-	expectedPins := map[string]string{firmwareRepoKey: "https://github.com/tianocore/edk2.git", firmwareCommitKey: FirmwareCommit, firmwareTagKey: FirmwareTag, fieldFirmwareArch: "x86_64", fieldPublicKeyFingerprint: PublicKeyFingerprint}
+	expectedPins := map[string]string{
+		firmwareRepoKey:           "https://github.com/tianocore/edk2.git",
+		firmwareCommitKey:         FirmwareCommit,
+		firmwareTagKey:            FirmwareTag,
+		fieldFirmwareArch:         "x86_64",
+		fieldPublicKeyFingerprint: PublicKeyFingerprint,
+	}
 	for key, want := range expectedPins {
 		if value, ok := flat[key]; ok && value != want {
 			issues = append(issues, "firmware pin mismatch: "+key)

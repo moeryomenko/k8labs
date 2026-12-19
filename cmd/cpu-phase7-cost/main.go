@@ -79,7 +79,9 @@ func calculate(dir, reference string, nodes int, hourly float64) (model, error) 
 		if e = json.Unmarshal(raw, &r); e != nil {
 			return out, fmt.Errorf("%s: %w", path, e)
 		}
-		if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Exit == nil || *r.Exit != 0 || r.Performance == nil || r.Performance.Rate == nil {
+		if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Exit == nil || *r.Exit != 0 ||
+			r.Performance == nil ||
+			r.Performance.Rate == nil {
 			return out, fmt.Errorf("%s: incomplete run", path)
 		}
 		if seen[r.ID] {
@@ -103,7 +105,19 @@ func calculate(dir, reference string, nodes int, hourly float64) (model, error) 
 			return out, errors.New("invalid period counts")
 		}
 		ratio := float64(d["nr_throttled"]) / float64(d["nr_periods"])
-		rows = append(rows, scenario{ID: r.ID, Config: r.Config.Name, ConfiguredLimit: r.Config.Limit, Periods: d["nr_periods"], Throttled: d["nr_throttled"], Rate: rate, ThrottleRatio: ratio, Exposure: monthly * ratio})
+		rows = append(
+			rows,
+			scenario{
+				ID:              r.ID,
+				Config:          r.Config.Name,
+				ConfiguredLimit: r.Config.Limit,
+				Periods:         d["nr_periods"],
+				Throttled:       d["nr_throttled"],
+				Rate:            rate,
+				ThrottleRatio:   ratio,
+				Exposure:        monthly * ratio,
+			},
+		)
 		rates[r.ID] = rate
 	}
 	base, ok := rates[reference]
@@ -117,8 +131,16 @@ func calculate(dir, reference string, nodes int, hourly float64) (model, error) 
 			return out, errors.New("performance comparison overflow")
 		}
 	}
-	return model{Reference: reference, NodeCount: nodes, HourlyNodeCost: hourly, MonthlyClusterCost: monthly, Note: "The illustrative index multiplies throttled-period fraction by supplied cluster cost; it is not measured waste, a bound on waste, or savings. Revenue scenarios assume throughput scales with request revenue. A zero throttled count does not prove an unlimited quota. Runs are not necessarily comparable.", Scenarios: rows}, nil
+	return model{
+		Reference:          reference,
+		NodeCount:          nodes,
+		HourlyNodeCost:     hourly,
+		MonthlyClusterCost: monthly,
+		Note:               "The illustrative index multiplies throttled-period fraction by supplied cluster cost; it is not measured waste, a bound on waste, or savings. Revenue scenarios assume throughput scales with request revenue. A zero throttled count does not prove an unlimited quota. Runs are not necessarily comparable.",
+		Scenarios:          rows,
+	}, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase7-cost", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -139,7 +161,8 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	if *rps != 0 || *revenue != 0 {
-		if *rps <= 0 || *revenue <= 0 || math.IsNaN(*rps) || math.IsNaN(*revenue) || math.IsInf(*rps, 0) || math.IsInf(*revenue, 0) {
+		if *rps <= 0 || *revenue <= 0 || math.IsNaN(*rps) || math.IsNaN(*revenue) || math.IsInf(*rps, 0) ||
+			math.IsInf(*revenue, 0) {
 			return errors.New("both economics inputs must be positive finite values")
 		}
 		m.BaselineRPS, m.RevenuePerRequest = rps, revenue
@@ -155,6 +178,7 @@ func run(args []string, out io.Writer) error {
 	enc.SetIndent("", "  ")
 	return enc.Encode(m)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase7-cost:", err)

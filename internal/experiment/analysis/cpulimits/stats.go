@@ -43,6 +43,7 @@ func betaFraction(a, b, x float64) float64 {
 	}
 	return math.NaN()
 }
+
 func beta(x, a, b float64) float64 {
 	if x <= 0 {
 		return 0
@@ -59,6 +60,7 @@ func beta(x, a, b float64) float64 {
 	}
 	return 1 - front*betaFraction(b, a, 1-x)/b
 }
+
 func studentCDF(v float64, df int) float64 {
 	if v == 0 {
 		return 0.5
@@ -70,6 +72,7 @@ func studentCDF(v float64, df int) float64 {
 	}
 	return b / 2
 }
+
 func studentQuantile(p float64, df int) float64 {
 	lo, hi := 0.0, 1.0
 	for studentCDF(hi, df) < p {

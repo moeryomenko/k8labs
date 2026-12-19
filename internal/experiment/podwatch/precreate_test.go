@@ -15,7 +15,11 @@ func TestWatchOpensBeforeCreateAndBuffersUID(t *testing.T) {
 	empty := &corev1.PodList{ResourceVersion: "1"}
 	pod := corev1.Pod{Name: valueProbe, Namespace: valueRun, UID: createdUidLabel, ResourceVersion: "2"}
 	final := &corev1.PodList{ResourceVersion: "3", Items: []corev1.Pod{pod}}
-	reader := &fakeReader{lists: []*corev1.PodList{empty, final}, stream: watch.NewRaceFreeFake(), ready: make(chan struct{})}
+	reader := &fakeReader{
+		lists:  []*corev1.PodList{empty, final},
+		stream: watch.NewRaceFreeFake(),
+		ready:  make(chan struct{}),
+	}
 	s, err := Start(context.Background(), reader, valueRun, []string{valueProbe})
 	if err != nil {
 		t.Fatal(err)
@@ -35,8 +39,12 @@ func TestWatchOpensBeforeCreateAndBuffersUID(t *testing.T) {
 	}
 	s.Close()
 }
+
 func TestWatchBeforeCreateRejectsExistingNameAndReplacement(t *testing.T) {
-	existing := &corev1.PodList{ResourceVersion: "1", Items: []corev1.Pod{{Name: valueProbe, Namespace: valueRun, UID: "old"}}}
+	existing := &corev1.PodList{
+		ResourceVersion: "1",
+		Items:           []corev1.Pod{{Name: valueProbe, Namespace: valueRun, UID: "old"}},
+	}
 	reader := &fakeReader{lists: []*corev1.PodList{existing}, stream: watch.NewRaceFreeFake(), ready: make(chan struct{})}
 	if _, err := Start(context.Background(), reader, valueRun, []string{valueProbe}); err == nil {
 		t.Fatal("existing name accepted")

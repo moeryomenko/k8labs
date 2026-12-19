@@ -21,6 +21,7 @@ func guardGuest() error {
 	}
 	return nil
 }
+
 func guardCmdline() error {
 	exe, err := os.Readlink("/proc/self/exe")
 	if err != nil || exe != "/init" {

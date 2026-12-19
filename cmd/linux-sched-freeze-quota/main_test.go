@@ -31,6 +31,7 @@ func TestFreeze(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestCLI(t *testing.T) {
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "cal.csv"), filepath.Join(dir, "sub", "out.json")
@@ -46,7 +47,8 @@ func TestCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	var record map[string]any
-	if err = json.Unmarshal(raw, &record); err != nil || record["kind"] != "frozen-cpu-quotas" || !strings.Contains(buf.String(), "manifest sha256:") {
+	if err = json.Unmarshal(raw, &record); err != nil || record["kind"] != "frozen-cpu-quotas" ||
+		!strings.Contains(buf.String(), "manifest sha256:") {
 		t.Fatalf("%s %v", raw, err)
 	}
 }

@@ -74,9 +74,11 @@ func ValidateCapacityRejections(pods []Pod, eligibleWorkers int) error {
 func requireCapacityCondition(prefix string, pod Pod) error {
 	found := false
 	for _, condition := range pod.Status.Conditions {
-		if condition.Type == valuePodScheduled && condition.Status == conditionFalse && condition.Reason == valueUnschedulable {
+		if condition.Type == valuePodScheduled && condition.Status == conditionFalse &&
+			condition.Reason == valueUnschedulable {
 			suffix := strings.TrimSpace(strings.TrimPrefix(condition.Message, prefix))
-			if found || !strings.HasPrefix(condition.Message, prefix) || (suffix != "" && !strings.HasPrefix(suffix, "preemption:")) {
+			if found || !strings.HasPrefix(condition.Message, prefix) ||
+				(suffix != "" && !strings.HasPrefix(suffix, "preemption:")) {
 				return fmt.Errorf("non-capacity or mixed rejection for %s", pod.Metadata.Name)
 			}
 			found = true
@@ -99,7 +101,8 @@ func ValidateCapacityRejectionsWithControlPlane(pods []Pod) error {
 		}
 		found := false
 		for _, condition := range pod.Status.Conditions {
-			if condition.Type != valuePodScheduled || condition.Status != conditionFalse || condition.Reason != valueUnschedulable {
+			if condition.Type != valuePodScheduled || condition.Status != conditionFalse ||
+				condition.Reason != valueUnschedulable {
 				continue
 			}
 			if found {
@@ -136,7 +139,9 @@ func validateControlPlaneRejection(pod Pod, message string) error {
 				return errors.New("duplicate CPU reason")
 			}
 			cpu = true
-		case "1 node(s) didn't match Pod's node affinity/selector", "1 node(s) didn't satisfy plugin(s) [NodeAffinity]", "1 node(s) had untolerated taint(s)":
+		case "1 node(s) didn't match Pod's node affinity/selector",
+			"1 node(s) didn't satisfy plugin(s) [NodeAffinity]",
+			"1 node(s) had untolerated taint(s)":
 			if excluded {
 				return errors.New("duplicate control-plane exclusion")
 			}
@@ -171,11 +176,23 @@ type fixture struct {
 // Reduce validates a complete watch snapshot against the UIDs returned by create.
 // A rejection requires uninterrupted observations for at least ten seconds and
 // independently established capacity exhaustion.
-func Reduce(created map[string]string, workers []string, snapshots [][]Pod, elapsed time.Duration, capacityExhausted bool) (Result, error) {
+func Reduce(
+	created map[string]string,
+	workers []string,
+	snapshots [][]Pod,
+	elapsed time.Duration,
+	capacityExhausted bool,
+) (Result, error) {
 	return reduce(created, workers, snapshots, elapsed, capacityExhausted, false)
 }
 
-func reduce(created map[string]string, workers []string, snapshots [][]Pod, elapsed time.Duration, capacityExhausted, knownControlPlane bool) (Result, error) {
+func reduce(
+	created map[string]string,
+	workers []string,
+	snapshots [][]Pod,
+	elapsed time.Duration,
+	capacityExhausted, knownControlPlane bool,
+) (Result, error) {
 	r := Result{Simulated: true, Latencies: []Latency{}}
 	if len(workers) != 3 {
 		return r, errors.New("placement requires exactly three eligible workers")
@@ -212,7 +229,13 @@ func reduce(created map[string]string, workers []string, snapshots [][]Pod, elap
 	return summarizeFinalPlacement(created, snapshots, capacityExhausted, r, states)
 }
 
-func summarizeFinalPlacement(created map[string]string, snapshots [][]Pod, capacityExhausted bool, r Result, states map[string]string) (Result, error) {
+func summarizeFinalPlacement(
+	created map[string]string,
+	snapshots [][]Pod,
+	capacityExhausted bool,
+	r Result,
+	states map[string]string,
+) (Result, error) {
 	for _, p := range snapshots[len(snapshots)-1] {
 		uid, ok := created[p.Metadata.Name]
 		if !ok {
@@ -231,7 +254,18 @@ func summarizeFinalPlacement(created map[string]string, snapshots [][]Pod, capac
 		}
 		d := t.Sub(p.Metadata.Creation)
 		r.Bound++
-		r.Latencies = append(r.Latencies, Latency{UID: uid, Milliseconds: d.Milliseconds(), Created: p.Metadata.Creation, Scheduled: t, Source: "kubernetes pod timestamps", Precision: "1s", Censored: d < time.Second})
+		r.Latencies = append(
+			r.Latencies,
+			Latency{
+				UID:          uid,
+				Milliseconds: d.Milliseconds(),
+				Created:      p.Metadata.Creation,
+				Scheduled:    t,
+				Source:       "kubernetes pod timestamps",
+				Precision:    "1s",
+				Censored:     d < time.Second,
+			},
+		)
 	}
 	return r, nil
 }
@@ -249,7 +283,12 @@ func validatePlacementState(states map[string]string, p Pod, uid, state string) 
 	return nil
 }
 
-func validateRejectionSnapshot(created map[string]string, workers []string, knownControlPlane, hasRejectionMessage bool, snapshot []Pod) error {
+func validateRejectionSnapshot(
+	created map[string]string,
+	workers []string,
+	knownControlPlane, hasRejectionMessage bool,
+	snapshot []Pod,
+) error {
 	if hasRejectionMessage || knownControlPlane {
 		managed := make([]Pod, 0, len(created))
 		for _, pod := range snapshot {
@@ -327,7 +366,12 @@ func validateSnapshotContinuity(created map[string]string, snapshots [][]Pod, el
 	return nil
 }
 
-func validateObservationInputs(created map[string]string, workers []string, snapshots [][]Pod, eligible map[string]bool) error {
+func validateObservationInputs(
+	created map[string]string,
+	workers []string,
+	snapshots [][]Pod,
+	eligible map[string]bool,
+) error {
 	for _, w := range workers {
 		if w == "" || eligible[w] {
 			return errors.New("invalid worker binding")
@@ -354,7 +398,9 @@ func hasManagedRejection(created map[string]string, snapshots [][]Pod) bool {
 				continue
 			}
 			for _, condition := range pod.Status.Conditions {
-				if condition.Type == valuePodScheduled && condition.Status == conditionFalse && condition.Reason == valueUnschedulable && condition.Message != "" {
+				if condition.Type == valuePodScheduled && condition.Status == conditionFalse &&
+					condition.Reason == valueUnschedulable &&
+					condition.Message != "" {
 					return true
 				}
 			}
@@ -387,7 +433,13 @@ func PrepareSimulation(data []byte) (Simulation, error) {
 	if len(f.ExistingUsage) != 0 {
 		return Simulation{}, errors.New("unsupported existing usage evidence")
 	}
-	out := Simulation{Workers: []string{}, Slots: map[string]int{}, Pods: f.Capacity.Observed, Creates: map[string]string{}, CapacityExhausted: true}
+	out := Simulation{
+		Workers:           []string{},
+		Slots:             map[string]int{},
+		Pods:              f.Capacity.Observed,
+		Creates:           map[string]string{},
+		CapacityExhausted: true,
+	}
 	byName := map[string]string{}
 	counts := map[string]int{}
 	for _, p := range f.Capacity.Observed {
@@ -481,11 +533,21 @@ func Watch(created map[string]string, workers []string, events []Observation, ca
 
 // WatchWithControlPlane is restricted to a caller-verified cluster containing
 // exactly three eligible workers and one known excluded control-plane node.
-func WatchWithControlPlane(created map[string]string, workers []string, events []Observation, capacityExhausted bool) (Result, error) {
+func WatchWithControlPlane(
+	created map[string]string,
+	workers []string,
+	events []Observation,
+	capacityExhausted bool,
+) (Result, error) {
 	return watch(created, workers, events, capacityExhausted, true)
 }
 
-func watch(created map[string]string, workers []string, events []Observation, capacityExhausted, knownControlPlane bool) (Result, error) {
+func watch(
+	created map[string]string,
+	workers []string,
+	events []Observation,
+	capacityExhausted, knownControlPlane bool,
+) (Result, error) {
 	if len(events) < 2 {
 		return Result{}, errors.New("insufficient watch observations")
 	}

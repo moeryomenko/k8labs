@@ -27,6 +27,7 @@ func TestReportPairedEvidence(t *testing.T) {
 		}
 	}
 }
+
 func TestReportRejectsOneSidedAndReset(t *testing.T) {
 	for _, suffix := range []string{`"baseline_cgroup":{"nr_periods":10}`, `"baseline_cgroup":{"nr_periods":10,"nr_throttled":1,"throttled_usec":20,"usage_usec":100},"final_cgroup":{"nr_periods":9,"nr_throttled":1,"throttled_usec":20,"usage_usec":100}`} {
 		dir := t.TempDir()

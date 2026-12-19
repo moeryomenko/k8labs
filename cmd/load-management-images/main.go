@@ -49,7 +49,15 @@ func normalized(reference string) (repositoryName, digest string, resultErr erro
 	}
 	return repository + "@sha256:" + hash, repository + ":sha256-" + hash, nil
 }
-func importImages(ctx context.Context, inv cache.Inventory, root string, ids []string, kind string, execute runner) error {
+
+func importImages(
+	ctx context.Context,
+	inv cache.Inventory,
+	root string,
+	ids []string,
+	kind string,
+	execute runner,
+) error {
 	problems := inv.Verify(root)
 	if len(problems) > 0 {
 		return fmt.Errorf("verified image cache required: %s", strings.Join(problems, "; "))

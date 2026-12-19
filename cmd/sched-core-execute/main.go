@@ -39,12 +39,25 @@ func run(args []string, out io.Writer) error {
 		}
 		return strings.Split(v, ",")
 	}
-	rows, err := matrix.SimulateSelected(ctx, matrix.Selection{Family: *family, Scenarios: split(*scenarioNames), Modes: split(*modeNames), Arm: *arm, Block: *block, Reps: *reps, Seed: *seed})
+	rows, err := matrix.SimulateSelected(
+		ctx,
+		matrix.Selection{
+			Family:    *family,
+			Scenarios: split(*scenarioNames),
+			Modes:     split(*modeNames),
+			Arm:       *arm,
+			Block:     *block,
+			Reps:      *reps,
+			Seed:      *seed,
+		},
+	)
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"scope": "synthetic", "campaign_eligible": false, "family": *family, "synthetic_window_s": 0.001, "rows": rows})
+	return json.NewEncoder(out).
+		Encode(map[string]any{"scope": "synthetic", "campaign_eligible": false, "family": *family, "synthetic_window_s": 0.001, "rows": rows})
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

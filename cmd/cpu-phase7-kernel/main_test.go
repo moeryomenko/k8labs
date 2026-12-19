@@ -12,7 +12,15 @@ import (
 func TestHistoricalMatrix(t *testing.T) {
 	dir := filepath.Join("..", "..", "research", "cpu-limits", "evidence", "phase7", "kernel-comparison")
 	var out bytes.Buffer
-	err := run([]string{inputFlag, filepath.Join(dir, "cfs-rows-20261026T212246Z.jsonl"), inputFlag, filepath.Join(dir, "scx_lavd-performance-rows-20261026T212246Z.jsonl")}, &out)
+	err := run(
+		[]string{
+			inputFlag,
+			filepath.Join(dir, "cfs-rows-20261026T212246Z.jsonl"),
+			inputFlag,
+			filepath.Join(dir, "scx_lavd-performance-rows-20261026T212246Z.jsonl"),
+		},
+		&out,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +48,7 @@ func TestHistoricalMatrix(t *testing.T) {
 		t.Fatal("missing cfs group")
 	}
 }
+
 func TestRejectInvalidAndUnqualifiedInputs(t *testing.T) {
 	if err := run(nil, &bytes.Buffer{}); err == nil {
 		t.Fatal("live operation accepted")
@@ -61,9 +70,27 @@ func TestRejectInvalidAndUnqualifiedInputs(t *testing.T) {
 		t.Fatal("accepted symlink")
 	}
 }
+
 func TestRejectIncompleteAndDuplicateRows(t *testing.T) {
 	usage, throttle := uint64(10), uint64(0)
-	r := row{Run: "x", Arm: "cfs", Node: "node", Kernel: "kernel", CPUs: 2, Elapsed: 1, Scenario: "quota", Mode: "smp", Group: "limited", Kind: "group", CPUMax: "50000 100000", Rep: 1, Weight: 100, Threads: 2, Usage: &usage, Throttled: &throttle}
+	r := row{
+		Run:       "x",
+		Arm:       "cfs",
+		Node:      "node",
+		Kernel:    "kernel",
+		CPUs:      2,
+		Elapsed:   1,
+		Scenario:  "quota",
+		Mode:      "smp",
+		Group:     "limited",
+		Kind:      "group",
+		CPUMax:    "50000 100000",
+		Rep:       1,
+		Weight:    100,
+		Threads:   2,
+		Usage:     &usage,
+		Throttled: &throttle,
+	}
 	if _, err := reduce([]row{r}); err == nil {
 		t.Fatal("accepted incomplete cell")
 	}

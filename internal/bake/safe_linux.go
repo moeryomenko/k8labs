@@ -31,6 +31,7 @@ func openRegular(path string) (*os.File, os.FileInfo, error) {
 	}
 	return f, info, nil
 }
+
 func unchanged(f *os.File, before os.FileInfo, path string) error {
 	after, err := f.Stat()
 	if err != nil {
@@ -43,15 +44,21 @@ func unchanged(f *os.File, before os.FileInfo, path string) error {
 	a, aok := before.Sys().(*syscall.Stat_t)
 	b, bok := after.Sys().(*syscall.Stat_t)
 	c, cok := current.Sys().(*syscall.Stat_t)
-	if identityChanged(before, after, current, aok, bok, cok) || a.Ctim != b.Ctim || b.Ctim != c.Ctim || b.Nlink != 1 || c.Nlink != 1 {
+	if identityChanged(before, after, current, aok, bok, cok) || a.Ctim != b.Ctim || b.Ctim != c.Ctim || b.Nlink != 1 ||
+		c.Nlink != 1 {
 		return errors.New("file changed while reading")
 	}
 	return nil
 }
 
 func identityChanged(before, after, current os.FileInfo, aok, bok, cok bool) bool {
-	return !aok || !bok || !cok || !os.SameFile(before, after) || !os.SameFile(after, current) || before.Size() != after.Size() || after.Size() != current.Size() || !before.ModTime().Equal(after.ModTime()) || !after.ModTime().Equal(current.ModTime())
+	return !aok || !bok || !cok || !os.SameFile(before, after) || !os.SameFile(after, current) ||
+		before.Size() != after.Size() ||
+		after.Size() != current.Size() ||
+		!before.ModTime().Equal(after.ModTime()) ||
+		!after.ModTime().Equal(current.ModTime())
 }
+
 func readSmall(path string, limit int64) ([]byte, error) {
 	f, info, err := openRegular(path)
 	if err != nil {

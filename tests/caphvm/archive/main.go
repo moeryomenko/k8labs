@@ -24,7 +24,10 @@ func extract(archive, dest string) (result error) {
 	defer func() { result = errors.Join(result, gz.Close()) }()
 	limited := &io.LimitedReader{R: gz, N: (256 << 20) + 1}
 	tr := tar.NewReader(limited)
-	names := map[string]string{"cluster-api-hypervisor-0.3.17/internal/ch/client.go": "client.go", "cluster-api-hypervisor-0.3.17/internal/ch/process.go": "process.go"}
+	names := map[string]string{
+		"cluster-api-hypervisor-0.3.17/internal/ch/client.go":  "client.go",
+		"cluster-api-hypervisor-0.3.17/internal/ch/process.go": "process.go",
+	}
 	found := map[string][]byte{}
 	for {
 		h, e := tr.Next()
@@ -77,6 +80,7 @@ func extract(archive, dest string) (result error) {
 	}
 	return nil
 }
+
 func main() {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "usage: archive ARCHIVE DEST")

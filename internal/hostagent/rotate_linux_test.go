@@ -76,7 +76,8 @@ func TestPublishServerRotationRetainsPreviousIdentity(t *testing.T) {
 	if err := unix.Close(fd); err != nil {
 		t.Fatal(err)
 	}
-	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != statusStaged {
+	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil ||
+		phase != statusStaged {
 		t.Fatalf("inspect staged: %s %v", phase, err)
 	}
 	if err := FinalizeServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil {
@@ -109,20 +110,31 @@ func TestRotationReportsExchangeWhenFenceIsLost(t *testing.T) {
 	if _, err := PublishCredentials(ctx, parent, old, exampleHostIP, now, &fakeFence{}); err != nil {
 		t.Fatal(err)
 	}
-	result, err := PublishServerRotation(ctx, parent, exampleHostIP, "192.0.2.3", old, updated, now, &failAtFence{failAt: 9})
+	result, err := PublishServerRotation(
+		ctx,
+		parent,
+		exampleHostIP,
+		"192.0.2.3",
+		old,
+		updated,
+		now,
+		&failAtFence{failAt: 9},
+	)
 	if err == nil || result.Current == "" || result.Previous == "" || result.Journal == "" {
 		t.Fatalf("exchange uncertainty lost: %+v %v", result, err)
 	}
 	if _, err := os.Stat(filepath.Join(result.Previous, "server.key")); err != nil {
 		t.Fatal("previous credentials not retained", err)
 	}
-	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != statusExchanged {
+	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil ||
+		phase != statusExchanged {
 		t.Fatalf("inspect after lost fence: %s %v", phase, err)
 	}
 	if err := FinalizeServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &failAtFence{failAt: 3}); err == nil {
 		t.Fatal("cleanup ignored fence loss")
 	}
-	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil || phase != "cleanup-pending-new" {
+	if _, phase, err := InspectServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil ||
+		phase != "cleanup-pending-new" {
 		t.Fatalf("inspect interrupted cleanup: %s %v", phase, err)
 	}
 	if err := FinalizeServerRotation(ctx, parent, filepath.Base(result.Journal), old, updated, &fakeFence{}); err != nil {

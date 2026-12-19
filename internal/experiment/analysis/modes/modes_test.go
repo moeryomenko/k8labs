@@ -16,7 +16,21 @@ func TestPairedByRepetitionAndMissingRows(t *testing.T) {
 	for _, mode := range meta.Modes {
 		for rep := 1; rep <= 2; rep++ {
 			for i, u := range []unit{{"w400-t1", 400, 1, fieldGroup}, {"w200-t2", 200, 2, fieldGroup}, {"w100-t4", 100, 4, fieldGroup}} {
-				rows = append(rows, Row{Scenario: "weighted_threads", Mode: mode, Group: u.name, Kind: u.kind, Weight: u.weight, Threads: u.threads, CPUs: 2, Rep: rep, Usage: values[mode][rep-1][i], Elapsed: 10})
+				rows = append(
+					rows,
+					Row{
+						Scenario: "weighted_threads",
+						Mode:     mode,
+						Group:    u.name,
+						Kind:     u.kind,
+						Weight:   u.weight,
+						Threads:  u.threads,
+						CPUs:     2,
+						Rep:      rep,
+						Usage:    values[mode][rep-1][i],
+						Elapsed:  10,
+					},
+				)
 			}
 		}
 	}

@@ -39,6 +39,7 @@ func TestGoldenComparisonRejectsMismatch(t *testing.T) {
 		t.Fatal("wrong args accepted")
 	}
 }
+
 func TestImageCheckRejectsWrongJSON(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "image.json")
 	if err := os.WriteFile(p, []byte(`{"directory":"/lab/build","images":[]}`), 0o600); err != nil {

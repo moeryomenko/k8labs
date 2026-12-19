@@ -33,6 +33,7 @@ func LegacyCPUSchedule(blocks int, seed int64) ([][]cpulimits.Cell, error) {
 	}
 	return out, nil
 }
+
 func shuffled(values []string, seed uint32) []string {
 	v := append([]string(nil), values...)
 	New(seed).Shuffle(len(v), func(i, j int) { v[i], v[j] = v[j], v[i] })
@@ -62,7 +63,12 @@ func LegacyPlans() (map[string]any, error) {
 		order := append(append([]string{}, arms[b-1:]...), arms[:b-1]...)
 		blocks = append(blocks, map[string]any{fieldBlock: b, "printed_seed": base + b, "order": order})
 	}
-	out["linux-sched.json"] = map[string]any{fieldBaseSeed: base, "scenario": "http", "legacy_preview_only": true, valueBlocks: blocks}
+	out["linux-sched.json"] = map[string]any{
+		fieldBaseSeed:         base,
+		"scenario":            "http",
+		"legacy_preview_only": true,
+		valueBlocks:           blocks,
+	}
 	rng := New(20261024)
 	blocks = []any{}
 	for b := 1; b <= 2; b++ {
@@ -96,8 +102,27 @@ func LegacyPlans() (map[string]any, error) {
 	chosen := append([]map[string]int(nil), rest[:3]...)
 	New(17).Shuffle(len(chosen), func(i, j int) { chosen[i], chosen[j] = chosen[j], chosen[i] })
 	chosen = append([]map[string]int{baseline}, chosen...)
-	frac := map[string]any{"cells": chosen, "design": "fractional", "full_cells": 12, "planned_cells": 4, "preview": map[string]any{"estimated_cpu_millicore_seconds": 2400000, "estimated_seconds": 4800, "full_trials": 24, "planned_trials": 8}, "repetitions": 2, fieldSeed: 17, "total_trials": 8}
-	out["cpu-limits-phase8.json"] = map[string]any{"ordered_factors": ordered, "budget_cap": 8, "default_exit": 2, "fractional": frac}
+	frac := map[string]any{
+		"cells":         chosen,
+		"design":        "fractional",
+		"full_cells":    12,
+		"planned_cells": 4,
+		"preview": map[string]any{
+			"estimated_cpu_millicore_seconds": 2400000,
+			"estimated_seconds":               4800,
+			"full_trials":                     24,
+			"planned_trials":                  8,
+		},
+		"repetitions":  2,
+		fieldSeed:      17,
+		"total_trials": 8,
+	}
+	out["cpu-limits-phase8.json"] = map[string]any{
+		"ordered_factors": ordered,
+		"budget_cap":      8,
+		"default_exit":    2,
+		"fractional":      frac,
+	}
 	for _, family := range []string{modesLabel, deltaLabel, "delta-steal"} {
 		var p kernel.Preview
 		var err error
@@ -126,7 +151,13 @@ func LegacyPlans() (map[string]any, error) {
 		if family == deltaLabel {
 			scenarioNames = []string{workloadWakeup, "slice", "fairness", "quota", workloadChurn}
 		}
-		plan := map[string]any{fieldRunId: "fixture", "reps": []any{}, "scenarios": scenarios, "duration_s": 8.0, "warmup_s": 2.0}
+		plan := map[string]any{
+			fieldRunId:   "fixture",
+			"reps":       []any{},
+			"scenarios":  scenarios,
+			"duration_s": 8.0,
+			"warmup_s":   2.0,
+		}
 		reps := []any{}
 		if family == modesLabel {
 			modes := []string{"up", "smp", "concur", "max", "tasks"}
@@ -158,7 +189,19 @@ func encodeLegacyScenario(family string, scenarios map[string]any, cell kernel.C
 	for groupIndex := range cell.Groups {
 		g := &cell.Groups[groupIndex]
 		if family == modesLabel {
-			groups = append(groups, map[string]any{nameKey: g.Name, fieldKind: g.Kind, "parent": g.Parent, "subtree": g.Subtree, valueThreads: g.Threads, "weight": g.Weight, valueWorkload: g.Workload, "cpu_max": g.CPUMax})
+			groups = append(
+				groups,
+				map[string]any{
+					nameKey:       g.Name,
+					fieldKind:     g.Kind,
+					"parent":      g.Parent,
+					"subtree":     g.Subtree,
+					valueThreads:  g.Threads,
+					"weight":      g.Weight,
+					valueWorkload: g.Workload,
+					"cpu_max":     g.CPUMax,
+				},
+			)
 		} else {
 			workloads := []any{}
 			switch g.Workload {

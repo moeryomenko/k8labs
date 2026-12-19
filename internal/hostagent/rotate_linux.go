@@ -38,7 +38,13 @@ type rotationIntent struct {
 // with a new one. It preserves CA and manager credentials, refuses substitutions
 // and keeps the previous private directory for explicit reconciliation. A
 // nonzero result with an error means the exchange occurred and must be inspected.
-func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress string, old, updated Certificates, now time.Time, fence Fence) (Rotation, error) {
+func PublishServerRotation(
+	ctx context.Context,
+	parent, oldAddress, newAddress string,
+	old, updated Certificates,
+	now time.Time,
+	fence Fence,
+) (Rotation, error) {
 	if fence == nil {
 		return Rotation{}, errors.New("rotation requires a fence")
 	}
@@ -124,7 +130,12 @@ func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress s
 	if closeErr != nil {
 		return Rotation{}, closeErr
 	}
-	intent := rotationIntent{Version: 1, Previous: temp, OldDigest: credentialDigest(old), NewDigest: credentialDigest(updated)}
+	intent := rotationIntent{
+		Version:   1,
+		Previous:  temp,
+		OldDigest: credentialDigest(old),
+		NewDigest: credentialDigest(updated),
+	}
 	journalBytes, err := json.Marshal(intent)
 	if err != nil {
 		return Rotation{}, err
@@ -152,7 +163,11 @@ func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress s
 		return Rotation{}, fmt.Errorf("exchange credentials: %w", err)
 	}
 	swapped = true
-	result := Rotation{Current: filepath.Join(parent, "tls"), Previous: filepath.Join(parent, temp), Journal: filepath.Join(parent, journal)}
+	result := Rotation{
+		Current:  filepath.Join(parent, "tls"),
+		Previous: filepath.Join(parent, temp),
+		Journal:  filepath.Join(parent, journal),
+	}
 	if err := unix.Fsync(fd); err != nil {
 		return result, fmt.Errorf("credentials exchanged; directory sync failed: %w", err)
 	}
@@ -166,7 +181,9 @@ func PublishServerRotation(ctx context.Context, parent, oldAddress, newAddress s
 }
 
 func validateRotationIdentity(ctx context.Context, parent string, old, updated Certificates, fence Fence) error {
-	if !bytes.Equal(old.CACert, updated.CACert) || !bytes.Equal(old.CAKey, updated.CAKey) || !bytes.Equal(old.ManagerCert, updated.ManagerCert) || !bytes.Equal(old.ManagerKey, updated.ManagerKey) {
+	if !bytes.Equal(old.CACert, updated.CACert) || !bytes.Equal(old.CAKey, updated.CAKey) ||
+		!bytes.Equal(old.ManagerCert, updated.ManagerCert) ||
+		!bytes.Equal(old.ManagerKey, updated.ManagerKey) {
 		return errors.New("rotation changed CA or manager identity")
 	}
 	if err := checkPrivateParent(parent); err != nil {
@@ -207,7 +224,9 @@ func rejectPendingRotation(parentFD int) error {
 		return err
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".rotation-") || strings.HasPrefix(entry.Name(), ".tls-") || strings.HasPrefix(entry.Name(), ".ssh-") || strings.HasPrefix(entry.Name(), ".k8labs-publish-") {
+		if strings.HasPrefix(entry.Name(), ".rotation-") || strings.HasPrefix(entry.Name(), ".tls-") ||
+			strings.HasPrefix(entry.Name(), ".ssh-") ||
+			strings.HasPrefix(entry.Name(), ".k8labs-publish-") {
 			return errors.New("unresolved credential transaction requires reconciliation")
 		}
 	}
@@ -218,7 +237,12 @@ func rejectPendingRotation(parentFD int) error {
 // identities without changing files. A caller-owned fence must remain held.
 // The phase is "staged" before exchange, "exchanged" after it, or a
 // "cleanup-pending-*" phase if prior cleanup removed the other directory.
-func InspectServerRotation(ctx context.Context, parent, journalName string, old, updated Certificates, fence Fence) (Rotation, string, error) {
+func InspectServerRotation(
+	ctx context.Context,
+	parent, journalName string,
+	old, updated Certificates,
+	fence Fence,
+) (Rotation, string, error) {
 	if okErr := validateRotationInspection(ctx, parent, journalName, fence); okErr != nil {
 		return Rotation{}, "", okErr
 	}
@@ -246,7 +270,11 @@ func InspectServerRotation(ctx context.Context, parent, journalName string, old,
 	if previousErr != nil {
 		return Rotation{}, "", previousErr
 	}
-	result := Rotation{Current: filepath.Join(parent, "tls"), Previous: filepath.Join(parent, previous), Journal: filepath.Join(parent, journalName)}
+	result := Rotation{
+		Current:  filepath.Join(parent, "tls"),
+		Previous: filepath.Join(parent, previous),
+		Journal:  filepath.Join(parent, journalName),
+	}
 	_, activeOld := checkPublished(fd, "tls", old)
 	_, stagedNew := checkPublished(fd, previous, updated)
 	_, activeNew := checkPublished(fd, "tls", updated)
@@ -275,7 +303,9 @@ func readRotationJournal(file *os.File) ([]byte, error) {
 		return nil, err
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || stat.Nlink != 1 || int64(stat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
+	if !ok || !info.Mode().IsRegular() || stat.Nlink != 1 || int64(stat.Uid) != int64(os.Geteuid()) ||
+		info.Mode().Perm()&0o077 != 0 ||
+		info.Size() > 4096 {
 		return nil, errors.New("unsafe rotation journal")
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, 4097))
@@ -301,7 +331,8 @@ func validateRotationIntent(old, updated Certificates, suffix string, raw []byte
 		return "", errors.New("noncanonical rotation journal")
 	}
 	previous := ".tls-previous-" + suffix
-	if intent.Version != 1 || intent.Previous != previous || intent.OldDigest != credentialDigest(old) || intent.NewDigest != credentialDigest(updated) {
+	if intent.Version != 1 || intent.Previous != previous || intent.OldDigest != credentialDigest(old) ||
+		intent.NewDigest != credentialDigest(updated) {
 		return "", errors.New("rotation journal identity mismatch")
 	}
 	return previous, nil
@@ -324,7 +355,8 @@ func validateRotationInspection(ctx context.Context, parent, journalName string,
 	if err := fence.Check(ctx); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(journalName, ".rotation-") || !strings.HasSuffix(journalName, ".json") || filepath.Base(journalName) != journalName {
+	if !strings.HasPrefix(journalName, ".rotation-") || !strings.HasSuffix(journalName, ".json") ||
+		filepath.Base(journalName) != journalName {
 		return errors.New("invalid rotation journal name")
 	}
 	return nil
@@ -333,7 +365,12 @@ func validateRotationInspection(ctx context.Context, parent, journalName string,
 // FinalizeServerRotation removes the inactive credential directory and intent
 // only after inspecting both identities. An interrupted cleanup leaves the
 // intent in place and blocks further mutations until it is reconciled.
-func FinalizeServerRotation(ctx context.Context, parent, journalName string, old, updated Certificates, fence Fence) error {
+func FinalizeServerRotation(
+	ctx context.Context,
+	parent, journalName string,
+	old, updated Certificates,
+	fence Fence,
+) error {
 	result, phase, err := InspectServerRotation(ctx, parent, journalName, old, updated, fence)
 	if err != nil {
 		return err
@@ -412,7 +449,14 @@ type credentialFile struct {
 }
 
 func credentialFiles(bundle Certificates) []credentialFile {
-	return []credentialFile{{"ca.crt", bundle.CACert}, {"ca.key", bundle.CAKey}, {"server.crt", bundle.ServerCert}, {"server.key", bundle.ServerKey}, {"manager.crt", bundle.ManagerCert}, {"manager.key", bundle.ManagerKey}}
+	return []credentialFile{
+		{"ca.crt", bundle.CACert},
+		{"ca.key", bundle.CAKey},
+		{"server.crt", bundle.ServerCert},
+		{"server.key", bundle.ServerKey},
+		{"manager.crt", bundle.ManagerCert},
+		{"manager.key", bundle.ManagerKey},
+	}
 }
 
 func checkPublished(parentFD int, name string, expected Certificates) (unix.Stat_t, error) {
@@ -466,7 +510,9 @@ func inspectPrivateDirectory(expected []credentialFile, empty unix.Stat_t, fd in
 
 func validatePrivateFile(item credentialFile, file *os.File, info os.FileInfo) error {
 	fileStat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || fileStat.Nlink != 1 || int64(fileStat.Uid) != int64(os.Geteuid()) || info.Mode().Perm()&0o077 != 0 || info.Size() > 65536 {
+	if !ok || !info.Mode().IsRegular() || fileStat.Nlink != 1 || int64(fileStat.Uid) != int64(os.Geteuid()) ||
+		info.Mode().Perm()&0o077 != 0 ||
+		info.Size() > 65536 {
 		_ = file.Close()
 		return errors.New("unsafe published credential file")
 	}

@@ -11,7 +11,35 @@ import (
 func TestSessions(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sessions.json")
-	args := []string{"append", fileFlag, path, "--workload", "http", "--scheduler", "eevdf", "--node", "node", "--kernel", "kernel", "--image", "image", "--run-id", "run", "--start-utc", "2026-10-15T12:00:00Z", "--end-utc", "2026-10-15T12:01:00Z", "--target-node", "node", "--seconds", "60", "--bytes-before", "10", "--bytes-after", "20"}
+	args := []string{
+		"append",
+		fileFlag,
+		path,
+		"--workload",
+		"http",
+		"--scheduler",
+		"eevdf",
+		"--node",
+		"node",
+		"--kernel",
+		"kernel",
+		"--image",
+		"image",
+		"--run-id",
+		"run",
+		"--start-utc",
+		"2026-10-15T12:00:00Z",
+		"--end-utc",
+		"2026-10-15T12:01:00Z",
+		"--target-node",
+		"node",
+		"--seconds",
+		"60",
+		"--bytes-before",
+		"10",
+		"--bytes-after",
+		"20",
+	}
 	var out bytes.Buffer
 	if err := run(args, nil, &out); err != nil {
 		t.Fatal(err)
@@ -20,7 +48,8 @@ func TestSessions(t *testing.T) {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
-	if err := run([]string{"list", fileFlag, path}, nil, &out); err != nil || out.String() != "http\teevdf\trun\t2026-10-15T12:00:00Z\t2026-10-15T12:01:00Z\trun\n" {
+	if err := run([]string{"list", fileFlag, path}, nil, &out); err != nil ||
+		out.String() != "http\teevdf\trun\t2026-10-15T12:00:00Z\t2026-10-15T12:01:00Z\trun\n" {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
@@ -36,6 +65,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal("accepted symlink")
 	}
 }
+
 func TestProfileAndPod(t *testing.T) {
 	var out bytes.Buffer
 	in := "log {query}\n{\"series\":[{\"total\":7},{\"total\":12}]}"

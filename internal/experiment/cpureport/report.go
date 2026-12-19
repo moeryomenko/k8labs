@@ -70,7 +70,9 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 		return "", err
 	}
 	writeSuppliedSummary(&o, &out)
-	out.WriteString("\n## Paired estimates\n\n| family | workload | metric | reported label | estimate | 95% interval | paired blocks |\n|---|---|---|---|---:|---|---:|\n")
+	out.WriteString(
+		"\n## Paired estimates\n\n| family | workload | metric | reported label | estimate | 95% interval | paired blocks |\n|---|---|---|---|---:|---|---:|\n",
+	)
 	number := formatReportNumber
 	if err := writeContrastTable(s, &out, number); err != nil {
 		return "", err
@@ -80,7 +82,9 @@ func Render(s ReportSummary, o ReportOptions) (string, error) {
 	if err := writeTraceAndFigures(s, &o, &out); err != nil {
 		return "", err
 	}
-	out.WriteString("\n## Limitations\n\n- Missing cells and contrasts are not filled.\n- The report does not verify provenance, measurement admission, ownership or cleanup.\n")
+	out.WriteString(
+		"\n## Limitations\n\n- Missing cells and contrasts are not filled.\n- The report does not verify provenance, measurement admission, ownership or cleanup.\n",
+	)
 	if s.Phase == modePilot {
 		out.WriteString("- Pilot estimates do not make a confirmatory result.\n")
 	}
@@ -123,8 +127,19 @@ func writeSampleSizeSummary(o *ReportOptions, out *strings.Builder) {
 
 func writeCgroupMapping(o *ReportOptions, out *strings.Builder) {
 	if len(o.Mapping) > 0 {
-		out.WriteString("\n## Cgroup mapping\n\n| workload | policy | request (m) | limit (m) | pod weight | pod max | container weight | container max |\n|---|---|---:|---:|---|---|---|---|\n")
-		fields := []string{"workload", "policy", "request_millicores", "limit_millicores", "pod_cpu_weight", "pod_cpu_max", "container_cpu_weight", "container_cpu_max"}
+		out.WriteString(
+			"\n## Cgroup mapping\n\n| workload | policy | request (m) | limit (m) | pod weight | pod max | container weight | container max |\n|---|---|---:|---:|---|---|---|---|\n",
+		)
+		fields := []string{
+			"workload",
+			"policy",
+			"request_millicores",
+			"limit_millicores",
+			"pod_cpu_weight",
+			"pod_cpu_max",
+			"container_cpu_weight",
+			"container_cpu_max",
+		}
 		for _, row := range o.Mapping {
 			out.WriteString("|")
 			for _, field := range fields {
@@ -150,7 +165,12 @@ func writeTraceAndFigures(s ReportSummary, o *ReportOptions, out *strings.Builde
 		if delaysErr != nil {
 			return delaysErr
 		}
-		fmt.Fprintf(out, "\n## Trace evidence\n\n- Trace rows: %d\n- Trace cells: %d\n- Trace evidence covers bounded slices only.\n", len(s.Traces), len(cells))
+		fmt.Fprintf(
+			out,
+			"\n## Trace evidence\n\n- Trace rows: %d\n- Trace cells: %d\n- Trace evidence covers bounded slices only.\n",
+			len(s.Traces),
+			len(cells),
+		)
 		if len(cells) > 0 {
 			names := make([]string, 0, len(cells))
 			for name := range cells {
@@ -200,7 +220,18 @@ func writeContrastTable(s ReportSummary, out *strings.Builder, number func(v *fl
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "| %s | %s | %s | %s | %s | %s to %s | %d |\n", escape(c.Family), escape(c.Workload), escape(c.Metric), escape(c.Decision), e, lo, hi, len(c.Paired))
+		fmt.Fprintf(
+			out,
+			"| %s | %s | %s | %s | %s | %s to %s | %d |\n",
+			escape(c.Family),
+			escape(c.Workload),
+			escape(c.Metric),
+			escape(c.Decision),
+			e,
+			lo,
+			hi,
+			len(c.Paired),
+		)
 	}
 	if s.Phase == modePilot {
 		if err := writePilotWorkloads(out, s.Cells); err != nil {
@@ -226,7 +257,13 @@ func writeCampaignCoverage(s ReportSummary, o *ReportOptions, out *strings.Build
 		}
 		blocks[c.BlockID] = true
 	}
-	fmt.Fprintf(out, "\n## Campaign coverage\n\n- Complete cells: %d\n- Blocks represented: %d\n- Data: %s\n", len(s.Cells), len(blocks), escape(o.DataPath))
+	fmt.Fprintf(
+		out,
+		"\n## Campaign coverage\n\n- Complete cells: %d\n- Blocks represented: %d\n- Data: %s\n",
+		len(s.Cells),
+		len(blocks),
+		escape(o.DataPath),
+	)
 	if o.Gates != "" {
 		out.WriteString("\n## Supplied gates\n\n")
 		for _, line := range strings.Split(strings.TrimSpace(o.Gates), "\n") {

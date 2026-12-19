@@ -66,7 +66,30 @@ func buildCredentialManifests(m Material) ([][]byte, error) {
 	if _, err = cert.Verify(x509.VerifyOptions{Roots: cfg.RootCAs, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
 		return nil, errors.New("manager certificate verification failed")
 	}
-	objects := []map[string]any{{apiVersionKey: "v1", fieldKind: "Namespace", metadataLabel: map[string]any{nameKey: hypervisorNamespace}}, {apiVersionKey: "v1", fieldKind: kindSecret, metadataLabel: map[string]any{nameKey: managerAgentClientName, fieldNamespace: hypervisorNamespace}, typeKey: "kubernetes.io/tls", dataLabel: map[string][]byte{"tls.crt": m.ManagerCert, "tls.key": m.ManagerKey}}, {apiVersionKey: "v1", fieldKind: kindSecret, metadataLabel: map[string]any{nameKey: hostAgentCAName, fieldNamespace: hypervisorNamespace}, typeKey: "Opaque", dataLabel: map[string][]byte{caCrtFile: m.CA}}, {apiVersionKey: "v1", fieldKind: kindSecret, metadataLabel: map[string]any{nameKey: managerSSHKeyName, fieldNamespace: hypervisorNamespace}, typeKey: "Opaque", dataLabel: map[string][]byte{"ssh-lab.pub": m.SSHPublicKey}}}
+	objects := []map[string]any{
+		{apiVersionKey: "v1", fieldKind: "Namespace", metadataLabel: map[string]any{nameKey: hypervisorNamespace}},
+		{
+			apiVersionKey: "v1",
+			fieldKind:     kindSecret,
+			metadataLabel: map[string]any{nameKey: managerAgentClientName, fieldNamespace: hypervisorNamespace},
+			typeKey:       "kubernetes.io/tls",
+			dataLabel:     map[string][]byte{"tls.crt": m.ManagerCert, "tls.key": m.ManagerKey},
+		},
+		{
+			apiVersionKey: "v1",
+			fieldKind:     kindSecret,
+			metadataLabel: map[string]any{nameKey: hostAgentCAName, fieldNamespace: hypervisorNamespace},
+			typeKey:       "Opaque",
+			dataLabel:     map[string][]byte{caCrtFile: m.CA},
+		},
+		{
+			apiVersionKey: "v1",
+			fieldKind:     kindSecret,
+			metadataLabel: map[string]any{nameKey: managerSSHKeyName, fieldNamespace: hypervisorNamespace},
+			typeKey:       "Opaque",
+			dataLabel:     map[string][]byte{"ssh-lab.pub": m.SSHPublicKey},
+		},
+	}
 	result := make([][]byte, 0, len(objects))
 	for _, obj := range objects {
 		b, err := json.Marshal(obj)

@@ -92,7 +92,10 @@ func verifyControlAccess(result *gateResult, name, path string, read bool, mode 
 	return value
 }
 
-func inspectCgroupControls(result *gateResult, check func(name string, path string, read bool, mode os.FileMode) string) {
+func inspectCgroupControls(
+	result *gateResult,
+	check func(name string, path string, read bool, mode os.FileMode) string,
+) {
 	controllers := check("cgroup_v2", controllersPath, true, 0o444)
 	controllerOK := false
 	for _, v := range strings.Fields(controllers) {
@@ -106,7 +109,8 @@ func inspectCgroupControls(result *gateResult, check func(name string, path stri
 		result.Checks = append(result.Checks, gateCheck{"cpu_controller", statusFAIL, "cpu controller unavailable"})
 	}
 	release := check("kernel_release", kernelReleasePath, true, 0o444)
-	if len(result.Checks) > 0 && result.Checks[len(result.Checks)-1].Status == statusPASS && strings.TrimSpace(release) == "" {
+	if len(result.Checks) > 0 && result.Checks[len(result.Checks)-1].Status == statusPASS &&
+		strings.TrimSpace(release) == "" {
 		result.Checks[len(result.Checks)-1].Status = statusFAIL
 		result.Checks[len(result.Checks)-1].Detail = "kernel release empty"
 	} else if result.Checks[len(result.Checks)-1].Status == statusPASS {
@@ -123,7 +127,8 @@ func inspectRequiredTools(result *gateResult, root *os.File) {
 				continue
 			}
 			info, e := f.Stat()
-			accessible := e == nil && info.Mode().Perm()&0o111 != 0 && unix.Faccessat(int(f.Fd()), "", unix.X_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) == nil
+			accessible := e == nil && info.Mode().Perm()&0o111 != 0 &&
+				unix.Faccessat(int(f.Fd()), "", unix.X_OK, unix.AT_EMPTY_PATH|unix.AT_EACCESS) == nil
 			_ = f.Close()
 			if accessible {
 				found = "/" + dir + "/" + name
@@ -139,6 +144,7 @@ func inspectRequiredTools(result *gateResult, root *os.File) {
 		result.Checks = append(result.Checks, gateCheck{"command_" + name, status, detail})
 	}
 }
+
 func gateCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("gate", flag.ContinueOnError)
 	f.SetOutput(io.Discard)

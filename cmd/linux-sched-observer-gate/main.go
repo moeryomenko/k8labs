@@ -15,9 +15,14 @@ type result struct {
 }
 
 func regular(path string) bool { s, err := os.Stat(path); return err == nil && s.Mode().IsRegular() }
+
 func check(root string) result {
-	return result{regular(filepath.Join(root, "research", "linux-sched", "observers", "observer-daemonset.yaml")), regular(filepath.Join(root, "cmd", "linux-sched-observer-validate", "main.go"))}
+	return result{
+		regular(filepath.Join(root, "research", "linux-sched", "observers", "observer-daemonset.yaml")),
+		regular(filepath.Join(root, "cmd", "linux-sched-observer-validate", "main.go")),
+	}
 }
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()

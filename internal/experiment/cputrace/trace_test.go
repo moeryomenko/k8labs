@@ -24,26 +24,39 @@ func TestPairedIntervalsAndNormalizedHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Delays) != 2 || s.Delays[0].Delay != 60 || s.Delays[1].Delay != 30 || len(s.OnCPU) != 1 || s.OnCPU[0].Duration != 50 || len(s.OffCPU) != 1 || s.OffCPU[0].Duration != 50 || s.Switches["123"] != 2 {
+	if len(s.Delays) != 2 || s.Delays[0].Delay != 60 || s.Delays[1].Delay != 30 || len(s.OnCPU) != 1 ||
+		s.OnCPU[0].Duration != 50 ||
+		len(s.OffCPU) != 1 ||
+		s.OffCPU[0].Duration != 50 ||
+		s.Switches["123"] != 2 {
 		t.Fatalf("%+v", s)
 	}
 	if !strings.Contains(s.Qualification, "unqualified") && !strings.Contains(s.Qualification, "Unqualified") {
 		t.Fatal("missing qualification")
 	}
 }
+
 func TestRejectsMalformedAndAmbiguousTrace(t *testing.T) {
 	for _, raw := range []string{"event,ts_ns,pid,pid\nsched_switch,1,1,1\n", "event,ts_ns,pid\nsched_switch,bad,1\n", "event,ts_ns,pid\n\"unterminated"} {
 		if _, err := ParseCSV([]byte(raw)); err == nil {
 			t.Fatalf("accepted %q", raw)
 		}
 	}
-	events := []Event{{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)}, {Kind: "sched_switch", Timestamp: 100, PID: 1, Target: ptr(123)}}
+	events := []Event{
+		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)},
+		{Kind: "sched_switch", Timestamp: 100, PID: 1, Target: ptr(123)},
+	}
 	if _, err := Summarize(events, []uint64{123}); err == nil {
 		t.Fatal("ambiguous timestamp accepted")
 	}
 }
+
 func TestDuplicateWakeupDoesNotInventLatency(t *testing.T) {
-	events := []Event{{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)}, {Kind: schedWakeupLabel, Timestamp: 120, PID: 1, Target: ptr(123)}, {Kind: "sched_switch", Timestamp: 160, PID: 1, Target: ptr(123)}}
+	events := []Event{
+		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)},
+		{Kind: schedWakeupLabel, Timestamp: 120, PID: 1, Target: ptr(123)},
+		{Kind: "sched_switch", Timestamp: 160, PID: 1, Target: ptr(123)},
+	}
 	s, err := Summarize(events, []uint64{123})
 	if err != nil {
 		t.Fatal(err)

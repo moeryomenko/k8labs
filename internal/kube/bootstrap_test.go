@@ -11,7 +11,15 @@ import (
 )
 
 func TestBootstrapWaitsForAPIAndReobserves(t *testing.T) {
-	facts := BootstrapFacts{Kind: StageMissing, API: StageWaiting, CertManager: StageMissing, CAPI: StageMissing, CAPH: StageMissing, Webhooks: StageWaiting, Workload: StageMissing}
+	facts := BootstrapFacts{
+		Kind:        StageMissing,
+		API:         StageWaiting,
+		CertManager: StageMissing,
+		CAPI:        StageMissing,
+		CAPH:        StageMissing,
+		Webhooks:    StageWaiting,
+		Workload:    StageMissing,
+	}
 	var writes []string
 	networkReady := false
 	effect := func(id string, fn func()) reconcile.Action {
@@ -24,22 +32,35 @@ func TestBootstrapWaitsForAPIAndReobserves(t *testing.T) {
 			return reconcile.Result{}, nil
 		}}
 	}
-	b := Bootstrap{VerifyInventory: func(context.Context) error { return nil }, Inspect: func(context.Context) (BootstrapFacts, error) { return facts, nil }, EnsureKind: effect(EnsureKindID, func() { facts.Kind = StageReady }), InstallCertManager: effect(InstallCertManagerID, func() { facts.CertManager = StageReady }), InstallCAPI: effect(InstallCAPIID, func() { facts.CAPI = StageReady }), InstallCAPH: effect(InstallCAPHID, func() { facts.CAPH = StageReady }), EnsureWorkload: effect(EnsureWorkloadID, func() { facts.Workload = StageReady })}
+	b := Bootstrap{
+		VerifyInventory:    func(context.Context) error { return nil },
+		Inspect:            func(context.Context) (BootstrapFacts, error) { return facts, nil },
+		EnsureKind:         effect(EnsureKindID, func() { facts.Kind = StageReady }),
+		InstallCertManager: effect(InstallCertManagerID, func() { facts.CertManager = StageReady }),
+		InstallCAPI:        effect(InstallCAPIID, func() { facts.CAPI = StageReady }),
+		InstallCAPH:        effect(InstallCAPHID, func() { facts.CAPH = StageReady }),
+		EnsureWorkload:     effect(EnsureWorkloadID, func() { facts.Workload = StageReady }),
+	}
 	actions, err := b.Actions()
 	if err != nil {
 		t.Fatal(err)
 	}
 	waits := 0
-	d := reconcile.Driver{Observe: b.Observe, Actions: actions, Lock: func(context.Context) (func(), error) { return func() {}, nil }, Wait: func(context.Context, time.Duration) error {
-		waits++
-		if facts.API == StageWaiting {
-			facts.API = StageReady
-			networkReady = true
-		} else if facts.Webhooks == StageWaiting {
-			facts.Webhooks = StageReady
-		}
-		return nil
-	}}
+	d := reconcile.Driver{
+		Observe: b.Observe,
+		Actions: actions,
+		Lock:    func(context.Context) (func(), error) { return func() {}, nil },
+		Wait: func(context.Context, time.Duration) error {
+			waits++
+			if facts.API == StageWaiting {
+				facts.API = StageReady
+				networkReady = true
+			} else if facts.Webhooks == StageWaiting {
+				facts.Webhooks = StageReady
+			}
+			return nil
+		},
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err = d.Run(ctx, reconcile.Up, "plan"); err != nil {

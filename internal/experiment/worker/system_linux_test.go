@@ -19,14 +19,29 @@ func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: nodeLabel, Generation: 1}
+	owner := ownership.Identity{
+		Installation: "lab",
+		Network:      "net",
+		ClusterUID:   "cluster",
+		OwnerUID:     nodeLabel,
+		Generation:   1,
+	}
 	boot := bootLabel
-	s := LinuxSystemSource{Root: root, StatPath: "stat", PressurePath: "pressure", PreferredPath: "preferred", ExpectedOwner: owner, ExpectedBoot: boot, Identity: func(context.Context) (ownership.Identity, string, error) { return owner, boot, nil }, Verify: func(_ context.Context, r string) error {
-		if r != root {
-			return errors.New("wrong root")
-		}
-		return nil
-	}}
+	s := LinuxSystemSource{
+		Root:          root,
+		StatPath:      "stat",
+		PressurePath:  "pressure",
+		PreferredPath: "preferred",
+		ExpectedOwner: owner,
+		ExpectedBoot:  boot,
+		Identity:      func(context.Context) (ownership.Identity, string, error) { return owner, boot, nil },
+		Verify: func(_ context.Context, r string) error {
+			if r != root {
+				return errors.New("wrong root")
+			}
+			return nil
+		},
+	}
 	got, err := s.Snapshot(context.Background())
 	if err != nil || got.Preferred != firstCPUSet || got.Pressure != 1 || got.Stat.ContextSwitches != 10 {
 		t.Fatal(got, err)

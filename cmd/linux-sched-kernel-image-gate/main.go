@@ -14,14 +14,17 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-const stock = "7.3.0-65.fc46"
-const custom = "7.3.0-k8labs"
-const source = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
+const (
+	stock  = "7.3.0-65.fc46"
+	custom = "7.3.0-k8labs"
+	source = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
+)
 
 func read(root, path string) (string, error) {
 	b, err := evidencefile.Read(filepath.Join(root, path), 4<<20)
 	return string(b), err
 }
+
 func variable(text, name string) (string, error) {
 	r := regexp.MustCompile(`(?s)variable\s+"` + regexp.QuoteMeta(name) + `"\s*\{([^}]*)\}`)
 	m := r.FindAllStringSubmatch(text, -1)
@@ -34,6 +37,7 @@ func variable(text, name string) (string, error) {
 	}
 	return d[0][1], nil
 }
+
 func check(root string) error {
 	packer, err := read(root, "packer/variables.pkr.hcl")
 	if err != nil {
@@ -92,6 +96,7 @@ func check(root string) error {
 	}
 	return nil
 }
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()

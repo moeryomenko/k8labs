@@ -26,6 +26,7 @@ func TestPlanHistoricalWorkloads(t *testing.T) {
 	}
 	t.Fatal("missing burstable")
 }
+
 func TestPlanRejectsUnknownDuplicateAndSymlink(t *testing.T) {
 	root := filepath.Join("..", "..", "research", "cpu-limits", "phase2", "workloads")
 	for _, names := range [][]string{{"../escape"}, {workloadCpuBoundBurstable, workloadCpuBoundBurstable}, {"contention-scenario"}} {

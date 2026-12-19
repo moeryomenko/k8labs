@@ -22,7 +22,12 @@ func imageFixture(t *testing.T) (inventory cache.Inventory, fixtureRoot, manifes
 	lh := sha256.Sum256(layer)
 	manifest := []byte(fmt.Sprintf(`{"config":{"digest":"sha256:%x"},"layers":[{"digest":"sha256:%x"}]}`, ch, lh))
 	mh := sha256.Sum256(manifest)
-	raw := []byte(fmt.Sprintf("schema_version: 2\noci_images:\n  - id: image\n    cache_path: oci/image\n    reference: example/image:tag@sha256:%x\n    platform: linux/amd64\n", mh))
+	raw := []byte(
+		fmt.Sprintf(
+			"schema_version: 2\noci_images:\n  - id: image\n    cache_path: oci/image\n    reference: example/image:tag@sha256:%x\n    platform: linux/amd64\n",
+			mh,
+		),
+	)
 	inv, err := cache.ReadInventory(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -46,8 +51,20 @@ func imageFixture(t *testing.T) (inventory cache.Inventory, fixtureRoot, manifes
 	write("lock.json", canonical)
 	write("artifacts.json", []byte(`[]`))
 	write("checksums.txt", nil)
-	write("oci-images.json", []byte(fmt.Sprintf(`[{"id":"image","cache_path":"oci/image","reference":"example/image@sha256:%x","manifest_digest":"sha256:%x","platform":"linux/amd64"}]`, mh, mh)))
-	write("complete.json", []byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":%q,"artifact_count":0,"oci_image_count":1}`, inv.Digest)))
+	write(
+		"oci-images.json",
+		[]byte(
+			fmt.Sprintf(
+				`[{"id":"image","cache_path":"oci/image","reference":"example/image@sha256:%x","manifest_digest":"sha256:%x","platform":"linux/amd64"}]`,
+				mh,
+				mh,
+			),
+		),
+	)
+	write(
+		"complete.json",
+		[]byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":%q,"artifact_count":0,"oci_image_count":1}`, inv.Digest)),
+	)
 	write("oci/image/oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`))
 	write("oci/image/index.json", []byte(fmt.Sprintf(`{"manifests":[{"digest":"sha256:%x"}]}`, mh)))
 	write(fmt.Sprintf("oci/image/blobs/sha256/%x", mh), manifest)
@@ -91,6 +108,7 @@ func TestImportUsesVerifiedLayoutAndCleansTag(t *testing.T) {
 		t.Fatalf("reference: %s", calls[0])
 	}
 }
+
 func TestUnknownImageAndCorruptCacheStopBeforeRunner(t *testing.T) {
 	inv, root, _ := imageFixture(t)
 	calls := 0

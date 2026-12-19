@@ -8,9 +8,34 @@ import (
 
 func TestQuotaRunnerWiring(t *testing.T) {
 	files := map[string][]string{
-		"../../research/linux-sched/experiments/lib.sh":       {"block_id,scheduler,workload,metric,value,direction,policy", `local policy="${8:-}"`, "frozen_quota_for()", "frozen-quotas.yaml", `die "no frozen quota manifest`},
-		"../../research/linux-sched/experiments/run-block.sh": {`LINUX_SCHED_CPU_LIMIT="$(frozen_quota_for "$scenario")"`, `die "no frozen quota for ${scenario}"`, "policies=(unlimited limited)", `for policy in "${policies[@]}"`, `run_block "$SCENARIO_NAME" "$arm" "$b" "$raw_dir" "$policy"`, `"policies":"%s"`, "quota-calibrate)", "cmd_quota_calibrate()", "cmd/linux-sched-quota-calibration", "calibration.csv", "calibration-update", "cmd/linux-sched-cgroup-stats"},
-		"../../research/linux-sched/capture/capture-block.sh": {"cmd/linux-sched-cpu-policy", "--policy", "LINUX_SCHED_CPU_POLICY", "--cpu-stat-before", "--cpu-stat-after"},
+		"../../research/linux-sched/experiments/lib.sh": {
+			"block_id,scheduler,workload,metric,value,direction,policy",
+			`local policy="${8:-}"`,
+			"frozen_quota_for()",
+			"frozen-quotas.yaml",
+			`die "no frozen quota manifest`,
+		},
+		"../../research/linux-sched/experiments/run-block.sh": {
+			`LINUX_SCHED_CPU_LIMIT="$(frozen_quota_for "$scenario")"`,
+			`die "no frozen quota for ${scenario}"`,
+			"policies=(unlimited limited)",
+			`for policy in "${policies[@]}"`,
+			`run_block "$SCENARIO_NAME" "$arm" "$b" "$raw_dir" "$policy"`,
+			`"policies":"%s"`,
+			"quota-calibrate)",
+			"cmd_quota_calibrate()",
+			"cmd/linux-sched-quota-calibration",
+			"calibration.csv",
+			"calibration-update",
+			"cmd/linux-sched-cgroup-stats",
+		},
+		"../../research/linux-sched/capture/capture-block.sh": {
+			"cmd/linux-sched-cpu-policy",
+			"--policy",
+			"LINUX_SCHED_CPU_POLICY",
+			"--cpu-stat-before",
+			"--cpu-stat-after",
+		},
 	}
 	for path, required := range files {
 		data, err := os.ReadFile(path)

@@ -9,7 +9,8 @@ import (
 
 func TestCommandAndGuards(t *testing.T) {
 	args, err := command(map[int]int{6443: 20009, 2379: 20011})
-	if err != nil || !strings.Contains(args[2], "TCP-LISTEN:20009,fork,reuseaddr TCP:169.254.1.2:20009") || !strings.HasSuffix(args[2], " & wait") {
+	if err != nil || !strings.Contains(args[2], "TCP-LISTEN:20009,fork,reuseaddr TCP:169.254.1.2:20009") ||
+		!strings.HasSuffix(args[2], " & wait") {
 		t.Fatalf("args %v err %v", args, err)
 	}
 	for _, p := range []map[int]int{{6443: 20009}, {6443: 20009, 2379: 20009}, {6443: -1, 2379: 20011}} {
@@ -18,10 +19,17 @@ func TestCommandAndGuards(t *testing.T) {
 		}
 	}
 }
+
 func TestExplicitImageAndApprovalBeforeReads(t *testing.T) {
 	calls := 0
 	run := func(context.Context, []string, []byte) ([]byte, error) { calls++; return nil, nil }
-	s := settings{Context: "test", Namespace: "hypervisor-system", Deployment: "controller-manager", ClusterNamespace: defaultLabel, Image: "docker.io/alpine/socat:latest"}
+	s := settings{
+		Context:          "test",
+		Namespace:        "hypervisor-system",
+		Deployment:       "controller-manager",
+		ClusterNamespace: defaultLabel,
+		Image:            "docker.io/alpine/socat:latest",
+	}
 	if _, err := execute(context.Background(), s, run); err == nil {
 		t.Fatal("accepted mutable image")
 	}
@@ -33,8 +41,16 @@ func TestExplicitImageAndApprovalBeforeReads(t *testing.T) {
 		t.Fatal("read before validation")
 	}
 }
+
 func TestDryRunAndApprovedPatchWithFakeClient(t *testing.T) {
-	s := settings{Context: "explicit-context", Namespace: "hypervisor-system", Deployment: "controller-manager", ClusterNamespace: defaultLabel, Image: "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64), Dry: true}
+	s := settings{
+		Context:          "explicit-context",
+		Namespace:        "hypervisor-system",
+		Deployment:       "controller-manager",
+		ClusterNamespace: defaultLabel,
+		Image:            "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64),
+		Dry:              true,
+	}
 	var calls [][]string
 	var patch []byte
 	run := func(_ context.Context, args []string, input []byte) ([]byte, error) {
@@ -43,7 +59,9 @@ func TestDryRunAndApprovedPatchWithFakeClient(t *testing.T) {
 			patch = input
 		}
 		if len(calls) == 1 {
-			return []byte(`{"items":[{"status":{"publishedPorts":[{"vmPort":6443,"hostPort":20009},{"vmPort":2379,"hostPort":20011}]}}]}`), nil
+			return []byte(
+				`{"items":[{"status":{"publishedPorts":[{"vmPort":6443,"hostPort":20009},{"vmPort":2379,"hostPort":20011}]}}]}`,
+			), nil
 		}
 		return nil, nil
 	}
@@ -66,11 +84,23 @@ func TestDryRunAndApprovedPatchWithFakeClient(t *testing.T) {
 		t.Fatalf("patch %s", patch)
 	}
 }
+
 func TestRejectsMultipleMachinesAndDuplicatePorts(t *testing.T) {
-	s := settings{Context: "ctx", Namespace: "ns", Deployment: "dep", ClusterNamespace: defaultLabel, Image: "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64), Dry: true}
+	s := settings{
+		Context:          "ctx",
+		Namespace:        "ns",
+		Deployment:       "dep",
+		ClusterNamespace: defaultLabel,
+		Image:            "docker.io/alpine/socat@sha256:" + strings.Repeat("a", 64),
+		Dry:              true,
+	}
 	for _, raw := range []string{`{"items":[{"status":{"publishedPorts":[{"vmPort":6443,"hostPort":1}]}},{"status":{"publishedPorts":[{"vmPort":2379,"hostPort":2}]}}]}`, `{"items":[{"status":{"publishedPorts":[{"vmPort":6443,"hostPort":1},{"vmPort":6443,"hostPort":2}]}}]}`} {
 		calls := 0
-		_, err := execute(context.Background(), s, func(context.Context, []string, []byte) ([]byte, error) { calls++; return []byte(raw), nil })
+		_, err := execute(
+			context.Background(),
+			s,
+			func(context.Context, []string, []byte) ([]byte, error) { calls++; return []byte(raw), nil },
+		)
 		if err == nil || calls != 1 {
 			t.Fatalf("invalid machine list %s: %v", raw, err)
 		}

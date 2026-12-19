@@ -88,7 +88,11 @@ func load(dir string) (report, error) {
 		rows = append(rows, v)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-	return report{Kind: "paired_phase4_observations", Qualification: "BPF events, scheduler behavior, causality and collection completeness are not established by these records. The configured limit is not runtime quota readback. Missing values are null.", Runs: rows}, nil
+	return report{
+		Kind:          "paired_phase4_observations",
+		Qualification: "BPF events, scheduler behavior, causality and collection completeness are not established by these records. The configured limit is not runtime quota readback. Missing values are null.",
+		Runs:          rows,
+	}, nil
 }
 
 func addCounterDeltas(r *evidence, v *observation) error {
@@ -119,6 +123,7 @@ func addCounterDeltas(r *evidence, v *observation) error {
 	}
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase6-report", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -137,6 +142,7 @@ func run(args []string, out io.Writer) error {
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-phase6-report:", err)

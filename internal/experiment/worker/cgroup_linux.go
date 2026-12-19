@@ -48,7 +48,12 @@ func (a CgroupAttacher) openGroup(ctx context.Context, group string) (parentFD, 
 	return openGroupAncestry(a, ctx, group, root)
 }
 
-func openGroupAncestry(a CgroupAttacher, ctx context.Context, group string, root int) (parentFD, groupFD int, openErr error) {
+func openGroupAncestry(
+	a CgroupAttacher,
+	ctx context.Context,
+	group string,
+	root int,
+) (parentFD, groupFD int, openErr error) {
 	chain := []string{}
 	seen := map[string]bool{group: true}
 	for p := a.Parents[group]; p != ""; p = a.Parents[p] {

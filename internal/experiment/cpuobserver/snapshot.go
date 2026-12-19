@@ -57,7 +57,13 @@ type SnapshotLevel struct {
 // caller ownership or measurement admission; callers must verify those.
 func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapshot, retErr error) {
 	var zero Snapshot
-	if id.RunID == "" || id.BlockID < 1 || id.CellID == "" || id.Node == "" || !uidPattern.MatchString(id.PodUID) || id.CapturedAt.IsZero() || !validText(id.RunID) || !validText(id.CellID) || !validText(id.Node) || !validText(id.SchedulerName) || len(targets) > 1024 {
+	if id.RunID == "" || id.BlockID < 1 || id.CellID == "" || id.Node == "" || !uidPattern.MatchString(id.PodUID) ||
+		id.CapturedAt.IsZero() ||
+		!validText(id.RunID) ||
+		!validText(id.CellID) ||
+		!validText(id.Node) ||
+		!validText(id.SchedulerName) ||
+		len(targets) > 1024 {
 		return zero, errors.New("invalid snapshot identity")
 	}
 	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -72,7 +78,17 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapsho
 		}
 		parameters[k] = v
 	}
-	result := Snapshot{Protocol: "cpu-limits-v1", CapturedAt: id.CapturedAt.UTC().Format(time.RFC3339Nano), RunID: id.RunID, BlockID: id.BlockID, CellID: id.CellID, Node: id.Node, PodUID: id.PodUID, Scheduler: SnapshotScheduler{Name: id.SchedulerName, Parameters: parameters}, Levels: []SnapshotLevel{}}
+	result := Snapshot{
+		Protocol:   "cpu-limits-v1",
+		CapturedAt: id.CapturedAt.UTC().Format(time.RFC3339Nano),
+		RunID:      id.RunID,
+		BlockID:    id.BlockID,
+		CellID:     id.CellID,
+		Node:       id.Node,
+		PodUID:     id.PodUID,
+		Scheduler:  SnapshotScheduler{Name: id.SchedulerName, Parameters: parameters},
+		Levels:     []SnapshotLevel{},
+	}
 	seen := map[string]bool{}
 	paths := map[string]bool{}
 	scopes, leaves := map[string]string{}, map[string]string{}
@@ -155,7 +171,11 @@ func validateSnapshotTarget(id SnapshotIdentity, t *Target) error {
 	return nil
 }
 
-func validateSnapshotHierarchy(zero, result Snapshot, scopes, leaves map[string]string, podPath string) (Snapshot, error) {
+func validateSnapshotHierarchy(
+	zero, result Snapshot,
+	scopes, leaves map[string]string,
+	podPath string,
+) (Snapshot, error) {
 	for name, scope := range scopes {
 		if path.Dir(scope) != podPath {
 			return zero, errors.New("container scope outside Pod hierarchy")
@@ -171,15 +191,32 @@ func validateSnapshotHierarchy(zero, result Snapshot, scopes, leaves map[string]
 	}
 	return result, nil
 }
+
 func captureLevel(root int, t *Target) (output SnapshotLevel, retErr error) {
 	var zero SnapshotLevel
-	fd, err := unix.Openat2(root, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err := unix.Openat2(
+		root,
+		t.Path,
+		&unix.OpenHow{
+			Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if err != nil {
 		return zero, err
 	}
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	raw := map[string]string{}
-	snapshotFiles := []string{valueCpuWeight, valueCpuMax, valueCpuStat, valueCpuPressure, valueMemoryCurrent, valueMemoryPeak, valueCgroupType, valueCgroupControllers}
+	snapshotFiles := []string{
+		valueCpuWeight,
+		valueCpuMax,
+		valueCpuStat,
+		valueCpuPressure,
+		valueMemoryCurrent,
+		valueMemoryPeak,
+		valueCgroupType,
+		valueCgroupControllers,
+	}
 	for _, name := range snapshotFiles {
 		value, ok, e := readAt(fd, name)
 		if e != nil {
@@ -232,7 +269,22 @@ func captureLevel(root int, t *Target) (output SnapshotLevel, retErr error) {
 	if raw[valueCgroupType] == "" {
 		return zero, errors.New("missing cgroup.type")
 	}
-	level := SnapshotLevel{Kind: t.Level, Path: t.Path, CPUWeight: weight, CPUQuota: quota, CPUPeriod: period, CPUStat: stats, CPUPressure: map[string]uint64{"some_total_usec": pressure.Some.TotalUsec, "full_total_usec": pressure.Full.TotalUsec}, Memory: map[string]uint64{"current_bytes": current, "peak_bytes": peak}, CgroupType: raw[valueCgroupType], Controllers: raw[valueCgroupControllers], Raw: raw}
+	level := SnapshotLevel{
+		Kind:      t.Level,
+		Path:      t.Path,
+		CPUWeight: weight,
+		CPUQuota:  quota,
+		CPUPeriod: period,
+		CPUStat:   stats,
+		CPUPressure: map[string]uint64{
+			"some_total_usec": pressure.Some.TotalUsec,
+			"full_total_usec": pressure.Full.TotalUsec,
+		},
+		Memory:      map[string]uint64{"current_bytes": current, "peak_bytes": peak},
+		CgroupType:  raw[valueCgroupType],
+		Controllers: raw[valueCgroupControllers],
+		Raw:         raw,
+	}
 	if t.Level == fieldContainerScope {
 		level.ScopeType = "systemd"
 		if strings.HasPrefix(path.Base(t.Path), "crio-") {

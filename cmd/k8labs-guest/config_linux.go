@@ -50,6 +50,7 @@ func checkGuestOwner(info os.FileInfo) error {
 	}
 	return nil
 }
+
 func loadService(path string) (guest.CPUService, error) {
 	var zero guest.CPUService
 	if err := trusted(path, false, false); err != nil {

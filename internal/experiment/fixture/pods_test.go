@@ -20,12 +20,15 @@ type recordingClient struct {
 
 func (r *recordingClient) Delete(ctx context.Context, obj client.Object, opts ...client.DeleteOption) error {
 	o := (&client.DeleteOptions{}).ApplyOptions(opts)
-	if o.Preconditions == nil || o.Preconditions.UID == nil || o.Preconditions.ResourceVersion == nil || *o.Preconditions.UID != obj.GetUID() || *o.Preconditions.ResourceVersion != obj.GetResourceVersion() {
+	if o.Preconditions == nil || o.Preconditions.UID == nil || o.Preconditions.ResourceVersion == nil ||
+		*o.Preconditions.UID != obj.GetUID() ||
+		*o.Preconditions.ResourceVersion != obj.GetResourceVersion() {
 		return errors.New("missing UID or version precondition")
 	}
 	r.deletes++
 	return r.Client.Delete(ctx, obj, opts...)
 }
+
 func TestPodCleanupRequiresExactNamespaceAndUID(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if e := corev1.AddToScheme(scheme); e != nil {
@@ -36,10 +39,22 @@ func TestPodCleanupRequiresExactNamespaceAndUID(t *testing.T) {
 	ns := &corev1.Namespace{Name: runNamespace, UID: "namespace", Labels: labels}
 	first := &corev1.Pod{Name: "a", Namespace: runNamespace, UID: fixtureUID, ResourceVersion: "1", Labels: labels}
 	second := &corev1.Pod{Name: "b", Namespace: runNamespace, UID: "uid-b", ResourceVersion: "1", Labels: labels}
-	foreign := &corev1.Pod{Name: otherLabel, Namespace: runNamespace, UID: foreignLabel, ResourceVersion: "1", Labels: map[string]string{RunLabel: otherLabel, OwnerLabel: otherLabel}}
+	foreign := &corev1.Pod{
+		Name:            otherLabel,
+		Namespace:       runNamespace,
+		UID:             foreignLabel,
+		ResourceVersion: "1",
+		Labels:          map[string]string{RunLabel: otherLabel, OwnerLabel: otherLabel},
+	}
 	inner := fake.NewClientBuilder().WithScheme(scheme).WithObjects(system, ns, first, second, foreign).Build()
 	recorder := &recordingClient{Client: inner}
-	cleaner := PodCleaner{Workload: kube.Workload{Client: recorder, Reader: inner, Identity: kube.Identity{SystemNamespaceUID: "cluster"}}, Namespace: runNamespace, NamespaceUID: "namespace", RunID: "run-1", OwnerUID: "owner-1"}
+	cleaner := PodCleaner{
+		Workload:     kube.Workload{Client: recorder, Reader: inner, Identity: kube.Identity{SystemNamespaceUID: "cluster"}},
+		Namespace:    runNamespace,
+		NamespaceUID: "namespace",
+		RunID:        "run-1",
+		OwnerUID:     "owner-1",
+	}
 	if e := cleaner.Cleanup(context.Background(), []PodRef{{Name: "a", UID: fixtureUID}, {Name: "b", UID: "wrong"}}); e == nil {
 		t.Fatal("replacement UID accepted")
 	}

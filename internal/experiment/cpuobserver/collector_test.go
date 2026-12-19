@@ -16,7 +16,14 @@ func fixture(t *testing.T) (string, []Target) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{valueCpuStat: snapshotCPUStat, valueCpuWeight: snapshotCPUWeight, valueCpuMax: snapshotCPUMax, valueMemoryCurrent: snapshotMemoryCurrent, "memory.stat": "inactive_file 24\n", valueCpuPressure: "some avg10=0.00 total=2500000\n"}
+	files := map[string]string{
+		valueCpuStat:       snapshotCPUStat,
+		valueCpuWeight:     snapshotCPUWeight,
+		valueCpuMax:        snapshotCPUMax,
+		valueMemoryCurrent: snapshotMemoryCurrent,
+		"memory.stat":      "inactive_file 24\n",
+		valueCpuPressure:   "some avg10=0.00 total=2500000\n",
+	}
 	for name, data := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
@@ -29,6 +36,7 @@ func fixture(t *testing.T) (string, []Target) {
 	}
 	return root, targets
 }
+
 func TestRenderFixtureAndEscapedLabels(t *testing.T) {
 	root, targets := fixture(t)
 	text, err := Render(root, targets, workerNameA)
@@ -41,6 +49,7 @@ func TestRenderFixtureAndEscapedLabels(t *testing.T) {
 		}
 	}
 }
+
 func TestMissingCountersDoNotBecomeZero(t *testing.T) {
 	root, targets := fixture(t)
 	dir := filepath.Join(root, targets[0].Path)
@@ -63,6 +72,7 @@ func TestMissingCountersDoNotBecomeZero(t *testing.T) {
 		}
 	}
 }
+
 func TestRejectUnsafePathsAndMalformedInventory(t *testing.T) {
 	for _, raw := range []string{`{"pods":[],"pods":[]}`, `{"pods":[]} garbage`, `{"pods":[{"uid":"u","containers":[{"name":"x","cgroups":{"container_leaf":"../outside"}}]}]}`, `{"pods":[{"uid":"u","containers":[{"name":"x","cgroups":[{"level":"leaf","path":"a"},{"level":"leaf","path":"b"}]}]}]}`} {
 		if _, err := ParseFixture([]byte(raw)); err == nil {
@@ -91,6 +101,7 @@ func TestRejectUnsafePathsAndMalformedInventory(t *testing.T) {
 		})
 	}
 }
+
 func TestCgroupsForUIDIsScopedAndRooted(t *testing.T) {
 	root, targets := fixture(t)
 	found, err := CgroupsForUID(root, "pod-uid-1", targets)
@@ -110,6 +121,7 @@ func TestCgroupsForUIDIsScopedAndRooted(t *testing.T) {
 		t.Fatal("symlink accepted")
 	}
 }
+
 func TestRenderMissingTargetFails(t *testing.T) {
 	root, targets := fixture(t)
 	targets[0].Path = "missing"

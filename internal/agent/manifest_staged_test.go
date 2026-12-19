@@ -33,10 +33,14 @@ func stagedFixture(t *testing.T) (string, Manifest) {
 	if err := os.WriteFile(fp, firmware, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m := Manifest{Images: map[string]Entry{"/host-state/images/base.qcow2": {Path: ip, SHA256: hex.EncodeToString(ih[:])}}, Firmware: Entry{Path: fp, SHA256: hex.EncodeToString(fh[:])}}
+	m := Manifest{
+		Images:   map[string]Entry{"/host-state/images/base.qcow2": {Path: ip, SHA256: hex.EncodeToString(ih[:])}},
+		Firmware: Entry{Path: fp, SHA256: hex.EncodeToString(fh[:])},
+	}
 	writeStagedManifest(t, root, m)
 	return root, m
 }
+
 func writeStagedManifest(t *testing.T, root string, m Manifest) {
 	t.Helper()
 	data, err := json.Marshal(m)
@@ -47,6 +51,7 @@ func writeStagedManifest(t *testing.T, root string, m Manifest) {
 		t.Fatal(err)
 	}
 }
+
 func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -153,6 +158,7 @@ func TestVerifyStagedStrictAndReadOnly(t *testing.T) {
 		})
 	}
 }
+
 func TestVerifyStagedCancellation(t *testing.T) {
 	root, _ := stagedFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())

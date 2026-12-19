@@ -17,7 +17,10 @@ func TestVerifyStagedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(content)
-	m := Manifest{Images: map[string]Entry{"ref": {Path: path, SHA256: hex.EncodeToString(sum[:])}}, Firmware: Entry{Path: path, SHA256: hex.EncodeToString(sum[:])}}
+	m := Manifest{
+		Images:   map[string]Entry{"ref": {Path: path, SHA256: hex.EncodeToString(sum[:])}},
+		Firmware: Entry{Path: path, SHA256: hex.EncodeToString(sum[:])},
+	}
 	encoded, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)

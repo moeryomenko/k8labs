@@ -25,6 +25,7 @@ func fixture(t *testing.T) string {
 	}
 	return dir
 }
+
 func TestImageContract(t *testing.T) {
 	if err := check("../.."); err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestImageContract(t *testing.T) {
 		})
 	}
 }
+
 func TestPackerVariables(t *testing.T) {
 	s := "variable \"kernel_version\" {\n default = \"7\"\n}"
 	got, err := variable(s, "kernel_version")

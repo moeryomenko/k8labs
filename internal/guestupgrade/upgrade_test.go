@@ -38,6 +38,7 @@ func archive(t *testing.T, files map[string]string) []byte {
 	}
 	return buf.Bytes()
 }
+
 func fixture(t *testing.T, missing bool) (lockBytes []byte, cachePath, repoPath, workPath, outputPath string) {
 	t.Helper()
 	raw, err := os.ReadFile("../../versions.lock.yaml")
@@ -65,7 +66,11 @@ func fixture(t *testing.T, missing bool) (lockBytes []byte, cachePath, repoPath,
 		}
 		cri["cri-o/bin/"+name] = "locked-" + name
 	}
-	payloads := map[string][]byte{first["kubelet_artifact"].(string): []byte("locked-kubelet"), first["control_plane_artifact"].(string): archive(t, control), first["cri_o_artifact"].(string): archive(t, cri)}
+	payloads := map[string][]byte{
+		first["kubelet_artifact"].(string):       []byte("locked-kubelet"),
+		first["control_plane_artifact"].(string): archive(t, control),
+		first["cri_o_artifact"].(string):         archive(t, cri),
+	}
 	paths := map[string]string{}
 	for _, group := range []string{"artifacts", "guest_upgrade_artifacts"} {
 		for _, raw := range doc[group].([]any) {
@@ -118,6 +123,7 @@ func fixture(t *testing.T, missing bool) (lockBytes []byte, cachePath, repoPath,
 	}
 	return raw, cacheRoot, repo, filepath.Join(base, "output"), version
 }
+
 func fakeBuilder(t *testing.T, calls *int) Runner {
 	return func(_ context.Context, script, repo, source, name string) error {
 		*calls++
@@ -134,6 +140,7 @@ func fakeBuilder(t *testing.T, calls *int) Runner {
 		return os.WriteFile(target, []byte("fake image "+name), 0o600)
 	}
 }
+
 func TestBuildStageUsesLockedInputsAndAtomicPublish(t *testing.T) {
 	raw, root, repo, out, version := fixture(t, false)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -156,6 +163,7 @@ func TestBuildStageUsesLockedInputsAndAtomicPublish(t *testing.T) {
 		t.Fatal("existing output accepted")
 	}
 }
+
 func TestMissingArchiveMemberAndTamperFailBeforePublish(t *testing.T) {
 	raw, root, repo, out, version := fixture(t, true)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -169,9 +177,15 @@ func TestMissingArchiveMemberAndTamperFailBeforePublish(t *testing.T) {
 		t.Fatal("failed output published")
 	}
 }
+
 func TestUnsafeArchiveMemberDoesNotEscape(t *testing.T) {
 	root := t.TempDir()
-	files := map[string]string{"../bin/crio": "escape", "cri-o/bin/crio": "a", "cri-o/bin/crictl": "b", "cri-o/bin/pinns": "c"}
+	files := map[string]string{
+		"../bin/crio":      "escape",
+		"cri-o/bin/crio":   "a",
+		"cri-o/bin/crictl": "b",
+		"cri-o/bin/pinns":  "c",
+	}
 	p := filepath.Join(root, "input.tar.gz")
 	if err := os.WriteFile(p, archive(t, files), 0o600); err != nil {
 		t.Fatal(err)
@@ -223,6 +237,7 @@ func TestTamperedArtifactAndRunnerFailureNeverPublish(t *testing.T) {
 		}
 	})
 }
+
 func TestDuplicateArchiveMembersFail(t *testing.T) {
 	var b bytes.Buffer
 	gz := gzip.NewWriter(&b)

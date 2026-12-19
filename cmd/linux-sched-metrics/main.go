@@ -41,6 +41,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintln(out, strconv.FormatFloat(m.Value, 'g', -1, 64))
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

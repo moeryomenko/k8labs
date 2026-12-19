@@ -47,10 +47,50 @@ func registerModes(experiment *cobra.Command) {
 		case jsonFormat:
 			return json.NewEncoder(c.OutOrStdout()).Encode(result)
 		case csvFormat, "metrics-csv":
-			header := []string{"scenario", "mode", "group", "kind", "parent", "weight", "threads", "cpu_max", "share_mean_pct", "share_sd_pct", "share_n", "expected_pct", "delta_pp", "relative_to_smp", "relative_to_smp_sd", "per_task_mean_pct", "per_task_sd_pct", "per_task_expected_pct", "iterations_per_s", "iterations_per_s_sd", "iterations_per_thread_s", "iterations_per_thread_s_sd"}
+			header := []string{
+				"scenario",
+				"mode",
+				"group",
+				"kind",
+				"parent",
+				"weight",
+				"threads",
+				"cpu_max",
+				"share_mean_pct",
+				"share_sd_pct",
+				"share_n",
+				"expected_pct",
+				"delta_pp",
+				"relative_to_smp",
+				"relative_to_smp_sd",
+				"per_task_mean_pct",
+				"per_task_sd_pct",
+				"per_task_expected_pct",
+				"iterations_per_s",
+				"iterations_per_s_sd",
+				"iterations_per_thread_s",
+				"iterations_per_thread_s_sd",
+			}
 			var records []any
 			if format == "metrics-csv" {
-				header = []string{"scenario", "mode", "group", "kind", "parent", "weight", "threads", "cpu_max", "metric", "mean", "sd", "n", "unit", "expected", "delta", "note"}
+				header = []string{
+					"scenario",
+					"mode",
+					"group",
+					"kind",
+					"parent",
+					"weight",
+					"threads",
+					"cpu_max",
+					"metric",
+					"mean",
+					"sd",
+					"n",
+					"unit",
+					"expected",
+					"delta",
+					"note",
+				}
 				for i := range result.Metrics {
 					records = append(records, &result.Metrics[i])
 				}

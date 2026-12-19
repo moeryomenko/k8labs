@@ -86,7 +86,18 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err := evidence.WriteBytes(fixtureCopy, fixture); err != nil {
 		return err
 	}
-	d := evidence.Descriptor{Release: release.Current(), Version: "k8labs.simulation/v1", Run: filepath.Base(dir), Block: firstBlockID, Attempt: 1, DesignHash: evidence.Hash(plan), FixtureHash: evidence.Hash(fixture), Fixture: fixtureCopy, Directory: dir, Cells: design.Blocks[0].Cells}
+	d := evidence.Descriptor{
+		Release:     release.Current(),
+		Version:     "k8labs.simulation/v1",
+		Run:         filepath.Base(dir),
+		Block:       firstBlockID,
+		Attempt:     1,
+		DesignHash:  evidence.Hash(plan),
+		FixtureHash: evidence.Hash(fixture),
+		Fixture:     fixtureCopy,
+		Directory:   dir,
+		Cells:       design.Blocks[0].Cells,
+	}
 	if err := evidence.WriteBytes(filepath.Join(dir, "design.json"), plan); err != nil {
 		return err
 	}
@@ -98,7 +109,16 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	if err := evidence.WriteBytes(filepath.Join(dir, "binding.json"), bound); err != nil {
 		return err
 	}
-	current := attempt.Attempt{Format: "k8labs.attempt/v1", RunID: d.Run, BlockID: d.Block, AttemptID: fmt.Sprint(d.Attempt), DesignDigest: d.DesignHash, BindingDigest: bindingHash, State: "started", Cells: []attempt.Cell{}}
+	current := attempt.Attempt{
+		Format:        "k8labs.attempt/v1",
+		RunID:         d.Run,
+		BlockID:       d.Block,
+		AttemptID:     fmt.Sprint(d.Attempt),
+		DesignDigest:  d.DesignHash,
+		BindingDigest: bindingHash,
+		State:         "started",
+		Cells:         []attempt.Cell{},
+	}
 	if err := attempt.Validate(current, []string{firstProfileID, secondProfileID}); err != nil {
 		return err
 	}
@@ -146,7 +166,17 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	ctx, cancel := context.WithTimeout(ctx, 150*time.Second)
 	defer cancel()
 	report := filepath.Join(dir, "report.json")
-	cmd := exec.CommandContext(ctx, suitePath, "-test.run=^TestExperiments$", "-test.timeout=145s", "-ginkgo.fail-on-empty", "-ginkgo.label-filter=block-b001", "-ginkgo.json-report="+report, "-ginkgo.junit-report="+filepath.Join(dir, "junit.xml"), "-ginkgo.timeout=140s") // #nosec G204 G702 -- The caller selects the suite executable and arguments are passed without a shell.
+	cmd := exec.CommandContext(
+		ctx,
+		suitePath,
+		"-test.run=^TestExperiments$",
+		"-test.timeout=145s",
+		"-ginkgo.fail-on-empty",
+		"-ginkgo.label-filter=block-b001",
+		"-ginkgo.json-report="+report,
+		"-ginkgo.junit-report="+filepath.Join(dir, "junit.xml"),
+		"-ginkgo.timeout=140s",
+	) // #nosec G204 G702 -- The caller selects the suite executable and arguments are passed without a shell.
 	cmd.ExtraFiles = append([]*os.File{lease}, resourceLease.Files()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -202,7 +232,10 @@ func Simulate(ctx context.Context, suitePath, planPath, fixturePath, outputDir s
 	}
 	current.State = statusComplete
 	current.CleanupVerified = true
-	current.Cells = []attempt.Cell{{ID: firstProfileID, AttemptID: current.AttemptID, State: statusComplete}, {ID: secondProfileID, AttemptID: current.AttemptID, State: statusComplete}}
+	current.Cells = []attempt.Cell{
+		{ID: firstProfileID, AttemptID: current.AttemptID, State: statusComplete},
+		{ID: secondProfileID, AttemptID: current.AttemptID, State: statusComplete},
+	}
 	if err := attempt.Validate(current, []string{firstProfileID, secondProfileID}); err != nil {
 		return err
 	}
@@ -219,7 +252,8 @@ func verifyCleanupJournal(d *evidence.Descriptor, journal ownership.Store) error
 	}
 	for i := range records {
 		r := &records[i]
-		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" || r.Owner.Installation != modeSimulated {
+		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" ||
+			r.Owner.Installation != modeSimulated {
 			return fmt.Errorf("fixture cleanup not verified")
 		}
 	}
@@ -227,7 +261,14 @@ func verifyCleanupJournal(d *evidence.Descriptor, journal ownership.Store) error
 }
 
 func invalidSimulationDesign(design *evidence.Design) bool {
-	return design.Format != "k8labs.design/v1" || design.Case != "kube-sched/capacity" || design.Revision != 2 || design.Phase != "smoke" || design.Analysis.AllowVerdict || len(design.Blocks) != 1 || design.Blocks[0].ID != firstBlockID || len(design.Blocks[0].Cells) != 2 || design.Blocks[0].Cells[0] != (evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}) || design.Blocks[0].Cells[1] != (evidence.Cell{ID: secondProfileID, Profile: "most-allocated"})
+	return design.Format != "k8labs.design/v1" || design.Case != "kube-sched/capacity" || design.Revision != 2 ||
+		design.Phase != "smoke" ||
+		design.Analysis.AllowVerdict ||
+		len(design.Blocks) != 1 ||
+		design.Blocks[0].ID != firstBlockID ||
+		len(design.Blocks[0].Cells) != 2 ||
+		design.Blocks[0].Cells[0] != (evidence.Cell{ID: firstProfileID, Profile: "least-allocated"}) ||
+		design.Blocks[0].Cells[1] != (evidence.Cell{ID: secondProfileID, Profile: "most-allocated"})
 }
 
 func validateManifest(m evidence.Manifest, d evidence.Descriptor, cell evidence.Cell) error {
@@ -238,7 +279,13 @@ func validateManifest(m evidence.Manifest, d evidence.Descriptor, cell evidence.
 }
 
 func mismatchedManifest(m evidence.Manifest, d evidence.Descriptor, cell evidence.Cell) bool {
-	return m.Version != simulatedCellSchemaV1 || m.Run != d.Run || m.Block != d.Block || m.Attempt != d.Attempt || m.Cell != cell || m.DesignHash != d.DesignHash || m.FixtureHash != d.FixtureHash || !m.Simulated || !m.CleanupVerified || len(m.Result) == 0
+	return m.Version != simulatedCellSchemaV1 || m.Run != d.Run || m.Block != d.Block || m.Attempt != d.Attempt ||
+		m.Cell != cell ||
+		m.DesignHash != d.DesignHash ||
+		m.FixtureHash != d.FixtureHash ||
+		!m.Simulated ||
+		!m.CleanupVerified ||
+		len(m.Result) == 0
 }
 
 // validateReport accepts exactly one executed leaf and binds it to this handoff.
@@ -274,7 +321,8 @@ func validateLabeledReport(b []byte, digest, leaf, label string) error {
 			matches++
 			continue
 		}
-		other := (leaf == "simulated block b001" && candidate.LeafNodeText == "synthetic factorial analysis") || (leaf == "synthetic factorial analysis" && candidate.LeafNodeText == "simulated block b001")
+		other := (leaf == "simulated block b001" && candidate.LeafNodeText == "synthetic factorial analysis") ||
+			(leaf == "synthetic factorial analysis" && candidate.LeafNodeText == "simulated block b001")
 		if !other || candidate.State != "skipped" || candidate.NumAttempts != 0 {
 			return fmt.Errorf("invalid suite report")
 		}

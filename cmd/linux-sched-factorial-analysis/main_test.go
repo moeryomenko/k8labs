@@ -17,7 +17,18 @@ func TestSyntheticParity(t *testing.T) {
 	raw := syntheticgen.LinuxRows(true, false)
 	r := make([]analysis.FactorialRow, 0, len(raw))
 	for _, v := range raw {
-		r = append(r, analysis.FactorialRow{Block: v["block_id"], Workload: v[workloadLabel], Metric: v[fieldMetric], Scheduler: v[schedulerLabel], Policy: v["policy"], Direction: v["direction"], Value: v["value"]})
+		r = append(
+			r,
+			analysis.FactorialRow{
+				Block:     v["block_id"],
+				Workload:  v[workloadLabel],
+				Metric:    v[fieldMetric],
+				Scheduler: v[schedulerLabel],
+				Policy:    v["policy"],
+				Direction: v["direction"],
+				Value:     v["value"],
+			},
+		)
 	}
 	want, err := analysis.AnalyzeFactorial(r)
 	if err != nil {
@@ -42,6 +53,7 @@ func TestSyntheticParity(t *testing.T) {
 		}
 	}
 }
+
 func TestLegacySinglePolicy(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("block_id,scheduler,workload,metric,value\n")
@@ -53,7 +65,8 @@ func TestLegacySinglePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := analysis.AnalyzeHistoricalFactorial(input, nil)
-	if err != nil || len(result.Verdicts) != 1 || result.Verdicts[0].Decision != "improvement" || result.Verdicts[0].Policy != "" {
+	if err != nil || len(result.Verdicts) != 1 || result.Verdicts[0].Decision != "improvement" ||
+		result.Verdicts[0].Policy != "" {
 		t.Fatal(result, err)
 	}
 	result, err = analysis.AnalyzeHistoricalFactorial(input[:3], nil)
@@ -61,6 +74,7 @@ func TestLegacySinglePolicy(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
 func TestCLI(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "blocks.csv")
@@ -96,13 +110,17 @@ func TestCLI(t *testing.T) {
 	var result struct {
 		Verdicts []map[string]any `json:"verdicts"`
 	}
-	if err = json.Unmarshal(data, &result); err != nil || len(result.Verdicts) != 1 || result.Verdicts[0]["decision"] != "incomplete" || result.Verdicts[0]["ci_low"] != nil {
+	if err = json.Unmarshal(data, &result); err != nil || len(result.Verdicts) != 1 ||
+		result.Verdicts[0]["decision"] != "incomplete" ||
+		result.Verdicts[0]["ci_low"] != nil {
 		t.Fatal(string(data), err)
 	}
 }
 
 func TestHistoricalLimitedGolden(t *testing.T) {
-	input := []byte("block_id,scheduler,workload,metric,value,direction,policy\nb1,eevdf,http,throughput_rps,100,higher-is-better,limited\nb2,eevdf,http,throughput_rps,101,higher-is-better,limited\nb3,eevdf,http,throughput_rps,99,higher-is-better,limited\nb1,scx_lavd,http,throughput_rps,120,higher-is-better,limited\nb2,scx_lavd,http,throughput_rps,118,higher-is-better,limited\nb3,scx_lavd,http,throughput_rps,123,higher-is-better,limited\n")
+	input := []byte(
+		"block_id,scheduler,workload,metric,value,direction,policy\nb1,eevdf,http,throughput_rps,100,higher-is-better,limited\nb2,eevdf,http,throughput_rps,101,higher-is-better,limited\nb3,eevdf,http,throughput_rps,99,higher-is-better,limited\nb1,scx_lavd,http,throughput_rps,120,higher-is-better,limited\nb2,scx_lavd,http,throughput_rps,118,higher-is-better,limited\nb3,scx_lavd,http,throughput_rps,123,higher-is-better,limited\n",
+	)
 	r, err := rows(input)
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +130,11 @@ func TestHistoricalLimitedGolden(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	v := got.Verdicts[0]
-	if r6(v.Ratio) != 1.203198 || r6(v.CILow) != 1.117084 || r6(v.CIHigh) != 1.295952 || r6(v.BootstrapLow) != 1.168317 || r6(v.BootstrapHigh) != 1.242424 || v.Decision != "inconclusive" || v.Policy != "limited" || v.Contrast != "performance" {
+	if r6(v.Ratio) != 1.203198 || r6(v.CILow) != 1.117084 || r6(v.CIHigh) != 1.295952 || r6(v.BootstrapLow) != 1.168317 ||
+		r6(v.BootstrapHigh) != 1.242424 ||
+		v.Decision != "inconclusive" ||
+		v.Policy != "limited" ||
+		v.Contrast != "performance" {
 		t.Fatal(v)
 	}
 }

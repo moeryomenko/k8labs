@@ -28,6 +28,7 @@ func writeJSON(t *testing.T, dir, path string, v any) {
 		t.Fatal(e)
 	}
 }
+
 func checksum(t *testing.T, dir string) {
 	t.Helper()
 	var out strings.Builder
@@ -43,6 +44,7 @@ func checksum(t *testing.T, dir string) {
 		t.Fatal(e)
 	}
 }
+
 func fixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -53,13 +55,30 @@ func fixture(t *testing.T) string {
 	}
 	boot := uid(1)
 	names := []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"}
-	b := binding{Format: "k8labs.single-placement-binding/v1", Protocol: "k8labs.disposable-kind-dynamic-cpu/v1", ClusterUID: uid(2), Namespace: "k8labs-qualification-" + boot[:8], NamespaceUID: uid(3), RunID: "k8labs-" + boot, OwnerID: "disposable-" + boot, Control: preflight.WorkerRef{Name: "k8labs-single-control-plane", UID: types.UID(uid(4))}, Boots: map[string]string{}, CPU: 500, Memory: qual.MemoryBytes, Image: qual.PauseImage, Scheduler: qual.SchedulerDigest}
+	b := binding{
+		Format:       "k8labs.single-placement-binding/v1",
+		Protocol:     "k8labs.disposable-kind-dynamic-cpu/v1",
+		ClusterUID:   uid(2),
+		Namespace:    "k8labs-qualification-" + boot[:8],
+		NamespaceUID: uid(3),
+		RunID:        "k8labs-" + boot,
+		OwnerID:      "disposable-" + boot,
+		Control:      preflight.WorkerRef{Name: "k8labs-single-control-plane", UID: types.UID(uid(4))},
+		Boots:        map[string]string{},
+		CPU:          500,
+		Memory:       qual.MemoryBytes,
+		Image:        qual.PauseImage,
+		Scheduler:    qual.SchedulerDigest,
+	}
 	b.Default.UID = uid(5)
 	b.Default.SpecDigest = strings.Repeat("a", 64)
 	for i, n := range names {
 		b.Workers = append(b.Workers, preflight.WorkerRef{Name: n, UID: types.UID(uid(6 + i))})
 		b.Boots[n] = boot
-		b.Capacity = append(b.Capacity, preflight.SlotEvidence{Worker: n, CPUMillicores: 2000, MemoryBytes: 4 << 30, PodSlots: 100, ConservativeSlots: 4})
+		b.Capacity = append(
+			b.Capacity,
+			preflight.SlotEvidence{Worker: n, CPUMillicores: 2000, MemoryBytes: 4 << 30, PodSlots: 100, ConservativeSlots: 4},
+		)
 	}
 	writeJSON(t, dir, "binding.json", b)
 	raw, err := os.ReadFile(filepath.Join(dir, "binding.json"))
@@ -67,9 +86,35 @@ func fixture(t *testing.T) string {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(raw)
-	writeJSON(t, dir, "result.json", qual.Summary{Format: "k8labs.single-placement-qualification/v1", Protocol: b.Protocol, BindingSHA256: fmt.Sprintf("%x", hash), ClusterUID: types.UID(b.ClusterUID), NamespaceUID: types.UID(b.NamespaceUID), CPUMillicores: b.CPU, MemoryBytes: b.Memory, Profiles: []string{leastLabel, mostLabel}, Bound: 12, Rejected: 3, Ready: 12, CleanupVerified: true, DefaultSchedulerUnchanged: true, ExternalSchedulerStopped: true})
+	writeJSON(
+		t,
+		dir,
+		"result.json",
+		qual.Summary{
+			Format:                    "k8labs.single-placement-qualification/v1",
+			Protocol:                  b.Protocol,
+			BindingSHA256:             fmt.Sprintf("%x", hash),
+			ClusterUID:                types.UID(b.ClusterUID),
+			NamespaceUID:              types.UID(b.NamespaceUID),
+			CPUMillicores:             b.CPU,
+			MemoryBytes:               b.Memory,
+			Profiles:                  []string{leastLabel, mostLabel},
+			Bound:                     12,
+			Rejected:                  3,
+			Ready:                     12,
+			CleanupVerified:           true,
+			DefaultSchedulerUnchanged: true,
+			ExternalSchedulerStopped:  true,
+		},
+	)
 	for pi, p := range []string{leastLabel, mostLabel} {
-		j := journal{Namespace: b.Namespace, NamespaceUID: b.NamespaceUID, RunID: b.RunID, OwnerID: b.OwnerID, Created: map[string]string{}}
+		j := journal{
+			Namespace:    b.Namespace,
+			NamespaceUID: b.NamespaceUID,
+			RunID:        b.RunID,
+			OwnerID:      b.OwnerID,
+			Created:      map[string]string{},
+		}
 		readyMap := map[string]ready{}
 		pods := []placement.Pod{}
 		for i := 0; i < 15; i++ {
@@ -92,7 +137,14 @@ func fixture(t *testing.T) string {
 			if i < 12 {
 				pod.Spec.Node = names[i/4]
 				c.Status = "True"
-				readyMap[name] = ready{UID: id, Node: pod.Spec.Node, Phase: "Running", Image: b.Image, ImageID: "containerd://sha256:873ed75102791e5b0b8a7fcd41606c92fcec98d56d05ead4ac5131650004c136", Ready: true}
+				readyMap[name] = ready{
+					UID:     id,
+					Node:    pod.Spec.Node,
+					Phase:   "Running",
+					Image:   b.Image,
+					ImageID: "containerd://sha256:873ed75102791e5b0b8a7fcd41606c92fcec98d56d05ead4ac5131650004c136",
+					Ready:   true,
+				}
 			} else {
 				c.Status = "False"
 				c.Reason = "Unschedulable"
@@ -119,11 +171,21 @@ func fixture(t *testing.T) string {
 		result.Simulated = false
 		writeJSON(t, dir, p+"/observations.json", observed{Snapshots: snapshots, Result: result})
 	}
-	markers := fmt.Sprintf("SINGLE-INFO boot=%s kernel=example\nSINGLE-PASS tools\nSINGLE-PASS private-docker\nSINGLE-PASS cluster-created\nSINGLE-PASS four-ready-nodes\nSINGLE-INFO run=%s namespace=%s\nSINGLE-INFO namespace-uid=%s kube-system-uid=%s\n", boot, b.RunID, b.Namespace, b.NamespaceUID, b.ClusterUID)
+	markers := fmt.Sprintf(
+		"SINGLE-INFO boot=%s kernel=example\nSINGLE-PASS tools\nSINGLE-PASS private-docker\nSINGLE-PASS cluster-created\nSINGLE-PASS four-ready-nodes\nSINGLE-INFO run=%s namespace=%s\nSINGLE-INFO namespace-uid=%s kube-system-uid=%s\n",
+		boot,
+		b.RunID,
+		b.Namespace,
+		b.NamespaceUID,
+		b.ClusterUID,
+	)
 	for _, w := range b.Workers {
 		markers += fmt.Sprintf("SINGLE-INFO worker=%s uid=%s\n", w.Name, w.UID)
 	}
-	markers += fmt.Sprintf("SINGLE-INFO control-plane=k8labs-single-control-plane uid=%s\nSINGLE-PASS qualification-child\nSINGLE-PASS cluster-deleted\nSINGLE-PASS artifact-export\nSINGLE-PASS complete\n", b.Control.UID)
+	markers += fmt.Sprintf(
+		"SINGLE-INFO control-plane=k8labs-single-control-plane uid=%s\nSINGLE-PASS qualification-child\nSINGLE-PASS cluster-deleted\nSINGLE-PASS artifact-export\nSINGLE-PASS complete\n",
+		b.Control.UID,
+	)
 	if err := os.WriteFile(filepath.Join(dir, "markers.log"), []byte(markers), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -133,12 +195,14 @@ func fixture(t *testing.T) string {
 	checksum(t, dir)
 	return dir
 }
+
 func TestValidSyntheticExport(t *testing.T) {
 	dir := fixture(t)
 	if err := verify(dir); err != nil {
 		t.Fatal(err)
 	}
 }
+
 func mutate(t *testing.T, dir, path string, fn func(map[string]any)) {
 	t.Helper()
 	raw, e := os.ReadFile(filepath.Join(dir, path))
@@ -153,6 +217,7 @@ func mutate(t *testing.T, dir, path string, fn func(map[string]any)) {
 	writeJSON(t, dir, path, v)
 	checksum(t, dir)
 }
+
 func TestRejectTamperedEvidence(t *testing.T) {
 	tests := map[string]func(*testing.T, string){
 		"checksum": func(t *testing.T, d string) {
@@ -176,10 +241,20 @@ func TestRejectTamperedEvidence(t *testing.T) {
 			mutate(t, d, "result.json", func(v map[string]any) { v["cleanup_verified"] = false })
 		},
 		"journal uid": func(t *testing.T, d string) {
-			mutate(t, d, "least/pods-journal.json", func(v map[string]any) { v["created"].(map[string]any)["placement-01"] = uid(99) })
+			mutate(
+				t,
+				d,
+				"least/pods-journal.json",
+				func(v map[string]any) { v["created"].(map[string]any)["placement-01"] = uid(99) },
+			)
 		},
 		"ready image": func(t *testing.T, d string) {
-			mutate(t, d, "least/ready.json", func(v map[string]any) { v["placement-01"].(map[string]any)["image_id"] = "unexpected" })
+			mutate(
+				t,
+				d,
+				"least/ready.json",
+				func(v map[string]any) { v["placement-01"].(map[string]any)["image_id"] = "unexpected" },
+			)
 		},
 		"latency altered": func(t *testing.T, d string) {
 			mutate(t, d, "least/observations.json", func(v map[string]any) {
@@ -188,7 +263,12 @@ func TestRejectTamperedEvidence(t *testing.T) {
 			})
 		},
 		"watch expired": func(t *testing.T, d string) {
-			mutate(t, d, "least/observations.json", func(v map[string]any) { v["snapshots"].([]any)[1].(map[string]any)["Expired"] = true })
+			mutate(
+				t,
+				d,
+				"least/observations.json",
+				func(v map[string]any) { v["snapshots"].([]any)[1].(map[string]any)["Expired"] = true },
+			)
 		},
 		"conflicting rejection": func(t *testing.T, d string) {
 			mutate(t, d, "least/observations.json", func(v map[string]any) {

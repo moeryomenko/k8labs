@@ -76,6 +76,7 @@ func readRegular(root *os.Root, name string) ([]byte, error) {
 	}
 	return data, nil
 }
+
 func rejectDuplicateKeys(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	var read func(int) error
@@ -132,6 +133,7 @@ func readJSONContainer(decoder *json.Decoder, read func(int) error, depth int, d
 	_, err := decoder.Token()
 	return err
 }
+
 func parseJSON(data []byte, target any) error {
 	if err := rejectDuplicateKeys(data); err != nil {
 		return err
@@ -146,6 +148,7 @@ func parseJSON(data []byte, target any) error {
 	}
 	return nil
 }
+
 func parseStrictJSON(data []byte, target any) error {
 	if err := rejectDuplicateKeys(data); err != nil {
 		return err
@@ -195,7 +198,15 @@ func ReadReservation(rootPath, runID, blockID string) (Reservation, error) {
 	if err := parseStrictJSON(data, &r); err != nil {
 		return Reservation{}, err
 	}
-	if r.Format != "k8labs.replacement-reservation/v1" || r.RunID != runID || r.BlockID != blockID || r.OriginalAttemptID == "" || r.ReplacementAttemptID == "" || r.ReplacementAttemptID == r.OriginalAttemptID || !digest(r.DesignDigest) || !digest(r.BindingDigest) || !digest(r.OriginalAttemptDigest) || !digest(r.OriginalJournalDigest) || len(r.OrderedCells) == 0 {
+	if r.Format != "k8labs.replacement-reservation/v1" || r.RunID != runID || r.BlockID != blockID ||
+		r.OriginalAttemptID == "" ||
+		r.ReplacementAttemptID == "" ||
+		r.ReplacementAttemptID == r.OriginalAttemptID ||
+		!digest(r.DesignDigest) ||
+		!digest(r.BindingDigest) ||
+		!digest(r.OriginalAttemptDigest) ||
+		!digest(r.OriginalJournalDigest) ||
+		len(r.OrderedCells) == 0 {
 		return Reservation{}, errors.New("invalid replacement reservation")
 	}
 	id, err := hex.DecodeString(r.ReplacementAttemptID)
@@ -287,7 +298,11 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	scope := "simulation:" + rootPath
 	bounded, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	lease, err := ownership.AcquireLease(bounded, lockDir, []ownership.Scope{{Level: ownership.Host, Name: scope}, {Level: ownership.Cluster, Name: scope}})
+	lease, err := ownership.AcquireLease(
+		bounded,
+		lockDir,
+		[]ownership.Scope{{Level: ownership.Host, Name: scope}, {Level: ownership.Cluster, Name: scope}},
+	)
 	if err != nil {
 		return result, fmt.Errorf("resource lease busy: %w", err)
 	}
@@ -314,7 +329,9 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err := parseJSON(designRaw, &design); err != nil {
 		return result, err
 	}
-	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil || design.Replacement.Rule != "whole-block-once" || design.Replacement.MaxReplacements != 1 {
+	if design.Format != "k8labs.design/v1" || design.Phase != "confirmatory" || design.Replacement == nil ||
+		design.Replacement.Rule != "whole-block-once" ||
+		design.Replacement.MaxReplacements != 1 {
 		return result, errors.New("frozen design does not permit whole-block replacement")
 	}
 	cells, cellsErr := frozenBlockCells(&original, &design)
@@ -324,7 +341,8 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err := Validate(original, cells); err != nil {
 		return result, err
 	}
-	if original.AttemptID != "1" || (original.State != statusInterrupted && original.State != valueInvalid) || !original.CleanupVerified {
+	if original.AttemptID != "1" || (original.State != statusInterrupted && original.State != valueInvalid) ||
+		!original.CleanupVerified {
 		return result, errors.New("original attempt is not cleanly closed")
 	}
 	bindingRaw, err := readRegular(old, valueBindingJson)
@@ -339,7 +357,9 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if err != nil {
 		return result, err
 	}
-	if !bytes.Equal(canonical, bindingRaw) || bindingDigest != original.BindingDigest || frozen.DesignDigest != original.DesignDigest || !strings.HasPrefix(frozen.ClusterUID, "simulated-") {
+	if !bytes.Equal(canonical, bindingRaw) || bindingDigest != original.BindingDigest ||
+		frozen.DesignDigest != original.DesignDigest ||
+		!strings.HasPrefix(frozen.ClusterUID, "simulated-") {
 		return result, errors.New("binding identity mismatch or non-synthetic binding")
 	}
 	journalRaw, err := readRegular(old, "fixture-journal.json")
@@ -373,7 +393,18 @@ func ReserveReplacement(ctx context.Context, originalDir string, observer Baseli
 	if _, err = rand.Read(id[:]); err != nil {
 		return result, err
 	}
-	result = Reservation{Format: "k8labs.replacement-reservation/v1", RunID: original.RunID, BlockID: original.BlockID, OriginalAttemptID: original.AttemptID, ReplacementAttemptID: hex.EncodeToString(id[:]), DesignDigest: original.DesignDigest, BindingDigest: original.BindingDigest, OriginalAttemptDigest: hashBytes(attemptRaw), OriginalJournalDigest: hashBytes(journalRaw), OrderedCells: cells}
+	result = Reservation{
+		Format:                "k8labs.replacement-reservation/v1",
+		RunID:                 original.RunID,
+		BlockID:               original.BlockID,
+		OriginalAttemptID:     original.AttemptID,
+		ReplacementAttemptID:  hex.EncodeToString(id[:]),
+		DesignDigest:          original.DesignDigest,
+		BindingDigest:         original.BindingDigest,
+		OriginalAttemptDigest: hashBytes(attemptRaw),
+		OriginalJournalDigest: hashBytes(journalRaw),
+		OrderedCells:          cells,
+	}
 	if result.ReplacementAttemptID == original.AttemptID {
 		return Reservation{}, errors.New("replacement attempt ID collision")
 	}
@@ -432,7 +463,12 @@ func frozenBlockCells(original *Attempt, design *replacementDesign) ([]string, e
 	return cells, nil
 }
 
-func validateOriginalCleanup(original *Attempt, cells []string, records []ownership.Record, owner ownership.Identity) error {
+func validateOriginalCleanup(
+	original *Attempt,
+	cells []string,
+	records []ownership.Record,
+	owner ownership.Identity,
+) error {
 	expected := map[string]bool{}
 	for _, id := range cells {
 		expected[id] = true
@@ -440,7 +476,8 @@ func validateOriginalCleanup(original *Attempt, cells []string, records []owners
 	restored := map[string]bool{}
 	for i := range records {
 		record := &records[i]
-		if !expected[record.Key] || record.Action != "simulated-profile" || record.Cleanup != "verified" || record.Owner.Match(owner) != nil {
+		if !expected[record.Key] || record.Action != "simulated-profile" || record.Cleanup != "verified" ||
+			record.Owner.Match(owner) != nil {
 			return errors.New("fixture cleanup not verified for original block")
 		}
 		restored[record.Key] = true

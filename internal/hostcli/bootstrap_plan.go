@@ -26,7 +26,11 @@ func registerBootstrapPlan(root *cobra.Command) {
 	}
 	var in bootstrap.Inputs
 	var core, deployment, webhooks, release, corefile, ca, cert, key, ssh string
-	command := &cobra.Command{Use: "bootstrap-plan", Short: "Validate explicit offline management bootstrap inputs", Args: cobra.NoArgs}
+	command := &cobra.Command{
+		Use:   "bootstrap-plan",
+		Short: "Validate explicit offline management bootstrap inputs",
+		Args:  cobra.NoArgs,
+	}
 	command.RunE = func(c *cobra.Command, _ []string) error {
 		if err := validateBootstrapFlags(c); err != nil {
 			return err
@@ -38,10 +42,14 @@ func registerBootstrapPlan(root *cobra.Command) {
 			limit       int64
 			private     bool
 		}{
-			{"core", core, &in.CoreComponents, 32 << 20, false}, {"deployment", deployment, &in.ProviderDeployment, 8 << 20, false},
-			{"webhooks", webhooks, &in.ProviderWebhooks, 8 << 20, false}, {"release", release, &in.ProviderRelease, 1 << 20, false},
-			{"CA", ca, &in.Material.CA, 65536, false}, {"manager certificate", cert, &in.Material.ManagerCert, 65536, false},
-			{"manager key", key, &in.Material.ManagerKey, 65536, true}, {"SSH public key", ssh, &in.Material.SSHPublicKey, 65536, false},
+			{"core", core, &in.CoreComponents, 32 << 20, false},
+			{"deployment", deployment, &in.ProviderDeployment, 8 << 20, false},
+			{"webhooks", webhooks, &in.ProviderWebhooks, 8 << 20, false},
+			{"release", release, &in.ProviderRelease, 1 << 20, false},
+			{"CA", ca, &in.Material.CA, 65536, false},
+			{"manager certificate", cert, &in.Material.ManagerCert, 65536, false},
+			{"manager key", key, &in.Material.ManagerKey, 65536, true},
+			{"SSH public key", ssh, &in.Material.SSHPublicKey, 65536, false},
 		}
 		for _, item := range inputs {
 			raw, err := readPlanFile(item.path, item.limit, item.private)
@@ -65,7 +73,13 @@ func registerBootstrapPlan(root *cobra.Command) {
 				clear(data)
 			}
 		}()
-		_, err = fmt.Fprintf(c.OutOrStdout(), "Bootstrap inputs validated: agent %s; host endpoint %s; %d credential objects. Source lock, cluster identity and ownership remain unverified; no changes made.\n", in.Material.Address, in.HostEndpoint, len(plan.Secrets))
+		_, err = fmt.Fprintf(
+			c.OutOrStdout(),
+			"Bootstrap inputs validated: agent %s; host endpoint %s; %d credential objects. Source lock, cluster identity and ownership remain unverified; no changes made.\n",
+			in.Material.Address,
+			in.HostEndpoint,
+			len(plan.Secrets),
+		)
 		return err
 	}
 	command.Flags().StringVar(&core, "core-components", "", "absolute core-components manifest path")

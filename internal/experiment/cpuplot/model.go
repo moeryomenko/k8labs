@@ -64,6 +64,7 @@ func number(v any) (float64, bool) {
 	}
 	return 0, false
 }
+
 func parse(raw []byte) (Summary, error) {
 	var s Summary
 	if err := evidencefile.ValidateJSON(raw, 32<<20); err != nil {
@@ -101,7 +102,9 @@ func parse(raw []byte) (Summary, error) {
 		policies[c.Policy+"\x00"+c.Condition] = true
 		totalLatency += len(c.LatencySamples)
 		totalParams += len(c.Params)
-		if len(workloads) > 4 || len(policies) > 20 || len(c.Params) > 64 || totalParams > 10000 || len(c.LatencySamples) > 100000 || totalLatency > 1000000 {
+		if len(workloads) > 4 || len(policies) > 20 || len(c.Params) > 64 || totalParams > 10000 ||
+			len(c.LatencySamples) > 100000 ||
+			totalLatency > 1000000 {
 			return s, errors.New("plot dimensions exceed limits")
 		}
 		for k, v := range c.Params {
@@ -166,6 +169,7 @@ func parse(raw []byte) (Summary, error) {
 	}
 	return s, nil
 }
+
 func note(s Summary) string {
 	if s.Synthetic {
 		return "UNQUALIFIED INPUT: synthetic declared; no live evidence"
@@ -175,6 +179,7 @@ func note(s Summary) string {
 	}
 	return "UNQUALIFIED INPUT: identity, coverage and admission not verified"
 }
+
 func text(v any) string {
 	if v == nil {
 		return "unavailable"

@@ -23,7 +23,15 @@ func TestCPUBlockSharedBarrierAndDeadline(t *testing.T) {
 	binary := filepath.Join(dir, "cpu_burn")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	compiler := exec.CommandContext(ctx, cc, "-O2", "-pthread", "../../research/sched-core-modes/experiments/cpu_burn.c", "-o", binary)
+	compiler := exec.CommandContext(
+		ctx,
+		cc,
+		"-O2",
+		"-pthread",
+		"../../research/sched-core-modes/experiments/cpu_burn.c",
+		"-o",
+		binary,
+	)
 	if out, err := compiler.CombinedOutput(); err != nil {
 		t.Fatalf("compile: %v %s", err, out)
 	}
@@ -32,7 +40,11 @@ func TestCPUBlockSharedBarrierAndDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
-	m := CPUManifest{BinarySHA256: hex.EncodeToString(sum[:]), Workers: []CPUWorker{{Threads: 1, DurationMillis: 20}, {Threads: 1, DurationMillis: 20}}, Expires: time.Now().Add(5 * time.Second)}
+	m := CPUManifest{
+		BinarySHA256: hex.EncodeToString(sum[:]),
+		Workers:      []CPUWorker{{Threads: 1, DurationMillis: 20}, {Threads: 1, DurationMillis: 20}},
+		Expires:      time.Now().Add(5 * time.Second),
+	}
 	attempt := filepath.Join(dir, "attempt")
 	if err = os.Mkdir(attempt, 0o700); err != nil {
 		t.Fatal(err)

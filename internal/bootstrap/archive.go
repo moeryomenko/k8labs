@@ -50,7 +50,10 @@ func openEmptyDestination(destination string) (*os.Root, error) {
 	return os.OpenRoot(destination)
 }
 
-func openVerifiedArchive(ctx context.Context, archive, expected string) (file *os.File, info os.FileInfo, resultErr error) {
+func openVerifiedArchive(
+	ctx context.Context,
+	archive, expected string,
+) (file *os.File, info os.FileInfo, resultErr error) {
 	decoded, err := hex.DecodeString(expected)
 	if err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != expected {
 		return nil, nil, errors.New("invalid archive digest")
@@ -81,7 +84,13 @@ func openVerifiedArchive(ctx context.Context, archive, expected string) (file *o
 	return f, before, nil
 }
 
-func extractVerifiedArchive(ctx context.Context, f *os.File, before os.FileInfo, root *os.Root, destination, expected string) (string, error) {
+func extractVerifiedArchive(
+	ctx context.Context,
+	f *os.File,
+	before os.FileInfo,
+	root *os.Root,
+	destination, expected string,
+) (string, error) {
 	process := func(write bool) (string, error) { return processArchive(ctx, f, root, write) }
 	top, err := process(false)
 	if err != nil {
@@ -105,7 +114,12 @@ func extractVerifiedArchive(ctx context.Context, f *os.File, before os.FileInfo,
 	return filepath.Join(destination, top), nil
 }
 
-func verifyArchiveAfterExtraction(ctx context.Context, f *os.File, before os.FileInfo, actual, top, expected string) error {
+func verifyArchiveAfterExtraction(
+	ctx context.Context,
+	f *os.File,
+	before os.FileInfo,
+	actual, top, expected string,
+) error {
 	after, err := f.Stat()
 	if err != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || actual != top {
 		return errors.New("archive changed during extraction")
@@ -114,7 +128,8 @@ func verifyArchiveAfterExtraction(ctx context.Context, f *os.File, before os.Fil
 		return err
 	}
 	hash := sha256.New()
-	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil || hex.EncodeToString(hash.Sum(nil)) != expected {
+	if _, err = io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), (1<<30)+1)); err != nil ||
+		hex.EncodeToString(hash.Sum(nil)) != expected {
 		return errors.New("archive changed during extraction")
 	}
 	return nil
@@ -217,7 +232,9 @@ func validateArchiveMember(s *archiveState, h *tar.Header, name string) (string,
 }
 
 func validateArchivePath(name string) error {
-	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || path.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../") {
+	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || path.Clean(name) != name ||
+		name == ".." ||
+		strings.HasPrefix(name, "../") {
 		return errors.New("unsafe archive path")
 	}
 	return nil

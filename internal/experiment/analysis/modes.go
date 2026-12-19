@@ -79,7 +79,19 @@ func ModeShares(rows []ModeRow) ([]ModeShare, error) {
 			return nil, errors.New("missing or zero smp baseline")
 		}
 		ratio := value / baseValue
-		result = append(result, ModeShare{Scenario: id.scenario, Mode: id.mode, Repetition: id.rep, Group: id.name, Kind: id.kind, Parent: id.parent, Share: value, RelativeToSMP: &ratio})
+		result = append(
+			result,
+			ModeShare{
+				Scenario:      id.scenario,
+				Mode:          id.mode,
+				Repetition:    id.rep,
+				Group:         id.name,
+				Kind:          id.kind,
+				Parent:        id.parent,
+				Share:         value,
+				RelativeToSMP: &ratio,
+			},
+		)
 	}
 	sort.Slice(result, func(i, j int) bool {
 		a, b := result[i], result[j]
@@ -118,5 +130,6 @@ func validateModeRow(r ModeRow) error {
 }
 
 func invalidModeIdentity(r ModeRow) bool {
-	return r.Scenario == "" || r.Group == "" || r.Repetition < 1 || r.UsageUS < 0 || (r.Mode != "up" && r.Mode != "smp" && r.Mode != "concur" && r.Mode != "max" && r.Mode != "tasks")
+	return r.Scenario == "" || r.Group == "" || r.Repetition < 1 || r.UsageUS < 0 ||
+		(r.Mode != "up" && r.Mode != "smp" && r.Mode != "concur" && r.Mode != "max" && r.Mode != "tasks")
 }

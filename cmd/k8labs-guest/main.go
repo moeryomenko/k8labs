@@ -25,6 +25,7 @@ func (identityHandler) Handle(_ context.Context, r guest.Request) (string, error
 	}
 	return "ready", nil
 }
+
 func bootID(context.Context) (string, error) {
 	b, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	if err != nil {
@@ -36,10 +37,25 @@ func bootID(context.Context) (string, error) {
 	}
 	return id, nil
 }
-func run(ctx context.Context, in io.Reader, out io.Writer, boot func(context.Context) (string, error), now func() time.Time) error {
+
+func run(
+	ctx context.Context,
+	in io.Reader,
+	out io.Writer,
+	boot func(context.Context) (string, error),
+	now func() time.Time,
+) error {
 	return runConfigured(ctx, in, out, boot, now, nil)
 }
-func runConfigured(ctx context.Context, in io.Reader, out io.Writer, boot func(context.Context) (string, error), now func() time.Time, load func() (guest.CPUService, error)) error {
+
+func runConfigured(
+	ctx context.Context,
+	in io.Reader,
+	out io.Writer,
+	boot func(context.Context) (string, error),
+	now func() time.Time,
+	load func() (guest.CPUService, error),
+) error {
 	data, err := io.ReadAll(io.LimitReader(in, 1<<20+1))
 	if err != nil {
 		return err
@@ -72,6 +88,7 @@ func runConfigured(ctx context.Context, in io.Reader, out io.Writer, boot func(c
 	}
 	return json.NewEncoder(out).Encode(resp)
 }
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		data, err := release.JSON()

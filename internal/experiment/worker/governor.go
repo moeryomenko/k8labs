@@ -64,6 +64,7 @@ func (g ScopedGovernorDriver) Read(ctx context.Context) (tuning.GovernorConfig, 
 func inconsistentLoadState(value tuning.GovernorConfig) bool {
 	return !value.Loaded && (value.IntervalMS != 0 || value.High != 0 || value.Low != 0)
 }
+
 func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.GovernorConfig, key string) error {
 	if key == "" {
 		return errors.New("missing governor operation key")
@@ -162,7 +163,13 @@ func inspectGovernor(g GovernorEnvironment, ctx context.Context) (tuning.Observe
 	raw, err := json.Marshal(state)
 	return tuning.Observed{Owner: owner, BootID: boot, Value: raw}, err
 }
-func (g GovernorEnvironment) Write(ctx context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
+
+func (g GovernorEnvironment) Write(
+	ctx context.Context,
+	r tuning.Resource,
+	old, next json.RawMessage,
+	key string,
+) error {
 	if r.Kind != tuning.Governor {
 		if nilValue(g.Base) {
 			return errors.New("missing base environment")
@@ -178,13 +185,21 @@ func (g GovernorEnvironment) Write(ctx context.Context, r tuning.Resource, old, 
 	return writeGovernor(g, ctx, r, old, next, key)
 }
 
-func writeGovernor(g GovernorEnvironment, ctx context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
+func writeGovernor(
+	g GovernorEnvironment,
+	ctx context.Context,
+	r tuning.Resource,
+	old, next json.RawMessage,
+	key string,
+) error {
 	obs, err := g.Inspect(ctx, r)
 	if err != nil {
 		return err
 	}
 	var before, after, current tuning.GovernorConfig
-	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil || json.Unmarshal(obs.Value, &current) != nil || before != current {
+	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil ||
+		json.Unmarshal(obs.Value, &current) != nil ||
+		before != current {
 		return errors.New("governor precondition changed")
 	}
 	if err := g.Driver.Switch(ctx, before, after, key); err != nil {
@@ -199,6 +214,7 @@ func writeGovernor(g GovernorEnvironment, ctx context.Context, r tuning.Resource
 	}
 	return nil
 }
+
 func (g GovernorEnvironment) Fence(ctx context.Context) error {
 	if nilValue(g.Base) {
 		return errors.New("missing base environment")

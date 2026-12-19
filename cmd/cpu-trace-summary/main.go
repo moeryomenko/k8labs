@@ -63,6 +63,7 @@ func filtered(events []cputrace.Event, targets map[uint64]bool) ([]byte, error) 
 	}
 	return b.Bytes(), nil
 }
+
 func optional(path string) (string, error) {
 	if path == "" {
 		return "", nil
@@ -76,6 +77,7 @@ func optional(path string) (string, error) {
 	}
 	return string(raw), nil
 }
+
 func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "pilot" {
 		return pilotCommand(args[1:], out)
@@ -141,6 +143,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintln(out, "wrote unqualified trace summary and filtered CSV")
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-trace-summary:", err)

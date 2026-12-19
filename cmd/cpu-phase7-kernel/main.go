@@ -65,13 +65,15 @@ type cell struct {
 	run, arm, scenario, mode string
 	rep                      int
 }
-type key struct{ arm, scenario, mode, group string }
-type bucket struct {
-	base    summary
-	usage   float64
-	shares  []float64
-	latency [3][]float64
-}
+type (
+	key    struct{ arm, scenario, mode, group string }
+	bucket struct {
+		base    summary
+		usage   float64
+		shares  []float64
+		latency [3][]float64
+	}
+)
 
 func rounded(v, n float64) float64 { return math.Round(v*n) / n }
 func reduce(rows []row) ([]summary, error) {
@@ -96,7 +98,13 @@ func reduce(rows []row) ([]summary, error) {
 		if _, e = scenarios.ModeMultiplier(r.Mode, 1, 1); e != nil {
 			return nil, e
 		}
-		if r.Run == "" || r.Arm == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Elapsed <= 0 || math.IsNaN(r.Elapsed) || math.IsInf(r.Elapsed, 0) || r.Synthetic || r.Rep < 1 || r.Usage == nil || r.Throttled == nil {
+		if r.Run == "" || r.Arm == "" || r.Node == "" || r.Kernel == "" || r.CPUs < 1 || r.Elapsed <= 0 ||
+			math.IsNaN(r.Elapsed) ||
+			math.IsInf(r.Elapsed, 0) ||
+			r.Synthetic ||
+			r.Rep < 1 ||
+			r.Usage == nil ||
+			r.Throttled == nil {
 			return nil, errors.New("missing identity or counters")
 		}
 		id := identity{r.Node, r.Kernel, r.CPUs, r.Elapsed}
@@ -111,7 +119,8 @@ func reduce(rows []row) ([]summary, error) {
 				break
 			}
 		}
-		if match == nil || match.Kind != r.Kind || match.Parent != r.Parent || match.Weight != r.Weight || match.Threads != r.Threads {
+		if match == nil || match.Kind != r.Kind || match.Parent != r.Parent || match.Weight != r.Weight ||
+			match.Threads != r.Threads {
 			return nil, fmt.Errorf("invalid group specification %s/%s", r.Scenario, r.Group)
 		}
 		if match.CPUMax != "" && r.CPUMax != match.CPUMax {
@@ -154,7 +163,18 @@ func reduce(rows []row) ([]summary, error) {
 		k := key{r.Arm, r.Scenario, r.Mode, r.Group}
 		b := buckets[k]
 		if b == nil {
-			b = &bucket{base: summary{Arm: r.Arm, Scenario: r.Scenario, Mode: r.Mode, Group: r.Group, Kind: r.Kind, Weight: r.Weight, Threads: r.Threads, CPUMax: r.CPUMax}}
+			b = &bucket{
+				base: summary{
+					Arm:      r.Arm,
+					Scenario: r.Scenario,
+					Mode:     r.Mode,
+					Group:    r.Group,
+					Kind:     r.Kind,
+					Weight:   r.Weight,
+					Threads:  r.Threads,
+					CPUMax:   r.CPUMax,
+				},
+			}
 			buckets[k] = b
 		}
 		if b.base.CPUMax != r.CPUMax {
@@ -208,7 +228,13 @@ func reduce(rows []row) ([]summary, error) {
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		return strings.Join([]string{a.Scenario, a.Mode, a.Arm, a.Kind, a.Group}, "\x00") < strings.Join([]string{b.Scenario, b.Mode, b.Arm, b.Kind, b.Group}, "\x00")
+		return strings.Join(
+			[]string{a.Scenario, a.Mode, a.Arm, a.Kind, a.Group},
+			"\x00",
+		) < strings.Join(
+			[]string{b.Scenario, b.Mode, b.Arm, b.Kind, b.Group},
+			"\x00",
+		)
 	})
 	return out, nil
 }
@@ -223,6 +249,7 @@ func (i *inputs) Set(v string) error {
 	*i = append(*i, v)
 	return nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase7-kernel", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -267,8 +294,10 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"scope": "offline historical observations", "provenance_verified": false, "campaign_verdict": false, "summary": result})
+	return json.NewEncoder(out).
+		Encode(map[string]any{"scope": "offline historical observations", "provenance_verified": false, "campaign_verdict": false, "summary": result})
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

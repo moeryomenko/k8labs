@@ -61,7 +61,12 @@ func TestP07IsolatedPreflightHasNoWrites(t *testing.T) {
 		t.Fatal("absolute assets required")
 	}
 	existing := false
-	e := &envtest.Environment{BinaryAssetsDirectory: assets, UseExistingCluster: &existing, ControlPlaneStartTimeout: 45 * time.Second, ControlPlaneStopTimeout: 15 * time.Second}
+	e := &envtest.Environment{
+		BinaryAssetsDirectory:    assets,
+		UseExistingCluster:       &existing,
+		ControlPlaneStartTimeout: 45 * time.Second,
+		ControlPlaneStopTimeout:  15 * time.Second,
+	}
 	cfg, err := e.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -83,11 +88,16 @@ func TestP07IsolatedPreflightHasNoWrites(t *testing.T) {
 	}
 	workers := make([]WorkerRef, 0, 2)
 	for _, name := range []string{"worker-one", "worker-two"} {
-		n, e := setup.CoreV1().Nodes().Create(ctx, &corev1.Node{Name: name, Labels: map[string]string{"qualification": "before"}}, metav1.CreateOptions{})
+		n, e := setup.CoreV1().
+			Nodes().
+			Create(ctx, &corev1.Node{Name: name, Labels: map[string]string{"qualification": "before"}}, metav1.CreateOptions{})
 		if e != nil {
 			t.Fatal(e)
 		}
-		n.Status.Capacity = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi")}
+		n.Status.Capacity = corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("2"),
+			corev1.ResourceMemory: resource.MustParse("4Gi"),
+		}
 		n.Status.Allocatable = n.Status.Capacity.DeepCopy()
 		n.Status.NodeInfo.KernelVersion = "synthetic-kernel"
 		n.Status.Conditions = []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}
@@ -105,7 +115,9 @@ func TestP07IsolatedPreflightHasNoWrites(t *testing.T) {
 		}
 		workers = append(workers, WorkerRef{Name: n.Name, UID: n.UID})
 	}
-	_, err = setup.CoreV1().ConfigMaps("kube-system").Create(ctx, &corev1.ConfigMap{Name: "scheduler-config", Labels: map[string]string{"owner": "test"}, Data: map[string]string{"profile": "baseline"}}, metav1.CreateOptions{})
+	_, err = setup.CoreV1().
+		ConfigMaps("kube-system").
+		Create(ctx, &corev1.ConfigMap{Name: "scheduler-config", Labels: map[string]string{"owner": "test"}, Data: map[string]string{"profile": "baseline"}}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

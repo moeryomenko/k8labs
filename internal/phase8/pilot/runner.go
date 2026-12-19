@@ -40,8 +40,15 @@ type CellResult struct {
 
 // Measure performs one attempt only. It requires a deadline and always runs
 // bounded cleanup after Prepare was attempted, even if cancellation occurs.
-func Measure(ctx context.Context, backend CellBackend, cell Cell, slo SLO, threshold float64) (result CellResult, err error) {
-	if backend == nil || cell.ID == "" || cell.Mix == "" || cell.LimitMillicores < 1 || cell.RequestMillicores < 1 || cell.RequestMillicores > cell.LimitMillicores {
+func Measure(
+	ctx context.Context,
+	backend CellBackend,
+	cell Cell,
+	slo SLO,
+	threshold float64,
+) (result CellResult, err error) {
+	if backend == nil || cell.ID == "" || cell.Mix == "" || cell.LimitMillicores < 1 || cell.RequestMillicores < 1 ||
+		cell.RequestMillicores > cell.LimitMillicores {
 		return result, errors.New("invalid cell or backend")
 	}
 	if err := validateSLO(slo, threshold); err != nil {
@@ -73,7 +80,8 @@ func Measure(ctx context.Context, backend CellBackend, cell Cell, slo SLO, thres
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	if identity.PodName == "" || identity.PodUID == "" || identity.Node == "" || identity.NodeCapacityMillicores < cell.LimitMillicores {
+	if identity.PodName == "" || identity.PodUID == "" || identity.Node == "" ||
+		identity.NodeCapacityMillicores < cell.LimitMillicores {
 		return result, errors.New("invalid workload identity or node capacity")
 	}
 	reached, e := backend.Warm(ctx, cell, identity)

@@ -61,6 +61,7 @@ func (s *SystemSampler) read(ctx context.Context) (timedSnapshot, error) {
 	v.Stat.CPUs = cpus
 	return timedSnapshot{at: time.Now(), value: v}, nil
 }
+
 func (s *SystemSampler) Start(ctx context.Context) error {
 	first, firstErr := beginSampling(s, ctx)
 	if firstErr != nil {
@@ -125,6 +126,7 @@ func beginSampling(s *SystemSampler, ctx context.Context) (timedSnapshot, error)
 	}
 	return first, nil
 }
+
 func (s *SystemSampler) join(ctx context.Context) error {
 	s.mu.Lock()
 	if !s.started || s.cancel == nil {
@@ -141,6 +143,7 @@ func (s *SystemSampler) join(ctx context.Context) error {
 		return nil
 	}
 }
+
 func (s *SystemSampler) Abort(ctx context.Context) error {
 	if err := s.join(ctx); err != nil {
 		return err
@@ -150,6 +153,7 @@ func (s *SystemSampler) Abort(ctx context.Context) error {
 	s.mu.Unlock()
 	return nil
 }
+
 func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 	if err := s.join(ctx); err != nil {
 		return nil, err
@@ -205,7 +209,10 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 			}
 			if i > 0 && sample.value.Preferred != previous {
 				changes++
-				transitions = append(transitions, map[string]any{"elapsed_s": sample.at.Sub(first.at).Seconds(), "preferred": sample.value.Preferred, "count": n})
+				transitions = append(
+					transitions,
+					map[string]any{"elapsed_s": sample.at.Sub(first.at).Seconds(), "preferred": sample.value.Preferred, "count": n},
+				)
 			}
 			previous = sample.value.Preferred
 		}
@@ -214,7 +221,21 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 	for _, v := range delta.PerCPU {
 		perCPU = append(perCPU, map[string]any{fieldCpu: v.CPU, "steal_pct": v.StealPct})
 	}
-	out := map[string]any{"samples": len(samples), "sample_elapsed_s": elapsed, "steal_pct_total": delta.StealPctTotal, "steal_pct_busy": delta.StealPctBusy, "steal_pct_max_cpu": delta.StealPctMaxCPU, "ctxt": delta.ContextSwitches, "ctxt_per_s": float64(delta.ContextSwitches) / elapsed, "per_cpu_steal": perCPU, "psi_some_avg10_max": maxPressure, "preferred_first": first.value.Preferred, "preferred_last": last.value.Preferred, "preferred_changes": changes, "preferred_transitions": transitions}
+	out := map[string]any{
+		"samples":               len(samples),
+		"sample_elapsed_s":      elapsed,
+		"steal_pct_total":       delta.StealPctTotal,
+		"steal_pct_busy":        delta.StealPctBusy,
+		"steal_pct_max_cpu":     delta.StealPctMaxCPU,
+		"ctxt":                  delta.ContextSwitches,
+		"ctxt_per_s":            float64(delta.ContextSwitches) / elapsed,
+		"per_cpu_steal":         perCPU,
+		"psi_some_avg10_max":    maxPressure,
+		"preferred_first":       first.value.Preferred,
+		"preferred_last":        last.value.Preferred,
+		"preferred_changes":     changes,
+		"preferred_transitions": transitions,
+	}
 	if first.value.PreferredSupported {
 		out["preferred_min"] = minCount
 		out["preferred_max"] = maxCount

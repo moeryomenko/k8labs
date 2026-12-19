@@ -49,6 +49,7 @@ func PairLogRatios(control, treatment map[string]*float64) (PairedLogResult, err
 func invalidPositiveRatio(v *float64) bool {
 	return v != nil && (*v <= 0 || math.IsNaN(*v) || math.IsInf(*v, 0))
 }
+
 func finiteMean(values []float64) (float64, error) {
 	if len(values) == 0 {
 		return 0, errors.New("missing values")
@@ -65,6 +66,7 @@ func finiteMean(values []float64) (float64, error) {
 	}
 	return sum, nil
 }
+
 func expFinite(v float64) (float64, error) {
 	n := math.Exp(v)
 	if n <= 0 || math.IsInf(n, 0) || math.IsNaN(n) {
@@ -186,7 +188,9 @@ func BootstrapInterval(logs []float64, resamples int, seed int64, confidence flo
 }
 
 func invalidBootstrapInputs(logs []float64, resamples int, confidence float64) bool {
-	return len(logs) == 0 || resamples < 1 || resamples > 100000 || len(logs) > 10000000/resamples || confidence <= 0 || confidence >= 1 || math.IsNaN(confidence)
+	return len(logs) == 0 || resamples < 1 || resamples > 100000 || len(logs) > 10000000/resamples || confidence <= 0 ||
+		confidence >= 1 ||
+		math.IsNaN(confidence)
 }
 
 type HolmDecision struct {

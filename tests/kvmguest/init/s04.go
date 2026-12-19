@@ -54,6 +54,7 @@ func (e s04Env) Inspect(ctx context.Context, r tuning.Resource) (tuning.Observed
 	raw, _ := json.Marshal(value)
 	return tuning.Observed{Owner: e.owner, BootID: boot, Value: raw}, nil
 }
+
 func (e s04Env) Write(ctx context.Context, r tuning.Resource, before, after json.RawMessage, key string) error {
 	if r.Kind != tuning.Cgroup {
 		return e.files.Write(ctx, r, before, after, key)
@@ -78,6 +79,7 @@ func (e s04Env) Write(ctx context.Context, r tuning.Resource, before, after json
 		return errors.New("invalid group state")
 	}
 }
+
 func (e s04Env) Fence(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -115,13 +117,31 @@ func runS04(boot, trigger string) error {
 		return err
 	}
 	defer func() { _ = groups.Close() }()
-	owner := ownership.Identity{Installation: "disposable-kvm", Network: noneLabel, ClusterUID: "local", OwnerUID: "guest", Generation: 1}
-	files := tuning.Files{Root: debug, ModePath: "sched/cgroup_mode", ExpectedOwner: owner, ExpectedBoot: boot, Owner: func(context.Context) (ownership.Identity, error) { return owner, nil }, Boot: func(context.Context) (string, error) {
-		b, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
-		return strings.TrimSpace(string(b)), e
-	}}
+	owner := ownership.Identity{
+		Installation: "disposable-kvm",
+		Network:      noneLabel,
+		ClusterUID:   "local",
+		OwnerUID:     "guest",
+		Generation:   1,
+	}
+	files := tuning.Files{
+		Root:          debug,
+		ModePath:      "sched/cgroup_mode",
+		ExpectedOwner: owner,
+		ExpectedBoot:  boot,
+		Owner:         func(context.Context) (ownership.Identity, error) { return owner, nil },
+		Boot: func(context.Context) (string, error) {
+			b, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
+			return strings.TrimSpace(string(b)), e
+		},
+	}
 	env := s04Env{files: files, root: groups, owner: owner, boot: boot}
-	s := tuning.Session{Store: ownership.Store{Path: "/state/" + trigger + "-journal.json"}, Env: env, Owner: owner, BootID: boot}
+	s := tuning.Session{
+		Store:  ownership.Store{Path: "/state/" + trigger + "-journal.json"},
+		Env:    env,
+		Owner:  owner,
+		BootID: boot,
+	}
 	if err := s.Apply(bounded, "mode", tuning.Resource{Kind: tuning.Mode}, json.RawMessage(`"smp"`)); err != nil {
 		return err
 	}

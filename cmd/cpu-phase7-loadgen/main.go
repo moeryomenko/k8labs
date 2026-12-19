@@ -70,7 +70,9 @@ func validate(c config) error {
 }
 
 func validateLoadBounds(c config) error {
-	if c.Rate < 1 || c.Rate > 1000 || c.Duration < 1 || c.Duration > 30 || c.Connections < 1 || c.Connections > 128 || c.Timeout <= 0 || c.Timeout > 10*time.Second {
+	if c.Rate < 1 || c.Rate > 1000 || c.Duration < 1 || c.Duration > 30 || c.Connections < 1 || c.Connections > 128 ||
+		c.Timeout <= 0 ||
+		c.Timeout > 10*time.Second {
 		return errors.New("rate, duration, connections or timeout outside local bounds")
 	}
 	return nil
@@ -89,7 +91,15 @@ func measure(ctx context.Context, c config, client *http.Client) (report, error)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(c.Duration)*time.Second+c.Timeout+time.Second)
 	defer cancel()
-	r = report{URL: c.URL, Rate: c.Rate, Connections: c.Connections, Keepalive: c.Keepalive, Statuses: map[string]int{}, ErrorKinds: []string{}, Scope: "bounded loopback measurement; not campaign evidence"}
+	r = report{
+		URL:         c.URL,
+		Rate:        c.Rate,
+		Connections: c.Connections,
+		Keepalive:   c.Keepalive,
+		Statuses:    map[string]int{},
+		ErrorKinds:  []string{},
+		Scope:       "bounded loopback measurement; not campaign evidence",
+	}
 	jobs := make(chan struct{}, c.Rate*2)
 	results := make(chan sample, c.Rate*c.Duration)
 	var wg sync.WaitGroup
@@ -208,6 +218,7 @@ func summarizeLoadSamples(ctx context.Context, r report, results <-chan sample) 
 	}
 	return r, nil
 }
+
 func run(ctx context.Context, args []string, out io.Writer, client *http.Client) (result error) {
 	f := flag.NewFlagSet("cpu-phase7-loadgen", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -295,10 +306,15 @@ func mainExit() int {
 	defer cancel()
 	transport := &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 128, MaxConnsPerHost: 128}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	if err := run(ctx, os.Args[1:], os.Stdout, client); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Println("Usage: cpu-phase7-loadgen --url http://127.0.0.1:PORT/PATH --rate 1..1000 [--duration 1..30] [--connections 1..128] [--no-keepalive] [--out FILE]")
+			fmt.Println(
+				"Usage: cpu-phase7-loadgen --url http://127.0.0.1:PORT/PATH --rate 1..1000 [--duration 1..30] [--connections 1..128] [--no-keepalive] [--out FILE]",
+			)
 			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)

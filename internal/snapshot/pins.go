@@ -59,7 +59,8 @@ func ScanPins(snapshotDir string, dirs []string, ids map[string]bool) PinScan {
 			}
 			parts := strings.Split(rel, string(filepath.Separator))
 			pin := Pin{Overlay: disk, Backing: backing}
-			if len(parts) != 2 || parts[0] == ".." || !strings.HasPrefix(parts[1], "vm-") || !strings.HasSuffix(parts[1], ".qcow2") {
+			if len(parts) != 2 || parts[0] == ".." || !strings.HasPrefix(parts[1], "vm-") ||
+				!strings.HasSuffix(parts[1], ".qcow2") {
 				out.Dangling = append(out.Dangling, pin)
 				continue
 			}

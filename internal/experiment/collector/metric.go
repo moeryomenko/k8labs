@@ -14,7 +14,9 @@ var (
 	frame    = regexp.MustCompile(`frame=\s*(\d+)(?:\s|$)`)
 	fps      = regexp.MustCompile(`fps=\s*(\d+(?:\.\d+)?)(?:\s|$)`)
 	progress = regexp.MustCompile(`frame=\s*(\d+)\s+[^\r\n]*?elapsed=(\d+):(\d+):(\d+(?:\.\d+)?)(?:\s|$)`)
-	stress   = regexp.MustCompile(`(?m)stress-ng:\s*info:\s*\[\s*\d+\]\s+[A-Za-z0-9_-]+\s+\d+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s+[\d.]+\s*$`)
+	stress   = regexp.MustCompile(
+		`(?m)stress-ng:\s*info:\s*\[\s*\d+\]\s+[A-Za-z0-9_-]+\s+\d+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s+[\d.]+\s*$`,
+	)
 )
 
 // ParseReportedFPS returns FFmpeg's final reported average for cross-checks.
@@ -156,7 +158,8 @@ func validateMetricInput(text string, duration, warmup float64) error {
 	if len(text) > 16<<20 {
 		return errors.New("metric artifact too large")
 	}
-	if math.IsNaN(duration) || math.IsInf(duration, 0) || math.IsNaN(warmup) || math.IsInf(warmup, 0) || duration <= 0 || warmup < 0 {
+	if math.IsNaN(duration) || math.IsInf(duration, 0) || math.IsNaN(warmup) || math.IsInf(warmup, 0) || duration <= 0 ||
+		warmup < 0 {
 		return errors.New("invalid measurement window")
 	}
 	return nil

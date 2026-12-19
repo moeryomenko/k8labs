@@ -88,7 +88,12 @@ func TestResponseTableFiltersAndConfidence(t *testing.T) {
 		}
 	}
 	x, value := 400.0, 90.0
-	rows = append(rows, Row{X: &x, Value: &value}, Row{X: &x, Value: &value, Valid: true, DependencyBound: "postgres"}, Row{Valid: true})
+	rows = append(
+		rows,
+		Row{X: &x, Value: &value},
+		Row{X: &x, Value: &value, Valid: true, DependencyBound: "postgres"},
+		Row{Valid: true},
+	)
 	fit, err := FitResponseTable(rows, "lower", 3, .95)
 	if err != nil {
 		t.Fatal(err)

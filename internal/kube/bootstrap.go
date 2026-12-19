@@ -81,6 +81,7 @@ func nextBootstrapStep(facts BootstrapFacts) (reconcile.Observation, error) {
 	}
 	return reconcile.Observation{Done: true}, nil
 }
+
 func waitAction(id string) reconcile.Action {
 	return reconcile.Action{ID: id, Run: func(context.Context, *reconcile.LabOperation) (reconcile.Result, error) {
 		return reconcile.Result{RequeueAfter: time.Second}, nil

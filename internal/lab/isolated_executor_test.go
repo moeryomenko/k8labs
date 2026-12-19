@@ -66,8 +66,21 @@ func (a *isolatedObservedAdapter) Observe(ctx context.Context, _ Goal) (Observat
 		return Observation{}, err
 	}
 	sentinelVerified := err == nil && sentinel.UID != "" && sentinel.Data[stateKey] == statusHealthy
-	owner := ownership.Identity{Installation: reservation.Labels["installation"], Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
-	observation := Observation{Known: true, Owner: owner, Healthy: reservation.Labels[stateKey] == statusHealthy && sentinelVerified, SentinelVerified: sentinelVerified, ManagementReady: true, WorkloadReady: true}
+	owner := ownership.Identity{
+		Installation: reservation.Labels["installation"],
+		Network:      string(workloadNS.UID),
+		ClusterUID:   string(managementNS.UID),
+		OwnerUID:     string(reservation.UID),
+		Generation:   reservation.Generation,
+	}
+	observation := Observation{
+		Known:            true,
+		Owner:            owner,
+		Healthy:          reservation.Labels[stateKey] == statusHealthy && sentinelVerified,
+		SentinelVerified: sentinelVerified,
+		ManagementReady:  true,
+		WorkloadReady:    true,
+	}
 	if a.snapshotName != "" {
 		snapshot, e := a.management.CoreV1().ConfigMaps("default").Get(ctx, a.snapshotName, metav1.GetOptions{})
 		if e != nil {
@@ -84,18 +97,33 @@ func (a *isolatedObservedAdapter) Observe(ctx context.Context, _ Goal) (Observat
 		observation.SnapshotVerified = snapshot.Data["verified"] == trueText
 		observation.SnapshotScope = snapshot.Data["scope"]
 		observation.SnapshotPlanDigest = snapshot.Data["plan_sha256"]
-		observation.SnapshotOwner = ownership.Identity{Installation: snapshot.Data["owner_installation"], Network: snapshot.Data["owner_network"], ClusterUID: snapshot.Data["owner_cluster_uid"], OwnerUID: snapshot.Data["owner_uid"], Generation: generation}
+		observation.SnapshotOwner = ownership.Identity{
+			Installation: snapshot.Data["owner_installation"],
+			Network:      snapshot.Data["owner_network"],
+			ClusterUID:   snapshot.Data["owner_cluster_uid"],
+			OwnerUID:     snapshot.Data["owner_uid"],
+			Generation:   generation,
+		}
 	}
 	return observation, nil
 }
-func (a *isolatedObservedAdapter) Intent(context.Context, Decision) (before, preconditions json.RawMessage, resultErr error) {
+
+func (a *isolatedObservedAdapter) Intent(
+	context.Context,
+	Decision,
+) (before, preconditions json.RawMessage, resultErr error) {
 	a.effects.Add(1)
 	return nil, nil, errors.New("effects unavailable")
 }
-func (a *isolatedObservedAdapter) InspectEffect(context.Context, Decision) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (a *isolatedObservedAdapter) InspectEffect(
+	context.Context,
+	Decision,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	a.effects.Add(1)
 	return ownership.Identity{}, false, nil, errors.New("effects unavailable")
 }
+
 func (a *isolatedObservedAdapter) ApplyEffect(context.Context, Decision, string) (json.RawMessage, error) {
 	a.effects.Add(1)
 	return nil, errors.New("effects unavailable")
@@ -131,7 +159,12 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	start := func() (*rest.Config, *kubernetes.Clientset) {
 		t.Helper()
 		existing := false
-		e := &envtest.Environment{BinaryAssetsDirectory: assets, UseExistingCluster: &existing, ControlPlaneStartTimeout: 45 * time.Second, ControlPlaneStopTimeout: 15 * time.Second}
+		e := &envtest.Environment{
+			BinaryAssetsDirectory:    assets,
+			UseExistingCluster:       &existing,
+			ControlPlaneStartTimeout: 45 * time.Second,
+			ControlPlaneStopTimeout:  15 * time.Second,
+		}
 		cfg, err := e.Start()
 		if err != nil {
 			t.Fatal(err)
@@ -159,19 +192,39 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reservation := &appsv1.Deployment{Name: "reservation", Labels: map[string]string{"installation": labName, stateKey: statusHealthy}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabel: testOperation}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{appLabel: testOperation}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: testOperation, Image: "example.invalid/no-kubelet"}}}}}}
+	reservation := &appsv1.Deployment{
+		Name:   "reservation",
+		Labels: map[string]string{"installation": labName, stateKey: statusHealthy},
+		Spec: appsv1.DeploymentSpec{
+			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabel: testOperation}},
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{appLabel: testOperation}},
+				Spec: corev1.PodSpec{
+					Containers: []corev1.Container{{Name: testOperation, Image: "example.invalid/no-kubelet"}},
+				},
+			},
+		},
+	}
 	reservation, err = setupManagement.AppsV1().Deployments("default").Create(ctx, reservation, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = setupWorkload.CoreV1().ConfigMaps("default").Create(ctx, &corev1.ConfigMap{Name: "sentinel", Data: map[string]string{stateKey: statusHealthy}}, metav1.CreateOptions{})
+	_, err = setupWorkload.CoreV1().
+		ConfigMaps("default").
+		Create(ctx, &corev1.ConfigMap{Name: "sentinel", Data: map[string]string{stateKey: statusHealthy}}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if managementNS.UID == workloadNS.UID || reservation.UID == "" || reservation.Generation < 1 {
 		t.Fatal("independent observed identities missing")
 	}
-	owner := ownership.Identity{Installation: labName, Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
+	owner := ownership.Identity{
+		Installation: labName,
+		Network:      string(workloadNS.UID),
+		ClusterUID:   string(managementNS.UID),
+		OwnerUID:     string(reservation.UID),
+		Generation:   reservation.Generation,
+	}
 	var writes atomic.Int64
 	monitored := func(cfg *rest.Config) *kubernetes.Clientset {
 		t.Helper()
@@ -189,7 +242,14 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	if err = os.Mkdir(locks, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	executor := Executor{LeaseDir: locks, JournalPath: filepath.Join(dir, "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "isolated", Owner: owner, Adapter: adapter}
+	executor := Executor{
+		LeaseDir:     locks,
+		JournalPath:  filepath.Join(dir, "journal.json"),
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "isolated",
+		Owner:        owner,
+		Adapter:      adapter,
+	}
 	if !foreign {
 		if err = executor.Run(ctx, Up); err != nil {
 			t.Fatalf("L01 healthy plain Up: %v", err)
@@ -218,7 +278,8 @@ func isolatedTwoAPIExecutor(t *testing.T, foreign bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.UID != reservation.UID || after.Generation != reservation.Generation || after.Labels["installation"] != secondLabName {
+	if after.UID != reservation.UID || after.Generation != reservation.Generation ||
+		after.Labels["installation"] != secondLabName {
 		t.Fatal("reservation changed during blocked run")
 	}
 	t.Logf("independent API UIDs verified; effects=%d HTTP writes=%d", adapter.effects.Load(), writes.Load())
@@ -250,7 +311,12 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 	start := func() (*rest.Config, *kubernetes.Clientset) {
 		t.Helper()
 		existing := false
-		e := &envtest.Environment{BinaryAssetsDirectory: assets, UseExistingCluster: &existing, ControlPlaneStartTimeout: 45 * time.Second, ControlPlaneStopTimeout: 15 * time.Second}
+		e := &envtest.Environment{
+			BinaryAssetsDirectory:    assets,
+			UseExistingCluster:       &existing,
+			ControlPlaneStartTimeout: 45 * time.Second,
+			ControlPlaneStopTimeout:  15 * time.Second,
+		}
 		cfg, e1 := e.Start()
 		if e1 != nil {
 			t.Fatal(e1)
@@ -281,17 +347,51 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 	if managementNS.UID == workloadNS.UID {
 		t.Fatal("API identities not distinct")
 	}
-	reservation := &appsv1.Deployment{Name: "reservation", Labels: map[string]string{"installation": labName, stateKey: statusHealthy}, Annotations: map[string]string{"restored-snapshot": commandSnapshot}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabel: testOperation}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{appLabel: testOperation}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: testOperation, Image: "example.invalid/no-kubelet"}}}}}}
+	reservation := &appsv1.Deployment{
+		Name:        "reservation",
+		Labels:      map[string]string{"installation": labName, stateKey: statusHealthy},
+		Annotations: map[string]string{"restored-snapshot": commandSnapshot},
+		Spec: appsv1.DeploymentSpec{
+			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabel: testOperation}},
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{appLabel: testOperation}},
+				Spec: corev1.PodSpec{
+					Containers: []corev1.Container{{Name: testOperation, Image: "example.invalid/no-kubelet"}},
+				},
+			},
+		},
+	}
 	reservation, err = setupManagement.AppsV1().Deployments("default").Create(ctx, reservation, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := ownership.Identity{Installation: labName, Network: string(workloadNS.UID), ClusterUID: string(managementNS.UID), OwnerUID: string(reservation.UID), Generation: reservation.Generation}
-	snapshot := &corev1.ConfigMap{Name: commandSnapshot, Data: map[string]string{"available": trueText, "verified": trueText, "scope": rootDiskLabel, "plan_sha256": strings.Repeat("a", 64), "owner_installation": owner.Installation, "owner_network": owner.Network, "owner_cluster_uid": owner.ClusterUID, "owner_uid": owner.OwnerUID, "owner_generation": strconv.FormatInt(owner.Generation, 10)}}
+	owner := ownership.Identity{
+		Installation: labName,
+		Network:      string(workloadNS.UID),
+		ClusterUID:   string(managementNS.UID),
+		OwnerUID:     string(reservation.UID),
+		Generation:   reservation.Generation,
+	}
+	snapshot := &corev1.ConfigMap{
+		Name: commandSnapshot,
+		Data: map[string]string{
+			"available":          trueText,
+			"verified":           trueText,
+			"scope":              rootDiskLabel,
+			"plan_sha256":        strings.Repeat("a", 64),
+			"owner_installation": owner.Installation,
+			"owner_network":      owner.Network,
+			"owner_cluster_uid":  owner.ClusterUID,
+			"owner_uid":          owner.OwnerUID,
+			"owner_generation":   strconv.FormatInt(owner.Generation, 10),
+		},
+	}
 	if _, err = setupManagement.CoreV1().ConfigMaps("default").Create(ctx, snapshot, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = setupWorkload.CoreV1().ConfigMaps("default").Get(ctx, "sentinel", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+	if _, err = setupWorkload.CoreV1().ConfigMaps("default").Get(ctx, "sentinel", metav1.GetOptions{}); !apierrors.IsNotFound(
+		err,
+	) {
 		t.Fatalf("sentinel exists or unreadable: %v", err)
 	}
 	var writes atomic.Int64
@@ -305,7 +405,11 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 		}
 		return c
 	}
-	adapter := &isolatedObservedAdapter{management: monitored(managementConfig), workload: monitored(workloadConfig), snapshotName: commandSnapshot}
+	adapter := &isolatedObservedAdapter{
+		management:   monitored(managementConfig),
+		workload:     monitored(workloadConfig),
+		snapshotName: commandSnapshot,
+	}
 	observation, err := adapter.Observe(ctx, Restore)
 	if err != nil {
 		t.Fatal(err)
@@ -321,12 +425,23 @@ func TestL09IsolatedRestoredManagementWithoutSentinel(t *testing.T) {
 	if err = os.Mkdir(locks, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	executor := Executor{LeaseDir: locks, JournalPath: filepath.Join(dir, "journal.json"), PlanDigest: strings.Repeat("a", 64), OperationKey: "isolated-restore", Owner: owner, Adapter: adapter}
+	executor := Executor{
+		LeaseDir:     locks,
+		JournalPath:  filepath.Join(dir, "journal.json"),
+		PlanDigest:   strings.Repeat("a", 64),
+		OperationKey: "isolated-restore",
+		Owner:        owner,
+		Adapter:      adapter,
+	}
 	if err = executor.Run(ctx, Restore); err == nil || !strings.Contains(err.Error(), "incomplete") {
 		t.Fatalf("missing sentinel did not block recovery: %v", err)
 	}
 	if adapter.effects.Load() != 0 || writes.Load() != 0 {
 		t.Fatal("incomplete restore produced effects or API writes")
 	}
-	t.Logf("restored management snapshot metadata verified; sentinel absent; effects=%d HTTP writes=%d", adapter.effects.Load(), writes.Load())
+	t.Logf(
+		"restored management snapshot metadata verified; sentinel absent; effects=%d HTTP writes=%d",
+		adapter.effects.Load(),
+		writes.Load(),
+	)
 }

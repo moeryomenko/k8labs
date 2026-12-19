@@ -52,7 +52,14 @@ func TestManifestScopeAndGoDeployment(t *testing.T) {
 			if err = json.Unmarshal(b, &policy); err != nil {
 				t.Fatal(err)
 			}
-			if policy.Spec.PodSelector.MatchLabels["app.kubernetes.io/name"] != "cpu-limits-collector" || len(policy.Spec.Ingress) != 1 || len(policy.Spec.Ingress[0].From) != 1 || policy.Spec.Ingress[0].From[0].PodSelector == nil || policy.Spec.Ingress[0].From[0].NamespaceSelector != nil || len(policy.Spec.Ingress[0].Ports) != 1 || policy.Spec.Ingress[0].Ports[0].Port == nil || policy.Spec.Ingress[0].Ports[0].Port.IntVal != 9100 {
+			if policy.Spec.PodSelector.MatchLabels["app.kubernetes.io/name"] != "cpu-limits-collector" ||
+				len(policy.Spec.Ingress) != 1 ||
+				len(policy.Spec.Ingress[0].From) != 1 ||
+				policy.Spec.Ingress[0].From[0].PodSelector == nil ||
+				policy.Spec.Ingress[0].From[0].NamespaceSelector != nil ||
+				len(policy.Spec.Ingress[0].Ports) != 1 ||
+				policy.Spec.Ingress[0].Ports[0].Port == nil ||
+				policy.Spec.Ingress[0].Ports[0].Port.IntVal != 9100 {
 				t.Fatal("unexpected network policy")
 			}
 		case "Role":
@@ -60,7 +67,9 @@ func TestManifestScopeAndGoDeployment(t *testing.T) {
 			if err = json.Unmarshal(b, &role); err != nil {
 				t.Fatal(err)
 			}
-			if len(role.Rules) != 1 || len(role.Rules[0].Resources) != 1 || role.Rules[0].Resources[0] != "pods" || len(role.Rules[0].Verbs) != 1 || role.Rules[0].Verbs[0] != "list" {
+			if len(role.Rules) != 1 || len(role.Rules[0].Resources) != 1 || role.Rules[0].Resources[0] != "pods" ||
+				len(role.Rules[0].Verbs) != 1 ||
+				role.Rules[0].Verbs[0] != "list" {
 				t.Fatal("unexpected RBAC")
 			}
 		case "DaemonSet":
@@ -73,7 +82,10 @@ func TestManifestScopeAndGoDeployment(t *testing.T) {
 				t.Fatal("bad collector scope")
 			}
 			c := p.Containers[0]
-			if !strings.Contains(c.Image, "@sha256:") || c.SecurityContext == nil || c.SecurityContext.Privileged == nil || *c.SecurityContext.Privileged || c.SecurityContext.AllowPrivilegeEscalation == nil || *c.SecurityContext.AllowPrivilegeEscalation {
+			if !strings.Contains(c.Image, "@sha256:") || c.SecurityContext == nil || c.SecurityContext.Privileged == nil ||
+				*c.SecurityContext.Privileged ||
+				c.SecurityContext.AllowPrivilegeEscalation == nil ||
+				*c.SecurityContext.AllowPrivilegeEscalation {
 				t.Fatal("unsafe collector security")
 			}
 			for _, m := range c.VolumeMounts {

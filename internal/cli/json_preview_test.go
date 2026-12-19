@@ -33,7 +33,36 @@ func TestLegacyDryRunJSONSuccessIsAlwaysJSON(t *testing.T) {
 	if err = os.WriteFile(cfg, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cases := [][]string{{commandCluster, commandList}, {commandCluster, commandStatus}, {commandCluster, "adopt", "foreign"}, {commandCluster, "up"}, {commandCluster, "down"}, {commandCluster, "shutdown"}, {commandCluster, "kubeconfig"}, {commandSnapshot, commandList}, {commandSnapshot, "verify"}, {commandSnapshot, "restore"}, {commandSnapshot, "delete", "2026-10-15T12-00-00Z"}, {commandSnapshot, pruneCommand}, {commandCache, "verify"}, {commandCache, "populate"}, {commandCache, pruneCommand}, {commandImage, commandList}, {commandImage, commandStatus}, {commandImage, "build"}, {commandAgent, commandStatus}, {commandAgent, "health"}, {commandAgent, "logs"}, {commandAgent, "install"}, {commandAgent, "start"}, {networkCommand, commandStatus}, {networkCommand, "setup"}, {networkCommand, "teardown"}, {"validate"}, {"validate", "manifests"}}
+	cases := [][]string{
+		{commandCluster, commandList},
+		{commandCluster, commandStatus},
+		{commandCluster, "adopt", "foreign"},
+		{commandCluster, "up"},
+		{commandCluster, "down"},
+		{commandCluster, "shutdown"},
+		{commandCluster, "kubeconfig"},
+		{commandSnapshot, commandList},
+		{commandSnapshot, "verify"},
+		{commandSnapshot, "restore"},
+		{commandSnapshot, "delete", "2026-10-15T12-00-00Z"},
+		{commandSnapshot, pruneCommand},
+		{commandCache, "verify"},
+		{commandCache, "populate"},
+		{commandCache, pruneCommand},
+		{commandImage, commandList},
+		{commandImage, commandStatus},
+		{commandImage, "build"},
+		{commandAgent, commandStatus},
+		{commandAgent, "health"},
+		{commandAgent, "logs"},
+		{commandAgent, "install"},
+		{commandAgent, "start"},
+		{networkCommand, commandStatus},
+		{networkCommand, "setup"},
+		{networkCommand, "teardown"},
+		{"validate"},
+		{"validate", "manifests"},
+	}
 	if len(cases) != 28 {
 		t.Fatal(len(cases))
 	}

@@ -53,14 +53,24 @@ func validateCurrentRecoveryRequest(ctx context.Context, p CurrentRequest) error
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("recovery requires deadline")
 	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.Fence == nil || p.VerifyInventory == nil {
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" ||
+		p.ObserveOwner == nil ||
+		p.Fence == nil ||
+		p.VerifyInventory == nil {
 		return fmt.Errorf("missing recovery inputs")
 	}
 	return nil
 }
 
 func recoverCurrentPointer(ctx context.Context, p CurrentRequest, root *os.Root) error {
-	release, err := ownership.Acquire(ctx, p.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: p.Owner.Installation}, {Level: ownership.Cluster, Name: p.Owner.ClusterUID}})
+	release, err := ownership.Acquire(
+		ctx,
+		p.LeaseDir,
+		[]ownership.Scope{
+			{Level: ownership.Host, Name: p.Owner.Installation},
+			{Level: ownership.Cluster, Name: p.Owner.ClusterUID},
+		},
+	)
 	if err != nil {
 		return err
 	}
@@ -77,7 +87,8 @@ func recoverCurrentPointer(ctx context.Context, p CurrentRequest, root *os.Root)
 	if err != nil {
 		return err
 	}
-	if len(records) != 1 || records[0].Key != p.OperationKey || records[0].Action != "snapshot-current" || records[0].Owner != p.Owner {
+	if len(records) != 1 || records[0].Key != p.OperationKey || records[0].Action != "snapshot-current" ||
+		records[0].Owner != p.Owner {
 		return fmt.Errorf("recovery journal does not identify this current operation")
 	}
 	return store.Recover(ctx, &currentRecovery{root: root, request: p})
@@ -110,6 +121,7 @@ func (a *currentRecovery) read() (string, error) {
 	}
 	return target, nil
 }
+
 func validCurrentTarget(target string) error {
 	if target == "" {
 		return nil
@@ -122,6 +134,7 @@ func validCurrentTarget(target string) error {
 	}
 	return nil
 }
+
 func currentBefore(r ownership.Record) (string, error) {
 	var b struct {
 		Current string `json:"current"`
@@ -131,7 +144,11 @@ func currentBefore(r ownership.Record) (string, error) {
 	}
 	return b.Current, validCurrentTarget(b.Current)
 }
-func (a *currentRecovery) Inspect(ctx context.Context, r ownership.Record) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
+
+func (a *currentRecovery) Inspect(
+	ctx context.Context,
+	r ownership.Record,
+) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
 	owner, err := a.request.ObserveOwner(ctx)
 	if err != nil {
 		return owner, false, nil, err
@@ -165,6 +182,7 @@ func (a *currentRecovery) Inspect(ctx context.Context, r ownership.Record) (resu
 	}{current})
 	return owner, current == before, observed, nil
 }
+
 func (a *currentRecovery) Restore(ctx context.Context, r ownership.Record, _ string) error {
 	if err := ctx.Err(); err != nil {
 		return err

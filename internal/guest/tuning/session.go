@@ -78,8 +78,10 @@ type preconditions struct {
 	Desired json.RawMessage `json:"desired"`
 }
 
-var groupName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
-var cpuList = regexp.MustCompile(`^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$`)
+var (
+	groupName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	cpuList   = regexp.MustCompile(`^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$`)
+)
 
 func valid(r Resource, v json.RawMessage) error {
 	if err := validateTuningResource(r, v); err != nil {
@@ -173,6 +175,7 @@ func validateCPUPeriod(parts []string) error {
 	}
 	return nil
 }
+
 func validCPUList(s string) bool {
 	if !cpuList.MatchString(s) {
 		return false
@@ -195,6 +198,7 @@ func validCPUList(s string) bool {
 	}
 	return true
 }
+
 func (s Session) checked(ctx context.Context, r Resource) (Observed, error) {
 	if s.Env == nil || s.BootID == "" {
 		return Observed{}, errors.New("missing tuning dependencies")
@@ -214,6 +218,7 @@ func (s Session) checked(ctx context.Context, r Resource) (Observed, error) {
 	}
 	return o, nil
 }
+
 func equal(a, b json.RawMessage) bool {
 	var x, y any
 	if !json.Valid(a) || !json.Valid(b) {
@@ -277,25 +282,36 @@ func (s Session) Apply(ctx context.Context, key string, r Resource, desired json
 	if err != nil {
 		return err
 	}
-	effect := reconcile.OwnedEffect{Journal: s.Store, Record: ownership.Record{Key: key, Action: "tuning/" + string(r.Kind), Owner: s.Owner, Before: beforeJSON, Preconditions: preJSON}, Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-		v, e := s.checked(ctx, r)
-		if e != nil {
-			return ownership.Identity{}, false, nil, e
-		}
-		return v.Owner, equal(v.Value, desired), v.Value, nil
-	}, Apply: func(ctx context.Context, op string) (json.RawMessage, error) {
-		v, e := s.checked(ctx, r)
-		if e != nil {
-			return nil, e
-		}
-		if !equal(v.Value, prior.Value) {
-			return nil, errors.New("tuning precondition changed")
-		}
-		if e := s.Env.Write(ctx, r, v.Value, desired, op); e != nil {
-			return nil, e
-		}
-		return json.RawMessage(`{"applied":true}`), nil
-	}}
+	effect := reconcile.OwnedEffect{
+		Journal: s.Store,
+		Record: ownership.Record{
+			Key:           key,
+			Action:        "tuning/" + string(r.Kind),
+			Owner:         s.Owner,
+			Before:        beforeJSON,
+			Preconditions: preJSON,
+		},
+		Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+			v, e := s.checked(ctx, r)
+			if e != nil {
+				return ownership.Identity{}, false, nil, e
+			}
+			return v.Owner, equal(v.Value, desired), v.Value, nil
+		},
+		Apply: func(ctx context.Context, op string) (json.RawMessage, error) {
+			v, e := s.checked(ctx, r)
+			if e != nil {
+				return nil, e
+			}
+			if !equal(v.Value, prior.Value) {
+				return nil, errors.New("tuning precondition changed")
+			}
+			if e := s.Env.Write(ctx, r, v.Value, desired, op); e != nil {
+				return nil, e
+			}
+			return json.RawMessage(`{"applied":true}`), nil
+		},
+	}
 	for range 2 {
 		done, e := effect.Step(ctx)
 		if e != nil {
@@ -320,7 +336,11 @@ func (r recovery) Fence(ctx context.Context) error {
 	}
 	return r.s.Env.Fence(ctx)
 }
-func (r recovery) Inspect(ctx context.Context, record ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (r recovery) Inspect(
+	ctx context.Context,
+	record ownership.Record,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	var b before
 	if err := json.Unmarshal(record.Before, &b); err != nil {
 		return ownership.Identity{}, false, nil, err
@@ -328,7 +348,12 @@ func (r recovery) Inspect(ctx context.Context, record ownership.Record) (owner o
 	return inspectTuningRecord(r, ctx, &record, &b)
 }
 
-func inspectTuningRecord(r recovery, ctx context.Context, record *ownership.Record, b *before) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
+func inspectTuningRecord(
+	r recovery,
+	ctx context.Context,
+	record *ownership.Record,
+	b *before,
+) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
 	if b.BootID != r.s.BootID || record.Action != "tuning/"+string(b.Resource.Kind) {
 		return ownership.Identity{}, false, nil, errors.New("invalid recovery record")
 	}
@@ -340,7 +365,8 @@ func inspectTuningRecord(r recovery, ctx context.Context, record *ownership.Reco
 		return ownership.Identity{}, false, nil, err
 	}
 	var p preconditions
-	if err = json.Unmarshal(record.Preconditions, &p); err != nil || p.BootID != b.BootID || valid(b.Resource, p.Desired) != nil {
+	if err = json.Unmarshal(record.Preconditions, &p); err != nil || p.BootID != b.BootID ||
+		valid(b.Resource, p.Desired) != nil {
 		return ownership.Identity{}, false, nil, errors.New("invalid recovery preconditions")
 	}
 	if !equal(o.Value, b.Value) && !equal(o.Value, p.Desired) {
@@ -348,6 +374,7 @@ func inspectTuningRecord(r recovery, ctx context.Context, record *ownership.Reco
 	}
 	return o.Owner, equal(o.Value, b.Value), o.Value, nil
 }
+
 func (r recovery) Restore(ctx context.Context, record ownership.Record, key string) error {
 	var b before
 	if err := json.Unmarshal(record.Before, &b); err != nil {

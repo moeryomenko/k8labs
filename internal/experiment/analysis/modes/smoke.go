@@ -55,10 +55,28 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		return Result{}, err
 	}
-	if meta.Smoke == nil || !*meta.Smoke || meta.Synthetic == nil || *meta.Synthetic || meta.Confirmatory == nil || *meta.Confirmatory || meta.RunID != "disposable-modes-smoke" || meta.Seed == nil || *meta.Seed != 17 || meta.Cells == nil || *meta.Cells != 20 || meta.PlanFormat != "k8labs.kernel-preview/v1" || meta.Scope != "disposable-kvm-guest" || meta.BootID == "" || meta.Duration == nil || *meta.Duration != 1 || meta.Warmup == nil || *meta.Warmup != 0 || meta.CPUs != 2 || meta.Reps != 1 || len(meta.Modes) != 5 || len(meta.Scenarios) != 4 {
+	if meta.Smoke == nil || !*meta.Smoke || meta.Synthetic == nil || *meta.Synthetic || meta.Confirmatory == nil ||
+		*meta.Confirmatory ||
+		meta.RunID != "disposable-modes-smoke" ||
+		meta.Seed == nil ||
+		*meta.Seed != 17 ||
+		meta.Cells == nil ||
+		*meta.Cells != 20 ||
+		meta.PlanFormat != "k8labs.kernel-preview/v1" ||
+		meta.Scope != "disposable-kvm-guest" ||
+		meta.BootID == "" ||
+		meta.Duration == nil ||
+		*meta.Duration != 1 ||
+		meta.Warmup == nil ||
+		*meta.Warmup != 0 ||
+		meta.CPUs != 2 ||
+		meta.Reps != 1 ||
+		len(meta.Modes) != 5 ||
+		len(meta.Scenarios) != 4 {
 		return Result{}, errors.New("invalid isolated smoke scope")
 	}
-	if meta.Node != "disposable-"+meta.BootID || meta.Kernel == "" || !validDigest(meta.CPUBurnSHA256) || !validDigest(meta.WakeupSHA256) {
+	if meta.Node != "disposable-"+meta.BootID || meta.Kernel == "" || !validDigest(meta.CPUBurnSHA256) ||
+		!validDigest(meta.WakeupSHA256) {
 		return Result{}, errors.New("missing or inconsistent smoke provenance")
 	}
 	planned, err := kernel.Modes(1, 17)
@@ -102,7 +120,9 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 		if err := json.Unmarshal(line, &identity); err != nil {
 			return Result{}, err
 		}
-		if identity.Smoke == nil || !*identity.Smoke || identity.RunID != "disposable-modes-smoke" || identity.BootID != meta.BootID || !smokeCell.MatchString(identity.CellID) {
+		if identity.Smoke == nil || !*identity.Smoke || identity.RunID != "disposable-modes-smoke" ||
+			identity.BootID != meta.BootID ||
+			!smokeCell.MatchString(identity.CellID) {
 			return Result{}, errors.New("smoke row identity mismatch")
 		}
 		if len(rows) >= len(expected) {
@@ -113,7 +133,14 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 		if cpuMax == "" {
 			cpuMax = "max 100000"
 		}
-		if identity.CellID != want.cell.ID || identity.Mode != want.cell.Arm || identity.Scenario != want.cell.Scenario || identity.Group != want.group.Name || identity.Kind != want.group.Kind || identity.Parent != want.group.Parent || identity.Weight != want.group.Weight || identity.Threads != want.group.Threads || identity.CPUMax != cpuMax || identity.CPUWeightRead != strconv.Itoa(want.group.Weight) {
+		if identity.CellID != want.cell.ID || identity.Mode != want.cell.Arm || identity.Scenario != want.cell.Scenario ||
+			identity.Group != want.group.Name ||
+			identity.Kind != want.group.Kind ||
+			identity.Parent != want.group.Parent ||
+			identity.Weight != want.group.Weight ||
+			identity.Threads != want.group.Threads ||
+			identity.CPUMax != cpuMax ||
+			identity.CPUWeightRead != strconv.Itoa(want.group.Weight) {
 			return Result{}, errors.New("smoke row differs from planned cell or cgroup readback")
 		}
 		pair := identity.Scenario + "/" + identity.Mode
@@ -152,6 +179,14 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 	result.Synthetic = false
 	result.Scope = "disposable-kvm-guest-smoke (self-reported)"
 	result.CampaignEligible = false
-	result.Provenance = &SmokeProvenance{RunID: meta.RunID, BootID: meta.BootID, Node: meta.Node, Kernel: meta.Kernel, CPUBurnSHA256: meta.CPUBurnSHA256, WakeupSHA256: meta.WakeupSHA256, SelfReported: true}
+	result.Provenance = &SmokeProvenance{
+		RunID:         meta.RunID,
+		BootID:        meta.BootID,
+		Node:          meta.Node,
+		Kernel:        meta.Kernel,
+		CPUBurnSHA256: meta.CPUBurnSHA256,
+		WakeupSHA256:  meta.WakeupSHA256,
+		SelfReported:  true,
+	}
 	return result, nil
 }

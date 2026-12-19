@@ -94,6 +94,7 @@ func decodeSecretValue(doc map[string]any) ([]byte, error) {
 	}
 	return payload, nil
 }
+
 func run(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: fetch-kubeconfig <secret-manifest.yaml>")
@@ -110,6 +111,7 @@ func run(args []string) error {
 	_, err = os.Stdout.Write(out)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "fetch-kubeconfig:", err)

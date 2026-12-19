@@ -50,7 +50,13 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 	if _, err := LockedImage([]byte("schema_version: 1\n")); err == nil {
 		t.Fatal("invalid lock accepted")
 	}
-	quadlet := agent.QuadletInputs{Image: lockedImage, Root: root, RuntimeDir: "/run/user/1000", UnitDir: units, CloudHypervisor: "/usr/bin/cloud-hypervisor"}
+	quadlet := agent.QuadletInputs{
+		Image:           lockedImage,
+		Root:            root,
+		RuntimeDir:      "/run/user/1000",
+		UnitDir:         units,
+		CloudHypervisor: "/usr/bin/cloud-hypervisor",
+	}
 	wrong := quadlet
 	wrong.Image = "example/provider@sha256:" + strings.Repeat("a", 64)
 	if _, err := NewFilesystemBackend(FilesystemInputs{Quadlet: wrong, Lock: lock, SSHPrivate: private, SSHPublic: public, Clock: time.Now}, &unitGuard{}); err == nil {
@@ -60,7 +66,22 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend, err := NewFilesystemBackend(FilesystemInputs{Quadlet: quadlet, Lock: lock, TLS: creds, SSHPrivate: private, SSHPublic: public, Artifacts: Input{Images: []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: imageHash}}, FirmwareSource: firmware, FirmwareSHA256: firmwareHash}, Clock: time.Now}, &unitGuard{})
+	backend, err := NewFilesystemBackend(
+		FilesystemInputs{
+			Quadlet:    quadlet,
+			Lock:       lock,
+			TLS:        creds,
+			SSHPrivate: private,
+			SSHPublic:  public,
+			Artifacts: Input{
+				Images:         []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: imageHash}},
+				FirmwareSource: firmware,
+				FirmwareSHA256: firmwareHash,
+			},
+			Clock: time.Now,
+		},
+		&unitGuard{},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +100,8 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc map[string]string
-	if err := json.Unmarshal(settings, &doc); err != nil || doc["agent_address"] != plan.Address || doc["ssh_public_key"] != filepath.Join(root, "ssh", "id_ed25519.pub") {
+	if err := json.Unmarshal(settings, &doc); err != nil || doc["agent_address"] != plan.Address ||
+		doc["ssh_public_key"] != filepath.Join(root, "ssh", "id_ed25519.pub") {
 		t.Fatalf("invalid settings: %v", err)
 	}
 	if err := agent.VerifyStaged(ctx, filepath.Join(root, "state")); err != nil {
@@ -99,7 +121,22 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partial, err := NewFilesystemBackend(FilesystemInputs{Quadlet: quadlet, Lock: lock, TLS: creds, SSHPrivate: private, SSHPublic: public, Artifacts: Input{Images: []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: imageHash}}, FirmwareSource: firmware, FirmwareSHA256: strings.Repeat("0", 64)}, Clock: time.Now}, &unitGuard{})
+	partial, err := NewFilesystemBackend(
+		FilesystemInputs{
+			Quadlet:    quadlet,
+			Lock:       lock,
+			TLS:        creds,
+			SSHPrivate: private,
+			SSHPublic:  public,
+			Artifacts: Input{
+				Images:         []Image{{Name: k8labsBaseQcow2File, Source: image, SHA256: imageHash}},
+				FirmwareSource: firmware,
+				FirmwareSHA256: strings.Repeat("0", 64),
+			},
+			Clock: time.Now,
+		},
+		&unitGuard{},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

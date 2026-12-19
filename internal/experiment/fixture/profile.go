@@ -76,17 +76,30 @@ func (f ProfileFixture) Prepare(ctx context.Context, store ownership.Store, key,
 	return store.Advance(key, ownership.Verified, observed)
 }
 
-func prepareProfileTransition(f ProfileFixture, ctx context.Context, store ownership.Store, key, target string) (initialState, finalState ProfileState, transitionErr error) {
+func prepareProfileTransition(
+	f ProfileFixture,
+	ctx context.Context,
+	store ownership.Store,
+	key, target string,
+) (initialState, finalState ProfileState, transitionErr error) {
 	before, err := f.observe(ctx)
 	if err != nil {
 		return ProfileState{}, ProfileState{}, err
 	}
 	if before.Profile == target {
-		return ProfileState{}, ProfileState{}, errors.New("target profile already active; restart provenance is not established")
+		return ProfileState{}, ProfileState{}, errors.New(
+			"target profile already active; restart provenance is not established",
+		)
 	}
 	raw, _ := json.Marshal(profileBefore{before.Profile})
 	conditions, _ := json.Marshal(profilePreconditions{Version: before.Version, Target: target, Instance: before.Instance})
-	record := ownership.Record{Key: key, Action: schedulerProfileLabel, Owner: before.Owner, Before: raw, Preconditions: conditions}
+	record := ownership.Record{
+		Key:           key,
+		Action:        schedulerProfileLabel,
+		Owner:         before.Owner,
+		Before:        raw,
+		Preconditions: conditions,
+	}
 	if err := store.Begin(record); err != nil {
 		return ProfileState{}, ProfileState{}, err
 	}
@@ -109,13 +122,18 @@ func prepareProfileTransition(f ProfileFixture, ctx context.Context, store owner
 	}
 	return before, after, nil
 }
+
 func (f ProfileFixture) Fence(ctx context.Context) error {
 	if f.Transport == nil {
 		return errors.New("missing profile transport")
 	}
 	return f.Transport.Fence(ctx)
 }
-func (f ProfileFixture) Inspect(ctx context.Context, r ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
+
+func (f ProfileFixture) Inspect(
+	ctx context.Context,
+	r ownership.Record,
+) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	if r.Action != schedulerProfileLabel {
 		return ownership.Identity{}, false, nil, errors.New("unexpected recovery action")
 	}
@@ -131,13 +149,19 @@ func (f ProfileFixture) Inspect(ctx context.Context, r ownership.Record) (result
 		return ownership.Identity{}, false, nil, err
 	}
 	var pre profilePreconditions
-	if err := json.Unmarshal(r.Preconditions, &pre); err != nil || pre.Target == "" || pre.Instance == "" || pre.Version == "" {
+	if err := json.Unmarshal(r.Preconditions, &pre); err != nil || pre.Target == "" || pre.Instance == "" ||
+		pre.Version == "" {
 		return ownership.Identity{}, false, nil, errors.New("invalid profile preconditions")
 	}
 	return compareRecoveryProfile(r, before, current, pre)
 }
 
-func compareRecoveryProfile(r ownership.Record, before profileBefore, current ProfileState, pre profilePreconditions) (profileOwner ownership.Identity, matchesBefore bool, profileData json.RawMessage, profileErr error) {
+func compareRecoveryProfile(
+	r ownership.Record,
+	before profileBefore,
+	current ProfileState,
+	pre profilePreconditions,
+) (profileOwner ownership.Identity, matchesBefore bool, profileData json.RawMessage, profileErr error) {
 	if current.Profile == before.Profile {
 		original := current.Instance == pre.Instance && current.Version == pre.Version
 		restored := current.Instance != pre.Instance && current.OperationKey == "restore/"+r.Key
@@ -191,7 +215,8 @@ func validateProfileRestore(r ownership.Record, current ProfileState) error {
 		return err
 	}
 	var pre profilePreconditions
-	if err := json.Unmarshal(r.Preconditions, &pre); err != nil || pre.Target == "" || current.Instance == pre.Instance || current.OperationKey != r.Key {
+	if err := json.Unmarshal(r.Preconditions, &pre); err != nil || pre.Target == "" || current.Instance == pre.Instance ||
+		current.OperationKey != r.Key {
 		return errors.New("profile changed outside the recorded operation")
 	}
 	return nil

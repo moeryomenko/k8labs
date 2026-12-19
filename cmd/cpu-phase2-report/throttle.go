@@ -54,10 +54,18 @@ func readThrottle(path string) (throttleResult, error) {
 	if err := json.Unmarshal(raw, &row); err != nil {
 		return result, err
 	}
-	if row.Name == "" || row.Workload == "" || row.QoS == "" || row.Duration <= 0 || !validQualification(row.Qualification) {
+	if row.Name == "" || row.Workload == "" || row.QoS == "" || row.Duration <= 0 ||
+		!validQualification(row.Qualification) {
 		return result, errors.New("invalid experiment identity or duration")
 	}
-	result = throttleResult{Name: row.Name, Workload: row.Workload, QoS: row.QoS, Duration: row.Duration, Count: len(row.Samples), Qualification: row.Qualification}
+	result = throttleResult{
+		Name:          row.Name,
+		Workload:      row.Workload,
+		QoS:           row.QoS,
+		Duration:      row.Duration,
+		Count:         len(row.Samples),
+		Qualification: row.Qualification,
+	}
 	if len(row.Samples) == 0 {
 		return result, nil
 	}
@@ -104,6 +112,7 @@ func readThrottle(path string) (throttleResult, error) {
 	}
 	return result, nil
 }
+
 func parseWeight(raw json.RawMessage) (*int, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
@@ -120,6 +129,7 @@ func parseWeight(raw json.RawMessage) (*int, error) {
 	}
 	return &n, nil
 }
+
 func throttleReport(dir string, out io.Writer) error {
 	rows, rowsErr := loadThrottleResults(dir)
 	if rowsErr != nil {
@@ -169,7 +179,14 @@ func writeThrottleRows(rows []throttleResult, b *strings.Builder) {
 		}
 		fmt.Fprintln(b, "Throttling Evolution:")
 		for _, interval := range r.Intervals {
-			fmt.Fprintf(b, "  %s: %d events, %.1fms, %.2f events/s\n", interval.At, interval.Events, float64(interval.Usec)/1000, float64(interval.Events)/interval.Seconds)
+			fmt.Fprintf(
+				b,
+				"  %s: %d events, %.1fms, %.2f events/s\n",
+				interval.At,
+				interval.Events,
+				float64(interval.Usec)/1000,
+				float64(interval.Events)/interval.Seconds,
+			)
 		}
 	}
 }
@@ -195,6 +212,7 @@ func loadThrottleResults(dir string) ([]throttleResult, error) {
 	}
 	return rows, nil
 }
+
 func throttleCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("throttling", flag.ContinueOnError)
 	f.SetOutput(io.Discard)

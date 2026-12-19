@@ -59,7 +59,14 @@ func readNumericMetric(data map[string]json.RawMessage, key string) (float64, er
 	return n, nil
 }
 
-func collectWorkloadMetrics(row map[string]any, kind string, data map[string]json.RawMessage, out map[string]any, number func(key string) (float64, error), integer func(key string) (int64, error)) (map[string]any, error) {
+func collectWorkloadMetrics(
+	row map[string]any,
+	kind string,
+	data map[string]json.RawMessage,
+	out map[string]any,
+	number func(key string) (float64, error),
+	integer func(key string) (int64, error),
+) (map[string]any, error) {
 	copyNumbers := func(keys ...string) error {
 		return collectOptionalNumbers(data, out, number, keys)
 	}
@@ -90,7 +97,12 @@ func collectWorkloadMetrics(row map[string]any, kind string, data map[string]jso
 	return out, nil
 }
 
-func collectPingpongMetrics(kind string, out map[string]any, number func(key string) (float64, error), integer func(key string) (int64, error)) error {
+func collectPingpongMetrics(
+	kind string,
+	out map[string]any,
+	number func(key string) (float64, error),
+	integer func(key string) (int64, error),
+) error {
 	if kind == workloadPingpong {
 		for _, k := range []string{"pinned", "failed", "burn_us"} {
 			n, e := integer(k)
@@ -108,7 +120,12 @@ func collectPingpongMetrics(kind string, out map[string]any, number func(key str
 	return nil
 }
 
-func collectOptionalNumbers(data map[string]json.RawMessage, out map[string]any, number func(key string) (float64, error), keys []string) error {
+func collectOptionalNumbers(
+	data map[string]json.RawMessage,
+	out map[string]any,
+	number func(key string) (float64, error),
+	keys []string,
+) error {
 	for _, k := range keys {
 		if _, ok := data[k]; !ok {
 			continue
@@ -141,7 +158,12 @@ func collectIterationMetrics(row, out map[string]any, integer func(key string) (
 	return nil
 }
 
-func collectPeriodicMetrics(data map[string]json.RawMessage, out map[string]any, number func(key string) (float64, error), integer func(key string) (int64, error)) error {
+func collectPeriodicMetrics(
+	data map[string]json.RawMessage,
+	out map[string]any,
+	number func(key string) (float64, error),
+	integer func(key string) (int64, error),
+) error {
 	for _, k := range []string{"iterations", "overruns", "missed_periods"} {
 		n, e := integer(k)
 		if e != nil {

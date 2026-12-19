@@ -53,7 +53,13 @@ func ValidateRequired(protocol dsl.Protocol, statuses []ObserverStatus, artifact
 }
 
 func invalidEvidenceArtifact(observers map[string]bool, artifact Artifact) bool {
-	return artifact.Name == "" || path.IsAbs(artifact.Name) || path.Clean(artifact.Name) != artifact.Name || artifact.Name == ".." || strings.HasPrefix(artifact.Name, "../") || strings.ContainsAny(artifact.Name, "\\\x00") || artifact.Observer == "" || !observers[artifact.Observer] || len(artifact.Data) == 0
+	return artifact.Name == "" || path.IsAbs(artifact.Name) || path.Clean(artifact.Name) != artifact.Name ||
+		artifact.Name == ".." ||
+		strings.HasPrefix(artifact.Name, "../") ||
+		strings.ContainsAny(artifact.Name, "\\\x00") ||
+		artifact.Observer == "" ||
+		!observers[artifact.Observer] ||
+		len(artifact.Data) == 0
 }
 
 func validateObservers(protocol dsl.Protocol, statuses []ObserverStatus) (map[string]bool, error) {

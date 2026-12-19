@@ -30,7 +30,10 @@ func main() {
 	report := vmvalidation.Preflight(path, kvmErr == nil, hypervisorErr == nil)
 	if *run {
 		report.Status = "FAIL"
-		report.Errors = append(report.Errors, "live VM dispatch requires a qualified namespace, pinned inputs and serial witness adapter; not configured")
+		report.Errors = append(
+			report.Errors,
+			"live VM dispatch requires a qualified namespace, pinned inputs and serial witness adapter; not configured",
+		)
 	}
 	switch {
 	case *asJSON:

@@ -63,7 +63,11 @@ func reportCommand(args []string, out io.Writer) error {
 	return err
 }
 
-func loadReportEvidence(gates, env, sample, mapping string, readJSON func(path string, dst any) error, o *cpureport.ReportOptions) error {
+func loadReportEvidence(
+	gates, env, sample, mapping string,
+	readJSON func(path string, dst any) error,
+	o *cpureport.ReportOptions,
+) error {
 	if gates != "" {
 		b, err := evidencefile.Read(gates, 16<<20)
 		if err != nil {

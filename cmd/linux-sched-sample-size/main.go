@@ -20,16 +20,19 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/sizing"
 )
 
-type key struct{ workload, metric, direction string }
-type contrast struct {
-	Scheduler     string  `json:"scheduler"`
-	Paired        int     `json:"paired_blocks"`
-	Effect        float64 `json:"effect"`
-	SD            float64 `json:"sd_log_ratio"`
-	Required      int     `json:"required_n"`
-	Upper         float64 `json:"sd_upper95_log_ratio"`
-	RequiredUpper int     `json:"required_n_upper95"`
-}
+type (
+	key      struct{ workload, metric, direction string }
+	contrast struct {
+		Scheduler     string  `json:"scheduler"`
+		Paired        int     `json:"paired_blocks"`
+		Effect        float64 `json:"effect"`
+		SD            float64 `json:"sd_log_ratio"`
+		Required      int     `json:"required_n"`
+		Upper         float64 `json:"sd_upper95_log_ratio"`
+		RequiredUpper int     `json:"required_n_upper95"`
+	}
+)
+
 type scenario struct {
 	Scenario    string     `json:"scenario"`
 	Metric      string     `json:"metric"`
@@ -52,6 +55,7 @@ func lower(metric, direction string) bool {
 	}
 	return false
 }
+
 func build(data []byte) (map[string]any, error) {
 	r := csv.NewReader(bytes.NewReader(data))
 	header, err := r.Read()
@@ -88,7 +92,9 @@ func build(data []byte) (map[string]any, error) {
 		k := key{get("workload"), get("metric"), get("direction")}
 		arm, block := get("scheduler"), get("block_id")
 		v, err := strconv.ParseFloat(get("value"), 64)
-		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" || block == "" || (k.direction != "" && k.direction != "higher-is-better" && k.direction != "lower-is-better") {
+		if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) || k.workload == "" || k.metric == "" || arm == "" ||
+			block == "" ||
+			(k.direction != "" && k.direction != "higher-is-better" && k.direction != "lower-is-better") {
 			return nil, fmt.Errorf("invalid observation")
 		}
 		if groups[k] == nil {
@@ -135,7 +141,13 @@ func build(data []byte) (map[string]any, error) {
 		if len(arms) == 0 {
 			return nil, fmt.Errorf("no treatment arms")
 		}
-		s := scenario{Scenario: k.workload, Metric: k.metric, Descriptive: k.workload == "mixed-http-ffmpeg", Balance: 3, Contrasts: []contrast{}}
+		s := scenario{
+			Scenario:    k.workload,
+			Metric:      k.metric,
+			Descriptive: k.workload == "mixed-http-ffmpeg",
+			Balance:     3,
+			Contrasts:   []contrast{},
+		}
 		maxUpper := 0
 		for _, arm := range arms {
 			n, u, err := estimateArmSampleSize(k, g, control, &s, arm)
@@ -158,10 +170,27 @@ func build(data []byte) (map[string]any, error) {
 		}
 		list = append(list, s)
 	}
-	return map[string]any{"schema_version": 1, "control_scheduler": "eevdf", "practical_effect_by_metric": map[string]float64{fieldLatencyP99Ms: .2}, "power": .8, "alpha": .05, "primary_contrasts": 10, "alpha_per_contrast": .005, "min_blocks": 5, "balance_multiple": 3, "scenarios": list}, nil
+	return map[string]any{
+		"schema_version":             1,
+		"control_scheduler":          "eevdf",
+		"practical_effect_by_metric": map[string]float64{fieldLatencyP99Ms: .2},
+		"power":                      .8,
+		"alpha":                      .05,
+		"primary_contrasts":          10,
+		"alpha_per_contrast":         .005,
+		"min_blocks":                 5,
+		"balance_multiple":           3,
+		"scenarios":                  list,
+	}, nil
 }
 
-func estimateArmSampleSize(k key, g map[string]map[string]float64, control map[string]float64, s *scenario, arm string) (required, upperRequired int, resultErr error) {
+func estimateArmSampleSize(
+	k key,
+	g map[string]map[string]float64,
+	control map[string]float64,
+	s *scenario,
+	arm string,
+) (required, upperRequired int, resultErr error) {
 	ids := []string{}
 	for b := range g[arm] {
 		if _, ok := control[b]; ok {
@@ -196,9 +225,21 @@ func estimateArmSampleSize(k key, g map[string]map[string]float64, control map[s
 	if err != nil {
 		return 0, 0, err
 	}
-	s.Contrasts = append(s.Contrasts, contrast{Scheduler: arm, Paired: len(ids), Effect: effect, SD: math.RoundToEven(sd*1e6) / 1e6, Required: n, Upper: math.RoundToEven(upper*1e6) / 1e6, RequiredUpper: u})
+	s.Contrasts = append(
+		s.Contrasts,
+		contrast{
+			Scheduler:     arm,
+			Paired:        len(ids),
+			Effect:        effect,
+			SD:            math.RoundToEven(sd*1e6) / 1e6,
+			Required:      n,
+			Upper:         math.RoundToEven(upper*1e6) / 1e6,
+			RequiredUpper: u,
+		},
+	)
 	return n, u, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-sample-size", flag.ContinueOnError)
 	in := f.String("pilot-blocks", "", "")
@@ -231,6 +272,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %s\n", *output)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

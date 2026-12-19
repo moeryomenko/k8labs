@@ -52,7 +52,10 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	if in.Lease == nil || !filepath.IsAbs(in.AttemptDir) || !filepath.IsAbs(in.Journal.Path) || in.Profile == "" || in.CellID == "" || filepath.Base(in.CellID) != in.CellID || !json.Valid(in.MarkerDescriptor) {
+	if in.Lease == nil || !filepath.IsAbs(in.AttemptDir) || !filepath.IsAbs(in.Journal.Path) || in.Profile == "" ||
+		in.CellID == "" ||
+		filepath.Base(in.CellID) != in.CellID ||
+		!json.Valid(in.MarkerDescriptor) {
 		return result, errors.New("invalid run paths or profile")
 	}
 	if err := attempt.Validate(in.Attempt, in.PlannedCells); err != nil {

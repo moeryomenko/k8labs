@@ -37,13 +37,15 @@ type CalibrationEvidence struct {
 	Ratio  float64 `json:"throttled_period_ratio"`
 	InBand bool    `json:"in_target_band"`
 }
-type calibrationBlock struct{ run, block, cell, workload, policy string }
-type calibrationSample struct {
-	calibrationBlock
-	level string
-	quota *int
-	ratio float64
-}
+type (
+	calibrationBlock  struct{ run, block, cell, workload, policy string }
+	calibrationSample struct {
+		calibrationBlock
+		level string
+		quota *int
+		ratio float64
+	}
+)
 
 func readCalibrationCSV(input io.Reader, required ...string) ([]map[string]string, error) {
 	data, err := io.ReadAll(io.LimitReader(input, (32<<20)+1))
@@ -92,7 +94,12 @@ func validateCalibrationRows(required []string, rows [][]string) ([]map[string]s
 // and retains explicit FAIL policies if no finite target-band sample exists.
 // Synthetic, wrong-phase, duplicated or contradictory inputs are rejected.
 func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
-	result := Calibration{Protocol: cpuLimitsV1Label, Status: statusFAIL, Target: map[string]float64{"minimum": 0.10, "maximum": 0.40}, Policies: []CalibrationPolicy{}}
+	result := Calibration{
+		Protocol: cpuLimitsV1Label,
+		Status:   statusFAIL,
+		Target:   map[string]float64{"minimum": 0.10, "maximum": 0.40},
+		Policies: []CalibrationPolicy{},
+	}
 	if blocksInput == nil || cgroupsInput == nil {
 		return result, errors.New("pilot inputs required")
 	}
@@ -191,7 +198,13 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 	result.Status = statusPASS
 	for _, workload := range workloads {
 		d := defaults[workload]
-		policy := CalibrationPolicy{Workload: workload, Fit: d[0], Low: d[1], Status: statusFAIL, Evidence: []CalibrationEvidence{}}
+		policy := CalibrationPolicy{
+			Workload: workload,
+			Fit:      d[0],
+			Low:      d[1],
+			Status:   statusFAIL,
+			Evidence: []CalibrationEvidence{},
+		}
 		fit := d[0]
 		var best *calibrationSample
 		for i := range samples {
@@ -203,8 +216,12 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 				fit = *s.quota
 			}
 			inBand := s.ratio >= 0.1 && s.ratio <= 0.4
-			policy.Evidence = append(policy.Evidence, CalibrationEvidence{s.block, s.cell, s.level, s.policy, s.quota, s.ratio, inBand})
-			if s.quota != nil && inBand && (best == nil || math.Abs(s.ratio-.25) < math.Abs(best.ratio-.25) || math.Abs(s.ratio-.25) == math.Abs(best.ratio-.25) && *s.quota < *best.quota) {
+			policy.Evidence = append(
+				policy.Evidence,
+				CalibrationEvidence{s.block, s.cell, s.level, s.policy, s.quota, s.ratio, inBand},
+			)
+			if s.quota != nil && inBand &&
+				(best == nil || math.Abs(s.ratio-.25) < math.Abs(best.ratio-.25) || math.Abs(s.ratio-.25) == math.Abs(best.ratio-.25) && *s.quota < *best.quota) {
 				best = s
 			}
 		}
@@ -214,7 +231,10 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 	return result, nil
 }
 
-func collectCalibrationSamples(blocks []calibrationBlock, values map[string]map[string]string) ([]calibrationSample, error) {
+func collectCalibrationSamples(
+	blocks []calibrationBlock,
+	values map[string]map[string]string,
+) ([]calibrationSample, error) {
 	samples := []calibrationSample{}
 	for _, b := range blocks {
 		for _, level := range []string{"container_leaf", "container_scope", "pod_slice"} {
@@ -291,7 +311,12 @@ func parseCalibrationQuota(v map[string]string) (*int, error) {
 // FailedCalibration returns explicit failed defaults when pilot input cannot be
 // read or validated; it never grants admission.
 func FailedCalibration(cause error) Calibration {
-	result := Calibration{Protocol: cpuLimitsV1Label, Status: statusFAIL, Target: map[string]float64{"minimum": 0.1, "maximum": 0.4}, Policies: []CalibrationPolicy{}}
+	result := Calibration{
+		Protocol: cpuLimitsV1Label,
+		Status:   statusFAIL,
+		Target:   map[string]float64{"minimum": 0.1, "maximum": 0.4},
+		Policies: []CalibrationPolicy{},
+	}
 	defaults := map[string][2]int{}
 	for _, c := range cpulimits.Cells() {
 		if c.Condition != modeSolo || c.Limit == nil {
@@ -312,7 +337,17 @@ func FailedCalibration(cause error) Calibration {
 	}
 	for _, workload := range []string{workloadCpuBound, valueIoBound, valueMemoryBound, modeHybrid} {
 		v := defaults[workload]
-		result.Policies = append(result.Policies, CalibrationPolicy{Workload: workload, Fit: v[0], Low: v[1], Status: statusFAIL, Evidence: []CalibrationEvidence{}, Limitation: &reason})
+		result.Policies = append(
+			result.Policies,
+			CalibrationPolicy{
+				Workload:   workload,
+				Fit:        v[0],
+				Low:        v[1],
+				Status:     statusFAIL,
+				Evidence:   []CalibrationEvidence{},
+				Limitation: &reason,
+			},
+		)
 	}
 	return result
 }

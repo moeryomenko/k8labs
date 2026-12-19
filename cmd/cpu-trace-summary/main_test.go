@@ -29,7 +29,8 @@ func TestCommandWritesSelectedTraceAndSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got output
-	if err = json.Unmarshal(data, &got); err != nil || len(got.Delays) != 1 || got.Delays[0].Delay != 60 || got.Qualification == "" {
+	if err = json.Unmarshal(data, &got); err != nil || len(got.Delays) != 1 || got.Delays[0].Delay != 60 ||
+		got.Qualification == "" {
 		t.Fatalf("%s %v", data, err)
 	}
 	f, err := os.Open(filepath.Join(outdir, "filtered-trace.csv.gz"))
@@ -58,6 +59,7 @@ func TestCommandWritesSelectedTraceAndSummary(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 }
+
 func TestCommandRejectsMalformedWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "bad.csv")

@@ -37,6 +37,7 @@ func TestOfflinePreviewAndRefusal(t *testing.T) {
 		t.Fatal("existing output overwritten")
 	}
 }
+
 func TestFactorJSONValidation(t *testing.T) {
 	for _, raw := range []string{`{"x":[1,2],"x":[3,4]}`, `{"x":[1,2]} {}`, `{"x":1}`} {
 		if _, err := factorsFrom(strings.NewReader(raw)); err == nil {

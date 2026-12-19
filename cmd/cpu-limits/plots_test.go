@@ -29,6 +29,7 @@ func TestPlotsCommandPublishesFreshFigures(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 }
+
 func TestPlotsRejectsInvalidWithoutPublication(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "summary.json")

@@ -6,7 +6,12 @@ import (
 )
 
 func TestPairAndFrozenBootstrap(t *testing.T) {
-	p, e := Pair([]Observation{{"b2", controlLabel, 100}, {"b1", controlLabel, 100}, {"b1", fieldArm, 80}, {"b2", fieldArm, 80}}, controlLabel, fieldArm, true)
+	p, e := Pair(
+		[]Observation{{"b2", controlLabel, 100}, {"b1", controlLabel, 100}, {"b1", fieldArm, 80}, {"b2", fieldArm, 80}},
+		controlLabel,
+		fieldArm,
+		true,
+	)
 	if e != nil {
 		t.Fatal(e)
 	}

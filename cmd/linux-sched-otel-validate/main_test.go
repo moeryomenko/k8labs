@@ -25,8 +25,18 @@ func fixture(t *testing.T, files []string) string {
 	}
 	return root
 }
+
 func TestRealAndNegativeArtifacts(t *testing.T) {
-	files := []string{"research/linux-sched/otel/k8s/alloy-daemonset.yaml", "research/linux-sched/otel/k8s/alloy-config.alloy.tmpl", "research/linux-sched/otel/host/compose.yaml", "research/linux-sched/otel/profiles.sh", "research/linux-sched/otel/check.sh", "research/linux-sched/otel/k8s/alloy-configmap.yaml", "research/linux-sched/otel/host/provision-volume.sh", "research/linux-sched/Taskfile.yml"}
+	files := []string{
+		"research/linux-sched/otel/k8s/alloy-daemonset.yaml",
+		"research/linux-sched/otel/k8s/alloy-config.alloy.tmpl",
+		"research/linux-sched/otel/host/compose.yaml",
+		"research/linux-sched/otel/profiles.sh",
+		"research/linux-sched/otel/check.sh",
+		"research/linux-sched/otel/k8s/alloy-configmap.yaml",
+		"research/linux-sched/otel/host/provision-volume.sh",
+		"research/linux-sched/Taskfile.yml",
+	}
 	if err := check("../.."); err != nil {
 		t.Fatal(err)
 	}
@@ -58,13 +68,19 @@ func TestRealAndNegativeArtifacts(t *testing.T) {
 		})
 	}
 }
+
 func TestRejectInitPrivilegedAndMultipleDocs(t *testing.T) {
 	b, err := os.ReadFile("../../research/linux-sched/otel/k8s/alloy-daemonset.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(b)
-	bad := strings.Replace(s, "      containers:\n", "      initContainers:\n        - name: bad\n          image: example:latest\n          securityContext:\n            privileged: true\n      containers:\n", 1)
+	bad := strings.Replace(
+		s,
+		"      containers:\n",
+		"      initContainers:\n        - name: bad\n          image: example:latest\n          securityContext:\n            privileged: true\n      containers:\n",
+		1,
+	)
 	if err = validateDaemonset(bad); err == nil {
 		t.Fatal("accepted unsafe init")
 	}

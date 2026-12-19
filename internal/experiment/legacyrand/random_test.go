@@ -15,6 +15,7 @@ func TestCPythonIntegerSeedStreams(t *testing.T) {
 		}
 	}
 }
+
 func TestInvalidBoundsPanic(t *testing.T) {
 	for _, n := range []int{0, -1} {
 		func() {

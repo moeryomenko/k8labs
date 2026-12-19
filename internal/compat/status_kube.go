@@ -37,9 +37,13 @@ func readKind(ctx context.Context, tool string) ([]byte, error) {
 			env = append(env, key+"="+value)
 		}
 	}
-	result, err := execx.Run(ctx, execx.Request{Path: p, Args: []string{"get", "clusters"}, Env: env, OutputLimit: 1 << 20})
+	result, err := execx.Run(
+		ctx,
+		execx.Request{Path: p, Args: []string{"get", "clusters"}, Env: env, OutputLimit: 1 << 20},
+	)
 	return result.Stdout, err
 }
+
 func explicitREST(path, contextName string) (*rest.Config, error) {
 	cfg, err := clientcmd.LoadFromFile(path)
 	if err != nil {
@@ -75,7 +79,12 @@ func explicitREST(path, contextName string) (*rest.Config, error) {
 	rc.Timeout = 10 * time.Second
 	return rc, nil
 }
-func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespace, provider string, expected int) (statusFacts, error) {
+
+func readPlanes(
+	ctx context.Context,
+	mgmt, workload, contextName, name, namespace, provider string,
+	expected int,
+) (statusFacts, error) {
 	var facts statusFacts
 	facts.Kind = true
 	cfg, err := explicitREST(mgmt, contextName)
@@ -100,7 +109,13 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 		return facts, fmt.Errorf("management API unavailable: %w", err)
 	}
 	facts.API = true
-	crds := []string{"clusters.cluster.x-k8s.io", "hypervisorclusters.infrastructure.cluster.x-k8s.io", "hypervisorclustertemplates.infrastructure.cluster.x-k8s.io", "hypervisormachines.infrastructure.cluster.x-k8s.io", "hypervisormachinetemplates.infrastructure.cluster.x-k8s.io"}
+	crds := []string{
+		"clusters.cluster.x-k8s.io",
+		"hypervisorclusters.infrastructure.cluster.x-k8s.io",
+		"hypervisorclustertemplates.infrastructure.cluster.x-k8s.io",
+		"hypervisormachines.infrastructure.cluster.x-k8s.io",
+		"hypervisormachinetemplates.infrastructure.cluster.x-k8s.io",
+	}
 	for _, name := range crds {
 		crd, e := ext.ApiextensionsV1().CustomResourceDefinitions().Get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(e) {
@@ -134,7 +149,8 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 	if !facts.CAPI {
 		return facts, nil
 	}
-	clusterResource := dyn.Resource(schema.GroupVersionResource{Group: "cluster.x-k8s.io", Version: "v1beta2", Resource: "clusters"}).Namespace(namespace)
+	clusterResource := dyn.Resource(schema.GroupVersionResource{Group: "cluster.x-k8s.io", Version: "v1beta2", Resource: "clusters"}).
+		Namespace(namespace)
 	cluster, err := clusterResource.Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return facts, nil
@@ -166,10 +182,12 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 		return facts, fmt.Errorf("management and workload identity must be distinct and verified")
 	}
 	facts.Expected = expected
-	if !endpointMatches(cluster, workConfig.Host) || cluster.GetUID() == "" || cluster.GetResourceVersion() == "" || cluster.GetDeletionTimestamp() != nil {
+	if !endpointMatches(cluster, workConfig.Host) || cluster.GetUID() == "" || cluster.GetResourceVersion() == "" ||
+		cluster.GetDeletionTimestamp() != nil {
 		return facts, nil
 	}
-	machineResource := dyn.Resource(schema.GroupVersionResource{Group: "cluster.x-k8s.io", Version: "v1beta2", Resource: "machines"}).Namespace(namespace)
+	machineResource := dyn.Resource(schema.GroupVersionResource{Group: "cluster.x-k8s.io", Version: "v1beta2", Resource: "machines"}).
+		Namespace(namespace)
 	selector := metav1.ListOptions{LabelSelector: "cluster.x-k8s.io/cluster-name=" + name}
 	machines, err := machineResource.List(ctx, selector)
 	if err != nil {
@@ -200,7 +218,9 @@ func readPlanes(ctx context.Context, mgmt, workload, contextName, name, namespac
 		return facts, nil
 	}
 	current, err := clusterResource.Get(ctx, name, metav1.GetOptions{})
-	if err != nil || current.GetUID() != cluster.GetUID() || current.GetResourceVersion() != cluster.GetResourceVersion() || current.GetDeletionTimestamp() != nil {
+	if err != nil || current.GetUID() != cluster.GetUID() ||
+		current.GetResourceVersion() != cluster.GetResourceVersion() ||
+		current.GetDeletionTimestamp() != nil {
 		return facts, nil
 	}
 	facts.Ready, facts.ReadyKnown = ready, true
@@ -218,10 +238,17 @@ func endpointMatches(cluster *unstructured.Unstructured, server string) bool {
 	if actualPort == "" {
 		actualPort = "443"
 	}
-	return strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), strings.TrimSuffix(host, ".")) && actualPort == strconv.FormatInt(port, 10)
+	return strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), strings.TrimSuffix(host, ".")) &&
+		actualPort == strconv.FormatInt(port, 10)
 }
 
-func matchingNodes(ctx context.Context, client kubernetes.Interface, machines []unstructured.Unstructured, cluster string, expected int) (int, bool) {
+func matchingNodes(
+	ctx context.Context,
+	client kubernetes.Interface,
+	machines []unstructured.Unstructured,
+	cluster string,
+	expected int,
+) (int, bool) {
 	if expected <= 0 || len(machines) != expected {
 		return 0, false
 	}
@@ -242,12 +269,21 @@ func matchingNodes(ctx context.Context, client kubernetes.Interface, machines []
 			controlPlanes++
 		}
 		prefix := "hypervisor://" + cluster + "/"
-		if !ok || owner != cluster || !hasProvider || !strings.HasPrefix(provider, prefix) || len(provider) == len(prefix) || !hasNode || nodeName == "" || m.GetUID() == "" || m.GetDeletionTimestamp() != nil || providers[provider] || names[nodeName] || machineUIDs[string(m.GetUID())] || strings.Contains(strings.TrimPrefix(provider, prefix), "/") {
+		if !ok || owner != cluster || !hasProvider || !strings.HasPrefix(provider, prefix) || len(provider) == len(prefix) ||
+			!hasNode ||
+			nodeName == "" ||
+			m.GetUID() == "" ||
+			m.GetDeletionTimestamp() != nil ||
+			providers[provider] ||
+			names[nodeName] ||
+			machineUIDs[string(m.GetUID())] ||
+			strings.Contains(strings.TrimPrefix(provider, prefix), "/") {
 			return 0, false
 		}
 		providers[provider], names[nodeName], machineUIDs[string(m.GetUID())] = true, true, true
 		node, err := client.CoreV1().Nodes().Get(ctx, nodeName, metav1.GetOptions{})
-		if err != nil || node.UID == "" || node.DeletionTimestamp != nil || node.Spec.ProviderID != provider || uids[string(node.UID)] {
+		if err != nil || node.UID == "" || node.DeletionTimestamp != nil || node.Spec.ProviderID != provider ||
+			uids[string(node.UID)] {
 			return 0, false
 		}
 		if hasUID && string(node.UID) != refUID {
@@ -262,7 +298,9 @@ func matchingNodes(ctx context.Context, client kubernetes.Interface, machines []
 		found := false
 		for _, condition := range node.Status.Conditions {
 			if condition.Type == "Ready" {
-				if found || condition.LastHeartbeatTime.IsZero() || condition.LastHeartbeatTime.Time.Before(now.Add(-5*time.Minute)) || condition.LastHeartbeatTime.After(now.Add(30*time.Second)) {
+				if found || condition.LastHeartbeatTime.IsZero() ||
+					condition.LastHeartbeatTime.Time.Before(now.Add(-5*time.Minute)) ||
+					condition.LastHeartbeatTime.After(now.Add(30*time.Second)) {
 					return 0, false
 				}
 				if condition.Status != conditionTrue && condition.Status != "False" {
@@ -278,7 +316,8 @@ func matchingNodes(ctx context.Context, client kubernetes.Interface, machines []
 			return 0, false
 		}
 		current, err := client.CoreV1().Nodes().Get(ctx, nodeName, metav1.GetOptions{})
-		if err != nil || current.UID != node.UID || current.ResourceVersion != node.ResourceVersion || current.DeletionTimestamp != nil {
+		if err != nil || current.UID != node.UID || current.ResourceVersion != node.ResourceVersion ||
+			current.DeletionTimestamp != nil {
 			return 0, false
 		}
 	}

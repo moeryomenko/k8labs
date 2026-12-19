@@ -134,7 +134,18 @@ func fiveModes() (result error) {
 		barrier := "/state/mode-" + mode
 		output := barrier + ".json"
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-		cmd := exec.CommandContext(ctx, "/cpu_burn", "--threads", "1", "--duration", "0.150", "--wait-file", barrier, "--output", output)
+		cmd := exec.CommandContext(
+			ctx,
+			"/cpu_burn",
+			"--threads",
+			"1",
+			"--duration",
+			"0.150",
+			"--wait-file",
+			barrier,
+			"--output",
+			output,
+		)
 		cmd.SysProcAttr = &syscall.SysProcAttr{UseCgroupFD: true, CgroupFD: fd}
 		if e = cmd.Start(); e != nil {
 			cancel()

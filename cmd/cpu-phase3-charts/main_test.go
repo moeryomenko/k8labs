@@ -37,6 +37,7 @@ func TestChartsAndFreshPublication(t *testing.T) {
 		t.Fatal("existing output overwritten")
 	}
 }
+
 func TestChartsRejectIncompleteCounters(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"experiment_id":"run","workload_type":"cpu-bound","qos_class":"best","baseline_cgroup":{"cpu_stat":"nr_periods 10"},"final_cgroup":{"cpu_stat":"nr_periods 20"}}`
@@ -47,6 +48,7 @@ func TestChartsRejectIncompleteCounters(t *testing.T) {
 		t.Fatal("missing counter accepted")
 	}
 }
+
 func TestChartRowsAreSeparateAndMissingExplicit(t *testing.T) {
 	points := make([]point, 6)
 	for i := range points {

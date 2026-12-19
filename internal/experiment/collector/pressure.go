@@ -71,7 +71,12 @@ func ParsePressure(r io.Reader) (Pressure, error) {
 	return out, nil
 }
 
-func parsePressureLine(out *Pressure, fields []string, values map[string]string, parseAvg func(k string) (float64, error)) error {
+func parsePressureLine(
+	out *Pressure,
+	fields []string,
+	values map[string]string,
+	parseAvg func(k string) (float64, error),
+) error {
 	var line PressureLine
 	var err error
 	if line.Avg10, err = parseAvg("avg10"); err != nil {

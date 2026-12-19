@@ -28,15 +28,28 @@ type simulatedAdapter struct {
 }
 
 func simulatedOwner() ownership.Identity {
-	return ownership.Identity{Installation: "simulated", Network: "simulated", ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+	return ownership.Identity{
+		Installation: "simulated",
+		Network:      "simulated",
+		ClusterUID:   "simulated-cluster",
+		OwnerUID:     "simulated-owner",
+		Generation:   1,
+	}
 }
 
 func (a *simulatedAdapter) Simulated() bool { return true }
 func (a *simulatedAdapter) ObservedBinding(context.Context) (binding.Binding, error) {
 	return a.binding, nil
 }
+
 func (a *simulatedAdapter) Prepare(ctx context.Context, store ownership.Store) error {
-	record := ownership.Record{Key: a.cellID, Action: "simulated-profile", Owner: simulatedOwner(), Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"simulated":true}`)}
+	record := ownership.Record{
+		Key:           a.cellID,
+		Action:        "simulated-profile",
+		Owner:         simulatedOwner(),
+		Before:        json.RawMessage(`{"profile":"baseline"}`),
+		Preconditions: json.RawMessage(`{"simulated":true}`),
+	}
 	if err := store.Begin(record); err != nil {
 		return err
 	}
@@ -48,6 +61,7 @@ func (a *simulatedAdapter) Prepare(ctx context.Context, store ownership.Store) e
 	}
 	return store.Advance(a.cellID, ownership.Verified, json.RawMessage(`{"simulated":true}`))
 }
+
 func (a *simulatedAdapter) Profile(ctx context.Context) (string, error) {
 	Eventually(func() string {
 		if *a.state != baselineLabel && *a.state != policyLeastAllocated && *a.state != policyMostAllocated {
@@ -57,18 +71,25 @@ func (a *simulatedAdapter) Profile(ctx context.Context) (string, error) {
 	}).WithContext(ctx).WithTimeout(time.Second).Should(Equal(a.profile))
 	return *a.state, nil
 }
+
 func (a *simulatedAdapter) OpenWatch(context.Context) (burst.Watch, error) {
 	return simulatedWatch{simulation: a.simulation}, nil
 }
+
 func (a *simulatedAdapter) CreateOnce(context.Context) (map[string]string, error) {
 	created := map[string]string{}
 	maps.Copy(created, a.simulation.Creates)
 	return created, nil
 }
 func (a *simulatedAdapter) Fence(context.Context) error { return nil }
-func (a *simulatedAdapter) Inspect(_ context.Context, _ ownership.Record) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
+
+func (a *simulatedAdapter) Inspect(
+	_ context.Context,
+	_ ownership.Record,
+) (identity ownership.Identity, matches bool, evidence json.RawMessage, resultErr error) {
 	return simulatedOwner(), *a.state == baselineLabel, json.RawMessage(`{"profile":"baseline"}`), nil
 }
+
 func (a *simulatedAdapter) Restore(ctx context.Context, _ ownership.Record, _ string) error {
 	if os.Getenv("K8LABS_SIM_TEST_FAIL_CLEANUP") == "1" {
 		return errors.New("injected simulated cleanup failure")

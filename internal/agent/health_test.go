@@ -10,7 +10,14 @@ import (
 )
 
 func TestHealthCapabilityValidation(t *testing.T) {
-	valid := agentv1.Capabilities{ProtocolMajor: HostAgentProtocol, NodeId: HostAgentNodeID, CloudHypervisor: "/usr/bin/cloud-hypervisor", K8NetdProtocolMajor: K8netdProtocol, CanUseKvm: true, CanUseUserDbus: true}
+	valid := agentv1.Capabilities{
+		ProtocolMajor:       HostAgentProtocol,
+		NodeId:              HostAgentNodeID,
+		CloudHypervisor:     "/usr/bin/cloud-hypervisor",
+		K8NetdProtocolMajor: K8netdProtocol,
+		CanUseKvm:           true,
+		CanUseUserDbus:      true,
+	}
 	if err := ValidateCapabilities(&valid); err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +45,7 @@ func TestHealthCapabilityValidation(t *testing.T) {
 		t.Fatal("accepted missing capabilities")
 	}
 }
+
 func TestHealthRejectsInvalidEndpointAndTLSBeforeDial(t *testing.T) {
 	for _, address := range []string{"localhost:9444", "127.0.0.1:0", "0.0.0.0:9444", "https://127.0.0.1:9444"} {
 		if _, err := Health(context.Background(), address, &tls.Config{}); err == nil {

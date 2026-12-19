@@ -72,7 +72,8 @@ func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, 
 				return ErrContinuity
 			}
 			if event.Type == watch.Error {
-				if status, ok := event.Object.(*metav1.Status); ok && (status.Code == 410 || status.Reason == metav1.StatusReasonExpired) {
+				if status, ok := event.Object.(*metav1.Status); ok &&
+					(status.Code == 410 || status.Reason == metav1.StatusReasonExpired) {
 					return relist(ctx, reader, expected)
 				}
 				return errors.New("watch error")
@@ -97,6 +98,7 @@ func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, 
 		}
 	}
 }
+
 func checkList(list *corev1.PodList, expected map[string]types.UID) error {
 	if list == nil || list.ResourceVersion == "" {
 		return errors.New("missing list resource version")
@@ -118,6 +120,7 @@ func checkList(list *corev1.PodList, expected map[string]types.UID) error {
 	}
 	return nil
 }
+
 func relist(ctx context.Context, r Reader, expected map[string]types.UID) error {
 	list, err := r.List(ctx, metav1.ListOptions{})
 	if err != nil {

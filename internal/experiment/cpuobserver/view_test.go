@@ -7,9 +7,24 @@ import (
 
 func TestKubernetesViewBindsSnapshotIdentity(t *testing.T) {
 	root, p, want := podFixture(t)
-	id := SnapshotIdentity{RunID: want.RunID, BlockID: 1, CellID: want.CellID, Node: workerNameA, PodUID: want.UID, SchedulerParameters: map[string]string{"mode": cfsLabel}}
+	id := SnapshotIdentity{
+		RunID:               want.RunID,
+		BlockID:             1,
+		CellID:              want.CellID,
+		Node:                workerNameA,
+		PodUID:              want.UID,
+		SchedulerParameters: map[string]string{"mode": cfsLabel},
+	}
 	source := map[string]SnapshotIdentity{want.UID: id}
-	view, err := KubernetesView(context.Background(), clientFor(p), root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}, source)
+	view, err := KubernetesView(
+		context.Background(),
+		clientFor(p),
+		root,
+		cpuLimitsLabel,
+		workerNameA,
+		[]ExpectedPod{want},
+		source,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

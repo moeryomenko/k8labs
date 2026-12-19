@@ -34,6 +34,7 @@ func TestRepositoryAndDiscovery(t *testing.T) {
 		t.Fatal("cluster missing")
 	}
 }
+
 func TestRejectInvalid(t *testing.T) {
 	b, err := os.ReadFile("../../k8labs.yaml")
 	if err != nil {
@@ -45,6 +46,7 @@ func TestRejectInvalid(t *testing.T) {
 		}
 	}
 }
+
 func TestCacheEnvironmentAppliesOnlyToDefaults(t *testing.T) {
 	b, err := os.ReadFile("../../k8labs.yaml")
 	if err != nil {

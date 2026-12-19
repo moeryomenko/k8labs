@@ -24,6 +24,7 @@ func TestGuideUsesObservedEvidence(t *testing.T) {
 		}
 	}
 }
+
 func TestGuideRejectsCounterResetWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"workload_type":"cpu","qos_class":"best","experiment_id":"x","baseline_cgroup":{"cpu_stat":"nr_periods 10\nnr_throttled 2\nthrottled_usec 20"},"final_cgroup":{"cpu_stat":"nr_periods 9\nnr_throttled 2\nthrottled_usec 20"}}`
@@ -35,6 +36,7 @@ func TestGuideRejectsCounterResetWithoutOutput(t *testing.T) {
 		t.Fatal("reset accepted")
 	}
 }
+
 func TestGuideEscapesEvidenceAndRejectsOneSided(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.json")
@@ -77,7 +79,11 @@ func TestGuideReportsMixedExplicitMissingFinal(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	if !strings.Contains(text, "5/20") || !strings.Contains(text, "| missing | cpu-bound | guaranteed | unavailable | unavailable | unavailable | unavailable | unavailable |") {
+	if !strings.Contains(text, "5/20") ||
+		!strings.Contains(
+			text,
+			"| missing | cpu-bound | guaranteed | unavailable | unavailable | unavailable | unavailable | unavailable |",
+		) {
 		t.Fatal(text)
 	}
 }

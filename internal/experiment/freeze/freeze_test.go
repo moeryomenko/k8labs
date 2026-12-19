@@ -28,7 +28,16 @@ func TestQuotaAndSampleFreeze(t *testing.T) {
 func TestCPUPolicyRenderAdmissionAndReadback(t *testing.T) {
 	p := CPUPolicies{Protocol: cpuLimitsV1Label, Status: statusPASS}
 	for _, name := range []string{workloadCpuBound, valueIoBound, valueMemoryBound, modeHybrid} {
-		p.Policies = append(p.Policies, CPUPolicy{Workload: name, FitMillicores: 1000, LowMillicores: 500, Status: statusPASS, Evidence: []json.RawMessage{json.RawMessage(`{"ok":true}`)}})
+		p.Policies = append(
+			p.Policies,
+			CPUPolicy{
+				Workload:      name,
+				FitMillicores: 1000,
+				LowMillicores: 500,
+				Status:        statusPASS,
+				Evidence:      []json.RawMessage{json.RawMessage(`{"ok":true}`)},
+			},
+		)
 	}
 	admitted, rendered, err := RenderCPULimits(p)
 	if err != nil {

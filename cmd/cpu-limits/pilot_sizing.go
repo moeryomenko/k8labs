@@ -43,7 +43,11 @@ func readPilot(args []string, command string) ([]analysis.Cell, string, error) {
 		}
 		data[i] = raw
 	}
-	cells, err := analysis.JoinUnqualifiedPilot(bytes.NewReader(data[0]), bytes.NewReader(data[1]), bytes.NewReader(data[2]))
+	cells, err := analysis.JoinUnqualifiedPilot(
+		bytes.NewReader(data[0]),
+		bytes.NewReader(data[1]),
+		bytes.NewReader(data[2]),
+	)
 	return cells, *output, err
 }
 

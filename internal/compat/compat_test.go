@@ -30,7 +30,9 @@ func TestClusterListJSON(t *testing.T) {
 	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetOut(&out)
 	Register(root)
-	root.SetArgs([]string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandList, outputFlagName, jsonFormat})
+	root.SetArgs(
+		[]string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandList, outputFlagName, jsonFormat},
+	)
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +40,7 @@ func TestClusterListJSON(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
 func TestTimingJSONAndQuiet(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -65,6 +68,7 @@ func TestTimingJSONAndQuiet(t *testing.T) {
 		}
 	}
 }
+
 func TestCacheVerifyMissingIsReadOnly(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -75,8 +79,18 @@ func TestCacheVerifyMissingIsReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := strings.Replace(string(original), "cache_root: ~/.cache/k8labs", "cache_root: "+filepath.Join(tmp, "missing"), 1)
-	body = strings.Replace(body, "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
+	body := strings.Replace(
+		string(original),
+		"cache_root: ~/.cache/k8labs",
+		"cache_root: "+filepath.Join(tmp, "missing"),
+		1,
+	)
+	body = strings.Replace(
+		body,
+		"lock_file: versions.lock.yaml",
+		"lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"),
+		1,
+	)
 	cfg := filepath.Join(tmp, "config.yaml")
 	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -97,6 +111,7 @@ func TestCacheVerifyMissingIsReadOnly(t *testing.T) {
 		t.Fatalf("verification created cache: %v", err)
 	}
 }
+
 func TestSnapshotVerifyMissingProducesNoOutput(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -123,6 +138,7 @@ func TestSnapshotVerifyMissingProducesNoOutput(t *testing.T) {
 		t.Fatalf("error=%v stdout=%q", err, stdout.String())
 	}
 }
+
 func TestSnapshotListEmptyDoesNotCreateStore(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -155,6 +171,7 @@ func TestSnapshotListEmptyDoesNotCreateStore(t *testing.T) {
 		t.Fatalf("list created store: %v", err)
 	}
 }
+
 func TestImageInspection(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -191,6 +208,7 @@ func TestImageInspection(t *testing.T) {
 		}
 	}
 }
+
 func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -255,7 +273,13 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: endpoint.Certificate().Raw})
 		encoded := base64.StdEncoding.EncodeToString(ca)
 		p := filepath.Join(tmp, name)
-		b := fmt.Sprintf("apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: %s\n    certificate-authority-data: %s\ncontexts:\n- name: %s\n  context: {cluster: c, user: u}\ncurrent-context: %s\nusers:\n- name: u\n  user: {}\n", endpoint.URL, encoded, contextName, contextName)
+		b := fmt.Sprintf(
+			"apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: %s\n    certificate-authority-data: %s\ncontexts:\n- name: %s\n  context: {cluster: c, user: u}\ncurrent-context: %s\nusers:\n- name: u\n  user: {}\n",
+			endpoint.URL,
+			encoded,
+			contextName,
+			contextName,
+		)
 		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +292,12 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := strings.Replace(string(original), "    kind: kind", "    kind: "+kind, 1)
-	body = strings.Replace(body, "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+filepath.Join(tmp, "state"), 1)
+	body = strings.Replace(
+		body,
+		"snapshot_dir: ~/.local/state/k8labs/snapshots",
+		"snapshot_dir: "+filepath.Join(tmp, "state"),
+		1,
+	)
 	cfg := filepath.Join(tmp, "config.yaml")
 	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -279,7 +308,16 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
 		Register(root)
-		argv := append(make([]string, 0, 7+len(extra)), configFlag, cfg, quietFlag, commandCluster, commandStatus, outputFlagName, jsonFormat)
+		argv := append(
+			make([]string, 0, 7+len(extra)),
+			configFlag,
+			cfg,
+			quietFlag,
+			commandCluster,
+			commandStatus,
+			outputFlagName,
+			jsonFormat,
+		)
 		root.SetArgs(append(argv, extra...))
 		err := root.Execute()
 		return out.String(), err
@@ -298,13 +336,15 @@ func TestStatusReadOnlyAndExplicitPlanes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `"state": "workload-unverified"`) || !strings.Contains(out, `"nodes_ready_known": false`) || strings.Contains(out, `"state": "complete"`) {
+	if !strings.Contains(out, `"state": "workload-unverified"`) || !strings.Contains(out, `"nodes_ready_known": false`) ||
+		strings.Contains(out, `"state": "complete"`) {
 		t.Fatal(out)
 	}
 	if _, err = os.Stat(filepath.Join(tmp, "state")); !os.IsNotExist(err) {
 		t.Fatalf("status wrote snapshot state: %v", err)
 	}
 }
+
 func TestStatusRejectsExecutableCredentials(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config")
@@ -329,6 +369,7 @@ users:
 		t.Fatal("executable credential accepted")
 	}
 }
+
 func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -345,7 +386,10 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	}
 	sum := sha256.Sum256(artifact)
 	lock := filepath.Join(tmp, "lock.yaml")
-	body := fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n", sum)
+	body := fmt.Sprintf(
+		"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n",
+		sum,
+	)
 	if err = os.WriteFile(lock, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +408,20 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{configFlag, cfg, quietFlag, dryRunFlag, commandCache, "populate", "--source-dir", mirror, isolatedRootFlag, cacheRoot})
+	root.SetArgs(
+		[]string{
+			configFlag,
+			cfg,
+			quietFlag,
+			dryRunFlag,
+			commandCache,
+			"populate",
+			"--source-dir",
+			mirror,
+			isolatedRootFlag,
+			cacheRoot,
+		},
+	)
 	if err = root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -372,6 +429,7 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 		t.Fatalf("dry run created cache: %v", err)
 	}
 }
+
 func TestValidationAcceptsSupportedManifest(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -383,7 +441,12 @@ func TestValidationAcceptsSupportedManifest(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	cfg := filepath.Join(tmp, "config.yaml")
-	body := strings.Replace(string(original), "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
+	body := strings.Replace(
+		string(original),
+		"lock_file: versions.lock.yaml",
+		"lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"),
+		1,
+	)
 	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +455,9 @@ func TestValidationAcceptsSupportedManifest(t *testing.T) {
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
 	Register(root)
-	root.SetArgs([]string{configFlag, cfg, quietFlag, commandValidate, "manifests", filepath.Join(rootPath, "capi", "cluster.yaml")})
+	root.SetArgs(
+		[]string{configFlag, cfg, quietFlag, commandValidate, "manifests", filepath.Join(rootPath, "capi", "cluster.yaml")},
+	)
 	err = root.Execute()
 	if err != nil {
 		t.Fatalf("unexpected result %v", err)
@@ -410,8 +475,18 @@ func TestValidationChecksAdditionalManifestSeparately(t *testing.T) {
 	}
 	dir := t.TempDir()
 	configFile := filepath.Join(dir, "config.yaml")
-	body := strings.Replace(string(original), "lock_file: versions.lock.yaml", "lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"), 1)
-	body = strings.Replace(body, "manifest: capi/cluster.yaml", "manifest: "+filepath.Join(rootPath, capiLabel, "cluster.yaml"), 1)
+	body := strings.Replace(
+		string(original),
+		"lock_file: versions.lock.yaml",
+		"lock_file: "+filepath.Join(rootPath, "versions.lock.yaml"),
+		1,
+	)
+	body = strings.Replace(
+		body,
+		"manifest: capi/cluster.yaml",
+		"manifest: "+filepath.Join(rootPath, capiLabel, "cluster.yaml"),
+		1,
+	)
 	if err := os.WriteFile(configFile, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -435,10 +510,12 @@ func TestValidationRejectsUnsupportedManifestKind(t *testing.T) {
 	if err := os.WriteFile(p, []byte("apiVersion: example/v1\nkind: Unsupported\nmetadata: {name: x}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkManifestSet([]string{p}, "", "", "", false); err == nil || !strings.Contains(err.Error(), "unsupported manifest kind") {
+	if err := checkManifestSet([]string{p}, "", "", "", false); err == nil ||
+		!strings.Contains(err.Error(), "unsupported manifest kind") {
 		t.Fatalf("unsupported kind accepted: %v", err)
 	}
 }
+
 func TestClusterAdoptExplicitlyUnsupported(t *testing.T) {
 	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 	root.SetErr(io.Discard)
@@ -448,6 +525,7 @@ func TestClusterAdoptExplicitlyUnsupported(t *testing.T) {
 		t.Fatal("adoption accepted", err)
 	}
 }
+
 func TestStatusDryRunNeedsNoToolsOrCredentials(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -476,6 +554,7 @@ func TestStatusDryRunNeedsNoToolsOrCredentials(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
 func TestInvalidOutputRejectedBeforeExecution(t *testing.T) {
 	var out, stderr bytes.Buffer
 	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
@@ -489,6 +568,7 @@ func TestInvalidOutputRejectedBeforeExecution(t *testing.T) {
 		t.Fatalf("err=%v stdout=%q stderr=%q", err, out.String(), stderr.String())
 	}
 }
+
 func TestSnapshotVerifyEmptyReportsCountBeforeTiming(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -499,7 +579,12 @@ func TestSnapshotVerifyEmptyReportsCountBeforeTiming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := strings.Replace(string(original), "snapshot_dir: ~/.local/state/k8labs/snapshots", "snapshot_dir: "+filepath.Join(tmp, "missing"), 1)
+	body := strings.Replace(
+		string(original),
+		"snapshot_dir: ~/.local/state/k8labs/snapshots",
+		"snapshot_dir: "+filepath.Join(tmp, "missing"),
+		1,
+	)
 	cfg := filepath.Join(tmp, "config.yaml")
 	if err = os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -514,10 +599,12 @@ func TestSnapshotVerifyEmptyReportsCountBeforeTiming(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], `"count":0`) || !strings.Contains(lines[1], `"operation":"snapshot verify"`) {
+	if len(lines) != 2 || !strings.Contains(lines[0], `"count":0`) ||
+		!strings.Contains(lines[1], `"operation":"snapshot verify"`) {
 		t.Fatal(stderr.String())
 	}
 }
+
 func TestSnapshotVerifyRejectsExistingInvalidID(t *testing.T) {
 	rootPath, err := filepath.Abs("../..")
 	if err != nil {
@@ -548,6 +635,7 @@ func TestSnapshotVerifyRejectsExistingInvalidID(t *testing.T) {
 		t.Fatal(err, out.String())
 	}
 }
+
 func TestIsolatedCacheRejectsActiveAndAliases(t *testing.T) {
 	dir := t.TempDir()
 	active := filepath.Join(dir, "active")
@@ -584,9 +672,12 @@ func TestUnknownSelectedClusterStopsBeforeObservation(t *testing.T) {
 			root.SetOut(&out)
 			root.SetErr(&out)
 			Register(root)
-			root.SetArgs(append([]string{quietFlag, configFlag, filepath.Join(rootPath, "k8labs.yaml"), "--cluster", "missing"}, args...))
+			root.SetArgs(
+				append([]string{quietFlag, configFlag, filepath.Join(rootPath, "k8labs.yaml"), "--cluster", "missing"}, args...),
+			)
 			err := root.Execute()
-			if err == nil || !strings.Contains(err.Error(), `validation error: unknown cluster "missing"; defined clusters: k8labs`) {
+			if err == nil ||
+				!strings.Contains(err.Error(), `validation error: unknown cluster "missing"; defined clusters: k8labs`) {
 				t.Fatalf("error = %v", err)
 			}
 			if out.Len() != 0 {
@@ -680,7 +771,9 @@ func TestClusterListOutputFailure(t *testing.T) {
 			root.SetOut(brokenWriter{writeErr})
 			root.SetErr(io.Discard)
 			Register(root)
-			root.SetArgs([]string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandList, outputFlagName, format})
+			root.SetArgs(
+				[]string{configFlag, filepath.Join(rootPath, "k8labs.yaml"), commandCluster, commandList, outputFlagName, format},
+			)
 			if err := root.Execute(); !errors.Is(err, writeErr) {
 				t.Fatalf("got %v, want output error", err)
 			}

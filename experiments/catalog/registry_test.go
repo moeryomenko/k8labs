@@ -8,7 +8,15 @@ import (
 
 func TestRegistryCopiesAndRejectsDuplicate(t *testing.T) {
 	r := NewRegistry()
-	p := dsl.Protocol{ID: "test/example", Revision: 1, Factors: []dsl.Factor{{Name: "scheduler", Values: []string{"one", "two"}}, {Name: "policy", Values: []string{"unlimited", "limited"}}}, Metric: dsl.Metric{Name: "latency", Unit: "ms", Source: "probe"}}
+	p := dsl.Protocol{
+		ID:       "test/example",
+		Revision: 1,
+		Factors: []dsl.Factor{
+			{Name: "scheduler", Values: []string{"one", "two"}},
+			{Name: "policy", Values: []string{"unlimited", "limited"}},
+		},
+		Metric: dsl.Metric{Name: "latency", Unit: "ms", Source: "probe"},
+	}
 	if err := r.Register(p); err != nil {
 		t.Fatal(err)
 	}

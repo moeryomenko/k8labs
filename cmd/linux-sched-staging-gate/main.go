@@ -17,8 +17,12 @@ type result struct {
 }
 
 func regular(path string) bool { s, err := os.Stat(path); return err == nil && s.Mode().IsRegular() }
+
 func check(root, scx string) (result, bool) {
-	r := result{StagingScript: regular(filepath.Join(root, "research", "linux-sched", "experiments", "stage-scx.sh")), Binaries: map[string]bool{}}
+	r := result{
+		StagingScript: regular(filepath.Join(root, "research", "linux-sched", "experiments", "stage-scx.sh")),
+		Binaries:      map[string]bool{},
+	}
 	ok := r.StagingScript
 	for _, name := range requiredSchedulers() {
 		r.Binaries[name] = regular(filepath.Join(scx, "target", "release", name))
@@ -26,6 +30,7 @@ func check(root, scx string) (result, bool) {
 	}
 	return r, ok
 }
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()

@@ -32,6 +32,7 @@ func (a replayAdapter) Fence(ctx context.Context, id phase2run.Identity) error {
 	}
 	return nil
 }
+
 func (a replayAdapter) Capture(ctx context.Context, _ phase2run.Identity, i int) (phase2run.Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return phase2run.Snapshot{}, err
@@ -41,15 +42,18 @@ func (a replayAdapter) Capture(ctx context.Context, _ phase2run.Identity, i int)
 	}
 	return a.fixture.Snapshots[i], nil
 }
+
 func (a replayAdapter) Complete(ctx context.Context, _ phase2run.Identity) (phase2run.Completion, error) {
 	if err := ctx.Err(); err != nil {
 		return phase2run.Completion{}, err
 	}
 	return a.fixture.Completion, nil
 }
+
 func (a replayAdapter) Cleanup(ctx context.Context, _ phase2run.Identity) (bool, error) {
 	return ctx.Err() == nil, ctx.Err()
 }
+
 func replay(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("replay", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -79,7 +83,9 @@ func replay(args []string, out io.Writer) error {
 	}
 	w := items[0]
 	r := fixture.Request
-	if fixture.Qualification != "fixture-only" || r.WorkloadName != w.Name || r.WorkloadType != w.Type || r.QoS != w.QoS || r.Identity.PodName != w.Name || r.Identity.Container != w.Container {
+	if fixture.Qualification != "fixture-only" || r.WorkloadName != w.Name || r.WorkloadType != w.Type || r.QoS != w.QoS ||
+		r.Identity.PodName != w.Name ||
+		r.Identity.Container != w.Container {
 		return errors.New("fixture does not match planned workload")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

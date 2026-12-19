@@ -91,7 +91,10 @@ func FreeSlots(ctx context.Context, w kube.Workload, workers []WorkerRef) ([]Slo
 		if podSlots < slots {
 			slots = podSlots
 		}
-		result = append(result, SlotEvidence{Worker: ref.Name, CPUMillicores: cpu, MemoryBytes: mem, PodSlots: podSlots, ConservativeSlots: slots})
+		result = append(
+			result,
+			SlotEvidence{Worker: ref.Name, CPUMillicores: cpu, MemoryBytes: mem, PodSlots: podSlots, ConservativeSlots: slots},
+		)
 	}
 	return result, nil
 }
@@ -182,7 +185,8 @@ func podRequests(p *corev1.Pod) (resultCPU, resultMemory int64, resultErr error)
 
 func validatePodResourceState(p *corev1.Pod) error {
 	for _, condition := range p.Status.Conditions {
-		if (condition.Type == corev1.PodResizePending || condition.Type == corev1.PodResizeInProgress) && condition.Status == corev1.ConditionTrue {
+		if (condition.Type == corev1.PodResizePending || condition.Type == corev1.PodResizeInProgress) &&
+			condition.Status == corev1.ConditionTrue {
 			return errors.New("pod resize is unresolved")
 		}
 	}

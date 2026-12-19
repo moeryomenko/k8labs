@@ -37,7 +37,12 @@ func Register(root *cobra.Command) {
 	}
 	cluster, snapshot := group(commandCluster), group(commandSnapshot)
 	add := addLifecycleCommand
-	up := add(cluster, "up", cobra.NoArgs, "Inspect management and workload inventory; choose fresh creation or a verified snapshot; converge providers and wait for readiness.")
+	up := add(
+		cluster,
+		"up",
+		cobra.NoArgs,
+		"Inspect management and workload inventory; choose fresh creation or a verified snapshot; converge providers and wait for readiness.",
+	)
 	up.Flags().Bool("force-fresh", false, "recreate instead of restoring")
 	up.Flags().Bool("force", false, "reapply manifests")
 	up.Flags().String("from-snapshot", "", "snapshot to restore")
@@ -54,7 +59,12 @@ func Register(root *cobra.Command) {
 		}
 		return original(c, args)
 	}
-	down := add(cluster, "down", cobra.NoArgs, "Inspect ownership and dependencies; snapshot selected planes unless disabled; stop the selected workloads and verify state.")
+	down := add(
+		cluster,
+		"down",
+		cobra.NoArgs,
+		"Inspect ownership and dependencies; snapshot selected planes unless disabled; stop the selected workloads and verify state.",
+	)
 	down.Flags().Bool("management-only", false, "snapshot management only")
 	down.Flags().Bool("no-snapshot", false, "discard state without snapshot")
 	down.Flags().Uint("keep", 0, "snapshot retention")
@@ -67,7 +77,12 @@ func Register(root *cobra.Command) {
 		}
 		return originalDown(c, args)
 	}
-	shutdown := add(cluster, "shutdown", cobra.NoArgs, "Inspect owned cluster and snapshots; verify dependencies; delete owned resources and verify removal.")
+	shutdown := add(
+		cluster,
+		"shutdown",
+		cobra.NoArgs,
+		"Inspect owned cluster and snapshots; verify dependencies; delete owned resources and verify removal.",
+	)
 	shutdown.Flags().Bool("force", false, "force deletion")
 	shutdown.Flags().BoolP("yes", "y", false, "skip confirmation")
 	registerInspectionCommands(cluster, snapshot, add)
@@ -135,7 +150,21 @@ func runLifecycleCommand(parent *cobra.Command, name, steps string, c *cobra.Com
 	flags := []string{}
 	c.LocalNonPersistentFlags().Visit(func(f *pflag.Flag) { flags = append(flags, "--"+f.Name+"="+f.Value.String()) })
 	decision := describeLifecycleDecision(parent, name, c, args, cfg, cluster)
-	_, err = fmt.Fprintf(c.OutOrStdout(), "Plan: %s %s\nManagement: %s; workload: %s/%s; workers: %d\nVersions lock SHA256: %s\nArguments: %s %s\n%s\n%s\nPrerequisites: explicit isolated inventory, verified ownership and fresh observations. Inventory was not inspected; no changes made.\n", parent.Name(), name, cfg.Management.Name, cluster.Namespace, workloadName, workers, lockDigest, strings.Join(args, " "), strings.Join(flags, " "), decision, steps)
+	_, err = fmt.Fprintf(
+		c.OutOrStdout(),
+		"Plan: %s %s\nManagement: %s; workload: %s/%s; workers: %d\nVersions lock SHA256: %s\nArguments: %s %s\n%s\n%s\nPrerequisites: explicit isolated inventory, verified ownership and fresh observations. Inventory was not inspected; no changes made.\n",
+		parent.Name(),
+		name,
+		cfg.Management.Name,
+		cluster.Namespace,
+		workloadName,
+		workers,
+		lockDigest,
+		strings.Join(args, " "),
+		strings.Join(flags, " "),
+		decision,
+		steps,
+	)
 	return err
 }
 
@@ -162,7 +191,11 @@ func previewLockDigest(lockPath, configPath string) (string, error) {
 	return digest, nil
 }
 
-func selectPreviewCluster(c *cobra.Command, clusterName string, cfg config.Config) (selectedName string, selected config.Cluster, resultErr error) {
+func selectPreviewCluster(
+	c *cobra.Command,
+	clusterName string,
+	cfg config.Config,
+) (selectedName string, selected config.Cluster, resultErr error) {
 	if f := c.Root().PersistentFlags().Lookup(commandCluster); f != nil && f.Changed && clusterName == "" {
 		return "", config.Cluster{}, errors.New("validation error: explicit cluster is empty")
 	}
@@ -176,7 +209,14 @@ func selectPreviewCluster(c *cobra.Command, clusterName string, cfg config.Confi
 	return clusterName, cluster, nil
 }
 
-func describeLifecycleDecision(parent *cobra.Command, name string, c *cobra.Command, args []string, cfg config.Config, cluster config.Cluster) string {
+func describeLifecycleDecision(
+	parent *cobra.Command,
+	name string,
+	c *cobra.Command,
+	args []string,
+	cfg config.Config,
+	cluster config.Cluster,
+) string {
 	decision := ""
 	switch parent.Name() + " " + name {
 	case "cluster up":
@@ -233,8 +273,16 @@ func validatePreviewRequest(parent *cobra.Command, name string, c *cobra.Command
 	return nil
 }
 
-func registerInspectionCommands(cluster, snapshot *cobra.Command, add func(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command) {
-	kubeconfig := add(cluster, "kubeconfig", cobra.NoArgs, "Inspect the workload identity and export destination; obtain and verify its admin kubeconfig.")
+func registerInspectionCommands(
+	cluster, snapshot *cobra.Command,
+	add func(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command,
+) {
+	kubeconfig := add(
+		cluster,
+		"kubeconfig",
+		cobra.NoArgs,
+		"Inspect the workload identity and export destination; obtain and verify its admin kubeconfig.",
+	)
 	kubeconfig.Flags().String("path", "", "output path")
 	kubeconfig.Flags().Bool("stdout", false, "print instead of writing")
 	originalKubeconfig := kubeconfig.RunE
@@ -245,7 +293,12 @@ func registerInspectionCommands(cluster, snapshot *cobra.Command, add func(paren
 		}
 		return originalKubeconfig(c, args)
 	}
-	restore := add(snapshot, "restore", cobra.MaximumNArgs(1), "Select and verify snapshot metadata and checksums; inspect management identity; restore using the selected strategy and verify readiness.")
+	restore := add(
+		snapshot,
+		"restore",
+		cobra.MaximumNArgs(1),
+		"Select and verify snapshot metadata and checksums; inspect management identity; restore using the selected strategy and verify readiness.",
+	)
 	restore.Flags().String("path", "kind-recreate", "etcd, check, or kind-recreate")
 	restore.Flags().BoolP("yes", "y", false, "skip confirmation")
 	originalRestore := restore.RunE
@@ -256,10 +309,20 @@ func registerInspectionCommands(cluster, snapshot *cobra.Command, add func(paren
 		}
 		return originalRestore(c, args)
 	}
-	deleteCmd := add(snapshot, deleteAction, cobra.ExactArgs(1), "Inspect the selected snapshot, ownership and dependent overlays; remove only after checks and verify absence.")
+	deleteCmd := add(
+		snapshot,
+		deleteAction,
+		cobra.ExactArgs(1),
+		"Inspect the selected snapshot, ownership and dependent overlays; remove only after checks and verify absence.",
+	)
 	deleteCmd.Flags().BoolP("yes", "y", false, "skip confirmation")
 	deleteCmd.Flags().Bool("force", false, "allow dependent overlays")
-	prune := add(snapshot, pruneCommand, cobra.NoArgs, "Inspect isolated snapshot inventory and retention; identify eligible snapshots and dependent overlays; verify removals.")
+	prune := add(
+		snapshot,
+		pruneCommand,
+		cobra.NoArgs,
+		"Inspect isolated snapshot inventory and retention; identify eligible snapshots and dependent overlays; verify removals.",
+	)
 	prune.Flags().Uint("keep", 0, "snapshot retention")
 	prune.Flags().String("output", "", "table or json")
 	originalPrune := prune.RunE

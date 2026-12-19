@@ -11,13 +11,57 @@ import (
 )
 
 func cpuBlockColumns() []string {
-	return []string{fieldBlockId, valueCellId, "condition", "finished_at", "node", fieldPhase, "pod_uid", valuePolicy, "position", valueProtocol, fieldRunId, fieldSeed, "started_at", commandStatus, valueWorkload, modeSynthetic}
+	return []string{
+		fieldBlockId,
+		valueCellId,
+		"condition",
+		"finished_at",
+		"node",
+		fieldPhase,
+		"pod_uid",
+		valuePolicy,
+		"position",
+		valueProtocol,
+		fieldRunId,
+		fieldSeed,
+		"started_at",
+		commandStatus,
+		valueWorkload,
+		modeSynthetic,
+	}
 }
+
 func cpuCgroupColumns() []string {
-	return []string{fieldBlockId, "captured_at", valueCellId, "key", "level", "path", valueProtocol, fieldRunId, fieldUnit, valueKey, "window", modeSynthetic}
+	return []string{
+		fieldBlockId,
+		"captured_at",
+		valueCellId,
+		"key",
+		"level",
+		"path",
+		valueProtocol,
+		fieldRunId,
+		fieldUnit,
+		valueKey,
+		"window",
+		modeSynthetic,
+	}
 }
+
 func cpuMetricColumns() []string {
-	return []string{fieldBlockId, valueCellId, "labels_json", fieldMetric, valueProtocol, fieldRunId, "source", "timestamp", fieldUnit, valueKey, modeSynthetic}
+	return []string{
+		fieldBlockId,
+		valueCellId,
+		"labels_json",
+		fieldMetric,
+		valueProtocol,
+		fieldRunId,
+		"source",
+		"timestamp",
+		fieldUnit,
+		valueKey,
+		modeSynthetic,
+	}
 }
 
 // CPUPhase generates the legacy marked synthetic pilot or confirmatory inputs.
@@ -33,7 +77,14 @@ func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err e
 	orderRng := New(seed)
 	throughput := map[string]float64{"cpu-bound": 1000, "io-bound": 800, "memory-bound": 600, "hybrid": 500}
 	latency := map[string]float64{"io-bound": 12, "hybrid": 25}
-	effects := map[string]float64{"fit": 1, "best-effort": 0.94, "request-low": 0.96, "request-high": 1.01, "guaranteed-low": 0.89, "burstable-low": 0.86}
+	effects := map[string]float64{
+		"fit":            1,
+		"best-effort":    0.94,
+		"request-low":    0.96,
+		"request-high":   1.01,
+		"guaranteed-low": 0.89,
+		"burstable-low":  0.86,
+	}
 	clone := func(src map[string]string) map[string]string {
 		v := make(map[string]string, len(src)+12)
 		for k, x := range src {
@@ -67,7 +118,13 @@ func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err e
 			}
 			throttled := int(math.RoundToEven(150 * ratio))
 			usage := int64(math.RoundToEven(10 * effect * noise * 1000000))
-			base := map[string]string{valueProtocol: "cpu-limits-v1", fieldRunId: "synthetic-" + phase, fieldBlockId: fmt.Sprintf("synthetic-%02d", block), valueCellId: c.ID, modeSynthetic: "true"}
+			base := map[string]string{
+				valueProtocol: "cpu-limits-v1",
+				fieldRunId:    "synthetic-" + phase,
+				fieldBlockId:  fmt.Sprintf("synthetic-%02d", block),
+				valueCellId:   c.ID,
+				modeSynthetic: "true",
+			}
 			row := clone(base)
 			for k, v := range map[string]string{fieldPhase: phase, fieldSeed: strconv.Itoa(seed), "position": strconv.Itoa(pos + 1), valueWorkload: c.Workload, valuePolicy: c.Policy, "condition": c.Condition, "node": "synthetic-worker", "pod_uid": fmt.Sprintf("synthetic-%s-%d-%d", phase, block, pos+1), commandStatus: "complete", "started_at": "2026-10-24T00:00:00Z", "finished_at": fixtureTimestamp} {
 				row[k] = v

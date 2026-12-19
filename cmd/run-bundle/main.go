@@ -20,7 +20,16 @@ func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 // Keep only known non-secret settings; all other values are redacted.
 func redacted(env []string) map[string]string {
-	allowed := map[string]bool{"LANG": true, "LC_ALL": true, "LC_CTYPE": true, "TERM": true, "TZ": true, "OFFLINE": true, "CI": true, "GOMAXPROCS": true}
+	allowed := map[string]bool{
+		"LANG":       true,
+		"LC_ALL":     true,
+		"LC_CTYPE":   true,
+		"TERM":       true,
+		"TZ":         true,
+		"OFFLINE":    true,
+		"CI":         true,
+		"GOMAXPROCS": true,
+	}
 	out := map[string]string{}
 	for _, line := range env {
 		key, value, ok := strings.Cut(line, "=")
@@ -49,6 +58,7 @@ func (t *tail) Write(b []byte) (int, error) {
 	}
 	return n, nil
 }
+
 func writeJSON(root *os.Root, path string, v any) error {
 	b, e := json.MarshalIndent(v, "", "  ")
 	if e != nil {
@@ -56,6 +66,7 @@ func writeJSON(root *os.Root, path string, v any) error {
 	}
 	return root.WriteFile(path, append(b, '\n'), 0o600)
 }
+
 func run(root, id, lock string, probe bool) error {
 	raw, e := os.ReadFile(lock)
 	if e != nil {
@@ -105,7 +116,16 @@ func run(root, id, lock string, probe bool) error {
 	if e := writeJSON(bundle, "environment.json", redacted(os.Environ())); e != nil {
 		return e
 	}
-	record := map[string]any{"schema_version": 1, "run_id": id, "lock_sha256": digest, "offline": os.Getenv("OFFLINE") == "1", "started_at": now(), "commands": []any{}, "probes": []any{}, "status": "created"}
+	record := map[string]any{
+		"schema_version": 1,
+		"run_id":         id,
+		"lock_sha256":    digest,
+		"offline":        os.Getenv("OFFLINE") == "1",
+		"started_at":     now(),
+		"commands":       []any{},
+		"probes":         []any{},
+		"status":         "created",
+	}
 	if probe {
 		argv := []string{"go", "run", "./cmd/lock", "--lock", lock}
 		// #nosec G204 -- The probe is fixed to go run cmd/lock; lock is a caller-selected argument.
@@ -122,7 +142,15 @@ func run(root, id, lock string, probe bool) error {
 				return err
 			}
 		}
-		record["commands"] = []any{map[string]any{"argv": argv, "returncode": code, "stdout": string(stdout.data), "stderr": string(stderr.data), "timestamp": now()}}
+		record["commands"] = []any{
+			map[string]any{
+				"argv":       argv,
+				"returncode": code,
+				"stdout":     string(stdout.data),
+				"stderr":     string(stderr.data),
+				"timestamp":  now(),
+			},
+		}
 		state := "PASS"
 		if code != 0 {
 			state = "FAIL"
@@ -137,6 +165,7 @@ func run(root, id, lock string, probe bool) error {
 	_, e = fmt.Println(dir)
 	return e
 }
+
 func main() {
 	root := flag.String("root", "build/runs", "output root")
 	id := flag.String("run-id", "", "run identifier")

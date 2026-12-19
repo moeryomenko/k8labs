@@ -24,7 +24,16 @@ func SyntheticLeaseScope(root string) (string, ownership.Identity, error) {
 		return "", ownership.Identity{}, err
 	}
 	id := "simulation:" + resolved
-	return filepath.Join(resolved, ".simulation-locks"), ownership.Identity{Installation: id, Network: id, ClusterUID: id, OwnerUID: id, Generation: 1}, nil
+	return filepath.Join(
+		resolved,
+		".simulation-locks",
+	), ownership.Identity{
+		Installation: id,
+		Network:      id,
+		ClusterUID:   id,
+		OwnerUID:     id,
+		Generation:   1,
+	}, nil
 }
 
 func acquireSyntheticLease(ctx context.Context, root string) (*ownership.Lease, error) {
@@ -49,7 +58,11 @@ func acquireSyntheticLease(ctx context.Context, root string) (*ownership.Lease, 
 	}
 	deadline, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	lease, err := ownership.AcquireLease(deadline, dir, []ownership.Scope{{Level: ownership.Host, Name: id.Installation}, {Level: ownership.Cluster, Name: id.ClusterUID}})
+	lease, err := ownership.AcquireLease(
+		deadline,
+		dir,
+		[]ownership.Scope{{Level: ownership.Host, Name: id.Installation}, {Level: ownership.Cluster, Name: id.ClusterUID}},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("simulation resources busy or unavailable: %w", err)
 	}

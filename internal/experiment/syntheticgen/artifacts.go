@@ -46,7 +46,12 @@ func addCPUPhaseArtifacts(result map[string][]byte, phase string) error {
 		}
 		result[phase+"/"+f.name] = b.Bytes()
 	}
-	cells, err := cpu.JoinPhase(bytes.NewReader(result[phase+"/blocks.csv"]), bytes.NewReader(result[phase+"/metrics.csv"]), bytes.NewReader(result[phase+"/cgroups.csv"]), phase)
+	cells, err := cpu.JoinPhase(
+		bytes.NewReader(result[phase+"/blocks.csv"]),
+		bytes.NewReader(result[phase+"/metrics.csv"]),
+		bytes.NewReader(result[phase+"/cgroups.csv"]),
+		phase,
+	)
 	if err != nil {
 		return err
 	}
@@ -79,13 +84,28 @@ func LinuxArtifact(injected, full bool) ([]byte, error) {
 	rows := LinuxRows(injected, full)
 	parsed := make([]analysis.FactorialRow, 0, len(rows))
 	for _, r := range rows {
-		parsed = append(parsed, analysis.FactorialRow{Block: r[fieldBlockId], Workload: r[valueWorkload], Metric: r[fieldMetric], Scheduler: r["scheduler"], Policy: r[valuePolicy], Direction: r["direction"], Value: r[valueKey]})
+		parsed = append(
+			parsed,
+			analysis.FactorialRow{
+				Block:     r[fieldBlockId],
+				Workload:  r[valueWorkload],
+				Metric:    r[fieldMetric],
+				Scheduler: r["scheduler"],
+				Policy:    r[valuePolicy],
+				Direction: r["direction"],
+				Value:     r[valueKey],
+			},
+		)
 	}
 	out, err := analysis.AnalyzeFactorial(parsed)
 	if err != nil {
 		return nil, fmt.Errorf("synthetic factorial analysis: %w", err)
 	}
-	value := map[string]any{modeSynthetic: true, "rows": rows, "expected": map[string]any{"verdicts": out.Verdicts, "skipped": out.Skipped}}
+	value := map[string]any{
+		modeSynthetic: true,
+		"rows":        rows,
+		"expected":    map[string]any{"verdicts": out.Verdicts, "skipped": out.Skipped},
+	}
 	if full {
 		value["extension"] = "12 blocks and both throttling metrics"
 	}

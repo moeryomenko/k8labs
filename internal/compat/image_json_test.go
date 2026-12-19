@@ -68,7 +68,12 @@ func TestImageJSONAndNonregularPaths(t *testing.T) {
 		Firmware  imageFile `json:"firmware"`
 		BakeImage string    `json:"bake_image"`
 	}
-	if err := json.Unmarshal(statusBytes, &status); err != nil || !status.BaseImage.Present || status.BaseImage.SizeBytes == nil || *status.BaseImage.SizeBytes != 3 || status.Firmware.Present || status.Firmware.SizeBytes != nil || status.BakeImage == "" {
+	if err := json.Unmarshal(statusBytes, &status); err != nil || !status.BaseImage.Present ||
+		status.BaseImage.SizeBytes == nil ||
+		*status.BaseImage.SizeBytes != 3 ||
+		status.Firmware.Present ||
+		status.Firmware.SizeBytes != nil ||
+		status.BakeImage == "" {
 		t.Fatalf("status=%s err=%v", statusBytes, err)
 	}
 	b, e := run(commandImage, commandList, outputFlagName, jsonFormat)

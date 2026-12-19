@@ -23,8 +23,10 @@ type guideEvidence struct {
 
 func md(s string) string {
 	s = html.EscapeString(s)
-	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "[", "\\[", "]", "\\]", "(", "\\(", ")", "\\)", "!", "\\!", "`", "\\`", "\n", " ", "\r", " ").Replace(s)
+	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "[", "\\[", "]", "\\]", "(", "\\(", ")", "\\)", "!", "\\!", "`", "\\`", "\n", " ", "\r", " ").
+		Replace(s)
 }
+
 func guide(dir string, out io.Writer) error {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -62,7 +64,9 @@ func guide(dir string, out io.Writer) error {
 		return a.ID < b.ID
 	})
 	var b strings.Builder
-	b.WriteString("# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nUNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. This guide summarizes supplied experiment inputs. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n")
+	b.WriteString(
+		"# Kubernetes CPU Requests and Limits: Phase 2 Guide\n\nUNQUALIFIED: inputs may include fixture replay; provenance and live admission are not established. This guide summarizes supplied experiment inputs. It does not establish a general causal effect or predict a workload’s performance. Missing observations are unavailable, not zero.\n\n## CPU controls\n\nA CPU request influences scheduling and relative CPU shares under contention. A CPU limit controls quota. Guaranteed, Burstable and BestEffort describe Kubernetes QoS classes; their behavior depends on the full Pod resource configuration.\n\n## Observed results\n\n| experiment | workload | QoS | duration (s) | exit | bogo ops/s | throttled periods | throttled time (s) |\n|---|---|---|---:|---:|---:|---:|---:|\n",
+	)
 	for i := range rows {
 		r := &rows[i]
 		duration, exit, rate, periods, throttled := statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable, statusUnavailable
@@ -82,7 +86,11 @@ func guide(dir string, out io.Writer) error {
 			}
 			rate = fmt.Sprintf("%.2f", v)
 		}
-		baseline, final, e := snapshots(r.BaselineCgroup, r.FinalCgroup, []string{fieldNrPeriods, nrThrottledField, throttledUsecField})
+		baseline, final, e := snapshots(
+			r.BaselineCgroup,
+			r.FinalCgroup,
+			[]string{fieldNrPeriods, nrThrottledField, throttledUsecField},
+		)
 		if e != nil {
 			return e
 		}
@@ -110,15 +118,29 @@ func guide(dir string, out io.Writer) error {
 			periods = fmt.Sprintf("%d/%d", delta[nrThrottledField], delta[fieldNrPeriods])
 			throttled = fmt.Sprintf("%.3f", float64(delta[throttledUsecField])/1e6)
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", md(r.ID), md(r.Workload), md(r.QoS), duration, exit, rate, periods, throttled)
+		fmt.Fprintf(
+			&b,
+			"| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+			md(r.ID),
+			md(r.Workload),
+			md(r.QoS),
+			duration,
+			exit,
+			rate,
+			periods,
+			throttled,
+		)
 	}
-	b.WriteString("\n## Interpreting the evidence\n\nThrottled periods and throttled time are distinct quantities. Compare matched workloads and measurement windows, inspect exit status and missing data, and retain the original evidence with any derived result. A zero-period interval does not establish that a workload had no CPU limit.\n\n## Resource configuration\n\nKubernetes schedules Pods using requests. CPU limits are enforced through quota; omitting a limit allows use of available CPU but does not reserve it. The Pod QoS class depends on the CPU and memory requests and limits of its containers, not CPU settings alone. For example, a container can state a request and limit as follows:\n\n```yaml\nresources:\n  requests:\n    cpu: 250m\n  limits:\n    cpu: 500m\n```\n\nChoose values from measurements for the workload, rather than treating this example as a recommendation. Review all containers and memory settings when selecting a QoS class.\n\n## Debugging and operational guidance\n\nMeasure representative workloads before choosing requests and limits. Check CPU usage, latency, throughput and quota throttling together; review memory, node capacity and application objectives as well. Inspect the cgroup `cpu.max`, `cpu.weight` and `cpu.stat` values at the actual enforcement level. Confirm the Pod and container identities and compare counter deltas over a known interval. Validate any change in a controlled environment and monitor the resulting workload. Cluster administrators should also review quotas, placement and competing demand. These historical observations do not replace a current workload-specific assessment.\n")
+	b.WriteString(
+		"\n## Interpreting the evidence\n\nThrottled periods and throttled time are distinct quantities. Compare matched workloads and measurement windows, inspect exit status and missing data, and retain the original evidence with any derived result. A zero-period interval does not establish that a workload had no CPU limit.\n\n## Resource configuration\n\nKubernetes schedules Pods using requests. CPU limits are enforced through quota; omitting a limit allows use of available CPU but does not reserve it. The Pod QoS class depends on the CPU and memory requests and limits of its containers, not CPU settings alone. For example, a container can state a request and limit as follows:\n\n```yaml\nresources:\n  requests:\n    cpu: 250m\n  limits:\n    cpu: 500m\n```\n\nChoose values from measurements for the workload, rather than treating this example as a recommendation. Review all containers and memory settings when selecting a QoS class.\n\n## Debugging and operational guidance\n\nMeasure representative workloads before choosing requests and limits. Check CPU usage, latency, throughput and quota throttling together; review memory, node capacity and application objectives as well. Inspect the cgroup `cpu.max`, `cpu.weight` and `cpu.stat` values at the actual enforcement level. Confirm the Pod and container identities and compare counter deltas over a known interval. Validate any change in a controlled environment and monitor the resulting workload. Cluster administrators should also review quotas, placement and competing demand. These historical observations do not replace a current workload-specific assessment.\n",
+	)
 	n, e := io.WriteString(out, b.String())
 	if e == nil && n != b.Len() {
 		return io.ErrShortWrite
 	}
 	return e
 }
+
 func guideCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("guide", flag.ContinueOnError)
 	f.SetOutput(io.Discard)

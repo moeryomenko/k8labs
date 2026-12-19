@@ -9,9 +9,11 @@ import (
 	"strings"
 )
 
-const HostEndpoint = "host.containers.internal"
-const startMarker = "# BEGIN k8labs host API endpoint"
-const endMarker = "# END k8labs host API endpoint"
+const (
+	HostEndpoint = "host.containers.internal"
+	startMarker  = "# BEGIN k8labs host API endpoint"
+	endMarker    = "# END k8labs host API endpoint"
+)
 
 func safeAddress(raw string) (netip.Addr, error) {
 	a, err := netip.ParseAddr(raw)
@@ -20,6 +22,7 @@ func safeAddress(raw string) (netip.Addr, error) {
 	}
 	return a, nil
 }
+
 func ParseHostEndpoint(text string) (string, error) {
 	addresses := map[netip.Addr]bool{}
 	for _, line := range strings.Split(text, "\n") {
@@ -52,17 +55,26 @@ func ParseHostEndpoint(text string) (string, error) {
 	return "", errors.New("missing host endpoint")
 }
 
-var hostsPlugin = regexp.MustCompile(`(?m)^\s*hosts(?:\s|\{)`)
-var rootServer = regexp.MustCompile(`(?m)^\s*\.:53\s*\{[^\S\n]*$`)
+var (
+	hostsPlugin = regexp.MustCompile(`(?m)^\s*hosts(?:\s|\{)`)
+	rootServer  = regexp.MustCompile(`(?m)^\s*\.:53\s*\{[^\S\n]*$`)
+)
 
 func Corefile(text, address string) (string, error) {
 	a, err := safeAddress(address)
 	if err != nil {
 		return "", err
 	}
-	block := fmt.Sprintf("%s\n    hosts {\n        %s %s\n        fallthrough\n    }\n    %s", startMarker, a.String(), HostEndpoint, endMarker)
+	block := fmt.Sprintf(
+		"%s\n    hosts {\n        %s %s\n        fallthrough\n    }\n    %s",
+		startMarker,
+		a.String(),
+		HostEndpoint,
+		endMarker,
+	)
 	start, end := strings.Index(text, startMarker), strings.Index(text, endMarker)
-	if (start < 0) != (end < 0) || start >= 0 && end < start || strings.Count(text, startMarker) > 1 || strings.Count(text, endMarker) > 1 {
+	if (start < 0) != (end < 0) || start >= 0 && end < start || strings.Count(text, startMarker) > 1 ||
+		strings.Count(text, endMarker) > 1 {
 		return "", errors.New("malformed managed host endpoint block")
 	}
 	if start >= 0 {

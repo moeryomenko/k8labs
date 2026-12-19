@@ -22,11 +22,24 @@ import (
 )
 
 func artifactPaths() []string {
-	return []string{"binding.json", "result.json", "least/observations.json", "least/pods-intent.json", "least/pods-journal.json", "least/ready.json", "most/observations.json", "most/pods-intent.json", "most/pods-journal.json", "most/ready.json"}
+	return []string{
+		"binding.json",
+		"result.json",
+		"least/observations.json",
+		"least/pods-intent.json",
+		"least/pods-journal.json",
+		"least/ready.json",
+		"most/observations.json",
+		"most/pods-intent.json",
+		"most/pods-journal.json",
+		"most/ready.json",
+	}
 }
 
-var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
-var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var (
+	hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	uuid  = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+)
 
 func read(root *os.Root, path string, limit int64) ([]byte, error) {
 	for _, part := range []string{strings.Split(path, "/")[0], path} {
@@ -125,6 +138,7 @@ func decodeObjectMember(d *json.Decoder, seen map[string]bool) error {
 	seen[k] = true
 	return nil
 }
+
 func decode(raw []byte, dst any) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
@@ -208,7 +222,15 @@ func verify(dir string) error {
 	if e != nil {
 		return e
 	}
-	expected := map[string]bool{"binding.json": true, "result.json": true, "SHA256SUMS": true, "markers.log": true, "result.txt": true, leastLabel: true, mostLabel: true}
+	expected := map[string]bool{
+		"binding.json": true,
+		"result.json":  true,
+		"SHA256SUMS":   true,
+		"markers.log":  true,
+		"result.txt":   true,
+		leastLabel:     true,
+		mostLabel:      true,
+	}
 	if len(entries) != len(expected) {
 		return fail("unexpected or incomplete evidence directory")
 	}
@@ -297,10 +319,26 @@ func verify(dir string) error {
 			return fmt.Errorf("missing pass marker %s", p)
 		}
 	}
-	if !reflect.DeepEqual(passOrder, []string{"tools", "private-docker", "cluster-created", "four-ready-nodes", "qualification-child", "cluster-deleted", "artifact-export", "complete"}) {
+	if !reflect.DeepEqual(
+		passOrder,
+		[]string{
+			"tools",
+			"private-docker",
+			"cluster-created",
+			"four-ready-nodes",
+			"qualification-child",
+			"cluster-deleted",
+			"artifact-export",
+			"complete",
+		},
+	) {
 		return fail("invalid marker order")
 	}
-	if !uuid.MatchString(boot) || run != "k8labs-"+boot || ns != "k8labs-qualification-"+boot[:8] || !uuid.MatchString(nsUID) || !uuid.MatchString(clusterUID) || !uuid.MatchString(cpUID) || len(markerNodes) != 3 {
+	if !uuid.MatchString(boot) || run != "k8labs-"+boot || ns != "k8labs-qualification-"+boot[:8] ||
+		!uuid.MatchString(nsUID) ||
+		!uuid.MatchString(clusterUID) ||
+		!uuid.MatchString(cpUID) ||
+		len(markerNodes) != 3 {
 		return fail("invalid run identities")
 	}
 	var b binding
@@ -312,10 +350,33 @@ func verify(dir string) error {
 		return e
 	}
 	sum := sha256.Sum256(files["binding.json"])
-	if b.Format != "k8labs.single-placement-binding/v1" || b.Protocol != "k8labs.disposable-kind-dynamic-cpu/v1" || result.Format != "k8labs.single-placement-qualification/v1" || result.Protocol != b.Protocol || result.BindingSHA256 != hex.EncodeToString(sum[:]) || string(result.ClusterUID) != clusterUID || string(result.NamespaceUID) != nsUID || b.ClusterUID != clusterUID || b.NamespaceUID != nsUID || b.Namespace != ns || b.RunID != run || b.OwnerID != "disposable-"+boot || b.Control.Name != "k8labs-single-control-plane" || string(b.Control.UID) != cpUID || b.Scheduler != qual.SchedulerDigest || b.Image != qual.PauseImage || !uuid.MatchString(b.Default.UID) || !hex64.MatchString(b.Default.SpecDigest) {
+	if b.Format != "k8labs.single-placement-binding/v1" || b.Protocol != "k8labs.disposable-kind-dynamic-cpu/v1" ||
+		result.Format != "k8labs.single-placement-qualification/v1" ||
+		result.Protocol != b.Protocol ||
+		result.BindingSHA256 != hex.EncodeToString(sum[:]) ||
+		string(result.ClusterUID) != clusterUID ||
+		string(result.NamespaceUID) != nsUID ||
+		b.ClusterUID != clusterUID ||
+		b.NamespaceUID != nsUID ||
+		b.Namespace != ns ||
+		b.RunID != run ||
+		b.OwnerID != "disposable-"+boot ||
+		b.Control.Name != "k8labs-single-control-plane" ||
+		string(b.Control.UID) != cpUID ||
+		b.Scheduler != qual.SchedulerDigest ||
+		b.Image != qual.PauseImage ||
+		!uuid.MatchString(b.Default.UID) ||
+		!hex64.MatchString(b.Default.SpecDigest) {
 		return fail("binding identity mismatch")
 	}
-	if !result.CleanupVerified || !result.DefaultSchedulerUnchanged || !result.ExternalSchedulerStopped || result.Bound != 12 || result.Rejected != 3 || result.Ready != 12 || !reflect.DeepEqual(result.Profiles, []string{leastLabel, mostLabel}) || result.CPUMillicores != b.CPU || result.MemoryBytes != b.Memory || b.Memory != qual.MemoryBytes {
+	if !result.CleanupVerified || !result.DefaultSchedulerUnchanged || !result.ExternalSchedulerStopped ||
+		result.Bound != 12 ||
+		result.Rejected != 3 ||
+		result.Ready != 12 ||
+		!reflect.DeepEqual(result.Profiles, []string{leastLabel, mostLabel}) ||
+		result.CPUMillicores != b.CPU ||
+		result.MemoryBytes != b.Memory ||
+		b.Memory != qual.MemoryBytes {
 		return fail("incomplete result")
 	}
 	workers := []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"}
@@ -377,7 +438,8 @@ func validateWorkerBindings(markerNodes map[string]string, boot, nsUID, clusterU
 	}
 	seen := map[string]bool{clusterUID: true, nsUID: true, cpUID: true}
 	for _, w := range b.Workers {
-		if !uuid.MatchString(string(w.UID)) || seen[string(w.UID)] || markerNodes[w.Name] != string(w.UID) || b.Boots[w.Name] != boot {
+		if !uuid.MatchString(string(w.UID)) || seen[string(w.UID)] || markerNodes[w.Name] != string(w.UID) ||
+			b.Boots[w.Name] != boot {
 			return fail("worker identity mismatch")
 		}
 		seen[string(w.UID)] = true
@@ -430,7 +492,12 @@ func validateEvidenceLayout(root *os.Root, entries []os.DirEntry, expected map[s
 		if e != nil || len(children) != 4 {
 			return fail("invalid profile directory")
 		}
-		allowed := map[string]bool{"observations.json": true, "pods-intent.json": true, "pods-journal.json": true, "ready.json": true}
+		allowed := map[string]bool{
+			"observations.json": true,
+			"pods-intent.json":  true,
+			"pods-journal.json": true,
+			"ready.json":        true,
+		}
 		for _, x := range children {
 			if !allowed[x.Name()] || !x.Type().IsRegular() {
 				return fail("invalid profile path")
@@ -449,13 +516,21 @@ func validateResultMetadata(resultText []byte) error {
 		}
 		meta[k] = v
 	}
-	if len(meta) != 4 || meta["mode"] != "cluster" || meta["status"] != "0" || meta["base_sha256"] != "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f" || !hex64.MatchString(meta["test_sha256"]) {
+	if len(meta) != 4 || meta["mode"] != "cluster" || meta["status"] != "0" ||
+		meta["base_sha256"] != "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f" ||
+		!hex64.MatchString(meta["test_sha256"]) {
 		return fail("unsuccessful run metadata")
 	}
 	return nil
 }
 
-func verifyProfile(profile string, files map[string][]byte, b binding, workers []string, allUIDs map[string]bool) error {
+func verifyProfile(
+	profile string,
+	files map[string][]byte,
+	b binding,
+	workers []string,
+	allUIDs map[string]bool,
+) error {
 	var intent, j journal
 	var observations observed
 	var readiness map[string]ready
@@ -472,9 +547,15 @@ func verifyProfile(profile string, files map[string][]byte, b binding, workers [
 		expected[i] = fmt.Sprintf("placement-%02d", i+1)
 	}
 	identity := func(x journal) bool {
-		return x.Namespace == b.Namespace && x.NamespaceUID == b.NamespaceUID && x.RunID == b.RunID && x.OwnerID == b.OwnerID && eqSet(x.Planned, expected)
+		return x.Namespace == b.Namespace && x.NamespaceUID == b.NamespaceUID && x.RunID == b.RunID &&
+			x.OwnerID == b.OwnerID &&
+			eqSet(x.Planned, expected)
 	}
-	if !identity(intent) || !identity(j) || intent.Clean || len(intent.Names) != 0 || len(intent.Created) != 0 || !j.Clean || !eqSet(j.Names, expected) || len(j.Created) != 15 || len(readiness) != 12 {
+	if !identity(intent) || !identity(j) || intent.Clean || len(intent.Names) != 0 || len(intent.Created) != 0 ||
+		!j.Clean ||
+		!eqSet(j.Names, expected) ||
+		len(j.Created) != 15 ||
+		len(readiness) != 12 {
 		return fail("invalid intent or journal")
 	}
 	for _, name := range expected {
@@ -487,7 +568,13 @@ func verifyProfile(profile string, files map[string][]byte, b binding, workers [
 	return verifyProfileObservations(&b, workers, &j, &observations, readiness)
 }
 
-func verifyProfileObservations(b *binding, workers []string, j *journal, observations *observed, readiness map[string]ready) error {
+func verifyProfileObservations(
+	b *binding,
+	workers []string,
+	j *journal,
+	observations *observed,
+	readiness map[string]ready,
+) error {
 	if err := validateObservedPlacement(workers, j, observations); err != nil {
 		return err
 	}
@@ -520,14 +607,21 @@ func verifyProfileObservations(b *binding, workers []string, j *journal, observa
 func validatePodContinuity(first, current map[string]placement.Pod) error {
 	for name, p := range current {
 		old := first[name]
-		if old.Metadata.Creation != p.Metadata.Creation || old.Spec.Node != p.Spec.Node || scheduledTime(old) != scheduledTime(p) {
+		if old.Metadata.Creation != p.Metadata.Creation || old.Spec.Node != p.Spec.Node ||
+			scheduledTime(old) != scheduledTime(p) {
 			return fail("contradictory observation")
 		}
 	}
 	return nil
 }
 
-func validateSnapshotPods(j *journal, readiness map[string]ready, snap placement.Observation, counts map[string]int, current map[string]placement.Pod) error {
+func validateSnapshotPods(
+	j *journal,
+	readiness map[string]ready,
+	snap placement.Observation,
+	counts map[string]int,
+	current map[string]placement.Pod,
+) error {
 	for _, p := range snap.Pods {
 		name := p.Metadata.Name
 		if j.Created[name] != p.Metadata.UID || current[name].Metadata.UID != "" {
@@ -559,7 +653,8 @@ func validateObservedPlacement(workers []string, j *journal, observations *obser
 		return fmt.Errorf("watch: %w", e)
 	}
 	observedResult.Simulated = false
-	if observedResult.Bound != 12 || observedResult.Rejected != 3 || observations.Result.Simulated || !reflect.DeepEqual(observedResult, observations.Result) {
+	if observedResult.Bound != 12 || observedResult.Rejected != 3 || observations.Result.Simulated ||
+		!reflect.DeepEqual(observedResult, observations.Result) {
 		return fail("stored placement result differs from observations")
 	}
 	return nil
@@ -601,5 +696,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "verification failed:", e)
 		os.Exit(1)
 	}
-	fmt.Println("Verified internally consistent disposable Kind placement export (12 bound and 3 CPU-rejected per profile). Self-reported hashes and markers do not authenticate provenance or prove an independent live campaign.")
+	fmt.Println(
+		"Verified internally consistent disposable Kind placement export (12 bound and 3 CPU-rejected per profile). Self-reported hashes and markers do not authenticate provenance or prove an independent live campaign.",
+	)
 }

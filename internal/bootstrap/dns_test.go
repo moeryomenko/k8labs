@@ -17,7 +17,8 @@ func TestHostEndpointAndCorefile(t *testing.T) {
 	}
 	core := ".:53 {\n    errors\n    forward . /etc/resolv.conf\n}\n"
 	configured, err := Corefile(core, address)
-	if err != nil || !strings.Contains(configured, "169.254.1.2 host.containers.internal") || !strings.Contains(configured, "forward . /etc/resolv.conf") {
+	if err != nil || !strings.Contains(configured, "169.254.1.2 host.containers.internal") ||
+		!strings.Contains(configured, "forward . /etc/resolv.conf") {
 		t.Fatalf("configured %q %v", configured, err)
 	}
 	again, err := Corefile(configured, address)
@@ -25,7 +26,8 @@ func TestHostEndpointAndCorefile(t *testing.T) {
 		t.Fatalf("not idempotent %q %v", again, err)
 	}
 	updated, err := Corefile(configured, "169.254.1.3")
-	if err != nil || !strings.Contains(updated, "169.254.1.3 host.containers.internal") || strings.Contains(updated, "169.254.1.2 host.containers.internal") {
+	if err != nil || !strings.Contains(updated, "169.254.1.3 host.containers.internal") ||
+		strings.Contains(updated, "169.254.1.2 host.containers.internal") {
 		t.Fatalf("updated %q %v", updated, err)
 	}
 	if _, err = Corefile(".:53 {\n hosts /etc/hosts\n}\n", address); err == nil {

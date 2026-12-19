@@ -73,7 +73,18 @@ func registerPlanning(experiment *cobra.Command) {
 				factors = append(factors, phase8.Factor{Name: name, Levels: input[name]})
 			}
 
-			result, err := phase8.Compile(factors, phase8.Config{Repetitions: repetitions, Seed: seed, BudgetCap: budgetCap, AllowFractional: fractional, Confirmed: confirmed, SecondsPerTrial: 600, CPUMillicoresPerTrial: 500})
+			result, err := phase8.Compile(
+				factors,
+				phase8.Config{
+					Repetitions:           repetitions,
+					Seed:                  seed,
+					BudgetCap:             budgetCap,
+					AllowFractional:       fractional,
+					Confirmed:             confirmed,
+					SecondsPerTrial:       600,
+					CPUMillicoresPerTrial: 500,
+				},
+			)
 			if err != nil {
 				if errors.Is(err, phase8.ErrBudget) {
 					return UsageError{err}

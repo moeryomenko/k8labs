@@ -26,7 +26,22 @@ func TestFailureDiagnosticsPreserveExistingArtifacts(t *testing.T) {
 }
 
 func TestFailureDiagnosticsFixedAllowlist(t *testing.T) {
-	stages := []string{"settings", "session", "deadline", "artifacts", "lease", nodesLabel, fieldNamespace, "default-scheduler", capacityLabel, "binding", "scheduler-start", leastLabel, valueMost, "restore"}
+	stages := []string{
+		"settings",
+		"session",
+		"deadline",
+		"artifacts",
+		"lease",
+		nodesLabel,
+		fieldNamespace,
+		"default-scheduler",
+		capacityLabel,
+		"binding",
+		"scheduler-start",
+		leastLabel,
+		valueMost,
+		"restore",
+	}
 	for _, stage := range stages {
 		t.Run(stage, func(t *testing.T) {
 			dir := t.TempDir()
@@ -41,7 +56,9 @@ func TestFailureDiagnosticsFixedAllowlist(t *testing.T) {
 			if err = json.Unmarshal(data, &record); err != nil {
 				t.Fatal(err)
 			}
-			if len(record) != 4 || record["format"] != "k8labs.single-placement-failure/v1" || record["stage"] != stage || record["success"] != false || record["cleanup_verified"] != false {
+			if len(record) != 4 || record["format"] != "k8labs.single-placement-failure/v1" || record["stage"] != stage ||
+				record["success"] != false ||
+				record["cleanup_verified"] != false {
 				t.Fatalf("unexpected record %s", data)
 			}
 			if err := WriteFailure(dir, stage); err == nil {

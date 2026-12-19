@@ -26,7 +26,8 @@ func TestBundleAndRedaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), "private-value") || strings.Contains(string(raw), "api-secret") || strings.Contains(string(raw), "auth-secret") {
+	if strings.Contains(string(raw), "private-value") || strings.Contains(string(raw), "api-secret") ||
+		strings.Contains(string(raw), "auth-secret") {
 		t.Fatal("secret leaked")
 	}
 	var env map[string]string
@@ -51,6 +52,7 @@ func TestBundleAndRedaction(t *testing.T) {
 		t.Fatal("accepted escaping run id")
 	}
 }
+
 func TestTailKeepsLastBytes(t *testing.T) {
 	var b tail
 	_, _ = b.Write([]byte(strings.Repeat("a", 22000) + "last"))
@@ -90,7 +92,11 @@ func TestProbeRecordsArgumentsAndFailure(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Commands) != 1 || strings.Join(got.Commands[0].Argv, "|") != "go|run|./cmd/lock|--lock|"+lock || got.Commands[0].Returncode != 7 || got.Commands[0].Stdout != "run\n./cmd/lock\n--lock\n"+lock+"\n" || len(got.Probes) != 1 || got.Probes[0].Status != "FAIL" {
+	if len(got.Commands) != 1 || strings.Join(got.Commands[0].Argv, "|") != "go|run|./cmd/lock|--lock|"+lock ||
+		got.Commands[0].Returncode != 7 ||
+		got.Commands[0].Stdout != "run\n./cmd/lock\n--lock\n"+lock+"\n" ||
+		len(got.Probes) != 1 ||
+		got.Probes[0].Status != "FAIL" {
 		t.Fatalf("bad probe: %s", raw)
 	}
 }

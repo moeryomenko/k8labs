@@ -29,14 +29,17 @@ func fail(format string, args ...any) {
 		time.Sleep(time.Second)
 	}
 }
+
 func must(err error) {
 	if err != nil {
 		fail("%v", err)
 	}
 }
+
 func call(r guest.Request) (guest.Response, error) {
 	return callCgroup(r, -1)
 }
+
 func callCgroup(r guest.Request, cgroupFD int) (guest.Response, error) {
 	var response guest.Response
 	data, e := json.Marshal(r)
@@ -64,6 +67,7 @@ func callCgroup(r guest.Request, cgroupFD int) (guest.Response, error) {
 	}
 	return response, nil
 }
+
 func state(r guest.Request, method guest.Method, want string) {
 	r.Method = method
 	if method != guest.Prepare {
@@ -74,11 +78,13 @@ func state(r guest.Request, method guest.Method, want string) {
 		fail("%s: state=%q error=%v", method, out.State, e)
 	}
 }
+
 func attemptDir(id guest.Identity) string {
 	b, _ := json.Marshal(id)
 	h := sha256.Sum256(b)
 	return filepath.Join(string(filepath.Separator), "state", hex.EncodeToString(h[:]))
 }
+
 func waitFor(path string, duration time.Duration) {
 	until := time.Now().Add(duration)
 	for time.Now().Before(until) {
@@ -279,9 +285,26 @@ func main() {
 	// #nosec G703 -- The guest configuration output path is fixed in the initramfs.
 	must(os.WriteFile("/etc/k8labs/guest.json", []byte(config), 0o600))
 	newReq := func(id string, duration int64, expiry time.Duration) guest.Request {
-		return guest.Request{Version: guest.Version, Method: guest.Prepare, Identity: guest.Identity{RunID: "kvm", AttemptID: id, OperationID: fieldCpu, BootID: boot}, Deadline: time.Now().Add(20 * time.Second), Operation: "cpu-burn", CPU: &guest.CPUManifest{BinarySHA256: digest, Workers: []guest.CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}}, Expires: time.Now().Add(expiry)}}
+		return guest.Request{
+			Version:   guest.Version,
+			Method:    guest.Prepare,
+			Identity:  guest.Identity{RunID: "kvm", AttemptID: id, OperationID: fieldCpu, BootID: boot},
+			Deadline:  time.Now().Add(20 * time.Second),
+			Operation: "cpu-burn",
+			CPU: &guest.CPUManifest{
+				BinarySHA256: digest,
+				Workers:      []guest.CPUWorker{{Threads: 1, DurationMillis: duration}, {Threads: 1, DurationMillis: duration}},
+				Expires:      time.Now().Add(expiry),
+			},
+		}
 	}
-	identity := guest.Request{Version: guest.Version, Method: guest.Inspect, Identity: guest.Identity{RunID: "kvm", AttemptID: identityLabel, OperationID: identityLabel, BootID: boot}, Deadline: time.Now().Add(10 * time.Second), Operation: identityLabel}
+	identity := guest.Request{
+		Version:   guest.Version,
+		Method:    guest.Inspect,
+		Identity:  guest.Identity{RunID: "kvm", AttemptID: identityLabel, OperationID: identityLabel, BootID: boot},
+		Deadline:  time.Now().Add(10 * time.Second),
+		Operation: identityLabel,
+	}
 	state(identity, guest.Inspect, "ready")
 	wrong := identity
 	wrong.Identity.BootID = "wrong"

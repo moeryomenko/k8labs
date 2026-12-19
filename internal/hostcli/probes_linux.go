@@ -52,10 +52,15 @@ func load(o Options) (config.Config, string, error) {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		return c, cwd, fmt.Errorf("validation error: unknown cluster %q; defined clusters: %s", name, strings.Join(names, ", "))
+		return c, cwd, fmt.Errorf(
+			"validation error: unknown cluster %q; defined clusters: %s",
+			name,
+			strings.Join(names, ", "),
+		)
 	}
 	return c, cwd, nil
 }
+
 func (s systemProbes) executable(name string) (string, error) {
 	if s.LookPath != nil {
 		return s.LookPath(name)
@@ -66,6 +71,7 @@ func (s systemProbes) executable(name string) (string, error) {
 	}
 	return filepath.Abs(path)
 }
+
 func (s systemProbes) run(ctx context.Context, path string, args ...string) (execx.Result, error) {
 	if s.Run != nil {
 		return s.Run(ctx, path, args...)
@@ -74,6 +80,7 @@ func (s systemProbes) run(ctx context.Context, path string, args ...string) (exe
 	defer cancel()
 	return execx.Run(bounded, execx.Request{Path: path, Args: args, Env: os.Environ(), OutputLimit: 1 << 20})
 }
+
 func regular(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
@@ -105,7 +112,10 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 	}
 	f, err := os.Open(filepath.Join(root, "settings.json"))
 	if err != nil {
-		return r, fmt.Errorf("agent error: HostAgent settings are missing: %s; run `k8labs agent install` first", filepath.Join(root, "settings.json"))
+		return r, fmt.Errorf(
+			"agent error: HostAgent settings are missing: %s; run `k8labs agent install` first",
+			filepath.Join(root, "settings.json"),
+		)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
 	_ = f.Close()
@@ -115,7 +125,14 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 	return inspectAgentSettings(&s, ctx, r, &c, root, data)
 }
 
-func inspectAgentSettings(s *systemProbes, ctx context.Context, r AgentReport, c *config.Config, root string, data []byte) (AgentReport, error) {
+func inspectAgentSettings(
+	s *systemProbes,
+	ctx context.Context,
+	r AgentReport,
+	c *config.Config,
+	root string,
+	data []byte,
+) (AgentReport, error) {
 	if len(data) > 1<<20 {
 		return r, errors.New("HostAgent settings too large")
 	}
@@ -135,7 +152,13 @@ func inspectAgentSettings(s *systemProbes, ctx context.Context, r AgentReport, c
 		}
 	}
 	if st, e := os.Stat(cfgSettings.SocketRoot); e != nil || !st.IsDir() {
-		r.Problems = append(r.Problems, fmt.Sprintf("the HostAgent API socket root %s is missing; `k8labs agent start` recreates it", cfgSettings.SocketRoot))
+		r.Problems = append(
+			r.Problems,
+			fmt.Sprintf(
+				"the HostAgent API socket root %s is missing; `k8labs agent start` recreates it",
+				cfgSettings.SocketRoot,
+			),
+		)
 	}
 	manifest := filepath.Join(root, "state", "manifest.json")
 	e := agent.VerifyStaged(ctx, filepath.Join(root, "state"))
@@ -145,7 +168,12 @@ func inspectAgentSettings(s *systemProbes, ctx context.Context, r AgentReport, c
 	}
 	tool, e := s.executable(c.Global.Tools.Systemctl)
 	if e == nil {
-		state, probeErr := host.InspectAgent(ctx, func(ctx context.Context, q execx.Request) (execx.Result, error) { return s.run(ctx, q.Path, q.Args...) }, tool, os.Environ())
+		state, probeErr := host.InspectAgent(
+			ctx,
+			func(ctx context.Context, q execx.Request) (execx.Result, error) { return s.run(ctx, q.Path, q.Args...) },
+			tool,
+			os.Environ(),
+		)
 		if probeErr == nil {
 			r.Active = state.ActiveState == "active"
 		} else {
@@ -159,7 +187,9 @@ func parseAgentSettings(data []byte, cfgSettings *settings) error {
 	if err := json.Unmarshal(data, cfgSettings); err != nil {
 		return err
 	}
-	if cfgSettings.Address == "" || cfgSettings.ServerName == "" || cfgSettings.Manager == "" || cfgSettings.Unit == "" || cfgSettings.TLSDir == "" || cfgSettings.SSHKey == "" {
+	if cfgSettings.Address == "" || cfgSettings.ServerName == "" || cfgSettings.Manager == "" || cfgSettings.Unit == "" ||
+		cfgSettings.TLSDir == "" ||
+		cfgSettings.SSHKey == "" {
 		return errors.New("agent error: invalid HostAgent settings")
 	}
 	if cfgSettings.SocketRoot == "" {
@@ -181,6 +211,7 @@ func finalizeAgentHealth(ctx context.Context, r AgentReport, e error) (AgentRepo
 	r.Healthy = r.Active && r.Certificate && r.Manifest && len(r.Problems) == 0
 	return r, nil
 }
+
 func (s systemProbes) Logs(ctx context.Context, o Options, lines int) ([]byte, error) {
 	if _, _, err := load(o); err != nil {
 		return nil, err
@@ -189,12 +220,22 @@ func (s systemProbes) Logs(ctx context.Context, o Options, lines int) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.run(ctx, path, "--user", "-u", "k8labs-hypervisor-agent.service", "--lines", strconv.Itoa(lines), "--no-pager")
+	result, err := s.run(
+		ctx,
+		path,
+		"--user",
+		"-u",
+		"k8labs-hypervisor-agent.service",
+		"--lines",
+		strconv.Itoa(lines),
+		"--no-pager",
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read k8labs-hypervisor-agent logs: %w", err)
 	}
 	return result.Stdout, nil
 }
+
 func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, error) {
 	var r NetworkReport
 	c, _, err := load(o)
@@ -273,7 +314,12 @@ func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, er
 	return inspectNetworkServices(&s, ctx, r, &c)
 }
 
-func inspectNetworkServices(s *systemProbes, ctx context.Context, r NetworkReport, c *config.Config) (NetworkReport, error) {
+func inspectNetworkServices(
+	s *systemProbes,
+	ctx context.Context,
+	r NetworkReport,
+	c *config.Config,
+) (NetworkReport, error) {
 	runtimeRoot := s.RuntimeRoot
 	if runtimeRoot == "" {
 		runtimeRoot = os.Getenv("XDG_RUNTIME_DIR")
@@ -287,7 +333,13 @@ func inspectNetworkServices(s *systemProbes, ctx context.Context, r NetworkRepor
 		r.K8netdSocketPresent = info.Mode()&os.ModeSocket != 0
 	}
 	if tool, e := s.executable(c.Global.Tools.Systemctl); e == nil {
-		state, e := host.InspectK8netd(ctx, func(ctx context.Context, q execx.Request) (execx.Result, error) { return s.run(ctx, q.Path, q.Args...) }, tool, os.Environ(), runtimeRoot)
+		state, e := host.InspectK8netd(
+			ctx,
+			func(ctx context.Context, q execx.Request) (execx.Result, error) { return s.run(ctx, q.Path, q.Args...) },
+			tool,
+			os.Environ(),
+			runtimeRoot,
+		)
 		if e == nil {
 			r.K8netdActive = state.Service.ActiveState == "active"
 		}

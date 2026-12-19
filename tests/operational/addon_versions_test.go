@@ -51,56 +51,60 @@ func TestCiliumVersionAndGatewayContracts(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	policies := map[string]bool{}
-	err := filepath.WalkDir(filepath.Join(repositoryRoot(t), "cilium", "install"), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
-			return nil
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if base64.StdEncoding.EncodedLen(len(raw)) > 921600 {
-			t.Errorf("Secret source too large: %s", path)
-		}
-		decoder := yaml.NewDecoder(bytes.NewReader(raw))
-		for {
-			var doc struct {
-				Kind     string `yaml:"kind"`
-				Metadata struct {
-					Name        string            `yaml:"name"`
-					Annotations map[string]string `yaml:"annotations"`
-				} `yaml:"metadata"`
-			}
-			err := decoder.Decode(&doc)
-			if errors.Is(err, io.EOF) {
-				break
-			}
+	err := filepath.WalkDir(
+		filepath.Join(repositoryRoot(t), "cilium", "install"),
+		func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
-				return fmt.Errorf("%s: %w", path, err)
+				return err
 			}
-			name := doc.Metadata.Name
-			if !strings.HasSuffix(name, ".gateway.networking.k8s.io") {
-				continue
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+				return nil
 			}
-			if doc.Kind == "ValidatingAdmissionPolicy" || doc.Kind == "ValidatingAdmissionPolicyBinding" {
-				policies[doc.Kind+"/"+name] = true
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
 			}
-			if doc.Kind != "CustomResourceDefinition" {
-				continue
+			if base64.StdEncoding.EncodedLen(len(raw)) > 921600 {
+				t.Errorf("Secret source too large: %s", path)
 			}
-			if seen[name] {
-				t.Errorf("duplicate Gateway API CRD %s", name)
+			decoder := yaml.NewDecoder(bytes.NewReader(raw))
+			for {
+				var doc struct {
+					Kind     string `yaml:"kind"`
+					Metadata struct {
+						Name        string            `yaml:"name"`
+						Annotations map[string]string `yaml:"annotations"`
+					} `yaml:"metadata"`
+				}
+				err := decoder.Decode(&doc)
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
+				name := doc.Metadata.Name
+				if !strings.HasSuffix(name, ".gateway.networking.k8s.io") {
+					continue
+				}
+				if doc.Kind == "ValidatingAdmissionPolicy" || doc.Kind == "ValidatingAdmissionPolicyBinding" {
+					policies[doc.Kind+"/"+name] = true
+				}
+				if doc.Kind != "CustomResourceDefinition" {
+					continue
+				}
+				if seen[name] {
+					t.Errorf("duplicate Gateway API CRD %s", name)
+				}
+				seen[name] = true
+				if name == "grpcroutes.gateway.networking.k8s.io" &&
+					doc.Metadata.Annotations["gateway.networking.k8s.io/channel"] != "experimental" {
+					t.Error("gRPC route must be experimental")
+				}
 			}
-			seen[name] = true
-			if name == "grpcroutes.gateway.networking.k8s.io" && doc.Metadata.Annotations["gateway.networking.k8s.io/channel"] != "experimental" {
-				t.Error("gRPC route must be experimental")
-			}
-		}
-		return nil
-	})
+			return nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +159,13 @@ func TestSysextSourcesMatchLockedArtifacts(t *testing.T) {
 	if err := yaml.Unmarshal(readInput(t, "extensions/manifest.yaml"), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"kubelet": lock.Kubernetes.Version, "kubernetes-cp": lock.Kubernetes.Version, "cri-o": lock.Kubernetes.CRIO, "crun": lock.Kubernetes.Crun, "cni": lock.Kubernetes.CNI}
+	want := map[string]string{
+		"kubelet":       lock.Kubernetes.Version,
+		"kubernetes-cp": lock.Kubernetes.Version,
+		"cri-o":         lock.Kubernetes.CRIO,
+		"crun":          lock.Kubernetes.Crun,
+		"cni":           lock.Kubernetes.CNI,
+	}
 	artifacts := map[string]artifact{}
 	for _, a := range append(lock.Artifacts, lock.Guest...) {
 		artifacts[a.ID] = a
@@ -180,14 +190,22 @@ func TestSysextSourcesMatchLockedArtifacts(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, "sh", filepath.Join(repositoryRoot(t), "extensions", "download-sysexts.sh"), "--dry-run", "kubelet")
+	command := exec.CommandContext(
+		ctx,
+		"sh",
+		filepath.Join(repositoryRoot(t), "extensions", "download-sysexts.sh"),
+		"--dry-run",
+		"kubelet",
+	)
 	command.Dir = repositoryRoot(t)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("dry run: %s: %v", output, err)
 	}
 	kubelet := artifacts["kubelet-v1.37.0"]
-	if !strings.Contains(string(output), "/"+lock.Kubernetes.Version+"/bin/linux/amd64/kubelet") || !strings.Contains(string(output), kubelet.SHA) || strings.Contains(string(output), "/v1.32.13/") {
+	if !strings.Contains(string(output), "/"+lock.Kubernetes.Version+"/bin/linux/amd64/kubelet") ||
+		!strings.Contains(string(output), kubelet.SHA) ||
+		strings.Contains(string(output), "/v1.32.13/") {
 		t.Fatalf("unexpected dry run: %s", output)
 	}
 }

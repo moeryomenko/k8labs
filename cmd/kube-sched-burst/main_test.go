@@ -80,7 +80,15 @@ func TestTwelveBoundThreeSustainedRejections(t *testing.T) {
 	if err != nil || r.Bound != 12 || r.Rejected != 3 {
 		t.Fatalf("result %+v, %v", r, err)
 	}
-	input, err := json.Marshal(map[string]any{"mode": "capacity", "created": created, "workers": []string{"w1", "w2", "w3"}, "events": events, "fit": 12})
+	input, err := json.Marshal(
+		map[string]any{
+			"mode":    "capacity",
+			"created": created,
+			"workers": []string{"w1", "w2", "w3"},
+			"events":  events,
+			"fit":     12,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +97,16 @@ func TestTwelveBoundThreeSustainedRejections(t *testing.T) {
 		t.Fatal(err)
 	}
 	var replayed placement.Result
-	if err = json.Unmarshal(output.Bytes(), &replayed); err != nil || replayed.Bound != 12 || replayed.Rejected != 3 || !replayed.Simulated {
+	if err = json.Unmarshal(output.Bytes(), &replayed); err != nil || replayed.Bound != 12 || replayed.Rejected != 3 ||
+		!replayed.Simulated {
 		t.Fatalf("replay %+v: %v", replayed, err)
 	}
-	if ready, err := candidate(created, []string{"w1", "w2", "w3"}, nil, f.Capacity.Observed[:14], 12, 1); err != nil || ready {
+	if ready, err := candidate(created, []string{"w1", "w2", "w3"}, nil, f.Capacity.Observed[:14], 12, 1); err != nil ||
+		ready {
 		t.Fatalf("missing pod must not start stability window: %v, %v", ready, err)
 	}
-	if ready, err := candidate(created, []string{"w1", "w2", "w3"}, nil, f.Capacity.Observed, 12, 1); err != nil || !ready {
+	if ready, err := candidate(created, []string{"w1", "w2", "w3"}, nil, f.Capacity.Observed, 12, 1); err != nil ||
+		!ready {
 		t.Fatalf("valid snapshot not accepted: %v, %v", ready, err)
 	}
 	created[f.Capacity.Observed[0].Metadata.Name] = "different"

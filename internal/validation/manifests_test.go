@@ -20,14 +20,18 @@ func TestManifestObjects(t *testing.T) {
 		t.Fatal("empty manifest")
 	}
 	p := filepath.Join(t.TempDir(), "dup.yaml")
-	b := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n")
+	b := []byte(
+		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n",
+	)
 	if err = os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = ParseManifests([]string{p}); err == nil {
 		t.Fatal("duplicate accepted")
 	}
-	b = []byte("apiVersion: example/v1\nkind: Widget\nmetadata: {name: x}\n---\napiVersion: example/v2\nkind: Widget\nmetadata: {name: x}\n")
+	b = []byte(
+		"apiVersion: example/v1\nkind: Widget\nmetadata: {name: x}\n---\napiVersion: example/v2\nkind: Widget\nmetadata: {name: x}\n",
+	)
 	if err = os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +74,12 @@ spec:
 		})
 	}
 }
+
 func TestUnresolvedTemplateReference(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "reference.yaml")
-	b := []byte("apiVersion: v1\nkind: ClusterClass\nmetadata: {name: demo, namespace: default}\nspec:\n  infrastructure:\n    templateRef: {kind: HypervisorClusterTemplate, name: missing}\n")
+	b := []byte(
+		"apiVersion: v1\nkind: ClusterClass\nmetadata: {name: demo, namespace: default}\nspec:\n  infrastructure:\n    templateRef: {kind: HypervisorClusterTemplate, name: missing}\n",
+	)
 	if err := os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +87,7 @@ func TestUnresolvedTemplateReference(t *testing.T) {
 		t.Fatal("missing template accepted")
 	}
 }
+
 func TestRepositoryReferences(t *testing.T) {
 	if err := CheckSchemas([]string{capiClusterYamlPath}); err != nil {
 		t.Fatal(err)
@@ -146,7 +154,16 @@ func TestTopologyIssuesKeepSourceForNamespacedObjects(t *testing.T) {
 	dir := t.TempDir()
 	first, second := filepath.Join(dir, "first.yaml"), filepath.Join(dir, "second.yaml")
 	makeSet := func(namespace, class, label string) []byte {
-		return []byte(fmt.Sprintf("kind: ClusterClass\nmetadata: {name: %s, namespace: %s}\nspec: {workers: {machineDeployments: []}}\n---\nkind: Cluster\nmetadata: {name: shared, namespace: %s, labels: {cluster.x-k8s.io/cluster-name: %s}}\nspec: {topology: {classRef: {name: %s}, workers: {machineDeployments: []}}}\n", class, namespace, namespace, label, class))
+		return []byte(
+			fmt.Sprintf(
+				"kind: ClusterClass\nmetadata: {name: %s, namespace: %s}\nspec: {workers: {machineDeployments: []}}\n---\nkind: Cluster\nmetadata: {name: shared, namespace: %s, labels: {cluster.x-k8s.io/cluster-name: %s}}\nspec: {topology: {classRef: {name: %s}, workers: {machineDeployments: []}}}\n",
+				class,
+				namespace,
+				namespace,
+				label,
+				class,
+			),
+		)
 	}
 	if err := os.WriteFile(first, makeSet("a", "class-a", "wrong"), 0o600); err != nil {
 		t.Fatal(err)
@@ -213,10 +230,13 @@ func TestDeepImageReportsEveryMissingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var issues ManifestError
-	if err := CheckImageFiles([]string{p}, ""); !errors.As(err, &issues) || len(issues) != 2 || !strings.Contains(issues[0], "images[0]") || !strings.Contains(issues[1], "images[1]") {
+	if err := CheckImageFiles([]string{p}, ""); !errors.As(err, &issues) || len(issues) != 2 ||
+		!strings.Contains(issues[0], "images[0]") ||
+		!strings.Contains(issues[1], "images[1]") {
 		t.Fatalf("missing diagnostics: %v", err)
 	}
 }
+
 func TestTopologyMatchesRepository(t *testing.T) {
 	b, err := os.ReadFile("../../k8labs.yaml")
 	if err != nil {
@@ -242,6 +262,7 @@ func TestTopologyMatchesRepository(t *testing.T) {
 		t.Fatal("wrong version accepted")
 	}
 }
+
 func TestTemplateRejectsMachineDrift(t *testing.T) {
 	b, err := os.ReadFile("../../k8labs.yaml")
 	if err != nil {
@@ -289,7 +310,8 @@ func TestTemplateRejectsDNSDifferentFromGateway(t *testing.T) {
 	if err := os.WriteFile(p, []byte(changed), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckTemplates([]string{p}, "k8labs", cl, c.Global.BaseImage, lock); err == nil || !strings.Contains(err.Error(), "dnsIP") {
+	if err := CheckTemplates([]string{p}, "k8labs", cl, c.Global.BaseImage, lock); err == nil ||
+		!strings.Contains(err.Error(), "dnsIP") {
 		t.Fatalf("DNS drift accepted: %v", err)
 	}
 }

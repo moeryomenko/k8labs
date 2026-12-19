@@ -50,7 +50,11 @@ func (b testBaseline) ObserveRestored(context.Context) (binding.Binding, ownersh
 type testRecovery struct{ owner ownership.Identity }
 
 func (r testRecovery) Fence(context.Context) error { return nil }
-func (r testRecovery) Inspect(context.Context, ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
+
+func (r testRecovery) Inspect(
+	context.Context,
+	ownership.Record,
+) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	return r.owner, true, json.RawMessage(`{"restored":true}`), nil
 }
 func (r testRecovery) Restore(context.Context, ownership.Record, string) error { return nil }
@@ -64,22 +68,56 @@ func replacementFixture(t *testing.T, phase string) (string, testBaseline) {
 	if err := os.Mkdir(filepath.Join(root, ".simulation-locks"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	design, _ := json.Marshal(map[string]any{"format": "k8labs.design/v1", "phase": phase, "replacement": map[string]any{"rule": "whole-block-once", "max_replacements": 1}, "blocks": []any{map[string]any{"id": "b001", "ordered_cells": []any{map[string]any{"id": firstProfileID}, map[string]any{"id": secondProfileID}}}}})
+	design, _ := json.Marshal(
+		map[string]any{
+			"format":      "k8labs.design/v1",
+			"phase":       phase,
+			"replacement": map[string]any{"rule": "whole-block-once", "max_replacements": 1},
+			"blocks": []any{
+				map[string]any{
+					"id":            "b001",
+					"ordered_cells": []any{map[string]any{"id": firstProfileID}, map[string]any{"id": secondProfileID}},
+				},
+			},
+		},
+	)
 	frozen := binding.Simulated(hashBytes(design), strings.Repeat("a", 64), []string{"w1", "w2", "w3"})
 	bound, bd, err := binding.Freeze(frozen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := Attempt{Format: attemptSchemaV1, RunID: "attempt-original", BlockID: "b001", AttemptID: "1", DesignDigest: hashBytes(design), BindingDigest: bd, State: statusInterrupted, CleanupVerified: true, Cells: []Cell{{ID: firstProfileID, AttemptID: "1", State: statusInterrupted}}}
+	a := Attempt{
+		Format:          attemptSchemaV1,
+		RunID:           "attempt-original",
+		BlockID:         "b001",
+		AttemptID:       "1",
+		DesignDigest:    hashBytes(design),
+		BindingDigest:   bd,
+		State:           statusInterrupted,
+		CleanupVerified: true,
+		Cells:           []Cell{{ID: firstProfileID, AttemptID: "1", State: statusInterrupted}},
+	}
 	raw, _ := json.Marshal(a)
 	for name, data := range map[string][]byte{valueDesignJson: design, valueBindingJson: bound, attemptJsonFile: raw, "lease.lock": {}} {
 		if err = os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	owner := ownership.Identity{Installation: "simulated", Network: "simulated", ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+	owner := ownership.Identity{
+		Installation: "simulated",
+		Network:      "simulated",
+		ClusterUID:   "simulated-cluster",
+		OwnerUID:     "simulated-owner",
+		Generation:   1,
+	}
 	store := ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}
-	rec := ownership.Record{Key: firstProfileID, Action: "simulated-profile", Owner: owner, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"fixture":"frozen"}`)}
+	rec := ownership.Record{
+		Key:           firstProfileID,
+		Action:        "simulated-profile",
+		Owner:         owner,
+		Before:        json.RawMessage(`{"profile":"baseline"}`),
+		Preconditions: json.RawMessage(`{"fixture":"frozen"}`),
+	}
 	if err = store.Begin(rec); err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +134,7 @@ func replacementFixture(t *testing.T, phase string) (string, testBaseline) {
 	}
 	return dir, testBaseline{snapshot: frozen, owner: owner}
 }
+
 func evidenceCopy(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -112,6 +151,7 @@ func evidenceCopy(t *testing.T, dir string) map[string]string {
 	}
 	return out
 }
+
 func TestReplacementReservationOneShotAndImmutable(t *testing.T) {
 	dir, observer := replacementFixture(t, "confirmatory")
 	before := evidenceCopy(t, dir)
@@ -121,7 +161,8 @@ func TestReplacementReservationOneShotAndImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.ReplacementAttemptID == "" || r.ReplacementAttemptID == r.OriginalAttemptID || !reflect.DeepEqual(r.OrderedCells, []string{firstProfileID, secondProfileID}) {
+	if r.ReplacementAttemptID == "" || r.ReplacementAttemptID == r.OriginalAttemptID ||
+		!reflect.DeepEqual(r.OrderedCells, []string{firstProfileID, secondProfileID}) {
 		t.Fatalf("invalid reservation %+v", r)
 	}
 	saved, err := ReadReservation(filepath.Dir(dir), r.RunID, r.BlockID)
@@ -135,6 +176,7 @@ func TestReplacementReservationOneShotAndImmutable(t *testing.T) {
 		t.Fatal("original evidence changed")
 	}
 }
+
 func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 	t.Run("smoke", func(t *testing.T) {
 		dir, obs := replacementFixture(t, "smoke")
@@ -294,11 +336,13 @@ func TestReplacementRejectsSmokeDriftAndDirtyCleanup(t *testing.T) {
 		dir, obs := replacementFixture(t, "confirmatory")
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		if _, err := ReserveReplacement(ctx, dir, mutatingBaseline{obs, filepath.Join(dir, attemptJsonFile)}); err == nil || !strings.Contains(err.Error(), "evidence changed") {
+		if _, err := ReserveReplacement(ctx, dir, mutatingBaseline{obs, filepath.Join(dir, attemptJsonFile)}); err == nil ||
+			!strings.Contains(err.Error(), "evidence changed") {
 			t.Fatalf("changed evidence accepted: %v", err)
 		}
 	})
 }
+
 func TestReplacementConcurrentReservationHasSingleWinner(t *testing.T) {
 	dir, obs := replacementFixture(t, "confirmatory")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

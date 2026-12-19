@@ -17,7 +17,16 @@ func TestS06CPUFreezeValidationCLI(t *testing.T) {
 	dir := t.TempDir()
 	policies := freeze.CPUPolicies{Protocol: "cpu-limits-v1", Status: "PASS"}
 	for _, name := range []string{"cpu-bound", "io-bound", "memory-bound", "hybrid"} {
-		policies.Policies = append(policies.Policies, freeze.CPUPolicy{Workload: name, FitMillicores: 1000, LowMillicores: 500, Status: "PASS", Evidence: []json.RawMessage{json.RawMessage(`{"observed":true}`)}})
+		policies.Policies = append(
+			policies.Policies,
+			freeze.CPUPolicy{
+				Workload:      name,
+				FitMillicores: 1000,
+				LowMillicores: 500,
+				Status:        "PASS",
+				Evidence:      []json.RawMessage{json.RawMessage(`{"observed":true}`)},
+			},
+		)
 	}
 	_, rendered, err := freeze.RenderCPULimits(policies)
 	if err != nil {
@@ -41,7 +50,18 @@ func TestS06CPUFreezeValidationCLI(t *testing.T) {
 	invoke := func() (string, error) {
 		var out bytes.Buffer
 		c := New(&out, &bytes.Buffer{})
-		c.SetArgs([]string{commandExperiment, "validate-cpu-freeze", "--cpu-policies", policyPath, "--sample-size", sizePath, "--rendered", renderedPath})
+		c.SetArgs(
+			[]string{
+				commandExperiment,
+				"validate-cpu-freeze",
+				"--cpu-policies",
+				policyPath,
+				"--sample-size",
+				sizePath,
+				"--rendered",
+				renderedPath,
+			},
+		)
 		err := c.Execute()
 		return out.String(), err
 	}
@@ -69,7 +89,19 @@ func TestS06CPUFreezeValidationCLI(t *testing.T) {
 
 func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 	dir := t.TempDir()
-	previewPath, sizePath, designPath, statusPath := filepath.Join(dir, "preview.json"), filepath.Join(dir, "size.json"), filepath.Join(dir, "design.json"), filepath.Join(dir, "statuses.json")
+	previewPath, sizePath, designPath, statusPath := filepath.Join(
+		dir,
+		"preview.json",
+	), filepath.Join(
+		dir,
+		"size.json",
+	), filepath.Join(
+		dir,
+		"design.json",
+	), filepath.Join(
+		dir,
+		"statuses.json",
+	)
 	invoke := func(args ...string) error {
 		c := New(&bytes.Buffer{}, &bytes.Buffer{})
 		c.SetArgs(args)
@@ -115,7 +147,16 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 	}
 	write(statusPath, statuses)
 	check := func() error {
-		return invoke(commandExperiment, "validate-quota-block", "--design", designPath, "--block", "b001", "--statuses", statusPath)
+		return invoke(
+			commandExperiment,
+			"validate-quota-block",
+			"--design",
+			designPath,
+			"--block",
+			"b001",
+			"--statuses",
+			statusPath,
+		)
 	}
 	if err = check(); err != nil {
 		t.Fatal(err)
@@ -141,10 +182,42 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 	write(quotaPath, quotas)
 	yes, no := true, false
 	quotaUS, periodUS := int64(50000), int64(100000)
-	bandwidth := []freeze.BandwidthEvidence{{Scheduler: "scx_lavd", ProbeSupported: &yes, FlagEnabled: &yes, QuotaUS: &quotaUS, PeriodUS: &periodUS, Source: "recorded-cgroup"}, {Scheduler: "scx_mavd", ProbeSupported: &yes, FlagEnabled: &yes, QuotaUS: &quotaUS, PeriodUS: &periodUS, Source: "recorded-cgroup"}}
+	bandwidth := []freeze.BandwidthEvidence{
+		{
+			Scheduler:      "scx_lavd",
+			ProbeSupported: &yes,
+			FlagEnabled:    &yes,
+			QuotaUS:        &quotaUS,
+			PeriodUS:       &periodUS,
+			Source:         "recorded-cgroup",
+		},
+		{
+			Scheduler:      "scx_mavd",
+			ProbeSupported: &yes,
+			FlagEnabled:    &yes,
+			QuotaUS:        &quotaUS,
+			PeriodUS:       &periodUS,
+			Source:         "recorded-cgroup",
+		},
+	}
 	write(bandwidthPath, bandwidth)
 	admit := func(out string) error {
-		return invoke(commandExperiment, "admit-quota-block", "--design", designPath, "--block", "b001", "--statuses", statusPath, "--quota", quotaPath, "--bandwidth", bandwidthPath, outFlag, filepath.Join(dir, out))
+		return invoke(
+			commandExperiment,
+			"admit-quota-block",
+			"--design",
+			designPath,
+			"--block",
+			"b001",
+			"--statuses",
+			statusPath,
+			"--quota",
+			quotaPath,
+			"--bandwidth",
+			bandwidthPath,
+			outFlag,
+			filepath.Join(dir, out),
+		)
 	}
 	if err = admit("valid.json"); err != nil {
 		t.Fatalf("valid offline admission: %v", err)

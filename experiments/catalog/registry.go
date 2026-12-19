@@ -65,6 +65,7 @@ func checkProtocolIdentity(r *Registry, p *dsl.Protocol) error {
 	}
 	return nil
 }
+
 func clone(p dsl.Protocol) (dsl.Protocol, error) {
 	b, e := json.Marshal(p)
 	if e != nil {
@@ -74,6 +75,7 @@ func clone(p dsl.Protocol) (dsl.Protocol, error) {
 	e = json.Unmarshal(b, &out)
 	return out, e
 }
+
 func (r *Registry) Get(id string) (dsl.Protocol, bool) {
 	p, ok := r.protocols[id]
 	if !ok {
@@ -85,6 +87,7 @@ func (r *Registry) Get(id string) (dsl.Protocol, bool) {
 	}
 	return c, true
 }
+
 func (r *Registry) IDs() []string {
 	ids := make([]string, 0, len(r.protocols))
 	for id := range r.protocols {
@@ -93,8 +96,19 @@ func (r *Registry) IDs() []string {
 	sort.Strings(ids)
 	return ids
 }
+
 func QuotaHTTP() dsl.Protocol {
-	return dsl.Protocol{ID: "linux-sched/quota-v3/http", Revision: 3, Kind: modeFactorial, Factors: []dsl.Factor{{Name: "scheduler", Values: []string{modeEevdf, "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis"}}, {Name: "policy", Values: []string{"unlimited", "limited"}}}, Claims: []string{"lab", "worker-scheduler", "worker-cgroups"}, Metric: dsl.Metric{Name: httpP99Field, Unit: "ms", Source: wrk2Label, Direction: lowerLabel}}
+	return dsl.Protocol{
+		ID:       "linux-sched/quota-v3/http",
+		Revision: 3,
+		Kind:     modeFactorial,
+		Factors: []dsl.Factor{
+			{Name: "scheduler", Values: []string{modeEevdf, "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis"}},
+			{Name: "policy", Values: []string{"unlimited", "limited"}},
+		},
+		Claims: []string{"lab", "worker-scheduler", "worker-cgroups"},
+		Metric: dsl.Metric{Name: httpP99Field, Unit: "ms", Source: wrk2Label, Direction: lowerLabel},
+	}
 }
 
 // Builtins returns a registry populated with the available factorial protocols.
@@ -107,8 +121,14 @@ func Builtins() *Registry {
 		{"http", dsl.Metric{Name: httpP99Field, Unit: "ms", Source: wrk2Label, Direction: lowerLabel}},
 		{"mixed-http-ffmpeg", dsl.Metric{Name: httpP99Field, Unit: "ms", Source: wrk2Label, Direction: lowerLabel}},
 		{"ffmpeg", dsl.Metric{Name: "frames_per_second", Unit: "frames/s", Source: "ffmpeg", Direction: higherLabel}},
-		{"postgres", dsl.Metric{Name: "transactions_per_second", Unit: "transactions/s", Source: "postgres", Direction: higherLabel}},
-		{"stress-ng", dsl.Metric{Name: "bogo_ops_per_second", Unit: "bogo-ops/s", Source: "stress-ng", Direction: higherLabel}},
+		{
+			"postgres",
+			dsl.Metric{Name: "transactions_per_second", Unit: "transactions/s", Source: "postgres", Direction: higherLabel},
+		},
+		{
+			"stress-ng",
+			dsl.Metric{Name: "bogo_ops_per_second", Unit: "bogo-ops/s", Source: "stress-ng", Direction: higherLabel},
+		},
 	}
 	for _, v := range variants {
 		p := QuotaHTTP()
@@ -134,14 +154,64 @@ func Builtins() *Registry {
 	}
 	placement := Definitions()[0]
 	protocols := []dsl.Protocol{
-		{ID: placement.ID, Revision: placement.Revision, Kind: placementLabel, Placement: &placement, Factors: []dsl.Factor{{Name: "profile", Values: placement.Profiles}}, Claims: placement.Claims, Metric: placement.Metrics[0]},
-		{ID: "kube-sched/topology", Revision: 1, Kind: "topology", Factors: []dsl.Factor{{Name: "profile", Values: []string{"topology-spread"}}}, Metric: dsl.Metric{Name: "skew", Unit: fieldCount, Source: podWatchLabel}},
-		{ID: "sched-core-modes/matrix", Revision: 1, Kind: "modes", Factors: []dsl.Factor{{Name: "mode", Values: []string{"up", "smp", "concur", "max", "tasks"}}}, Metric: dsl.Metric{Name: cpuUsageField, Unit: secondsLabel, Source: cgroupLabel}},
-		{ID: "sched-core-modes/kubernetes-qos", Revision: 1, Kind: qosLabel, Factors: []dsl.Factor{{Name: qosLabel, Values: []string{"guaranteed", "burstable", "besteffort", "quota"}}}, Metric: dsl.Metric{Name: "cpu_weight", Unit: fieldCount, Source: cgroupLabel}},
-		{ID: "sched-core-delta/kernel", Revision: 1, Kind: "delta", Factors: []dsl.Factor{{Name: "arm", Values: []string{"stock", "custom"}}}, Metric: dsl.Metric{Name: cpuUsageField, Unit: secondsLabel, Source: cgroupLabel}},
-		{ID: "sched-core-delta/steal", Revision: 1, Kind: "steal", Factors: []dsl.Factor{{Name: "arm", Values: []string{"custom-nogov", "custom-gov"}}}, Metric: dsl.Metric{Name: cpuUsageField, Unit: secondsLabel, Source: cgroupLabel}},
-		{ID: "cpu-limits/design", Revision: 1, Kind: "cpu", Factors: []dsl.Factor{{Name: "condition", Values: []string{"solo", "contention"}}}, Metric: dsl.Metric{Name: "throughput", Unit: operationsPerSecond, Source: "workload"}},
-		{ID: "cpu-limits/phase8", Revision: 1, Kind: "phase8", Factors: []dsl.Factor{{Name: "input", Values: []string{"user-supplied"}}}, Metric: dsl.Metric{Name: "throughput", Unit: operationsPerSecond, Source: "workload"}},
+		{
+			ID:        placement.ID,
+			Revision:  placement.Revision,
+			Kind:      placementLabel,
+			Placement: &placement,
+			Factors:   []dsl.Factor{{Name: "profile", Values: placement.Profiles}},
+			Claims:    placement.Claims,
+			Metric:    placement.Metrics[0],
+		},
+		{
+			ID:       "kube-sched/topology",
+			Revision: 1,
+			Kind:     "topology",
+			Factors:  []dsl.Factor{{Name: "profile", Values: []string{"topology-spread"}}},
+			Metric:   dsl.Metric{Name: "skew", Unit: fieldCount, Source: podWatchLabel},
+		},
+		{
+			ID:       "sched-core-modes/matrix",
+			Revision: 1,
+			Kind:     "modes",
+			Factors:  []dsl.Factor{{Name: "mode", Values: []string{"up", "smp", "concur", "max", "tasks"}}},
+			Metric:   dsl.Metric{Name: cpuUsageField, Unit: secondsLabel, Source: cgroupLabel},
+		},
+		{
+			ID:       "sched-core-modes/kubernetes-qos",
+			Revision: 1,
+			Kind:     qosLabel,
+			Factors:  []dsl.Factor{{Name: qosLabel, Values: []string{"guaranteed", "burstable", "besteffort", "quota"}}},
+			Metric:   dsl.Metric{Name: "cpu_weight", Unit: fieldCount, Source: cgroupLabel},
+		},
+		{
+			ID:       "sched-core-delta/kernel",
+			Revision: 1,
+			Kind:     "delta",
+			Factors:  []dsl.Factor{{Name: "arm", Values: []string{"stock", "custom"}}},
+			Metric:   dsl.Metric{Name: cpuUsageField, Unit: secondsLabel, Source: cgroupLabel},
+		},
+		{
+			ID:       "sched-core-delta/steal",
+			Revision: 1,
+			Kind:     "steal",
+			Factors:  []dsl.Factor{{Name: "arm", Values: []string{"custom-nogov", "custom-gov"}}},
+			Metric:   dsl.Metric{Name: cpuUsageField, Unit: secondsLabel, Source: cgroupLabel},
+		},
+		{
+			ID:       "cpu-limits/design",
+			Revision: 1,
+			Kind:     "cpu",
+			Factors:  []dsl.Factor{{Name: "condition", Values: []string{"solo", "contention"}}},
+			Metric:   dsl.Metric{Name: "throughput", Unit: operationsPerSecond, Source: "workload"},
+		},
+		{
+			ID:       "cpu-limits/phase8",
+			Revision: 1,
+			Kind:     "phase8",
+			Factors:  []dsl.Factor{{Name: "input", Values: []string{"user-supplied"}}},
+			Metric:   dsl.Metric{Name: "throughput", Unit: operationsPerSecond, Source: "workload"},
+		},
 	}
 	for i := range protocols {
 		enrich(&protocols[i])
@@ -158,12 +228,21 @@ func enrich(p *dsl.Protocol) {
 	switch p.Kind {
 	case modeClassic, modeFactorial:
 		p.WorkloadKind = "linux-scheduler-workload"
-		p.FrozenInputs = []dsl.FrozenInput{{Name: "sample_count", Unit: fieldCount, Required: true}, {Name: "measurement_duration", Unit: "ms", Required: true}}
+		p.FrozenInputs = []dsl.FrozenInput{
+			{Name: "sample_count", Unit: fieldCount, Required: true},
+			{Name: "measurement_duration", Unit: "ms", Required: true},
+		}
 		if p.Kind == modeFactorial {
 			p.FrozenInputs = append(p.FrozenInputs, dsl.FrozenInput{Name: "cpu_quota", Unit: "millicores", Required: true})
 		}
 		p.Windows = []dsl.Window{{Name: "measurement", FrozenInput: "measurement_duration"}}
-		p.Observers = []dsl.Observer{{Name: p.Metric.Source, Required: true}, {Name: "runqlat", Required: true}, {Name: "runqlen", Required: true}, {Name: "sched-trace", Required: true}, {Name: "perf-sched", Required: true}}
+		p.Observers = []dsl.Observer{
+			{Name: p.Metric.Source, Required: true},
+			{Name: "runqlat", Required: true},
+			{Name: "runqlen", Required: true},
+			{Name: "sched-trace", Required: true},
+			{Name: "perf-sched", Required: true},
+		}
 		p.RequiredEvidence = []dsl.EvidenceRequirement{{Name: p.Metric.Name, Observer: p.Metric.Source}}
 		p.Outcomes = []dsl.Metric{p.Metric}
 		p.Estimators = []dsl.Estimator{{Name: "paired-geometric-ratio", Outcome: p.Metric.Name, Unit: "ratio"}}
@@ -175,8 +254,25 @@ func enrich(p *dsl.Protocol) {
 		p.Outcomes = append([]dsl.Metric(nil), p.Placement.Metrics...)
 	}
 }
+
 func validateMetadata(p dsl.Protocol) error {
-	units := map[string]bool{fieldCount: true, "ms": true, secondsLabel: true, "millicores": true, "frames/s": true, "transactions/s": true, "bogo-ops/s": true, operationsPerSecond: true, "bool": true, "ratio": true, "ns": true, "us": true, "bytes": true, "percent": true, "MiB": true}
+	units := map[string]bool{
+		fieldCount:          true,
+		"ms":                true,
+		secondsLabel:        true,
+		"millicores":        true,
+		"frames/s":          true,
+		"transactions/s":    true,
+		"bogo-ops/s":        true,
+		operationsPerSecond: true,
+		"bool":              true,
+		"ratio":             true,
+		"ns":                true,
+		"us":                true,
+		"bytes":             true,
+		"percent":           true,
+		"MiB":               true,
+	}
 	inputs, err := validateMetricAndInputs(p, units)
 	if err != nil {
 		return err
@@ -216,7 +312,8 @@ func validateMetricAndInputs(p dsl.Protocol, units map[string]bool) (map[string]
 func validateWindows(p dsl.Protocol, inputs map[string]bool) error {
 	windows := map[string]bool{}
 	for _, w := range p.Windows {
-		if w.Name == "" || windows[w.Name] || w.DurationMS < 0 || (w.DurationMS == 0) == (w.FrozenInput == "") || w.FrozenInput != "" && !inputs[w.FrozenInput] {
+		if w.Name == "" || windows[w.Name] || w.DurationMS < 0 || (w.DurationMS == 0) == (w.FrozenInput == "") ||
+			w.FrozenInput != "" && !inputs[w.FrozenInput] {
 			return fmt.Errorf("invalid window")
 		}
 		windows[w.Name] = true

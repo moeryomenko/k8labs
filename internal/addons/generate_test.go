@@ -81,6 +81,7 @@ func TestRealCorpusFidelityAndReadOnlyCheck(t *testing.T) {
 		t.Fatal("accepted missing generated file")
 	}
 }
+
 func TestRejectsDuplicatesOversizedAndSymlink(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"rbac", "coredns", ciliumLabel} {

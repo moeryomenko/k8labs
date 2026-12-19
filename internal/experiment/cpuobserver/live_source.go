@@ -66,5 +66,6 @@ func invalidLiveSourceConfig(client kubernetes.Interface, root, inventoryPath, n
 }
 
 func invalidLiveInventoryScope(input *LiveInventory, namespace, node, runID string) bool {
-	return input.RunID != runID || input.Namespace != namespace || input.Node != node || len(input.Targets) == 0 || len(input.Targets) > 256
+	return input.RunID != runID || input.Namespace != namespace || input.Node != node || len(input.Targets) == 0 ||
+		len(input.Targets) > 256
 }

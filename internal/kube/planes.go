@@ -13,12 +13,15 @@ import (
 
 // Identity uses the observed kube-system namespace UID as an explicit binding
 // sentinel. It is not a substitute for authenticating the API endpoint.
-type Identity struct{ SystemNamespaceUID types.UID }
-type Management struct {
-	Client   client.Client
-	Reader   client.Reader
-	Identity Identity
-}
+type (
+	Identity   struct{ SystemNamespaceUID types.UID }
+	Management struct {
+		Client   client.Client
+		Reader   client.Reader
+		Identity Identity
+	}
+)
+
 type Workload struct {
 	Client   client.Client
 	Reader   client.Reader
@@ -50,6 +53,7 @@ func BindManagement(ctx context.Context, c client.Client, reader client.Reader, 
 	}
 	return Management{c, reader, id}, nil
 }
+
 func BindWorkload(ctx context.Context, c client.Client, reader client.Reader, id Identity) (Workload, error) {
 	if c == nil {
 		return Workload{}, errors.New("missing workload client")
@@ -59,8 +63,10 @@ func BindWorkload(ctx context.Context, c client.Client, reader client.Reader, id
 	}
 	return Workload{c, reader, id}, nil
 }
+
 func Distinct(m Management, w Workload) error {
-	if m.Client == nil || w.Client == nil || m.Identity.SystemNamespaceUID == "" || w.Identity.SystemNamespaceUID == "" || m.Identity == w.Identity {
+	if m.Client == nil || w.Client == nil || m.Identity.SystemNamespaceUID == "" || w.Identity.SystemNamespaceUID == "" ||
+		m.Identity == w.Identity {
 		return errors.New("management and workload identities must be distinct")
 	}
 	return nil

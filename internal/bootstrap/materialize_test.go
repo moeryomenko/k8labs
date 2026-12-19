@@ -69,7 +69,15 @@ func TestMaterializeCompleteReleaseInPrivateScratch(t *testing.T) {
 	if _, err := MaterializeRelease(context.Background(), archive, privateDir(), digest, image, hostAgentIP, hypervisorAgentName); err == nil {
 		t.Fatal("accepted unbounded materialization")
 	}
-	tree, err := MaterializeRelease(boundedTestContext(t), archive, destination, digest, image, hostAgentIP, hypervisorAgentName)
+	tree, err := MaterializeRelease(
+		boundedTestContext(t),
+		archive,
+		destination,
+		digest,
+		image,
+		hostAgentIP,
+		hypervisorAgentName,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +89,10 @@ func TestMaterializeCompleteReleaseInPrivateScratch(t *testing.T) {
 		}
 		return string(b)
 	}
-	if !strings.Contains(read(providerDeploymentPath), image) || !strings.Contains(read(providerWebhooksPath), "hypervisor-system/hypervisor-webhook-serving") || strings.Contains(read(providerReleasePath), "../agent") || read("config/rbac/preserved.yaml") != "kind: Role\n" {
+	if !strings.Contains(read(providerDeploymentPath), image) ||
+		!strings.Contains(read(providerWebhooksPath), "hypervisor-system/hypervisor-webhook-serving") ||
+		strings.Contains(read(providerReleasePath), "../agent") ||
+		read("config/rbac/preserved.yaml") != "kind: Role\n" {
 		t.Fatal("incorrect or incomplete materialization")
 	}
 	if tree.Kustomization != filepath.Join(tree.Root, "config", "release") {
@@ -114,7 +125,15 @@ func TestMaterializePinnedProviderArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	image := "example/provider@sha256:" + strings.Repeat("a", 64)
-	tree, err := MaterializeRelease(boundedTestContext(t), archive, dir, "160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4", image, hostAgentIP, hypervisorAgentName)
+	tree, err := MaterializeRelease(
+		boundedTestContext(t),
+		archive,
+		dir,
+		"160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4",
+		image,
+		hostAgentIP,
+		hypervisorAgentName,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

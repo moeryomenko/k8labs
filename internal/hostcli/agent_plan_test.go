@@ -14,7 +14,22 @@ func TestAgentPlanFromExplicitFixture(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`[{"subnets":[{"subnet":"10.89.0.0/24","gateway":"10.89.0.1"}]}]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{commandAgent, "plan", "--network-inspection", path, "--image", "example/provider@sha256:" + strings.Repeat("a", 64), "--root", "/owned/agent", "--runtime-dir", "/run/user/1000", "--unit-dir", "/owned/units", "--cloud-hypervisor", "/usr/bin/cloud-hypervisor"}
+	args := []string{
+		commandAgent,
+		"plan",
+		"--network-inspection",
+		path,
+		"--image",
+		"example/provider@sha256:" + strings.Repeat("a", 64),
+		"--root",
+		"/owned/agent",
+		"--runtime-dir",
+		"/run/user/1000",
+		"--unit-dir",
+		"/owned/units",
+		"--cloud-hypervisor",
+		"/usr/bin/cloud-hypervisor",
+	}
 	probes := &fakeProbes{}
 	out, err := execute(t, probes, args...)
 	if err != nil || !strings.Contains(out, "IP=10.89.0.2") || probes.calls != 0 {

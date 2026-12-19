@@ -44,7 +44,9 @@ func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 }
 
 func invalidCommandSettings(s SSH) bool {
-	return s.Run == nil || !filepath.IsAbs(s.Binary) || !filepath.IsAbs(s.KnownHosts) || !filepath.IsAbs(s.PrivateKey) || !sshTarget.MatchString(s.Target) || strings.ContainsAny(s.KnownHosts+s.PrivateKey, "\r\n\x00")
+	return s.Run == nil || !filepath.IsAbs(s.Binary) || !filepath.IsAbs(s.KnownHosts) || !filepath.IsAbs(s.PrivateKey) ||
+		!sshTarget.MatchString(s.Target) ||
+		strings.ContainsAny(s.KnownHosts+s.PrivateKey, "\r\n\x00")
 }
 
 func callSSHTransport(s SSH, ctx context.Context, req Request, zero Response) (Response, error) {
@@ -52,7 +54,29 @@ func callSSHTransport(s SSH, ctx context.Context, req Request, zero Response) (R
 	if err != nil {
 		return zero, err
 	}
-	args := []string{"-F", "/dev/null", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UserKnownHostsFile=" + s.KnownHosts, "-o", "IdentitiesOnly=yes", "-o", "ClearAllForwardings=yes", "-o", "ProxyCommand=none", "-i", s.PrivateKey, "--", s.Target, "/usr/local/bin/k8labs-guest"}
+	args := []string{
+		"-F",
+		"/dev/null",
+		"-o",
+		"BatchMode=yes",
+		"-o",
+		"StrictHostKeyChecking=yes",
+		"-o",
+		"GlobalKnownHostsFile=/dev/null",
+		"-o",
+		"UserKnownHostsFile=" + s.KnownHosts,
+		"-o",
+		"IdentitiesOnly=yes",
+		"-o",
+		"ClearAllForwardings=yes",
+		"-o",
+		"ProxyCommand=none",
+		"-i",
+		s.PrivateKey,
+		"--",
+		s.Target,
+		"/usr/local/bin/k8labs-guest",
+	}
 	result, err := s.Run(ctx, execx.Request{Path: s.Binary, Args: args, Stdin: data, OutputLimit: 1 << 20})
 	if err != nil {
 		return zero, err

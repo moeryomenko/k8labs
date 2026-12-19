@@ -28,9 +28,28 @@ func publicationFixture(t *testing.T) (request PublicationRequest, root string) 
 			t.Fatal(err)
 		}
 	}
-	journal, _ := json.Marshal(Journal{SchemaVersion: 1, Snapshot: id, Cluster: "c", Phase: statusComplete, Current: "completed"})
-	files := map[string][]byte{etcdLabel: []byte(dataLabel), fieldKind: []byte(fieldKind), capiLabel: []byte(capiLabel), journalName: journal}
-	m := Metadata{SchemaVersion: 2, ID: id, Cluster: "c", KindCluster: fieldKind, Status: statusComplete, ToolVersion: "test", Paths: Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName}, Etcd: json.RawMessage(`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`), Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`)}
+	journal, _ := json.Marshal(
+		Journal{SchemaVersion: 1, Snapshot: id, Cluster: "c", Phase: statusComplete, Current: "completed"},
+	)
+	files := map[string][]byte{
+		etcdLabel:   []byte(dataLabel),
+		fieldKind:   []byte(fieldKind),
+		capiLabel:   []byte(capiLabel),
+		journalName: journal,
+	}
+	m := Metadata{
+		SchemaVersion: 2,
+		ID:            id,
+		Cluster:       "c",
+		KindCluster:   fieldKind,
+		Status:        statusComplete,
+		ToolVersion:   "test",
+		Paths:         Paths{Etcd: etcdLabel, KindConfig: fieldKind, CAPIState: capiLabel, Journal: journalName},
+		Etcd: json.RawMessage(
+			`{"file":"etcd","member":"m","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`,
+		),
+		Kind: json.RawMessage(`{"name":"kind","node":"node","config_file":"kind","config_sha256":"x"}`),
+	}
 	for _, name := range []string{etcdLabel, fieldKind, capiLabel, journalName} {
 		b := files[name]
 		if err := os.WriteFile(filepath.Join(stage, name), b, 0o600); err != nil {
@@ -48,9 +67,23 @@ func publicationFixture(t *testing.T) (request PublicationRequest, root string) 
 	}
 	h := sha256.Sum256(b)
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	p := PublicationRequest{Store: store, LeaseDir: locks, JournalPath: filepath.Join(base, "ops.json"), Cluster: "c", ID: id, MetadataSHA256: fmt.Sprintf("%x", h), PlanSHA256: strings.Repeat("a", 64), OperationKey: "op", Owner: owner, ObserveOwner: func(context.Context) (ownership.Identity, error) { return owner, nil }, VerifyInventory: func(context.Context, Metadata) error { return nil }, Fence: func(context.Context) error { return nil }}
+	p := PublicationRequest{
+		Store:           store,
+		LeaseDir:        locks,
+		JournalPath:     filepath.Join(base, "ops.json"),
+		Cluster:         "c",
+		ID:              id,
+		MetadataSHA256:  fmt.Sprintf("%x", h),
+		PlanSHA256:      strings.Repeat("a", 64),
+		OperationKey:    "op",
+		Owner:           owner,
+		ObserveOwner:    func(context.Context) (ownership.Identity, error) { return owner, nil },
+		VerifyInventory: func(context.Context, Metadata) error { return nil },
+		Fence:           func(context.Context) error { return nil },
+	}
 	return p, stage
 }
+
 func TestPublicationRecoversEveryBoundary(t *testing.T) {
 	for _, boundary := range []string{"intent", "renamed", "synced"} {
 		t.Run(boundary, func(t *testing.T) {
@@ -82,6 +115,7 @@ func TestPublicationRecoversEveryBoundary(t *testing.T) {
 		})
 	}
 }
+
 func TestPublicationDryRunAndRejectsExtraData(t *testing.T) {
 	p, stage := publicationFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -104,6 +138,7 @@ func TestPublicationDryRunAndRejectsExtraData(t *testing.T) {
 		t.Fatal("extra data lost", err)
 	}
 }
+
 func TestPublicationBlocksMissingInventory(t *testing.T) {
 	p, stage := publicationFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -119,6 +154,7 @@ func TestPublicationBlocksMissingInventory(t *testing.T) {
 		t.Fatal("incomplete snapshot published", err)
 	}
 }
+
 func TestPublicationRejectsSymlinkAndOversize(t *testing.T) {
 	for _, tc := range []string{"candidate symlink", "metadata oversized", "file symlink", "dot cluster"} {
 		t.Run(tc, func(t *testing.T) {
@@ -157,6 +193,7 @@ func TestPublicationRejectsSymlinkAndOversize(t *testing.T) {
 		})
 	}
 }
+
 func TestPublicationOwnershipBeforeFence(t *testing.T) {
 	p, _ := publicationFixture(t)
 	foreign := p.Owner
@@ -170,6 +207,7 @@ func TestPublicationOwnershipBeforeFence(t *testing.T) {
 		t.Fatal("foreign ownership passed fence", err)
 	}
 }
+
 func TestPublicationResumesAfterAcknowledgment(t *testing.T) {
 	p, _ := publicationFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -194,6 +232,7 @@ func TestPublicationResumesAfterAcknowledgment(t *testing.T) {
 		t.Fatal(records, dirty, err)
 	}
 }
+
 func TestPublicationRejectsExistingDestinationWithoutIntent(t *testing.T) {
 	p, stage := publicationFixture(t)
 	dest := filepath.Join(p.Store, p.Cluster, "snapshots", p.ID)

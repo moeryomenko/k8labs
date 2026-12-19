@@ -86,13 +86,15 @@ type FactorialResult struct {
 	Skipped            []FactorialSkip    `json:"skipped"`
 	BootstrapAvailable bool               `json:"bootstrap_available"`
 }
-type groupKey struct{ workload, metric, direction string }
-type comparison struct {
-	FactorialVerdict
-	mean, se float64
-	df       int
-	scores   [3]float64
-}
+type (
+	groupKey   struct{ workload, metric, direction string }
+	comparison struct {
+		FactorialVerdict
+		mean, se float64
+		df       int
+		scores   [3]float64
+	}
+)
 
 func tCritical(p float64, df int) float64 {
 	z := math.Sqrt2 * math.Erfinv(2*p-1)
@@ -103,6 +105,7 @@ func tCritical(p float64, df int) float64 {
 	z7 := z5 * z2
 	return z + (z3+z)/(4*d) + (5*z5+16*z3+3*z)/(96*d*d) + (3*z7+19*z5+17*z3-15*z)/(384*d*d*d)
 }
+
 func score(n, se float64) float64 {
 	if se > 0 {
 		return n / se
@@ -133,6 +136,7 @@ func AnalyzeHistoricalFactorial(rows []FactorialRow, required map[[2]string]int)
 	}
 	return analyzeFactorial(rows, required, true)
 }
+
 func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historical bool) (FactorialResult, error) {
 	groups, groupsErr := groupFactorialObservations(rows, historical)
 	if groupsErr != nil {
@@ -157,7 +161,10 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 			if !historical {
 				return result, fmt.Errorf("missing control for %s", k.workload)
 			}
-			result.Skipped = append(result.Skipped, FactorialSkip{Workload: k.workload, Metric: k.metric, Reason: "no control arm"})
+			result.Skipped = append(
+				result.Skipped,
+				FactorialSkip{Workload: k.workload, Metric: k.metric, Reason: "no control arm"},
+			)
 			continue
 		}
 		arms := make([]string, 0, len(byArm))
@@ -180,7 +187,10 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 			policies := byArm[arm]
 			capable := supportsBandwidthControl(historical, arm)
 			if throttle && !capable {
-				result.Skipped = append(result.Skipped, FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "scheduler cannot honour cpu.max"})
+				result.Skipped = append(
+					result.Skipped,
+					FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "scheduler cannot honour cpu.max"},
+				)
 				continue
 			}
 			modes := []struct {
@@ -287,7 +297,26 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 				bootHigh := math.Exp(resamples[9749])
 				bandLow := math.Log(1 - mode.effect)
 				bandHigh := math.Log(1 + mode.effect)
-				c := comparison{Workload: k.workload, Metric: k.metric, Scheduler: arm, Policy: mode.policy, Contrast: mode.contrast, Family: mode.family, Blocks: n, Ratio: math.Exp(mean), CILow: math.Exp(mean - half), CIHigh: math.Exp(mean + half), BootstrapLow: bootLow, BootstrapHigh: bootHigh, Decision: statusInconclusive, Effect: mode.effect, Descriptive: false, mean: mean, se: se, df: n - 1}
+				c := comparison{
+					Workload:      k.workload,
+					Metric:        k.metric,
+					Scheduler:     arm,
+					Policy:        mode.policy,
+					Contrast:      mode.contrast,
+					Family:        mode.family,
+					Blocks:        n,
+					Ratio:         math.Exp(mean),
+					CILow:         math.Exp(mean - half),
+					CIHigh:        math.Exp(mean + half),
+					BootstrapLow:  bootLow,
+					BootstrapHigh: bootHigh,
+					Decision:      statusInconclusive,
+					Effect:        mode.effect,
+					Descriptive:   false,
+					mean:          mean,
+					se:            se,
+					df:            n - 1,
+				}
 				if required[[2]string{k.workload, k.metric}] > n {
 					c.Decision = "incomplete"
 					result.Verdicts = append(result.Verdicts, c.FactorialVerdict)
@@ -365,7 +394,15 @@ func resampleFactorialLogs(logs []float64, n int, rng *pythonRandom, resamples [
 func lowerIsBetter(k groupKey, lower bool) bool {
 	if k.direction == "" {
 		switch k.metric {
-		case "latency_p99_ms", "latency_p50_ms", "submit_to_scheduled_p99_ms", "runqlat_p99_us", "runqlen_p99", "throttled_period_ratio", "throttled_usec", "throttled_time_ms", "throttled_time_us":
+		case "latency_p99_ms",
+			"latency_p50_ms",
+			"submit_to_scheduled_p99_ms",
+			"runqlat_p99_us",
+			"runqlen_p99",
+			"throttled_period_ratio",
+			"throttled_usec",
+			"throttled_time_ms",
+			"throttled_time_us":
 			lower = true
 		}
 	}
@@ -382,7 +419,10 @@ func selectHistoricalPolicy(historical bool, allPolicies map[string]bool, policy
 	return policy
 }
 
-func groupFactorialObservations(rows []FactorialRow, historical bool) (map[groupKey]map[string]map[string]map[string]float64, error) {
+func groupFactorialObservations(
+	rows []FactorialRow,
+	historical bool,
+) (map[groupKey]map[string]map[string]map[string]float64, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("missing factorial rows")
 	}
@@ -404,14 +444,16 @@ func groupFactorialObservations(rows []FactorialRow, historical bool) (map[group
 }
 
 func supportsBandwidthComparison(historical bool, control, policies map[string]map[string]float64, capable bool) bool {
-	return capable && (!historical || (control[modeLimited] != nil && control[modeUnlimited] != nil && policies[modeLimited] != nil && policies[modeUnlimited] != nil))
+	return capable &&
+		(!historical || (control[modeLimited] != nil && control[modeUnlimited] != nil && policies[modeLimited] != nil && policies[modeUnlimited] != nil))
 }
 
 func validateFactorialMetadata(historical bool, r *FactorialRow) error {
 	if err := validateFactorialProvenance(historical, r); err != nil {
 		return err
 	}
-	if (r.Policy != modeUnlimited && r.Policy != modeLimited && (!historical || r.Policy != "")) || (r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
+	if (r.Policy != modeUnlimited && r.Policy != modeLimited && (!historical || r.Policy != "")) ||
+		(r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
 		return errors.New("unsupported policy or direction")
 	}
 	return nil
@@ -426,7 +468,11 @@ func supportsBandwidthControl(historical bool, arm string) bool {
 	return capable
 }
 
-func recordFactorialObservation(groups map[groupKey]map[string]map[string]map[string]float64, r *FactorialRow, value float64) error {
+func recordFactorialObservation(
+	groups map[groupKey]map[string]map[string]map[string]float64,
+	r *FactorialRow,
+	value float64,
+) error {
 	k := groupKey{r.Workload, r.Metric, r.Direction}
 	if groups[k] == nil {
 		groups[k] = map[string]map[string]map[string]float64{}
@@ -464,7 +510,9 @@ func validateFactorialProvenance(historical bool, r *FactorialRow) error {
 
 func parseFactorialObservation(r *FactorialRow) (float64, error) {
 	value, e := strconv.ParseFloat(r.Value, 64)
-	if e != nil || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) || r.Block == "" || r.Workload == "" || r.Metric == "" || r.Scheduler == "" {
+	if e != nil || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) || r.Block == "" || r.Workload == "" ||
+		r.Metric == "" ||
+		r.Scheduler == "" {
 		return 0, errors.New("invalid factorial row")
 	}
 	return value, nil

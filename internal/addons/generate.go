@@ -17,8 +17,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const DefaultLimit = 900 * 1024
-const resourceSetType = "addons.cluster.x-k8s.io/resource-set"
+const (
+	DefaultLimit    = 900 * 1024
+	resourceSetType = "addons.cluster.x-k8s.io/resource-set"
+)
 
 type entry struct {
 	key  string
@@ -119,7 +121,11 @@ func Generate(root string, limit int, cluster string) (map[string][]byte, error)
 		if namesErr != nil {
 			return nil, namesErr
 		}
-		doc := crs{APIVersion: "addons.cluster.x-k8s.io/v1beta2", Kind: "ClusterResourceSet", Metadata: metadata{Name: addon + "-crs", Namespace: "default"}}
+		doc := crs{
+			APIVersion: "addons.cluster.x-k8s.io/v1beta2",
+			Kind:       "ClusterResourceSet",
+			Metadata:   metadata{Name: addon + "-crs", Namespace: "default"},
+		}
 		doc.Spec.ClusterSelector.MatchLabels = map[string]string{"cluster.x-k8s.io/cluster-name": cluster}
 		for _, name := range names {
 			doc.Spec.Resources = append(doc.Spec.Resources, resource{Kind: "Secret", Name: name})
@@ -163,7 +169,15 @@ func writeAddonSecrets(limit int, files map[string][]byte, addon string, entries
 		for _, v := range g {
 			data[v.key] = base64.StdEncoding.EncodeToString(v.data)
 		}
-		encoded, err := encode(secret{APIVersion: "v1", Kind: "Secret", Metadata: metadata{Name: name, Namespace: "default"}, Type: resourceSetType, Data: data})
+		encoded, err := encode(
+			secret{
+				APIVersion: "v1",
+				Kind:       "Secret",
+				Metadata:   metadata{Name: name, Namespace: "default"},
+				Type:       resourceSetType,
+				Data:       data,
+			},
+		)
 		if err != nil {
 			return nil, err
 		}

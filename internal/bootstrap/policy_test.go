@@ -24,6 +24,7 @@ func TestNetworkPolicyScopedEndpoints(t *testing.T) {
 		t.Fatal("accepted loopback")
 	}
 }
+
 func TestReleaseFilterRequiresExactlyOneAgent(t *testing.T) {
 	input := "resources:\n- ../manager\n- ../agent\n- ../webhook\n"
 	out, err := FilterRelease([]byte(input))

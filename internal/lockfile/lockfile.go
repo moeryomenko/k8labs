@@ -27,6 +27,7 @@ func Canonical(raw []byte) ([]byte, error) {
 	}
 	return append(b, '\n'), nil
 }
+
 func Digest(raw []byte) (string, error) {
 	b, err := Canonical(raw)
 	if err != nil {

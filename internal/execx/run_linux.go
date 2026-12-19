@@ -47,6 +47,7 @@ func (b *bounded) Write(p []byte) (int, error) {
 	b.remaining -= len(p)
 	return n, nil
 }
+
 func (b *bounded) snapshot() ([]byte, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -75,7 +76,10 @@ func runProcess(ctx context.Context, req Request) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	cmd := exec.CommandContext(ctx, req.Path, req.Args...) // #nosec G204 -- executing the caller-selected absolute path is this API's purpose.
+	cmd := exec.CommandContext(
+		ctx,
+		req.Path,
+		req.Args...) // #nosec G204 -- executing the caller-selected absolute path is this API's purpose.
 	cmd.Env = append([]string{}, req.Env...)
 	cmd.Dir = req.Dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

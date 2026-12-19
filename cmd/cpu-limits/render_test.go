@@ -9,7 +9,23 @@ import (
 )
 
 func TestRenderCommand(t *testing.T) {
-	args := []string{"render", "--manifest", filepath.Join("..", "..", "research", "cpu-limits", "workloads", "manifests.yaml"), workloadFlag, "hybrid", "--policy", "burstable-low", "--node", "worker-a", "--run-id", "run-17", "--fit-cpu", "1000m", "--low-cpu", "250m"}
+	args := []string{
+		"render",
+		"--manifest",
+		filepath.Join("..", "..", "research", "cpu-limits", "workloads", "manifests.yaml"),
+		workloadFlag,
+		"hybrid",
+		"--policy",
+		"burstable-low",
+		"--node",
+		"worker-a",
+		"--run-id",
+		"run-17",
+		"--fit-cpu",
+		"1000m",
+		"--low-cpu",
+		"250m",
+	}
 	var out bytes.Buffer
 	if err := run(context.Background(), args, &out); err != nil {
 		t.Fatal(err)

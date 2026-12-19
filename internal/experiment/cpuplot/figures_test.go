@@ -45,8 +45,11 @@ func TestSyntheticFiguresAreDeterministicAndHonest(t *testing.T) {
 		t.Fatal("p99 values treated as raw latency samples")
 	}
 }
+
 func TestFiguresRenderAvailableDataAndEscapeLabels(t *testing.T) {
-	raw := []byte(`{"phase":"pilot","cells":[{"run_id":"run","block_id":"b1","cell_id":"cpu-<&","workload":"cpu-bound","policy":"fit","condition":"solo","throughput":10,"cpu_usage_seconds":4,"throttled_period_ratio":0.2,"throttled_time_seconds":0.5,"latency_samples_ms":[1,2],"cgroup_parameters":{"cpu.max.quota":"100000"}}],"trace_rows":[{"run_id":"run","block":"b1","cell_id":"cpu-<&","event":"runqueue_delay","ts_ns":100,"latency_ns":30}]}`)
+	raw := []byte(
+		`{"phase":"pilot","cells":[{"run_id":"run","block_id":"b1","cell_id":"cpu-<&","workload":"cpu-bound","policy":"fit","condition":"solo","throughput":10,"cpu_usage_seconds":4,"throttled_period_ratio":0.2,"throttled_time_seconds":0.5,"latency_samples_ms":[1,2],"cgroup_parameters":{"cpu.max.quota":"100000"}}],"trace_rows":[{"run_id":"run","block":"b1","cell_id":"cpu-<&","event":"runqueue_delay","ts_ns":100,"latency_ns":30}]}`,
+	)
 	figures, err := Figures(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +60,7 @@ func TestFiguresRenderAvailableDataAndEscapeLabels(t *testing.T) {
 		}
 	}
 }
+
 func TestRejectsDuplicateAndInvalidEvidence(t *testing.T) {
 	for _, raw := range []string{`null`, `{"cells":[],"cells":[]}`, `{"phase":"other"}`, `{"cells":[{"block_id":"b","cell_id":"c","workload":"w","policy":"p","condition":"s","throttled_period_ratio":2}]}`} {
 		if _, err := Figures([]byte(raw)); err == nil {
@@ -64,13 +68,17 @@ func TestRejectsDuplicateAndInvalidEvidence(t *testing.T) {
 		}
 	}
 }
+
 func TestMixedMissingObservationsRemainExplicit(t *testing.T) {
-	raw := []byte(`{"cells":[{"block_id":"b1","cell_id":"one","workload":"cpu","policy":"fit","condition":"solo","throttled_period_ratio":0.2},{"block_id":"b1","cell_id":"two","workload":"cpu","policy":"fit","condition":"solo"}],"cgroup_mode":[{"label":"known","value":1},{"label":"missing"}]}`)
+	raw := []byte(
+		`{"cells":[{"block_id":"b1","cell_id":"one","workload":"cpu","policy":"fit","condition":"solo","throttled_period_ratio":0.2},{"block_id":"b1","cell_id":"two","workload":"cpu","policy":"fit","condition":"solo"}],"cgroup_mode":[{"label":"known","value":1},{"label":"missing"}]}`,
+	)
 	figures, err := Figures(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(figures["throttling-bars.svg"], []byte("ratio unavailable")) || !bytes.Contains(figures["throttling-bars.svg"], []byte("two")) {
+	if !bytes.Contains(figures["throttling-bars.svg"], []byte("ratio unavailable")) ||
+		!bytes.Contains(figures["throttling-bars.svg"], []byte("two")) {
 		t.Fatal("missing cell hidden")
 	}
 	if !bytes.Contains(figures["cgroup-mode.svg"], []byte("NOT MEASURED")) {

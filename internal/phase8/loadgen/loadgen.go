@@ -71,7 +71,8 @@ func inWindow(o outcome, start, end time.Time) (measured, late bool) {
 
 func (c Config) Validate() error {
 	u, e := url.Parse(c.URL)
-	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" ||
+		u.Fragment != "" {
 		return errors.New("invalid target URL")
 	}
 	return validateLoadMode(c)
@@ -214,7 +215,19 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
-	r := Report{Mode: c.Mode, Mix: c.Mix, URL: c.URL, Concurrency: c.Concurrency, DurationSecs: c.Duration.Seconds(), WarmupSecs: c.Warmup.Seconds(), Completed: len(outcomes), CompletedAfterWindow: lateCount, ErrorsAfterWindow: lateErrors, MaxScheduleSlipMS: maxSlip, ScheduleLagRatio: 1}
+	r := Report{
+		Mode:                 c.Mode,
+		Mix:                  c.Mix,
+		URL:                  c.URL,
+		Concurrency:          c.Concurrency,
+		DurationSecs:         c.Duration.Seconds(),
+		WarmupSecs:           c.Warmup.Seconds(),
+		Completed:            len(outcomes),
+		CompletedAfterWindow: lateCount,
+		ErrorsAfterWindow:    lateErrors,
+		MaxScheduleSlipMS:    maxSlip,
+		ScheduleLagRatio:     1,
+	}
 	if c.Mode == openLabel {
 		r.OfferedRateRPS = c.Rate
 	}
@@ -243,9 +256,18 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	case c.Mode == openLabel && dropped:
 		reason = "generator could not sustain the offered load: scheduler capacity exceeded"
 	case c.Mode == openLabel && r.AchievedRateRPS/c.Rate < .9:
-		reason = fmt.Sprintf("generator could not sustain the offered load: offered %.2f rps, achieved %.2f rps (%.1f%% short)", c.Rate, r.AchievedRateRPS, (1-r.AchievedRateRPS/c.Rate)*100)
+		reason = fmt.Sprintf(
+			"generator could not sustain the offered load: offered %.2f rps, achieved %.2f rps (%.1f%% short)",
+			c.Rate,
+			r.AchievedRateRPS,
+			(1-r.AchievedRateRPS/c.Rate)*100,
+		)
 	case c.Mode == openLabel && r.ErrorRatio > .5:
-		reason = fmt.Sprintf("%d of %d requests failed; the load generator cannot characterise a failing target", r.Errors, r.Completed)
+		reason = fmt.Sprintf(
+			"%d of %d requests failed; the load generator cannot characterise a failing target",
+			r.Errors,
+			r.Completed,
+		)
 	}
 	if c.Mode == openLabel {
 		r.ScheduleLagRatio = math.Min(1, r.AchievedRateRPS/c.Rate)
@@ -256,6 +278,7 @@ func Run(ctx context.Context, c Config, client *http.Client) (Report, error) {
 	}
 	return r, nil
 }
+
 func summarize(values []float64) Latency {
 	if len(values) == 0 {
 		return Latency{}
@@ -277,7 +300,8 @@ func validateWorkloadLimits(c Config) error {
 }
 
 func validateLoadTiming(c Config) error {
-	if c.Duration <= 0 || c.Duration > 24*time.Hour || c.Warmup < 0 || c.Warmup > 24*time.Hour || c.Timeout <= 0 || c.Timeout > 5*time.Minute {
+	if c.Duration <= 0 || c.Duration > 24*time.Hour || c.Warmup < 0 || c.Warmup > 24*time.Hour || c.Timeout <= 0 ||
+		c.Timeout > 5*time.Minute {
 		return errors.New("invalid duration or timeout")
 	}
 	return validateLoadConcurrency(c)
@@ -287,7 +311,8 @@ func validateLoadConcurrency(c Config) error {
 	if c.Concurrency < 1 || c.Concurrency > 4096 {
 		return errors.New("concurrency must be 1..4096")
 	}
-	if c.Mode == openLabel && (math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
+	if c.Mode == openLabel &&
+		(math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 || c.Rate > 10000 || c.Rate*(c.Duration+c.Warmup).Seconds() > 1_000_000) {
 		return errors.New("invalid or excessive offered rate")
 	}
 	return nil

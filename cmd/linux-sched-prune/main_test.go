@@ -21,6 +21,7 @@ func makeBlock(t *testing.T, root, scenario string, n int) {
 		}
 	}
 }
+
 func TestPlanAndApply(t *testing.T) {
 	root := t.TempDir()
 	for _, sc := range []string{"pilot/http", "pilot/postgres", "legacy"} {
@@ -62,6 +63,7 @@ func TestPlanAndApply(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 	root := t.TempDir()
 	makeBlock(t, root, "http", 1)
@@ -107,6 +109,7 @@ func TestProtectsAnalysisSymlinksAndChangedFiles(t *testing.T) {
 		t.Fatal(string(data), err)
 	}
 }
+
 func TestInvalid(t *testing.T) {
 	var out bytes.Buffer
 	if err := run([]string{dataRootFlag, filepath.Join(t.TempDir(), "missing")}, &out); err == nil {

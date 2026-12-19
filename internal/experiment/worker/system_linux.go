@@ -55,13 +55,22 @@ func (s LinuxSystemSource) check(ctx context.Context) error {
 }
 
 func invalidSystemSource(s LinuxSystemSource) bool {
-	return s.Identity == nil || s.Verify == nil || s.ExpectedBoot == "" || !filepath.IsAbs(s.Root) || filepath.Clean(s.Root) != s.Root
+	return s.Identity == nil || s.Verify == nil || s.ExpectedBoot == "" || !filepath.IsAbs(s.Root) ||
+		filepath.Clean(s.Root) != s.Root
 }
+
 func systemRead(root int, path string, limit int64) ([]byte, error) {
 	if invalidSystemPath(path) {
 		return nil, errors.New("invalid system path")
 	}
-	fd, err := unix.Openat2(root, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err := unix.Openat2(
+		root,
+		path,
+		&unix.OpenHow{
+			Flags:   unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +94,10 @@ func systemRead(root int, path string, limit int64) ([]byte, error) {
 }
 
 func invalidSystemPath(path string) bool {
-	return path == "" || filepath.IsAbs(path) || filepath.Clean(path) != path || path == ".." || strings.HasPrefix(path, "../")
+	return path == "" || filepath.IsAbs(path) || filepath.Clean(path) != path || path == ".." ||
+		strings.HasPrefix(path, "../")
 }
+
 func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error) {
 	var result SystemSnapshot
 	if err := s.check(ctx); err != nil {

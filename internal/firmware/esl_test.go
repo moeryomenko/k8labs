@@ -21,7 +21,8 @@ func TestEFIListMatchesCommittedHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if int(binary.LittleEndian.Uint32(blob[16:])) != len(blob) || int(binary.LittleEndian.Uint32(blob[24:])) != len(der)+16 {
+	if int(binary.LittleEndian.Uint32(blob[16:])) != len(blob) ||
+		int(binary.LittleEndian.Uint32(blob[24:])) != len(der)+16 {
 		t.Fatal("wrong EFI geometry")
 	}
 	header, err := Header([]NamedList{{"K8LABS_PK_ESL", blob}, {"K8LABS_KEK_ESL", blob}, {"K8LABS_DB_ESL", blob}})
@@ -36,6 +37,7 @@ func TestEFIListMatchesCommittedHeader(t *testing.T) {
 		t.Fatal("generated header differs from committed file")
 	}
 }
+
 func TestEFIValidation(t *testing.T) {
 	got, err := GUID(CertX509GUID)
 	if err != nil || !bytes.Equal(got[:8], []byte{0xa1, 0x59, 0xc0, 0xa5, 0xe4, 0x94, 0xa7, 0x4a}) {
@@ -54,6 +56,7 @@ func TestEFIValidation(t *testing.T) {
 		t.Fatal("empty header")
 	}
 }
+
 func TestWireOfflineAndPreserveUnknownDriver(t *testing.T) {
 	root := t.TempDir()
 	driver := t.TempDir()
@@ -93,6 +96,7 @@ func TestWireOfflineAndPreserveUnknownDriver(t *testing.T) {
 		t.Fatal("unknown file changed")
 	}
 }
+
 func TestWireMissingAnchorDoesNotCopyDriver(t *testing.T) {
 	root := t.TempDir()
 	driver := t.TempDir()

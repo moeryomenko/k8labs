@@ -27,14 +27,25 @@ func (f *fakeRunner) Run(ctx context.Context, path, digest, script string) ([]by
 	}
 	return f.output, f.err
 }
+
 func TestCaptureWithFakeRunner(t *testing.T) {
 	f := &fakeRunner{output: []byte("K8LABS_CFS_V1\nthrottle_work,10,42\nunthrottle,20,0\nK8LABS_CFS_END\n")}
-	args := []string{"--binary", "/tmp/bpftrace", "--sha256", strings.Repeat("a", 64), "--duration", "2", "--confirm-global-kprobes"}
+	args := []string{
+		"--binary",
+		"/tmp/bpftrace",
+		"--sha256",
+		strings.Repeat("a", 64),
+		"--duration",
+		"2",
+		"--confirm-global-kprobes",
+	}
 	var out bytes.Buffer
 	if err := run(context.Background(), args, &out, f); err != nil {
 		t.Fatal(err)
 	}
-	if !f.called || !strings.Contains(f.script, "interval:s:2") || !strings.Contains(f.script, "throttle_work,%llu,%d") || !strings.Contains(out.String(), `"throttle_work_count":1`) || !strings.Contains(out.String(), `"unthrottle_count":1`) {
+	if !f.called || !strings.Contains(f.script, "interval:s:2") || !strings.Contains(f.script, "throttle_work,%llu,%d") ||
+		!strings.Contains(out.String(), `"throttle_work_count":1`) ||
+		!strings.Contains(out.String(), `"unthrottle_count":1`) {
 		t.Fatalf("bad output %q script %q", out.String(), f.script)
 	}
 	f.called = false
@@ -48,6 +59,7 @@ func TestCaptureWithFakeRunner(t *testing.T) {
 		t.Fatal("canceled capture accepted")
 	}
 }
+
 func TestParseRejectsMalformedAndTruncated(t *testing.T) {
 	for _, raw := range []string{"", "K8LABS_CFS_V1\nthrottle_work,1,1\n", "K8LABS_CFS_V1\nthrottle_work,0,1\nK8LABS_CFS_END\n", "K8LABS_CFS_V1\nthrottle_work,1,4294967296\nK8LABS_CFS_END\n", "K8LABS_CFS_V1\nunknown,1,1\nK8LABS_CFS_END\n", "K8LABS_CFS_V1\nK8LABS_CFS_END\nthrottle_work,1,1\n", strings.Repeat("x", maxOutput+1)} {
 		if _, err := parse([]byte(raw)); err == nil {
@@ -55,6 +67,7 @@ func TestParseRejectsMalformedAndTruncated(t *testing.T) {
 		}
 	}
 }
+
 func TestExecRunnerDeniesMismatchAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

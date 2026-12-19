@@ -29,7 +29,11 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 	}
 	selected := ""
 	driver := reconcile.Driver{Lock: func(ctx context.Context) (func(), error) {
-		return ownership.Acquire(ctx, filepath.Join(dir, "locks"), []ownership.Scope{{Level: ownership.Host, Name: "host"}, {Level: ownership.Cluster, Name: want.ClusterUID}})
+		return ownership.Acquire(
+			ctx,
+			filepath.Join(dir, "locks"),
+			[]ownership.Scope{{Level: ownership.Host, Name: "host"}, {Level: ownership.Cluster, Name: want.ClusterUID}},
+		)
 	}, Observe: func(_ context.Context, _ reconcile.Goal) (reconcile.Observation, error) {
 		if sim.Applied {
 			return reconcile.Observation{Done: true}, nil
@@ -50,29 +54,43 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 	}}
 	for _, id := range []string{string(Create), string(Publish), string(Recover)} {
 		actionID := id
-		driver.Actions = append(driver.Actions, reconcile.Action{ID: actionID, Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) {
-			effect := reconcile.OwnedEffect{Journal: ownership.Store{Path: filepath.Join(dir, "journal.json")}, Record: ownership.Record{Key: "simulated-" + actionID, Action: actionID, Owner: want, Before: json.RawMessage(`{"applied":false}`), Preconditions: json.RawMessage(`{"simulated":true}`)}, Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-				return sim.Observation.Owner, sim.Applied, json.RawMessage(`{"simulated":true}`), nil
-			}, Apply: func(context.Context, string) (json.RawMessage, error) {
-				sim.Writes++
-				sim.Applied = true
-				return json.RawMessage(`{"simulated":true}`), nil
-			}}
-			done, err := effect.Step(ctx)
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-			if !done {
-				done, err = effect.Step(ctx)
+		driver.Actions = append(
+			driver.Actions,
+			reconcile.Action{ID: actionID, Run: func(ctx context.Context, _ *reconcile.LabOperation) (reconcile.Result, error) {
+				effect := reconcile.OwnedEffect{
+					Journal: ownership.Store{Path: filepath.Join(dir, "journal.json")},
+					Record: ownership.Record{
+						Key:           "simulated-" + actionID,
+						Action:        actionID,
+						Owner:         want,
+						Before:        json.RawMessage(`{"applied":false}`),
+						Preconditions: json.RawMessage(`{"simulated":true}`),
+					},
+					Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+						return sim.Observation.Owner, sim.Applied, json.RawMessage(`{"simulated":true}`), nil
+					},
+					Apply: func(context.Context, string) (json.RawMessage, error) {
+						sim.Writes++
+						sim.Applied = true
+						return json.RawMessage(`{"simulated":true}`), nil
+					},
+				}
+				done, err := effect.Step(ctx)
 				if err != nil {
 					return reconcile.Result{}, err
 				}
 				if !done {
-					return reconcile.Result{}, fmt.Errorf("fake postcondition not verified")
+					done, err = effect.Step(ctx)
+					if err != nil {
+						return reconcile.Result{}, err
+					}
+					if !done {
+						return reconcile.Result{}, fmt.Errorf("fake postcondition not verified")
+					}
 				}
-			}
-			return reconcile.Result{}, nil
-		}})
+				return reconcile.Result{}, nil
+			}},
+		)
 	}
 	var g reconcile.Goal
 	switch goal {

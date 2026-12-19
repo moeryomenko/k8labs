@@ -27,7 +27,8 @@ func Read(path string, limit int64) ([]byte, error) {
 // ReadBeneath reads a clean relative path below root without following any
 // symlink component. It does not establish that the root itself is trusted.
 func ReadBeneath(root, relative string, limit int64) (data []byte, result error) {
-	if limit < 1 || limit == math.MaxInt64 || !filepath.IsLocal(relative) || relative == "." || filepath.Clean(relative) != relative {
+	if limit < 1 || limit == math.MaxInt64 || !filepath.IsLocal(relative) || relative == "." ||
+		filepath.Clean(relative) != relative {
 		return nil, errors.New("invalid evidence path or limit")
 	}
 	rootFD, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -35,7 +36,14 @@ func ReadBeneath(root, relative string, limit int64) (data []byte, result error)
 		return nil, err
 	}
 	defer func() { result = errors.Join(result, unix.Close(rootFD)) }()
-	fd, err := unix.Openat2(rootFD, relative, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err := unix.Openat2(
+		rootFD,
+		relative,
+		&unix.OpenHow{
+			Flags:   unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if err != nil {
 		return nil, err
 	}

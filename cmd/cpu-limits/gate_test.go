@@ -15,7 +15,18 @@ import (
 func gateFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	files := map[string]string{controllersPath: "cpu io memory\n", kernelReleasePath: "test-kernel\n", "sys/kernel/debug/sched/cgroup_mode": "concur\n", "sys/kernel/debug/sched/base_slice_ns": "3000000\n", "sys/fs/cgroup/kubepods.slice/cpu.max": "max 100000\n", "sys/fs/cgroup/kubepods.slice/cpu.weight": "100\n", "fixtures/input.mp4": "fixture", "usr/bin/bpftrace": binDir, "usr/bin/perf": binDir, "usr/bin/wrk2": binDir}
+	files := map[string]string{
+		controllersPath:                           "cpu io memory\n",
+		kernelReleasePath:                         "test-kernel\n",
+		"sys/kernel/debug/sched/cgroup_mode":      "concur\n",
+		"sys/kernel/debug/sched/base_slice_ns":    "3000000\n",
+		"sys/fs/cgroup/kubepods.slice/cpu.max":    "max 100000\n",
+		"sys/fs/cgroup/kubepods.slice/cpu.weight": "100\n",
+		"fixtures/input.mp4":                      "fixture",
+		"usr/bin/bpftrace":                        binDir,
+		"usr/bin/perf":                            binDir,
+		"usr/bin/wrk2":                            binDir,
+	}
 	for p, v := range files {
 		dest := filepath.Join(root, p)
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -72,6 +83,7 @@ func TestGateRejectsControllerAndEmptyKernel(t *testing.T) {
 		})
 	}
 }
+
 func TestGateFakeRoot(t *testing.T) {
 	root := gateFixture(t)
 	result := inspectGate(root, true)
@@ -114,6 +126,7 @@ func TestGateFakeRoot(t *testing.T) {
 		t.Fatalf("%s %v", data, err)
 	}
 }
+
 func TestGateRejectsMissingAndReadonly(t *testing.T) {
 	for _, path := range []string{controllersPath, kernelReleasePath, "sys/kernel/debug/sched/cgroup_mode", "sys/kernel/debug/sched/base_slice_ns", "sys/fs/cgroup/kubepods.slice/cpu.max", "sys/fs/cgroup/kubepods.slice/cpu.weight", "fixtures/input.mp4", "usr/bin/bpftrace", "usr/bin/perf", "usr/bin/wrk2"} {
 		t.Run(path, func(t *testing.T) {

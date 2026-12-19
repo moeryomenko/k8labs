@@ -42,7 +42,14 @@ func CgroupsForUID(root, uid string, targets []Target) (output []Cgroup, retErr 
 		if err := recordTarget(seen, t); err != nil {
 			return nil, err
 		}
-		child, e := unix.Openat2(fd, t.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+		child, e := unix.Openat2(
+			fd,
+			t.Path,
+			&unix.OpenHow{
+				Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
+				Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+			},
+		)
 		if e != nil {
 			return nil, e
 		}

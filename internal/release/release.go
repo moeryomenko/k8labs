@@ -27,7 +27,17 @@ type Manifest struct {
 }
 
 func Current() Manifest {
-	return Manifest{SchemaVersion: 1, Release: Version, Components: Components{CLI: Version, Guest: Version, Suite: Version}, Schemas: Schemas{GuestProtocol: 1, OperationJournal: 1, SimulationDescriptor: "k8labs.simulation/v1", SimulatedCell: "k8labs.simulated-cell/v1"}}
+	return Manifest{
+		SchemaVersion: 1,
+		Release:       Version,
+		Components:    Components{CLI: Version, Guest: Version, Suite: Version},
+		Schemas: Schemas{
+			GuestProtocol:        1,
+			OperationJournal:     1,
+			SimulationDescriptor: "k8labs.simulation/v1",
+			SimulatedCell:        "k8labs.simulated-cell/v1",
+		},
+	}
 }
 
 // JSON returns deterministic compact JSON followed by one newline.

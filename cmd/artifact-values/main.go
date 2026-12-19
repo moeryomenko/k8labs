@@ -79,6 +79,7 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("unknown operation")
 	}
 }
+
 func writeStockArtifacts(args []string, out io.Writer) error {
 	if len(args) != 3 {
 		return fmt.Errorf("stock LOCK VERSION")
@@ -128,7 +129,9 @@ func validRPMEntry(a artifact, name string, safeName, digest *regexp.Regexp) boo
 
 func stockRPMName(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || u.RawPath != "" {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		u.ForceQuery ||
+		u.RawPath != "" {
 		return "", fmt.Errorf("invalid RPM URL")
 	}
 	return path.Base(u.Path), nil

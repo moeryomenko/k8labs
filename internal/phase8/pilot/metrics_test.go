@@ -12,7 +12,9 @@ func TestCgroupMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := DeriveCPUMetrics(b, a, 500)
-	if err != nil || m.CPUUsageMillicores != 1000 || m.ThrottledMSPerSecond != 500 || m.ThrottleRatio != .5 || m.Periods != 2 || m.PeriodsThrottled != 1 {
+	if err != nil || m.CPUUsageMillicores != 1000 || m.ThrottledMSPerSecond != 500 || m.ThrottleRatio != .5 ||
+		m.Periods != 2 ||
+		m.PeriodsThrottled != 1 {
 		t.Fatalf("%+v %v", m, err)
 	}
 	if _, err = DeriveCPUMetrics(a, b, 500); err == nil {
@@ -23,6 +25,7 @@ func TestCgroupMetrics(t *testing.T) {
 		t.Fatal("accepted decreasing counter")
 	}
 }
+
 func TestCPUStatRejectsMissingAndDuplicate(t *testing.T) {
 	for _, raw := range []string{"usage_usec 1", "usage_usec 1\nusage_usec 2\n", "usage_usec bogus"} {
 		if _, err := ParseCPUStat(raw, 1); err == nil {
@@ -33,8 +36,13 @@ func TestCPUStatRejectsMissingAndDuplicate(t *testing.T) {
 
 func TestObservationRetainsReachabilityAndAvailability(t *testing.T) {
 	reached := true
-	o, err := ObservationFrom(LoadReport{Completed: 100, Errors: 10, Valid: false, InvalidReason: "90 of 100 requests failed"}, CPUMetrics{}, &reached)
-	if err != nil || o.TargetReached == nil || !*o.TargetReached || o.AvailabilityRatio == nil || *o.AvailabilityRatio != .9 {
+	o, err := ObservationFrom(
+		LoadReport{Completed: 100, Errors: 10, Valid: false, InvalidReason: "90 of 100 requests failed"},
+		CPUMetrics{},
+		&reached,
+	)
+	if err != nil || o.TargetReached == nil || !*o.TargetReached || o.AvailabilityRatio == nil ||
+		*o.AvailabilityRatio != .9 {
 		t.Fatalf("%+v %v", o, err)
 	}
 	if _, err = ObservationFrom(LoadReport{Completed: 1, Errors: 2}, CPUMetrics{}, nil); err == nil {

@@ -134,7 +134,12 @@ func joinPhase(blocks, metrics, cgroups io.Reader, phase string, synthetic bool)
 	return finalizeEvidenceCells(phase, synthetic, cells, byLevel)
 }
 
-func finalizeEvidenceCells(phase string, synthetic bool, cells map[key]*Cell, byLevel map[key]map[string][]map[string]string) ([]Cell, error) {
+func finalizeEvidenceCells(
+	phase string,
+	synthetic bool,
+	cells map[key]*Cell,
+	byLevel map[key]map[string][]map[string]string,
+) ([]Cell, error) {
 	out := make([]Cell, 0, len(cells))
 	for k, cell := range cells {
 		if len(cell.Metrics) == 0 {
@@ -201,21 +206,48 @@ func collectCellCgroupEvidence(cell *Cell, selected []map[string]string) error {
 }
 
 func recordCgroupParameter(cell *Cell, r map[string]string) {
-	if (r["key"] == valueCpuWeight || r["key"] == valueCpuMaxQuota || r["key"] == cpuMaxPeriodField) && (r["window"] == "start" || r["window"] == "end") {
+	if (r["key"] == valueCpuWeight || r["key"] == valueCpuMaxQuota || r["key"] == cpuMaxPeriodField) &&
+		(r["window"] == "start" || r["window"] == "end") {
 		cell.CgroupParameters[r["key"]] = r[valueField]
 	}
 }
 
-func loadJoinedEvidence(blocks, metrics, cgroups io.Reader, phase string, synthetic bool) (cgroupRows []map[string]string, joinedCells map[key]*Cell, loadErr error) {
-	b, e := read(blocks, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, fieldPhase, "status", valueWorkload, valuePolicy, valueCondition}, synthetic)
+func loadJoinedEvidence(
+	blocks, metrics, cgroups io.Reader,
+	phase string,
+	synthetic bool,
+) (cgroupRows []map[string]string, joinedCells map[key]*Cell, loadErr error) {
+	b, e := read(
+		blocks,
+		[]string{
+			valueProtocol,
+			fieldRunId,
+			blockIDField,
+			valueCellId,
+			fieldPhase,
+			"status",
+			valueWorkload,
+			valuePolicy,
+			valueCondition,
+		},
+		synthetic,
+	)
 	if e != nil {
 		return nil, nil, e
 	}
-	m, e := read(metrics, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "metric", "timestamp", valueField}, synthetic)
+	m, e := read(
+		metrics,
+		[]string{valueProtocol, fieldRunId, blockIDField, valueCellId, "metric", "timestamp", valueField},
+		synthetic,
+	)
 	if e != nil {
 		return nil, nil, e
 	}
-	c, e := read(cgroups, []string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField}, synthetic)
+	c, e := read(
+		cgroups,
+		[]string{valueProtocol, fieldRunId, blockIDField, valueCellId, "level", "window", "key", valueField},
+		synthetic,
+	)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -239,10 +271,23 @@ func loadJoinedEvidence(blocks, metrics, cgroups io.Reader, phase string, synthe
 func collectCompletedCells(phase string, synthetic bool, b []map[string]string, cells map[key]*Cell) error {
 	for _, r := range b {
 		k := rowKey(r)
-		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r[fieldPhase] != phase || r["status"] != statusComplete {
+		if k.run == "" || k.block == "" || k.cell == "" || cells[k] != nil || r[fieldPhase] != phase ||
+			r["status"] != statusComplete {
 			return errors.New("invalid, duplicate or incomplete cell")
 		}
-		cells[k] = &Cell{RunID: k.run, Phase: phase, BlockID: k.block, CellID: k.cell, Workload: r[valueWorkload], Policy: r[valuePolicy], Condition: r[valueCondition], Metrics: map[string]float64{}, CgroupDeltas: map[string]float64{}, CgroupParameters: map[string]string{}, Synthetic: synthetic}
+		cells[k] = &Cell{
+			RunID:            k.run,
+			Phase:            phase,
+			BlockID:          k.block,
+			CellID:           k.cell,
+			Workload:         r[valueWorkload],
+			Policy:           r[valuePolicy],
+			Condition:        r[valueCondition],
+			Metrics:          map[string]float64{},
+			CgroupDeltas:     map[string]float64{},
+			CgroupParameters: map[string]string{},
+			Synthetic:        synthetic,
+		}
 	}
 	return nil
 }

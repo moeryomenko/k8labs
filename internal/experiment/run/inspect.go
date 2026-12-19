@@ -107,10 +107,19 @@ func Inspect(dir string) (Inspection, error) {
 }
 
 func inspectAttemptIdentity(d *evidence.Descriptor, bindingHash string, a *attempt.Attempt) (Inspection, error) {
-	if a.RunID != d.Run || a.BlockID != d.Block || a.AttemptID != fmt.Sprint(d.Attempt) || a.DesignDigest != d.DesignHash || a.BindingDigest != bindingHash {
+	if a.RunID != d.Run || a.BlockID != d.Block || a.AttemptID != fmt.Sprint(d.Attempt) ||
+		a.DesignDigest != d.DesignHash ||
+		a.BindingDigest != bindingHash {
 		return Inspection{}, errors.New("attempt identity mismatch")
 	}
-	out := Inspection{Run: d.Run, Block: d.Block, Attempt: d.Attempt, State: a.State, Synthetic: true, RecoveryRequired: a.State == "started" || a.State == statusDirty || !a.CleanupVerified}
+	out := Inspection{
+		Run:              d.Run,
+		Block:            d.Block,
+		Attempt:          d.Attempt,
+		State:            a.State,
+		Synthetic:        true,
+		RecoveryRequired: a.State == "started" || a.State == statusDirty || !a.CleanupVerified,
+	}
 	return out, nil
 }
 
@@ -122,7 +131,8 @@ func readVerifiedReport(dir string, root *os.Root, d evidence.Descriptor) ([]byt
 	}
 	for i := range records {
 		r := &records[i]
-		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" || r.Owner.Installation != modeSimulated {
+		if r.Key != d.Cells[i].ID || r.Action != simulatedProfileLabel || r.Cleanup != "verified" ||
+			r.Owner.Installation != modeSimulated {
 			return nil, errors.New("cleanup not verified")
 		}
 	}

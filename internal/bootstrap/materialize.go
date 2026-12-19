@@ -39,7 +39,8 @@ func BindReleaseTree(ctx context.Context, plan Prepared, tree ReleaseTree) (Prep
 	if err := requireDeadline(ctx); err != nil {
 		return Prepared{}, err
 	}
-	if !filepath.IsAbs(tree.Root) || filepath.Clean(tree.Root) != tree.Root || tree.Kustomization != filepath.Join(tree.Root, "config", "release") {
+	if !filepath.IsAbs(tree.Root) || filepath.Clean(tree.Root) != tree.Root ||
+		tree.Kustomization != filepath.Join(tree.Root, "config", "release") {
 		return Prepared{}, errors.New("invalid release tree path")
 	}
 	return verifyReleaseFiles(ctx, plan, tree)
@@ -78,7 +79,10 @@ func verifyReleaseFiles(ctx context.Context, plan Prepared, tree ReleaseTree) (P
 // empty scratch directory, then patches only the three expected release files.
 // On error the scratch directory may contain partial data and must be removed.
 // It invokes no external process and performs no network or cluster actions.
-func MaterializeRelease(ctx context.Context, archive, destination, digest, image, address, serverName string) (ReleaseTree, error) {
+func MaterializeRelease(
+	ctx context.Context,
+	archive, destination, digest, image, address, serverName string,
+) (ReleaseTree, error) {
 	if err := requireDeadline(ctx); err != nil {
 		return ReleaseTree{}, err
 	}
@@ -98,7 +102,12 @@ func MaterializeRelease(ctx context.Context, archive, destination, digest, image
 	if fingerprintErr != nil {
 		return ReleaseTree{}, fingerprintErr
 	}
-	return ReleaseTree{Root: source, Kustomization: filepath.Join(source, "config", "release"), fingerprint: fingerprint, sourceDigest: digest}, nil
+	return ReleaseTree{
+		Root:          source,
+		Kustomization: filepath.Join(source, "config", "release"),
+		fingerprint:   fingerprint,
+		sourceDigest:  digest,
+	}, nil
 }
 
 func patchReleaseFiles(ctx context.Context, image, address, serverName string, root *os.Root) (string, error) {

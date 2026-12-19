@@ -20,6 +20,7 @@ func fixture(t *testing.T) string {
 	}
 	return d
 }
+
 func TestInspectRootedFixture(t *testing.T) {
 	root := fixture(t)
 	v, err := inspect(root, "group")
@@ -39,6 +40,7 @@ func TestInspectRootedFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestRejectInvalidAndSymlink(t *testing.T) {
 	root := fixture(t)
 	for _, group := range []string{"../escape", "missing", "/abs", "."} {

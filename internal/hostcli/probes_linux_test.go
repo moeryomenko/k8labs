@@ -33,7 +33,10 @@ func TestSystemProbesUseReadOnlyInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	settings := fmt.Sprintf(`{"agent_address":"10.0.0.1","server_name":"agent","manager_identity":"manager","unit":"/unit","tls_dir":"/tls","ssh_public_key":"/key","socket_root":%q}`, sockets)
+	settings := fmt.Sprintf(
+		`{"agent_address":"10.0.0.1","server_name":"agent","manager_identity":"manager","unit":"/unit","tls_dir":"/tls","ssh_public_key":"/key","socket_root":%q}`,
+		sockets,
+	)
 	if err := os.WriteFile(filepath.Join(root, "settings.json"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +55,13 @@ func TestSystemProbesUseReadOnlyInputs(t *testing.T) {
 		}
 	}
 	digest := sha256.Sum256(payload)
-	manifest := fmt.Sprintf(`{"images":{"/host-state/images/test.qcow2":{"path":%q,"sha256":"%x"}},"firmware":{"path":%q,"sha256":"%x"}}`, image, digest, firmware, digest)
+	manifest := fmt.Sprintf(
+		`{"images":{"/host-state/images/test.qcow2":{"path":%q,"sha256":"%x"}},"firmware":{"path":%q,"sha256":"%x"}}`,
+		image,
+		digest,
+		firmware,
+		digest,
+	)
 	if err := os.WriteFile(filepath.Join(root, "state", "manifest.json"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -79,20 +88,25 @@ func TestSystemProbesUseReadOnlyInputs(t *testing.T) {
 	}
 	defer func() { _ = listener.Close() }()
 	calls := []string{}
-	p := systemProbes{SysClassNet: sysroot, RuntimeRoot: runtime, LookPath: func(name string) (string, error) { return "/fake/" + name, nil }, Run: func(_ context.Context, path string, args ...string) (execx.Result, error) {
-		calls = append(calls, filepath.Base(path)+" "+strings.Join(args, " "))
-		switch filepath.Base(path) {
-		case "systemctl":
-			return execx.Result{Stdout: []byte("LoadState=loaded\nActiveState=active\nSubState=running\n")}, nil
-		case "nft":
-			return execx.Result{}, nil
-		case "journalctl":
-			return execx.Result{Stdout: []byte("logs\n")}, nil
-		default:
-			t.Fatalf("unexpected command %s %v", path, args)
-			return execx.Result{}, nil
-		}
-	}}
+	p := systemProbes{
+		SysClassNet: sysroot,
+		RuntimeRoot: runtime,
+		LookPath:    func(name string) (string, error) { return "/fake/" + name, nil },
+		Run: func(_ context.Context, path string, args ...string) (execx.Result, error) {
+			calls = append(calls, filepath.Base(path)+" "+strings.Join(args, " "))
+			switch filepath.Base(path) {
+			case "systemctl":
+				return execx.Result{Stdout: []byte("LoadState=loaded\nActiveState=active\nSubState=running\n")}, nil
+			case "nft":
+				return execx.Result{}, nil
+			case "journalctl":
+				return execx.Result{Stdout: []byte("logs\n")}, nil
+			default:
+				t.Fatalf("unexpected command %s %v", path, args)
+				return execx.Result{}, nil
+			}
+		},
+	}
 	opt := Options{ConfigPath: cfg}
 	a, err := p.Agent(context.Background(), opt)
 	if err != nil || !a.Healthy {
@@ -114,11 +128,13 @@ func TestSystemProbesUseReadOnlyInputs(t *testing.T) {
 		t.Fatalf("logs=%q err=%v", logs, err)
 	}
 	for _, call := range calls {
-		if strings.Contains(call, " start ") || strings.Contains(call, " stop ") || strings.Contains(call, " add ") || strings.Contains(call, " delete ") {
+		if strings.Contains(call, " start ") || strings.Contains(call, " stop ") || strings.Contains(call, " add ") ||
+			strings.Contains(call, " delete ") {
 			t.Fatalf("mutating command %q", call)
 		}
 	}
 }
+
 func TestMissingSettingsHasLegacyAgentPrefix(t *testing.T) {
 	dir := t.TempDir()
 	source, err := os.ReadFile("../../k8labs.yaml")
@@ -132,7 +148,10 @@ func TestMissingSettingsHasLegacyAgentPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = (systemProbes{}).Agent(context.Background(), Options{ConfigPath: cfg})
-	want := "agent error: HostAgent settings are missing: " + filepath.Join(root, "settings.json") + "; run `k8labs agent install` first"
+	want := "agent error: HostAgent settings are missing: " + filepath.Join(
+		root,
+		"settings.json",
+	) + "; run `k8labs agent install` first"
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v want %s", err, want)
 	}

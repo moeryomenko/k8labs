@@ -43,6 +43,7 @@ type applyPreconditions struct {
 func (m Management) ApplyExisting(ctx context.Context, r ApplyRequest) error {
 	return applyExisting(ctx, m.Client, m.Reader, m.Identity, r)
 }
+
 func (w Workload) ApplyExisting(ctx context.Context, r ApplyRequest) error {
 	return applyExisting(ctx, w.Client, w.Reader, w.Identity, r)
 }
@@ -67,7 +68,9 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 		return err
 	}
 	hash := sha256.Sum256(desiredJSON)
-	pre, err := json.Marshal(applyPreconditions{r.TargetUID, r.TargetGeneration, hex.EncodeToString(hash[:]), r.FieldManager})
+	pre, err := json.Marshal(
+		applyPreconditions{r.TargetUID, r.TargetGeneration, hex.EncodeToString(hash[:]), r.FieldManager},
+	)
 	if err != nil {
 		return err
 	}
@@ -81,11 +84,16 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 	if beforeErr != nil {
 		return beforeErr
 	}
-	effect := reconcile.OwnedEffect{Journal: r.Journal, Record: ownership.Record{Key: r.Key, Action: "kube/apply", Owner: r.Owner, Before: before, Preconditions: pre}, Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-		return inspectAppliedObject(&r, fetch, ctx)
-	}, Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
-		return applyDesiredObject(c, &r, fetch, ctx)
-	}}
+	effect := reconcile.OwnedEffect{
+		Journal: r.Journal,
+		Record:  ownership.Record{Key: r.Key, Action: "kube/apply", Owner: r.Owner, Before: before, Preconditions: pre},
+		Inspect: func(ctx context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+			return inspectAppliedObject(&r, fetch, ctx)
+		},
+		Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
+			return applyDesiredObject(c, &r, fetch, ctx)
+		},
+	}
 	return stepExistingEffect(ctx, effect)
 }
 
@@ -103,10 +111,19 @@ func stepExistingEffect(ctx context.Context, effect reconcile.OwnedEffect) error
 }
 
 func invalidApplyRequest(c client.Client, reader client.Reader, r *ApplyRequest) bool {
-	return c == nil || reader == nil || r.Key == "" || r.FieldManager == "" || r.Desired.GetName() == "" || r.TargetUID == "" || r.TargetGeneration < 0 || r.VerifyOwner == nil || r.Satisfied == nil || r.ValidateDesired == nil
+	return c == nil || reader == nil || r.Key == "" || r.FieldManager == "" || r.Desired.GetName() == "" ||
+		r.TargetUID == "" ||
+		r.TargetGeneration < 0 ||
+		r.VerifyOwner == nil ||
+		r.Satisfied == nil ||
+		r.ValidateDesired == nil
 }
 
-func prepareApplyIntent(ctx context.Context, r *ApplyRequest, fetch func(ctx context.Context) (client.Object, ownership.Identity, error)) (json.RawMessage, error) {
+func prepareApplyIntent(
+	ctx context.Context,
+	r *ApplyRequest,
+	fetch func(ctx context.Context) (client.Object, ownership.Identity, error),
+) (json.RawMessage, error) {
 	current, _, err := fetch(ctx)
 	if err != nil {
 		return nil, err
@@ -138,7 +155,12 @@ func prepareApplyIntent(ctx context.Context, r *ApplyRequest, fetch func(ctx con
 	return before, nil
 }
 
-func applyDesiredObject(c client.Client, r *ApplyRequest, fetch func(ctx context.Context) (client.Object, ownership.Identity, error), ctx context.Context) (json.RawMessage, error) {
+func applyDesiredObject(
+	c client.Client,
+	r *ApplyRequest,
+	fetch func(ctx context.Context) (client.Object, ownership.Identity, error),
+	ctx context.Context,
+) (json.RawMessage, error) {
 	obj, _, e := fetch(ctx)
 	if e != nil {
 		return nil, e
@@ -166,7 +188,11 @@ func applyDesiredObject(c client.Client, r *ApplyRequest, fetch func(ctx context
 	return json.RawMessage(`{"applied":true}`), nil
 }
 
-func inspectAppliedObject(r *ApplyRequest, fetch func(ctx context.Context) (client.Object, ownership.Identity, error), ctx context.Context) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
+func inspectAppliedObject(
+	r *ApplyRequest,
+	fetch func(ctx context.Context) (client.Object, ownership.Identity, error),
+	ctx context.Context,
+) (resultOwner ownership.Identity, complete bool, resultObservation json.RawMessage, resultErr error) {
 	obj, owner, e := fetch(ctx)
 	if e != nil {
 		return owner, false, nil, e
@@ -185,7 +211,11 @@ func inspectAppliedObject(r *ApplyRequest, fetch func(ctx context.Context) (clie
 	return owner, done, data, e
 }
 
-func fetchObservedObject(reader client.Reader, r *ApplyRequest, ctx context.Context) (client.Object, ownership.Identity, error) {
+func fetchObservedObject(
+	reader client.Reader,
+	r *ApplyRequest,
+	ctx context.Context,
+) (client.Object, ownership.Identity, error) {
 	typ := reflect.TypeOf(r.Desired)
 	if typ.Kind() != reflect.Pointer || reflect.ValueOf(r.Desired).IsNil() {
 		return nil, ownership.Identity{}, errors.New("desired object must be a non-nil pointer")

@@ -37,6 +37,7 @@ func makePilot(t *testing.T, root string) {
 		t.Fatal(err)
 	}
 }
+
 func TestFreezeProducesEvidenceAndNeverOverwrites(t *testing.T) {
 	root := t.TempDir()
 	makePilot(t, root)
@@ -70,6 +71,7 @@ func TestFreezeProducesEvidenceAndNeverOverwrites(t *testing.T) {
 		t.Fatal("prior freeze changed")
 	}
 }
+
 func TestFreezeFailsClosedOnMissingAndSyntheticInputs(t *testing.T) {
 	for _, tc := range []string{"missing", modeSynthetic, symlinkLabel} {
 		t.Run(tc, func(t *testing.T) {

@@ -14,7 +14,12 @@ import (
 func TestOfflineArtifacts(t *testing.T) {
 	b := []byte("artifact")
 	h := sha256.Sum256(b)
-	raw := []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n", h))
+	raw := []byte(
+		fmt.Sprintf(
+			"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n",
+			h,
+		),
+	)
 	i, err := ReadInventory(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -39,20 +44,33 @@ func TestOfflineArtifacts(t *testing.T) {
 		t.Fatal("bad hash accepted")
 	}
 }
+
 func TestUnsafePath(t *testing.T) {
-	_, err := ReadInventory([]byte("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: ../escape\n    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"))
+	_, err := ReadInventory(
+		[]byte(
+			"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: ../escape\n    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+		),
+	)
 	if err == nil {
 		t.Fatal("traversal accepted")
 	}
 }
+
 func TestVerifyOCIGeneration(t *testing.T) {
 	cfg := []byte(`{"os":"linux","architecture":"amd64"}`)
 	cfgHash := sha256.Sum256(cfg)
 	layer := []byte("layer")
 	layerHash := sha256.Sum256(layer)
-	manifest := []byte(fmt.Sprintf(`{"config":{"digest":"sha256:%x"},"layers":[{"digest":"sha256:%x"}]}`, cfgHash, layerHash))
+	manifest := []byte(
+		fmt.Sprintf(`{"config":{"digest":"sha256:%x"},"layers":[{"digest":"sha256:%x"}]}`, cfgHash, layerHash),
+	)
 	manifestHash := sha256.Sum256(manifest)
-	raw := []byte(fmt.Sprintf("schema_version: 2\noci_images:\n  - id: image\n    cache_path: oci/image\n    reference: example/image:tag@sha256:%x\n    platform: linux/amd64\n", manifestHash))
+	raw := []byte(
+		fmt.Sprintf(
+			"schema_version: 2\noci_images:\n  - id: image\n    cache_path: oci/image\n    reference: example/image:tag@sha256:%x\n    platform: linux/amd64\n",
+			manifestHash,
+		),
+	)
 	inv, err := ReadInventory(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -76,8 +94,20 @@ func TestVerifyOCIGeneration(t *testing.T) {
 	write("lock.json", canonical)
 	write("artifacts.json", []byte(`[]`))
 	write("checksums.txt", nil)
-	write("oci-images.json", []byte(fmt.Sprintf(`[{"id":"image","cache_path":"oci/image","reference":"example/image@sha256:%x","manifest_digest":"sha256:%x","platform":"linux/amd64"}]`, manifestHash, manifestHash)))
-	write("complete.json", []byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":%q,"artifact_count":0,"oci_image_count":1}`, inv.Digest)))
+	write(
+		"oci-images.json",
+		[]byte(
+			fmt.Sprintf(
+				`[{"id":"image","cache_path":"oci/image","reference":"example/image@sha256:%x","manifest_digest":"sha256:%x","platform":"linux/amd64"}]`,
+				manifestHash,
+				manifestHash,
+			),
+		),
+	)
+	write(
+		"complete.json",
+		[]byte(fmt.Sprintf(`{"schema_version":1,"lock_sha256":%q,"artifact_count":0,"oci_image_count":1}`, inv.Digest)),
+	)
 	write("oci/image/oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`))
 	write("oci/image/index.json", []byte(fmt.Sprintf(`{"manifests":[{"digest":"sha256:%x"}]}`, manifestHash)))
 	write(fmt.Sprintf("oci/image/blobs/sha256/%x", manifestHash), manifest)
@@ -105,11 +135,14 @@ func TestVerifyOCIGeneration(t *testing.T) {
 }
 
 func TestOCIInventoryRejectsMutableTag(t *testing.T) {
-	raw := []byte("schema_version: 2\noci_images:\n  - id: image\n    cache_path: oci/image\n    reference: example/image:latest\n    platform: linux/amd64\n")
+	raw := []byte(
+		"schema_version: 2\noci_images:\n  - id: image\n    cache_path: oci/image\n    reference: example/image:latest\n    platform: linux/amd64\n",
+	)
 	if _, err := ReadInventory(raw); err == nil {
 		t.Fatal("tag-only image accepted")
 	}
 }
+
 func TestGenerationCannotEscapeRoot(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
@@ -121,16 +154,25 @@ func TestGenerationCannotEscapeRoot(t *testing.T) {
 		t.Fatal("cache symlink escape accepted")
 	}
 }
+
 func TestRejectArtifactURL(t *testing.T) {
-	raw := []byte("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: a\n    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    url: http://example.invalid/a\n")
+	raw := []byte(
+		"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: a\n    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    url: http://example.invalid/a\n",
+	)
 	if _, err := ReadInventory(raw); err == nil {
 		t.Fatal("insecure artifact URL accepted")
 	}
 }
+
 func TestPopulateFromLocalMirrorAndWarmReuse(t *testing.T) {
 	b := []byte("artifact")
 	h := sha256.Sum256(b)
-	raw := []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n", h))
+	raw := []byte(
+		fmt.Sprintf(
+			"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n",
+			h,
+		),
+	)
 	root, mirror := t.TempDir(), t.TempDir()
 	if _, err := PopulateFromDir(root, mirror, raw); err == nil {
 		t.Fatal("missing mirror input accepted")
@@ -169,11 +211,18 @@ func TestPopulateFromLocalMirrorAndWarmReuse(t *testing.T) {
 		t.Fatal("damaged generation reused")
 	}
 }
+
 func TestPruneVerifiedGenerationsAndDryRun(t *testing.T) {
 	b := []byte("artifact")
 	h := sha256.Sum256(b)
 	makeLock := func(tag string) []byte {
-		return []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: %s\n    cache_path: a\n    sha256: %x\n    url: https://example.invalid/a\n", tag, h))
+		return []byte(
+			fmt.Sprintf(
+				"schema_version: 2\nartifacts:\n  - id: %s\n    cache_path: a\n    sha256: %x\n    url: https://example.invalid/a\n",
+				tag,
+				h,
+			),
+		)
 	}
 	root, mirror := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(mirror, "a"), b, 0o600); err != nil {
@@ -205,10 +254,16 @@ func TestPruneVerifiedGenerationsAndDryRun(t *testing.T) {
 		t.Fatal("active removed", err)
 	}
 }
+
 func TestPrunePreservesUnknownFiles(t *testing.T) {
 	b := []byte("artifact")
 	h := sha256.Sum256(b)
-	raw := []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n", h))
+	raw := []byte(
+		fmt.Sprintf(
+			"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n",
+			h,
+		),
+	)
 	root, mirror := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(mirror, "file"), b, 0o600); err != nil {
 		t.Fatal(err)
@@ -229,6 +284,7 @@ func TestPrunePreservesUnknownFiles(t *testing.T) {
 		t.Fatal("extra file lost", err)
 	}
 }
+
 func TestPruneDryRunNeverCreatesLock(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Prune(root, strings.Repeat("a", 64), true); err != nil {
@@ -239,6 +295,7 @@ func TestPruneDryRunNeverCreatesLock(t *testing.T) {
 		t.Fatal("dry run wrote files", entries, err)
 	}
 }
+
 func TestIsolatedWritesRejectSymlinkRoot(t *testing.T) {
 	dir := t.TempDir()
 	realValue := filepath.Join(dir, "real")

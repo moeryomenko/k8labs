@@ -66,6 +66,7 @@ func upgradeInventory(raw []byte) ([]store.Artifact, error) {
 	}
 	return items, nil
 }
+
 func openCheckedDir(path string) (*os.Root, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil, errors.New("absolute clean directory required")
@@ -135,6 +136,7 @@ func createRootTemp(root *os.Root, prefix string) (*os.File, string, error) {
 	}
 	return nil, "", errors.New("cannot allocate temporary cache file")
 }
+
 func download(ctx context.Context, client *http.Client, dir string, item store.Artifact) (result error) {
 	dest := filepath.Join(dir, filepath.FromSlash(item.CachePath))
 	if !strings.HasPrefix(dest, dir+string(filepath.Separator)) {
@@ -220,6 +222,7 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	published = true
 	return nil
 }
+
 func httpClient() *http.Client {
 	return &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) >= 10 || r.URL.Scheme != "https" {
@@ -228,6 +231,7 @@ func httpClient() *http.Client {
 		return nil
 	}}
 }
+
 func populate(ctx context.Context, root string, raw []byte, inv store.Inventory) (string, error) {
 	mirror, err := os.MkdirTemp("", "k8labs-cache-mirror-")
 	if err != nil {
@@ -253,7 +257,17 @@ func populate(ctx context.Context, root string, raw []byte, inv store.Inventory)
 		if index := strings.LastIndex(ref, ":"); index > strings.LastIndex(ref, "/") {
 			ref = ref[:index]
 		}
-		cmd := exec.CommandContext(ctx, "skopeo", "copy", "--override-os", osName, "--override-arch", arch, "docker://"+ref+"@sha256:"+hash, "oci:"+target+":"+item.ID)
+		cmd := exec.CommandContext(
+			ctx,
+			"skopeo",
+			"copy",
+			"--override-os",
+			osName,
+			"--override-arch",
+			arch,
+			"docker://"+ref+"@sha256:"+hash,
+			"oci:"+target+":"+item.ID,
+		)
 		out, e := cmd.CombinedOutput()
 		if e != nil {
 			return "", fmt.Errorf("skopeo copy %s: %w: %s", item.ID, e, out)
@@ -261,6 +275,7 @@ func populate(ctx context.Context, root string, raw []byte, inv store.Inventory)
 	}
 	return store.PopulateContext(ctx, root, mirror, raw)
 }
+
 func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 	dir := inv.Directory(root)
 	if err := store.ValidateMirror(dir, raw); err != nil {
@@ -339,6 +354,7 @@ func writeCacheMetadata(inv store.Inventory, dir string, canonical []byte) error
 	}
 	return nil
 }
+
 func run() int {
 	lock := flag.String("lock", "versions.lock.yaml", "lock file")
 	root := flag.String("cache-root", "", "cache directory")

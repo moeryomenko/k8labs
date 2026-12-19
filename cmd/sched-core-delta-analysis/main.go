@@ -57,7 +57,14 @@ type summary struct {
 }
 
 func systemTable(rows []map[string]any, blocks map[string]bool) []map[string]any {
-	systemMetrics := []string{"steal_pct_total", "steal_pct_busy", "preferred_min", "preferred_changes", "ctxt_per_s", "pingpong_non_preferred_migrations"}
+	systemMetrics := []string{
+		"steal_pct_total",
+		"steal_pct_busy",
+		"preferred_min",
+		"preferred_changes",
+		"ctxt_per_s",
+		"pingpong_non_preferred_migrations",
+	}
 	type key struct{ arm, scenario string }
 	groups := map[key]map[string][]float64{}
 	for _, row := range rows {
@@ -185,7 +192,14 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 				_ = f.Close()
 				return nil, nil, nil, errors.New("invalid repetition")
 			}
-			r := analysis.DeltaRow{Block: str(row, blockLabel), Arm: str(row, fieldArm), Scenario: str(row, scenarioLabel), Group: str(row, fieldGroup), Repetition: int(rep), Metrics: map[string]float64{}}
+			r := analysis.DeltaRow{
+				Block:      str(row, blockLabel),
+				Arm:        str(row, fieldArm),
+				Scenario:   str(row, scenarioLabel),
+				Group:      str(row, fieldGroup),
+				Repetition: int(rep),
+				Metrics:    map[string]float64{},
+			}
 			for key, value := range row {
 				if n, ok := value.(float64); ok {
 					r.Metrics[key] = n
@@ -203,12 +217,14 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 	}
 	return rows, systems, observed, nil
 }
+
 func fmtNum(v *float64, n int) string {
 	if v == nil {
 		return "-"
 	}
 	return strconv.FormatFloat(*v, 102, n, 64)
 }
+
 func run(dir, out string, resamples int, seed uint32) error {
 	if resamples < 1 || resamples > 1000000 {
 		return errors.New("invalid bootstrap count")
@@ -237,7 +253,21 @@ func run(dir, out string, resamples int, seed uint32) error {
 	specs := make([]spec, 0, len(catalog))
 	for i := range catalog {
 		m := &catalog[i]
-		specs = append(specs, spec{DeltaSpec: analysis.DeltaSpec{Scenario: m.Scenario, Group: m.Group, Metric: m.Metric, Direction: m.Direction, Expected: m.Expected, Contrast: m.Contrast}, Feature: m.Feature, Rationale: m.Rationale})
+		specs = append(
+			specs,
+			spec{
+				DeltaSpec: analysis.DeltaSpec{
+					Scenario:  m.Scenario,
+					Group:     m.Group,
+					Metric:    m.Metric,
+					Direction: m.Direction,
+					Expected:  m.Expected,
+					Contrast:  m.Contrast,
+				},
+				Feature:   m.Feature,
+				Rationale: m.Rationale,
+			},
+		)
 	}
 	scenariosList := map[string]bool{}
 	blocks := map[string]bool{}
@@ -255,7 +285,15 @@ func run(dir, out string, resamples int, seed uint32) error {
 	if len(names) == 0 {
 		return errors.New("no block identifiers")
 	}
-	s := summary{RunID: id, Blocks: names, Results: []result{}, Warnings: []string{}, Metadata: map[string]string{}, Scope: "historical-unverified", CampaignEligible: false}
+	s := summary{
+		RunID:            id,
+		Blocks:           names,
+		Results:          []result{},
+		Warnings:         []string{},
+		Metadata:         map[string]string{},
+		Scope:            "historical-unverified",
+		CampaignEligible: false,
+	}
 	if len(names) < 3 {
 		s.Warnings = append(s.Warnings, "Pilot only: fewer than three blocks; no confirmatory verdict.")
 	}
@@ -284,7 +322,10 @@ func run(dir, out string, resamples int, seed uint32) error {
 		}
 	}
 	if stealSeen && !changed {
-		s.Warnings = append(s.Warnings, "The steal scenario did not observe a preferred-mask transition; the governor was not exercised.")
+		s.Warnings = append(
+			s.Warnings,
+			"The steal scenario did not observe a preferred-mask transition; the governor was not exercised.",
+		)
 	}
 	nodes, kernels := map[string]bool{}, []string{}
 	for _, values := range observed.nodes {
@@ -334,7 +375,17 @@ func run(dir, out string, resamples int, seed uint32) error {
 		}
 		for _, b := range names {
 			if !present[b] {
-				subset = append(subset, analysis.DeltaRow{Block: b, Arm: control, Scenario: sp.Scenario, Group: sp.Group, Repetition: 1, Metrics: map[string]float64{}})
+				subset = append(
+					subset,
+					analysis.DeltaRow{
+						Block:      b,
+						Arm:        control,
+						Scenario:   sp.Scenario,
+						Group:      sp.Group,
+						Repetition: 1,
+						Metrics:    map[string]float64{},
+					},
+				)
 			}
 		}
 		r, e := analysis.AnalyzeDeltaWithResamples(subset, sp.DeltaSpec, seed, resamples)
@@ -345,7 +396,30 @@ func run(dir, out string, resamples int, seed uint32) error {
 			r.Decision = "inconclusive"
 			r.Status = "INCONCLUSIVE"
 		}
-		s.Results = append(s.Results, result{sp.Scenario, sp.Group, sp.Metric, sp.Feature, sp.Expected, sp.Direction, r.Control, r.Treatment, len(r.Pairs), r.ControlMedian, r.TreatmentMedian, r.Ratio, r.OrientedRatio, r.CILow, r.CIHigh, r.Decision, r.Status, sp.Rationale, r.Pairs})
+		s.Results = append(
+			s.Results,
+			result{
+				sp.Scenario,
+				sp.Group,
+				sp.Metric,
+				sp.Feature,
+				sp.Expected,
+				sp.Direction,
+				r.Control,
+				r.Treatment,
+				len(r.Pairs),
+				r.ControlMedian,
+				r.TreatmentMedian,
+				r.Ratio,
+				r.OrientedRatio,
+				r.CILow,
+				r.CIHigh,
+				r.Decision,
+				r.Status,
+				sp.Rationale,
+				r.Pairs,
+			},
+		)
 	}
 	if e := os.MkdirAll(out, 0o755); e != nil {
 		return e
@@ -362,13 +436,53 @@ func run(dir, out string, resamples int, seed uint32) error {
 		return e
 	}
 	w := csv.NewWriter(f)
-	e = w.Write([]string{scenarioLabel, fieldGroup, "metric", "feature", "expected", "direction", "control", "treatment", "blocks", "control_median", "treatment_median", "ratio", "oriented_ratio", "ci_low", "ci_high", "decision", "status"})
+	e = w.Write(
+		[]string{
+			scenarioLabel,
+			fieldGroup,
+			"metric",
+			"feature",
+			"expected",
+			"direction",
+			"control",
+			"treatment",
+			"blocks",
+			"control_median",
+			"treatment_median",
+			"ratio",
+			"oriented_ratio",
+			"ci_low",
+			"ci_high",
+			"decision",
+			"status",
+		},
+	)
 	for i := range s.Results {
 		r := &s.Results[i]
 		if e != nil {
 			break
 		}
-		e = w.Write([]string{r.Scenario, r.Group, r.Metric, r.Feature, r.Expected, r.Direction, r.Control, r.Treatment, strconv.Itoa(r.Blocks), fmtNum(r.ControlMedian, 4), fmtNum(r.TreatmentMedian, 4), fmtNum(r.Ratio, 6), fmtNum(r.OrientedRatio, 6), fmtNum(r.CILow, 6), fmtNum(r.CIHigh, 6), r.Decision, r.Status})
+		e = w.Write(
+			[]string{
+				r.Scenario,
+				r.Group,
+				r.Metric,
+				r.Feature,
+				r.Expected,
+				r.Direction,
+				r.Control,
+				r.Treatment,
+				strconv.Itoa(r.Blocks),
+				fmtNum(r.ControlMedian, 4),
+				fmtNum(r.TreatmentMedian, 4),
+				fmtNum(r.Ratio, 6),
+				fmtNum(r.OrientedRatio, 6),
+				fmtNum(r.CILow, 6),
+				fmtNum(r.CIHigh, 6),
+				r.Decision,
+				r.Status,
+			},
+		)
 	}
 	w.Flush()
 	if e == nil {
@@ -381,22 +495,45 @@ func run(dir, out string, resamples int, seed uint32) error {
 		return e
 	}
 	var md strings.Builder
-	fmt.Fprintf(&md, "# Scheduler delta\n\n- Run: `%s`\n- Blocks: %s\n- Historical input: provenance unverified; not campaign eligible.\n", s.RunID, strings.Join(names, ", "))
+	fmt.Fprintf(
+		&md,
+		"# Scheduler delta\n\n- Run: `%s`\n- Blocks: %s\n- Historical input: provenance unverified; not campaign eligible.\n",
+		s.RunID,
+		strings.Join(names, ", "),
+	)
 	for _, warning := range s.Warnings {
 		fmt.Fprintf(&md, "- %s\n", warning)
 	}
-	fmt.Fprintln(&md, "\n| scenario | group | metric | control | treatment | ratio | decision | status |\n|---|---|---|---:|---:|---:|---|---|")
+	fmt.Fprintln(
+		&md,
+		"\n| scenario | group | metric | control | treatment | ratio | decision | status |\n|---|---|---|---:|---:|---:|---|---|",
+	)
 	for i := range s.Results {
 		r := &s.Results[i]
-		fmt.Fprintf(&md, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", r.Scenario, r.Group, r.Metric, fmtNum(r.ControlMedian, 2), fmtNum(r.TreatmentMedian, 2), fmtNum(r.Ratio, 3), r.Decision, r.Status)
+		fmt.Fprintf(
+			&md,
+			"| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+			r.Scenario,
+			r.Group,
+			r.Metric,
+			fmtNum(r.ControlMedian, 2),
+			fmtNum(r.TreatmentMedian, 2),
+			fmtNum(r.Ratio, 3),
+			r.Decision,
+			r.Status,
+		)
 	}
-	fmt.Fprintln(&md, "\n## System observations\n\nMedians are descriptive and have not been independently verified; missing preferred-mask observations remain null.")
+	fmt.Fprintln(
+		&md,
+		"\n## System observations\n\nMedians are descriptive and have not been independently verified; missing preferred-mask observations remain null.",
+	)
 	for _, r := range systemTable(systems, blocks) {
 		b, _ := json.Marshal(r)
 		fmt.Fprintf(&md, "\n- `%s`\n", b)
 	}
 	return os.WriteFile(filepath.Join(out, "summary.md"), []byte(md.String()), 0o600)
 }
+
 func checkedSeed(seed uint) (uint32, error) {
 	if seed > math.MaxUint32 {
 		return 0, errors.New("seed exceeds uint32")

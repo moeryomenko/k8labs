@@ -6,7 +6,9 @@ import (
 )
 
 func TestSchedulerCounters(t *testing.T) {
-	before, err := ParseSchedulerCounters(strings.NewReader("x : 3\nse.nr_migrations : 4\nnr_migrations_cpu_non_preferred : 2\n"))
+	before, err := ParseSchedulerCounters(
+		strings.NewReader("x : 3\nse.nr_migrations : 4\nnr_migrations_cpu_non_preferred : 2\n"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

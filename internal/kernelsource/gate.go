@@ -15,13 +15,15 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const Commit = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
-const Tag = "next-20261016"
+const (
+	Commit = "2efb7a11f1aa4d2dc285fe2680cca22cb9f72f64"
+	Tag    = "next-20261016"
+)
 
 type Interface struct {
-	ID      string `yaml:"id" json:"id"`
+	ID      string `yaml:"id"      json:"id"`
 	Name    string `yaml:"name"`
-	File    string `yaml:"file" json:"file"`
+	File    string `yaml:"file"    json:"file"`
 	Path    string `yaml:"path"`
 	Pattern string `yaml:"pattern"`
 	Symbol  string `yaml:"symbol"`
@@ -45,8 +47,21 @@ type Inspection struct {
 }
 
 func Default() Pin {
-	return Pin{Commit: Commit, Tag: Tag, Interfaces: []Interface{{ID: "bpf_f_arena_scalar", File: "include/uapi/linux/bpf.h", Pattern: `#define\s+BPF_F_ARENA_SCALAR\b`}, {ID: "bpf_jit_supports_arena_scalar_x86", File: "arch/x86/net/bpf_jit_comp.c", Pattern: "bpf_jit_supports_arena_scalar"}, {ID: "sched_ext_ops_sub_cid_sched_updated", File: "kernel/sched/ext/internal.h", Pattern: "sub_cid_sched_updated"}}}
+	return Pin{
+		Commit: Commit,
+		Tag:    Tag,
+		Interfaces: []Interface{
+			{ID: "bpf_f_arena_scalar", File: "include/uapi/linux/bpf.h", Pattern: `#define\s+BPF_F_ARENA_SCALAR\b`},
+			{
+				ID:      "bpf_jit_supports_arena_scalar_x86",
+				File:    "arch/x86/net/bpf_jit_comp.c",
+				Pattern: "bpf_jit_supports_arena_scalar",
+			},
+			{ID: "sched_ext_ops_sub_cid_sched_updated", File: "kernel/sched/ext/internal.h", Pattern: "sub_cid_sched_updated"},
+		},
+	}
 }
+
 func Load(path string) (Pin, error) {
 	if path == "" {
 		dir, err := os.Getwd()
@@ -101,7 +116,10 @@ func interfaceParts(item Interface) (identifier, filename string, compiled *rege
 	return parseInterfaceFile(item, id)
 }
 
-func parseInterfaceFile(item Interface, id string) (identifier, filename string, compiled *regexp.Regexp, resultErr error) {
+func parseInterfaceFile(
+	item Interface,
+	id string,
+) (identifier, filename string, compiled *regexp.Regexp, resultErr error) {
 	name := item.File
 	if name == "" {
 		name = item.Path
@@ -110,7 +128,8 @@ func parseInterfaceFile(item Interface, id string) (identifier, filename string,
 	if pattern == "" {
 		pattern = regexp.QuoteMeta(item.Symbol)
 	}
-	if id == "" || name == "" || pattern == "" || filepath.IsAbs(name) || filepath.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../") {
+	if id == "" || name == "" || pattern == "" || filepath.IsAbs(name) || filepath.Clean(name) != name || name == ".." ||
+		strings.HasPrefix(name, "../") {
 		return "", "", nil, errors.New("invalid required interface")
 	}
 	match, err := regexp.Compile(pattern)
@@ -144,6 +163,7 @@ func Inspect(root string, p Pin) (Inspection, error) {
 	}
 	return r, nil
 }
+
 func Check(ctx context.Context, root string, p Pin) []string {
 	var issues []string
 	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(p.Commit) {

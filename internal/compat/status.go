@@ -103,7 +103,16 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		for _, w := range cl.Workers {
 			expected += int(w.Replicas)
 		}
-		facts, err = readPlanes(ctx, mgmt, workload, contextName, clusterName, cl.Namespace, c.Management.ProviderNamespace, expected)
+		facts, err = readPlanes(
+			ctx,
+			mgmt,
+			workload,
+			contextName,
+			clusterName,
+			cl.Namespace,
+			c.Management.ProviderNamespace,
+			expected,
+		)
 		if err != nil {
 			return err
 		}

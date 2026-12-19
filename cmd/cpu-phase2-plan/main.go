@@ -20,7 +20,14 @@ import (
 )
 
 func availableWorkloads() []string {
-	return []string{"cpu-bound-besteffort", workloadCpuBoundBurstable, "cpu-bound-guaranteed", "hybrid-burstable", "io-bound-guaranteed", "memory-bound-guaranteed"}
+	return []string{
+		"cpu-bound-besteffort",
+		workloadCpuBoundBurstable,
+		"cpu-bound-guaranteed",
+		"hybrid-burstable",
+		"io-bound-guaranteed",
+		"memory-bound-guaranteed",
+	}
 }
 
 type workload struct {
@@ -46,6 +53,7 @@ func (l *list) Set(v string) error {
 	*l = append(*l, v)
 	return nil
 }
+
 func plan(root string, names []string) ([]workload, error) {
 	if len(names) == 0 {
 		names = append([]string(nil), availableWorkloads()...)
@@ -73,7 +81,12 @@ func plan(root string, names []string) ([]workload, error) {
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, err
 		}
-		if p.APIVersion != "v1" || p.Kind != "Pod" || p.Name != name || p.Namespace != "cpu-limits-research" || len(p.Spec.Containers) != 1 || len(p.Spec.InitContainers) != 0 || len(p.Spec.EphemeralContainers) != 0 || p.Labels["workload-type"] == "" || p.Labels["qos-class"] == "" {
+		if p.APIVersion != "v1" || p.Kind != "Pod" || p.Name != name || p.Namespace != "cpu-limits-research" ||
+			len(p.Spec.Containers) != 1 ||
+			len(p.Spec.InitContainers) != 0 ||
+			len(p.Spec.EphemeralContainers) != 0 ||
+			p.Labels["workload-type"] == "" ||
+			p.Labels["qos-class"] == "" {
 			return nil, fmt.Errorf("invalid workload manifest %s", name)
 		}
 		w, wErr := validateWorkloadContainer(&p)
@@ -93,7 +106,18 @@ func validateWorkloadContainer(p *core.Pod) (workload, error) {
 	if c.Name == "" || c.Image == "" || len(c.Command) == 0 {
 		return workload{}, errors.New("missing workload details")
 	}
-	w := workload{Name: p.Name, Namespace: p.Namespace, Type: p.Labels["workload-type"], QoS: p.Labels["qos-class"], Container: c.Name, Image: c.Image, Command: append(append([]string{}, c.Command...), c.Args...), Requests: map[string]string{}, Limits: map[string]string{}, NodeSelector: p.Spec.NodeSelector}
+	w := workload{
+		Name:         p.Name,
+		Namespace:    p.Namespace,
+		Type:         p.Labels["workload-type"],
+		QoS:          p.Labels["qos-class"],
+		Container:    c.Name,
+		Image:        c.Image,
+		Command:      append(append([]string{}, c.Command...), c.Args...),
+		Requests:     map[string]string{},
+		Limits:       map[string]string{},
+		NodeSelector: p.Spec.NodeSelector,
+	}
 	for k, v := range c.Resources.Requests {
 		w.Requests[string(k)] = v.String()
 	}
@@ -102,6 +126,7 @@ func validateWorkloadContainer(p *core.Pod) (workload, error) {
 	}
 	return w, nil
 }
+
 func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "replay" {
 		return replay(args[1:], out)
@@ -124,8 +149,10 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"scope": "offline plan", "live_dispatch_available": false, "required_before_execution": []string{"explicit ownership and target identity", "pinned workload image", "verified cleanup and evidence fencing"}, "workloads": items})
+	return json.NewEncoder(out).
+		Encode(map[string]any{"scope": "offline plan", "live_dispatch_available": false, "required_before_execution": []string{"explicit ownership and target identity", "pinned workload image", "verified cleanup and evidence fencing"}, "workloads": items})
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

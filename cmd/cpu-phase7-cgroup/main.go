@@ -98,8 +98,16 @@ func parseCPUMax(text string) (any, error) {
 	}
 	return map[string]any{"quota": quota, "period": period, "cpu_cores": cores}, nil
 }
+
 func readAt(dir int, name string) (value string, err error) {
-	fd, err := unix.Openat2(dir, name, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err := unix.Openat2(
+		dir,
+		name,
+		&unix.OpenHow{
+			Flags:   unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
 	if err != nil {
 		return "", err
 	}
@@ -123,8 +131,11 @@ func readAt(dir int, name string) (value string, err error) {
 }
 
 func inspect(root, group string) (map[string]any, error) { return inspectWithHook(root, group, nil) }
+
 func inspectWithHook(root, group string, hook func() error) (result map[string]any, err error) {
-	if !filepath.IsAbs(root) || filepath.Clean(root) != root || !filepath.IsLocal(group) || filepath.Clean(group) != group || group == "." {
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root || !filepath.IsLocal(group) ||
+		filepath.Clean(group) != group ||
+		group == "." {
 		return nil, errors.New("provide --root /absolute/cgroup-root and --group relative/group")
 	}
 	rootFD, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -137,7 +148,14 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 		return nil, err
 	}
 	openGroup := func() (int, error) {
-		return unix.Openat2(rootFD, group, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+		return unix.Openat2(
+			rootFD,
+			group,
+			&unix.OpenHow{
+				Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
+				Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+			},
+		)
 	}
 	groupFD, err := openGroup()
 	if err != nil {
@@ -203,8 +221,15 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 	if rootBefore.Dev != rootAfter.Dev || rootBefore.Ino != rootAfter.Ino {
 		return nil, errors.New("root changed while reading")
 	}
-	return map[string]any{"scope": "explicit rooted observation; ownership and continuity unverified", "group": group, "controllers_available": strings.Fields(controllers), "controllers_enabled_in_children": strings.Fields(subtree), "cpu_files": out}, nil
+	return map[string]any{
+		"scope":                           "explicit rooted observation; ownership and continuity unverified",
+		"group":                           group,
+		"controllers_available":           strings.Fields(controllers),
+		"controllers_enabled_in_children": strings.Fields(subtree),
+		"cpu_files":                       out,
+	}, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase7-cgroup", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -227,6 +252,7 @@ func run(args []string, out io.Writer) error {
 	_, err = io.Copy(out, bytes.NewReader(append(data, '\n')))
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

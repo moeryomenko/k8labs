@@ -28,6 +28,7 @@ func (f *fakeEnv) Inspect(_ context.Context, r Resource) (Observed, error) {
 	}
 	return Observed{Owner: f.owner, BootID: f.boot, Value: v}, nil
 }
+
 func (f *fakeEnv) Write(_ context.Context, r Resource, expected, v json.RawMessage, key string) error {
 	if !equal(f.values[r], expected) {
 		return errors.New("stale precondition")
@@ -42,10 +43,35 @@ func (f *fakeEnv) Write(_ context.Context, r Resource, expected, v json.RawMessa
 func (f *fakeEnv) Fence(context.Context) error { f.fenced = true; return nil }
 func makeSession(t *testing.T) (Session, *fakeEnv) {
 	t.Helper()
-	owner := ownership.Identity{Installation: "lab", Network: "net", ClusterUID: "cluster", OwnerUID: "node", Generation: 1}
-	f := &fakeEnv{owner: owner, boot: bootLabel, values: map[Resource]json.RawMessage{{Kind: Mode}: json.RawMessage(`"tasks"`), {Kind: CPUMask}: json.RawMessage(`"0-3"`), {Kind: Cgroup, Name: statusOwned}: json.RawMessage(`"absent"`), {Kind: Cgroup, Name: "other"}: json.RawMessage(`"present"`), {Kind: HostAffinity}: json.RawMessage(`"0-3"`), {Kind: Governor}: json.RawMessage(`{"loaded":true,"interval_ms":100,"high_threshold":80,"low_threshold":20}`)}}
-	return Session{Store: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Env: f, Owner: owner, BootID: bootLabel}, f
+	owner := ownership.Identity{
+		Installation: "lab",
+		Network:      "net",
+		ClusterUID:   "cluster",
+		OwnerUID:     "node",
+		Generation:   1,
+	}
+	f := &fakeEnv{
+		owner: owner,
+		boot:  bootLabel,
+		values: map[Resource]json.RawMessage{
+			{Kind: Mode}:                      json.RawMessage(`"tasks"`),
+			{Kind: CPUMask}:                   json.RawMessage(`"0-3"`),
+			{Kind: Cgroup, Name: statusOwned}: json.RawMessage(`"absent"`),
+			{Kind: Cgroup, Name: "other"}:     json.RawMessage(`"present"`),
+			{Kind: HostAffinity}:              json.RawMessage(`"0-3"`),
+			{Kind: Governor}: json.RawMessage(
+				`{"loaded":true,"interval_ms":100,"high_threshold":80,"low_threshold":20}`,
+			),
+		},
+	}
+	return Session{
+		Store:  ownership.Store{Path: filepath.Join(t.TempDir(), "journal")},
+		Env:    f,
+		Owner:  owner,
+		BootID: bootLabel,
+	}, f
 }
+
 func TestS04InterruptedRestoresActualModeAndOwnedGroup(t *testing.T) {
 	s, f := makeSession(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -64,7 +90,10 @@ func TestS04InterruptedRestoresActualModeAndOwnedGroup(t *testing.T) {
 	if err := s.Restore(cleanup); err != nil {
 		t.Fatal(err)
 	}
-	if !f.fenced || string(f.values[Resource{Kind: Mode}]) != `"tasks"` || string(f.values[Resource{Kind: CPUMask}]) != `"0-3"` || string(f.values[Resource{Kind: Cgroup, Name: statusOwned}]) != `"absent"` || string(f.values[Resource{Kind: Cgroup, Name: "other"}]) != `"present"` {
+	if !f.fenced || string(f.values[Resource{Kind: Mode}]) != `"tasks"` ||
+		string(f.values[Resource{Kind: CPUMask}]) != `"0-3"` ||
+		string(f.values[Resource{Kind: Cgroup, Name: statusOwned}]) != `"absent"` ||
+		string(f.values[Resource{Kind: Cgroup, Name: "other"}]) != `"present"` {
 		t.Fatalf("unexpected restored state %v", f.values)
 	}
 	tail := strings.Join(f.writes[len(f.writes)-3:], ",")
@@ -72,6 +101,7 @@ func TestS04InterruptedRestoresActualModeAndOwnedGroup(t *testing.T) {
 		t.Fatalf("restore order %s", tail)
 	}
 }
+
 func TestS05FailedRestoreBlocksNewWrites(t *testing.T) {
 	s, f := makeSession(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -93,10 +123,12 @@ func TestS05FailedRestoreBlocksNewWrites(t *testing.T) {
 	if err := s.Restore(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if string(f.values[Resource{Kind: HostAffinity}]) != `"0-3"` || !strings.Contains(string(f.values[Resource{Kind: Governor}]), `"loaded":true`) {
+	if string(f.values[Resource{Kind: HostAffinity}]) != `"0-3"` ||
+		!strings.Contains(string(f.values[Resource{Kind: Governor}]), `"loaded":true`) {
 		t.Fatal("baseline not restored")
 	}
 }
+
 func TestChangedBootBlocksWrite(t *testing.T) {
 	s, f := makeSession(t)
 	f.boot = "new"
@@ -106,6 +138,7 @@ func TestChangedBootBlocksWrite(t *testing.T) {
 		t.Fatal("changed boot allowed write")
 	}
 }
+
 func TestUnexpectedDriftBlocksRestore(t *testing.T) {
 	s, f := makeSession(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

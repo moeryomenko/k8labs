@@ -30,6 +30,7 @@ func TestOfflinePilotCLI(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 }
+
 func TestPilotRejectsMissingEvidenceAndLiveDispatch(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "input.json")

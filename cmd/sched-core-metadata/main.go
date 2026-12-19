@@ -57,6 +57,7 @@ func decodePort(d *json.Decoder) (string, error) {
 	}
 	return "", nil
 }
+
 func number(s string, integer bool) (any, error) {
 	if integer {
 		return strconv.Atoi(s)
@@ -67,6 +68,7 @@ func number(s string, integer bool) (any, error) {
 	}
 	return v, nil
 }
+
 func metadata(kind string, args []string) (metadataName string, metadataValues map[string]any, resultErr error) {
 	expected := map[string]int{modesLabel: 13, "delta": 14, stealLabel: 13}
 	if len(args) != expected[kind] || expected[kind] == 0 {
@@ -77,19 +79,85 @@ func metadata(kind string, args []string) (metadataName string, metadataValues m
 	var nums map[string]bool
 	switch kind {
 	case modesLabel:
-		keys = []string{runIDField, "worker", nodeLabel, "ip", "kernel", "profile", repetitionsLabel, durationSecondsField, warmupSecondsField, fieldCooldownS, scenariosLabel, modesLabel}
-		nums = map[string]bool{repetitionsLabel: true, durationSecondsField: false, warmupSecondsField: false, fieldCooldownS: false}
+		keys = []string{
+			runIDField,
+			"worker",
+			nodeLabel,
+			"ip",
+			"kernel",
+			"profile",
+			repetitionsLabel,
+			durationSecondsField,
+			warmupSecondsField,
+			fieldCooldownS,
+			scenariosLabel,
+			modesLabel,
+		}
+		nums = map[string]bool{
+			repetitionsLabel:     true,
+			durationSecondsField: false,
+			warmupSecondsField:   false,
+			fieldCooldownS:       false,
+		}
 	case "delta":
-		keys = []string{runIDField, "arm", "block", nodeLabel, "ip", "kernel", "profile", repetitionsLabel, durationSecondsField, warmupSecondsField, fieldCooldownS, scenariosLabel, "parent_weight"}
-		nums = map[string]bool{repetitionsLabel: true, "parent_weight": true, durationSecondsField: false, warmupSecondsField: false, fieldCooldownS: false}
+		keys = []string{
+			runIDField,
+			"arm",
+			"block",
+			nodeLabel,
+			"ip",
+			"kernel",
+			"profile",
+			repetitionsLabel,
+			durationSecondsField,
+			warmupSecondsField,
+			fieldCooldownS,
+			scenariosLabel,
+			"parent_weight",
+		}
+		nums = map[string]bool{
+			repetitionsLabel:     true,
+			"parent_weight":      true,
+			durationSecondsField: false,
+			warmupSecondsField:   false,
+			fieldCooldownS:       false,
+		}
 	case stealLabel:
-		keys = []string{runIDField, "blocks", repetitionsLabel, durationSecondsField, warmupSecondsField, nodeLabel, "cpus", "hogs", intervalMSField, fieldHighThreshold, lowThresholdField, "data_root"}
-		nums = map[string]bool{"blocks": true, repetitionsLabel: true, durationSecondsField: false, warmupSecondsField: false, "hogs": true, intervalMSField: true, fieldHighThreshold: true, lowThresholdField: true}
+		keys = []string{
+			runIDField,
+			"blocks",
+			repetitionsLabel,
+			durationSecondsField,
+			warmupSecondsField,
+			nodeLabel,
+			"cpus",
+			"hogs",
+			intervalMSField,
+			fieldHighThreshold,
+			lowThresholdField,
+			"data_root",
+		}
+		nums = map[string]bool{
+			"blocks":             true,
+			repetitionsLabel:     true,
+			durationSecondsField: false,
+			warmupSecondsField:   false,
+			"hogs":               true,
+			intervalMSField:      true,
+			fieldHighThreshold:   true,
+			lowThresholdField:    true,
+		}
 	}
 	return collectMetadata(kind, args, path, keys, nums)
 }
 
-func collectMetadata(kind string, args []string, path string, keys []string, nums map[string]bool) (metadataPath string, metadataValues map[string]any, resultErr error) {
+func collectMetadata(
+	kind string,
+	args []string,
+	path string,
+	keys []string,
+	nums map[string]bool,
+) (metadataPath string, metadataValues map[string]any, resultErr error) {
 	if len(keys) != len(args)-1 {
 		return "", nil, errors.New("invalid metadata argument count")
 	}
@@ -114,13 +182,18 @@ func collectMetadata(kind string, args []string, path string, keys []string, num
 		m["profile"] = stealLabel
 		m[scenariosLabel] = stealLabel
 		m["contrast"] = "custom-gov vs custom-nogov"
-		m["governor"] = map[string]any{intervalMSField: m[intervalMSField], fieldHighThreshold: m[fieldHighThreshold], lowThresholdField: m[lowThresholdField]}
+		m["governor"] = map[string]any{
+			intervalMSField:    m[intervalMSField],
+			fieldHighThreshold: m[fieldHighThreshold],
+			lowThresholdField:  m[lowThresholdField],
+		}
 		delete(m, intervalMSField)
 		delete(m, fieldHighThreshold)
 		delete(m, lowThresholdField)
 	}
 	return path, m, nil
 }
+
 func run(args []string) error {
 	if len(args) == 0 {
 		return errors.New("missing operation")
@@ -152,6 +225,7 @@ func run(args []string) error {
 	// #nosec G703 -- The caller selects the exact output metadata file.
 	return os.WriteFile(path, append(raw, 10), 0o600)
 }
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)

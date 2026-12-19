@@ -56,6 +56,7 @@ func readFile(r *os.Root, p string) ([]byte, error) {
 	}
 	return data, nil
 }
+
 func readJSON(r *os.Root, p string, v any) error {
 	b, e := readFile(r, p)
 	if e != nil {
@@ -63,6 +64,7 @@ func readJSON(r *os.Root, p string, v any) error {
 	}
 	return json.Unmarshal(b, v)
 }
+
 func digestBlob(r *os.Root, dir, digest string, capture bool) ([]byte, error) {
 	hexDigest, ok := strings.CutPrefix(digest, "sha256:")
 	if !ok || len(hexDigest) != 64 || strings.ToLower(hexDigest) != hexDigest {
@@ -109,6 +111,7 @@ func readVerifiedBlob(r *os.Root, dir string, capture bool, hexDigest string) ([
 	b := buffer.Bytes()
 	return b, nil
 }
+
 func verifyImage(r *os.Root, im Image) error {
 	var marker map[string]string
 	if err := readJSON(r, path.Join(im.CachePath, "oci-layout"), &marker); err != nil {
@@ -243,7 +246,10 @@ func verifyImageIndex(i Inventory, problems []string, r *os.Root, expectedI []im
 		ArtifactCount int    `json:"artifact_count"`
 		ImageCount    int    `json:"oci_image_count"`
 	}
-	if err = readJSON(r, "complete.json", &marker); err != nil || marker.SchemaVersion != 1 || marker.LockSHA != i.Digest || marker.ArtifactCount != len(i.Artifacts) || marker.ImageCount != len(i.Images) {
+	if err = readJSON(r, "complete.json", &marker); err != nil || marker.SchemaVersion != 1 ||
+		marker.LockSHA != i.Digest ||
+		marker.ArtifactCount != len(i.Artifacts) ||
+		marker.ImageCount != len(i.Images) {
 		problems = append(problems, "invalid completion marker")
 	}
 	return problems

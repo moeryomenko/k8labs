@@ -33,7 +33,8 @@ func TestHistoricalManifests(t *testing.T) {
 			}
 			dec := yaml.NewDecoder(strings.NewReader(text))
 			var doc map[string]any
-			if err = dec.Decode(&doc); err != nil || doc["kind"] != "Pod" || !strings.Contains(text, w.Request) || !strings.Contains(text, w.Limit) {
+			if err = dec.Decode(&doc); err != nil || doc["kind"] != "Pod" || !strings.Contains(text, w.Request) ||
+				!strings.Contains(text, w.Limit) {
 				t.Fatalf("%s: %v", w.Name, err)
 			}
 			if kind == workloadPhase5Nginx {
@@ -47,6 +48,7 @@ func TestHistoricalManifests(t *testing.T) {
 		t.Fatal("accepted unknown workload")
 	}
 }
+
 func TestTraceAndPairedCounters(t *testing.T) {
 	raw := []byte("timestamp_ns,event,pid,comm\n1000000000,switch,10,app\n2000000000,wakeup,10,app\n")
 	before := map[string]uint64{"usage_usec": 10, "throttled_usec": 20, "nr_throttled": 1}
@@ -63,6 +65,7 @@ func TestTraceAndPairedCounters(t *testing.T) {
 		t.Fatal("accepted reversed events")
 	}
 }
+
 func TestBPFAndWRK(t *testing.T) {
 	s, err := AnalyzeBPFText([]byte("12:00 switches/sec=2\n12:01 switches/sec=4\n"))
 	if err != nil || s.Mean != 3 || s.Max != 4 {
@@ -71,7 +74,9 @@ func TestBPFAndWRK(t *testing.T) {
 	if _, err = AnalyzeBPFText([]byte("switches/sec=garbage")); err == nil {
 		t.Fatal("accepted invalid sample")
 	}
-	v, err := ParseWRK([]byte("header\n---WRK_RESULTS_START---\nlatency_p99_us,12000\nrequests,50\n---WRK_RESULTS_END---\n"))
+	v, err := ParseWRK(
+		[]byte("header\n---WRK_RESULTS_START---\nlatency_p99_us,12000\nrequests,50\n---WRK_RESULTS_END---\n"),
+	)
 	if err != nil || math.Abs(v["latency_p99_ms"]-12) > 1e-9 {
 		t.Fatalf("%v %v", v, err)
 	}

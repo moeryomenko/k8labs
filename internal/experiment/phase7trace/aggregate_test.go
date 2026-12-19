@@ -11,7 +11,13 @@ func TestAggregateStrictAndUnqualifiedInputs(t *testing.T) {
 	if err != nil || got.WaitsMeasured != 2 || got.WaitMeanUS != "5.5" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	cases := []string{strings.Replace(raw, `"waits_measured":2`, `"waits_measured":null`, 1), strings.Replace(raw, `"wakeups":3`, `"wakeups":3,"wakeups":4`, 1), strings.Replace(raw, `"waits_without_wakeup":1`, `"waits_without_wakeup":2`, 1), strings.Replace(raw, `"wait_mean_us":5.5`, `"wait_mean_us":7`, 1), raw + "\n{bad",
+	cases := []string{
+		strings.Replace(
+			raw,
+			`"waits_measured":2`,
+			`"waits_measured":null`,
+			1,
+		), strings.Replace(raw, `"wakeups":3`, `"wakeups":3,"wakeups":4`, 1), strings.Replace(raw, `"waits_without_wakeup":1`, `"waits_without_wakeup":2`, 1), strings.Replace(raw, `"wait_mean_us":5.5`, `"wait_mean_us":7`, 1), raw + "\n{bad",
 		strings.Replace(raw, `"wakeups":3`, `"wakeups":1`, 1),
 		strings.Replace(raw, `"wait_max_us":8`, `"wait_max_us":12`, 1),
 		strings.Replace(raw, `"wait_max_us":8`, `"wait_max_us":4`, 1),

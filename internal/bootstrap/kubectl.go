@@ -43,8 +43,16 @@ type KubectlBackend struct {
 
 var kubeContext = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-func NewKubectlBackend(ctx context.Context, contextName string, certManager, lock []byte, plan Prepared, runner CommandRunner, guard TargetGuard) (*KubectlBackend, error) {
-	if !kubeContext.MatchString(contextName) || runner == nil || guard == nil || len(certManager) == 0 || len(certManager) > 32<<20 {
+func NewKubectlBackend(
+	ctx context.Context,
+	contextName string,
+	certManager, lock []byte,
+	plan Prepared,
+	runner CommandRunner,
+	guard TargetGuard,
+) (*KubectlBackend, error) {
+	if !kubeContext.MatchString(contextName) || runner == nil || guard == nil || len(certManager) == 0 ||
+		len(certManager) > 32<<20 {
 		return nil, errors.New("explicit target, bounded cert-manager input, runner and guard required")
 	}
 	pins, err := lockedBootstrapPins(lock)
@@ -61,11 +69,23 @@ func NewKubectlBackend(ctx context.Context, contextName string, certManager, loc
 	if _, err := BindReleaseTree(ctx, plan, plan.ReleaseTree); err != nil {
 		return nil, err
 	}
-	return &KubectlBackend{contextName: contextName, certManager: bytes.Clone(certManager), certDigest: pins.cert, coreDigest: pins.core, providerDigest: pins.provider, providerImage: pins.image, approved: clonePrepared(plan), runner: runner, guard: guard}, nil
+	return &KubectlBackend{
+		contextName:    contextName,
+		certManager:    bytes.Clone(certManager),
+		certDigest:     pins.cert,
+		coreDigest:     pins.core,
+		providerDigest: pins.provider,
+		providerImage:  pins.image,
+		approved:       clonePrepared(plan),
+		runner:         runner,
+		guard:          guard,
+	}, nil
 }
 
 func invalidPreparedPlan(plan Prepared, pins bootstrapPins) bool {
-	return plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint || plan.coreSourceDigest != pins.core || plan.ReleaseTree.sourceDigest != pins.provider || plan.providerImage != pins.image
+	return plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint || plan.coreSourceDigest != pins.core ||
+		plan.ReleaseTree.sourceDigest != pins.provider ||
+		plan.providerImage != pins.image
 }
 
 func clonePrepared(plan Prepared) Prepared {
@@ -151,14 +171,22 @@ func lockedBootstrapPins(raw []byte) (bootstrapPins, error) {
 			pins.image = image.Reference
 		}
 	}
-	if pins.cert == "" || pins.cert != lock.CertManager.Manifest.SHA || pins.core == "" || pins.provider == "" || pins.provider != lock.Provider.Source.SHA || pins.image == "" || pins.image != lock.Provider.Image.Reference {
+	if pins.cert == "" || pins.cert != lock.CertManager.Manifest.SHA || pins.core == "" || pins.provider == "" ||
+		pins.provider != lock.Provider.Source.SHA ||
+		pins.image == "" ||
+		pins.image != lock.Provider.Image.Reference {
 		return bootstrapPins{}, errors.New("bootstrap lock entries do not agree")
 	}
 	return pins, nil
 }
 
 func (b *KubectlBackend) Check(ctx context.Context, plan Prepared) error {
-	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint || plan.fingerprint != b.approved.fingerprint || plan.ReleaseTree != b.approved.ReleaseTree || plan.coreSourceDigest != b.coreDigest || plan.ReleaseTree.sourceDigest != b.providerDigest || plan.providerImage != b.providerImage {
+	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint ||
+		plan.fingerprint != b.approved.fingerprint ||
+		plan.ReleaseTree != b.approved.ReleaseTree ||
+		plan.coreSourceDigest != b.coreDigest ||
+		plan.ReleaseTree.sourceDigest != b.providerDigest ||
+		plan.providerImage != b.providerImage {
 		return errors.New("bootstrap inputs differ from lock")
 	}
 	return b.checkTarget(ctx)
@@ -202,27 +230,60 @@ func (b *KubectlBackend) DNS(ctx context.Context, desired string) error {
 			Corefile string `json:"Corefile"`
 		} `json:"data"`
 	}
-	if len(raw) > 1<<20 || json.Unmarshal(raw, &current) != nil || current.Data.Corefile == "" || current.Metadata.UID == "" || current.Metadata.ResourceVersion == "" {
+	if len(raw) > 1<<20 || json.Unmarshal(raw, &current) != nil || current.Data.Corefile == "" ||
+		current.Metadata.UID == "" ||
+		current.Metadata.ResourceVersion == "" {
 		return errors.New("invalid CoreDNS observation")
 	}
 	if current.Data.Corefile == desired {
 		return nil
 	}
-	patch, err := json.Marshal([]map[string]any{{"op": testOperation, pathKey: "/metadata/uid", valueKey: current.Metadata.UID}, {"op": testOperation, pathKey: "/metadata/resourceVersion", valueKey: current.Metadata.ResourceVersion}, {"op": testOperation, pathKey: "/data/Corefile", valueKey: current.Data.Corefile}, {"op": "replace", pathKey: "/data/Corefile", valueKey: desired}})
+	patch, err := json.Marshal(
+		[]map[string]any{
+			{"op": testOperation, pathKey: "/metadata/uid", valueKey: current.Metadata.UID},
+			{"op": testOperation, pathKey: "/metadata/resourceVersion", valueKey: current.Metadata.ResourceVersion},
+			{"op": testOperation, pathKey: "/data/Corefile", valueKey: current.Data.Corefile},
+			{"op": "replace", pathKey: "/data/Corefile", valueKey: desired},
+		},
+	)
 	if err != nil {
 		return err
 	}
-	_, err = b.command(ctx, nil, "-n", "kube-system", "patch", "configmap", "coredns", "--type=json", "--patch", string(patch))
+	_, err = b.command(
+		ctx,
+		nil,
+		"-n",
+		"kube-system",
+		"patch",
+		"configmap",
+		"coredns",
+		"--type=json",
+		"--patch",
+		string(patch),
+	)
 	return err
 }
+
 func (b *KubectlBackend) CertManager(ctx context.Context) error {
 	_, err := b.command(ctx, b.certManager, "apply", "--server-side", "--force-conflicts", "-f", "-")
 	return err
 }
+
 func (b *KubectlBackend) WaitCertManager(ctx context.Context) error {
-	_, err := b.command(ctx, nil, "-n", "cert-manager", "wait", "--for=condition=Available", "deployment", "--all", "--timeout=5m")
+	_, err := b.command(
+		ctx,
+		nil,
+		"-n",
+		"cert-manager",
+		"wait",
+		"--for=condition=Available",
+		"deployment",
+		"--all",
+		"--timeout=5m",
+	)
 	return err
 }
+
 func (b *KubectlBackend) Core(ctx context.Context, raw []byte) error {
 	if !bytes.Equal(raw, b.approved.CoreComponents) {
 		return errors.New("core input differs from approved plan")
@@ -230,6 +291,7 @@ func (b *KubectlBackend) Core(ctx context.Context, raw []byte) error {
 	_, err := b.command(ctx, raw, "apply", "--server-side", "--force-conflicts", "-f", "-")
 	return err
 }
+
 func (b *KubectlBackend) Credentials(ctx context.Context, objects [][]byte) error {
 	if len(objects) != 4 || len(objects) != len(b.approved.Secrets) {
 		return errors.New("expected four credential objects")
@@ -246,8 +308,13 @@ func (b *KubectlBackend) Credentials(ctx context.Context, objects [][]byte) erro
 	}
 	return nil
 }
+
 func (b *KubectlBackend) Provider(ctx context.Context, tree ReleaseTree) error {
-	if tree != b.approved.ReleaseTree || !filepath.IsAbs(tree.Kustomization) || filepath.Clean(tree.Kustomization) != tree.Kustomization || tree.Kustomization != filepath.Join(tree.Root, "config", "release") || tree.fingerprint == "" || tree.sourceDigest != b.providerDigest {
+	if tree != b.approved.ReleaseTree || !filepath.IsAbs(tree.Kustomization) ||
+		filepath.Clean(tree.Kustomization) != tree.Kustomization ||
+		tree.Kustomization != filepath.Join(tree.Root, "config", "release") ||
+		tree.fingerprint == "" ||
+		tree.sourceDigest != b.providerDigest {
 		return errors.New("invalid provider release tree")
 	}
 	return verifyProviderTree(b, ctx, tree)
@@ -272,6 +339,7 @@ func verifyProviderTree(b *KubectlBackend, ctx context.Context, tree ReleaseTree
 	_, err = b.command(ctx, nil, "apply", "--server-side", "--force-conflicts", "-k", tree.Kustomization)
 	return err
 }
+
 func (b *KubectlBackend) Policy(ctx context.Context, raw []byte) error {
 	if !bytes.Equal(raw, b.approved.NetworkPolicy) {
 		return errors.New("policy input differs from approved plan")
@@ -288,6 +356,15 @@ func (b *KubectlBackend) WaitManagement(ctx context.Context) error {
 			return fmt.Errorf("wait for %s: %w", crd, err)
 		}
 	}
-	_, err := b.command(ctx, nil, "-n", hypervisorNamespace, "rollout", "status", "deployment/controller-manager", "--timeout=5m")
+	_, err := b.command(
+		ctx,
+		nil,
+		"-n",
+		hypervisorNamespace,
+		"rollout",
+		"status",
+		"deployment/controller-manager",
+		"--timeout=5m",
+	)
 	return err
 }

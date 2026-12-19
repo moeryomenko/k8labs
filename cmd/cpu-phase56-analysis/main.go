@@ -27,6 +27,7 @@ func counters(path string) (map[string]uint64, error) {
 	}
 	return data, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase56-analysis", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -79,6 +80,7 @@ func analyzeEvidence(out io.Writer, kind, input, before, after string) error {
 	enc.SetIndent("", "  ")
 	return enc.Encode(report)
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "cpu-phase56-analysis:", err)

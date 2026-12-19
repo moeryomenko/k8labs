@@ -10,8 +10,19 @@ import (
 
 func number(n float64) *float64 { return &n }
 func healthy() Observation {
-	return Observation{P50LatencyMS: number(5), P99LatencyMS: number(40), ThroughputRPS: number(50), ErrorRatio: number(0), AvailabilityRatio: number(1), CPUUsageMillicores: number(120), ThrottledMSPerSecond: number(0), CompletedRequests: 3000, LoadgenValid: true}
+	return Observation{
+		P50LatencyMS:         number(5),
+		P99LatencyMS:         number(40),
+		ThroughputRPS:        number(50),
+		ErrorRatio:           number(0),
+		AvailabilityRatio:    number(1),
+		CPUUsageMillicores:   number(120),
+		ThrottledMSPerSecond: number(0),
+		CompletedRequests:    3000,
+		LoadgenValid:         true,
+	}
 }
+
 func TestVerdict(t *testing.T) {
 	slo := SLO{100, 47.5, 0, .99}
 	for _, tc := range []struct {

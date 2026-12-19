@@ -27,6 +27,7 @@ func TestSimulationConvergesAndJournals(t *testing.T) {
 		t.Fatalf("%+v %v %v", records, dirty, err)
 	}
 }
+
 func TestSimulationNoWritesForBlockedAndHealthy(t *testing.T) {
 	id := identity()
 	for _, tc := range []struct {

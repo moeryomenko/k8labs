@@ -17,8 +17,14 @@ import (
 type fakeTransport struct{ body string }
 
 func (f fakeTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: 200, Status: "200 OK", Body: io.NopCloser(strings.NewReader(f.body)), Header: make(http.Header)}, nil
+	return &http.Response{
+		StatusCode: 200,
+		Status:     "200 OK",
+		Body:       io.NopCloser(strings.NewReader(f.body)),
+		Header:     make(http.Header),
+	}, nil
 }
+
 func TestUpgradeInventoryFromRepositoryLock(t *testing.T) {
 	raw, err := os.ReadFile("../../versions.lock.yaml")
 	if err != nil {
@@ -61,11 +67,17 @@ func TestUpgradeInventoryFromRepositoryLock(t *testing.T) {
 		}
 	}
 }
+
 func TestOfflineDownloaderWithFakeTransport(t *testing.T) {
 	dir := t.TempDir()
 	payload := "artifact"
 	h := sha256.Sum256([]byte(payload))
-	item := store.Artifact{ID: "test", CachePath: "sub/file", SHA256: fmt.Sprintf("%x", h), URL: "https://example.test/file"}
+	item := store.Artifact{
+		ID:        "test",
+		CachePath: "sub/file",
+		SHA256:    fmt.Sprintf("%x", h),
+		URL:       "https://example.test/file",
+	}
 	client := &http.Client{Transport: fakeTransport{payload}}
 	if err := download(context.Background(), client, dir, item); err != nil {
 		t.Fatal(err)
@@ -84,11 +96,17 @@ func TestOfflineDownloaderWithFakeTransport(t *testing.T) {
 		t.Fatal("published failed download")
 	}
 }
+
 func TestWriteMetadataRequiresVerifiedFiles(t *testing.T) {
 	root := t.TempDir()
 	data := []byte("fixture")
 	h := sha256.Sum256(data)
-	raw := []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: sample\n    cache_path: samples/a\n    sha256: %x\n    url: https://example.test/a\noci_images: []\n", h))
+	raw := []byte(
+		fmt.Sprintf(
+			"schema_version: 2\nartifacts:\n  - id: sample\n    cache_path: samples/a\n    sha256: %x\n    url: https://example.test/a\noci_images: []\n",
+			h,
+		),
+	)
 	inv, err := store.ReadInventory(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +136,12 @@ func TestDownloadRejectsSymlinkDirectory(t *testing.T) {
 	}
 	payload := "artifact"
 	hash := sha256.Sum256([]byte(payload))
-	item := store.Artifact{ID: "test", CachePath: "sub/file", SHA256: fmt.Sprintf("%x", hash), URL: "https://example.test/file"}
+	item := store.Artifact{
+		ID:        "test",
+		CachePath: "sub/file",
+		SHA256:    fmt.Sprintf("%x", hash),
+		URL:       "https://example.test/file",
+	}
 	if err := download(context.Background(), &http.Client{Transport: fakeTransport{payload}}, dir, item); err == nil {
 		t.Fatal("followed symlinked cache directory")
 	}

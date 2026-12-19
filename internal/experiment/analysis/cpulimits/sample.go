@@ -83,8 +83,20 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 	if err := validateEvidenceCells(cells, modePilot, synthetic); err != nil {
 		return SizingResult{}, err
 	}
-	families := []family{{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4}, {"request_weight", "request-high", "request-low", valueContention, 0.05, 4}, {"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4}, {valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8}}
-	result := SizingResult{Protocol: cpuLimitsSchema, Phase: modePilot, Status: "PASS", Power: .9, SDUpperConfidence: .95, Cap: 6}
+	families := []family{
+		{"limit_effect", fitLabel, burstableLowProfile, modeSolo, 0.05, 4},
+		{"request_weight", "request-high", "request-low", valueContention, 0.05, 4},
+		{"guaranteed_vs_burstable", burstableLowProfile, "guaranteed-low", valueContention, 0.05, 4},
+		{valueThrottleGap, fitLabel, burstableLowProfile, modeSolo, 0.1, 8},
+	}
+	result := SizingResult{
+		Protocol:          cpuLimitsSchema,
+		Phase:             modePilot,
+		Status:            "PASS",
+		Power:             .9,
+		SDUpperConfidence: .95,
+		Cap:               6,
+	}
 	if !completePilotBlocks(cells) {
 		result.Status = "FAIL"
 	}
@@ -100,7 +112,20 @@ func sampleSizes(cells []Cell, synthetic bool) (SizingResult, error) {
 	sort.Strings(names)
 	for _, f := range families {
 		for _, name := range names {
-			entry := SizingScenario{Family: f.name, Workload: name, Control: f.control, Treatment: f.treatment, Condition: f.condition, Margin: f.margin, PlannedFamilySize: f.size, PairedBlocks: []string{}, MissingBlocks: []string{}, Power: .9, SDUpperConfidence: .95, Status: "incomplete"}
+			entry := SizingScenario{
+				Family:            f.name,
+				Workload:          name,
+				Control:           f.control,
+				Treatment:         f.treatment,
+				Condition:         f.condition,
+				Margin:            f.margin,
+				PlannedFamilySize: f.size,
+				PairedBlocks:      []string{},
+				MissingBlocks:     []string{},
+				Power:             .9,
+				SDUpperConfidence: .95,
+				Status:            "incomplete",
+			}
 			ctrl := map[string]float64{}
 			treat := map[string]float64{}
 			lower := false

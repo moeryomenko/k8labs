@@ -62,6 +62,7 @@ func ValidateConfig(c Config) error {
 	}
 	return nil
 }
+
 func New(c Config, d Dependencies, m *Metrics, t trace.Tracer) (*Service, error) {
 	if err := ValidateConfig(c); err != nil {
 		return nil, err
@@ -71,6 +72,7 @@ func New(c Config, d Dependencies, m *Metrics, t trace.Tracer) (*Service, error)
 	}
 	return &Service{config: c, deps: d, metrics: m, tracer: t, started: time.Now()}, nil
 }
+
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -80,6 +82,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /work", s.work)
 	return mux
 }
+
 func (s *Service) ready(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -89,14 +92,23 @@ func (s *Service) ready(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 }
+
 func (s *Service) meta(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"profile": s.config.Profile, "contract_version": "db-cache-mixed/v1", "mix": s.config.Mix, "cpu_iterations": s.config.CPUIterations, "served": s.served.Load(), "errors": s.failed.Load()})
+	_ = json.NewEncoder(w).
+		Encode(map[string]any{"profile": s.config.Profile, "contract_version": "db-cache-mixed/v1", "mix": s.config.Mix, "cpu_iterations": s.config.CPUIterations, "served": s.served.Load(), "errors": s.failed.Load()})
 }
+
 func (s *Service) prometheus(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	_, _ = fmt.Fprintf(w, "# HELP bench_requests_served_total Requests answered by the measured handler\n# TYPE bench_requests_served_total counter\nbench_requests_served_total %d\n# HELP bench_request_errors_total Requests answered with status >= 500\n# TYPE bench_request_errors_total counter\nbench_request_errors_total %d\n", s.served.Load(), s.failed.Load())
+	_, _ = fmt.Fprintf(
+		w,
+		"# HELP bench_requests_served_total Requests answered by the measured handler\n# TYPE bench_requests_served_total counter\nbench_requests_served_total %d\n# HELP bench_request_errors_total Requests answered with status >= 500\n# TYPE bench_request_errors_total counter\nbench_request_errors_total %d\n",
+		s.served.Load(),
+		s.failed.Load(),
+	)
 }
+
 func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	mix := r.Header.Get("X-Workload-Mix")
@@ -139,7 +151,11 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 		s.failed.Add(1)
 	}
 	served := s.served.Add(1)
-	attrs := metric.WithAttributes(attribute.String("workload.mix", mix), attribute.String("http.request.method", "GET"), attribute.Int("http.response.status_code", status))
+	attrs := metric.WithAttributes(
+		attribute.String("workload.mix", mix),
+		attribute.String("http.request.method", "GET"),
+		attribute.Int("http.response.status_code", status),
+	)
 	s.metrics.requestDuration.Record(ctx, float64(time.Since(started))/float64(time.Millisecond), attrs)
 	s.metrics.requestRate.Record(ctx, float64(served)/max(time.Since(s.started).Seconds(), .001), attrs)
 	if workErr != nil {

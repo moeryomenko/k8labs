@@ -15,7 +15,8 @@ func TestOfflineAnalysis(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{kindFlag, "wrk", inputFlag, input}, &out); err != nil || !strings.Contains(out.String(), `"latency_p99_ms": 2`) {
+	if err := run([]string{kindFlag, "wrk", inputFlag, input}, &out); err != nil ||
+		!strings.Contains(out.String(), `"latency_p99_ms": 2`) {
 		t.Fatal(out.String(), err)
 	}
 	if err := run([]string{kindFlag, "trace", inputFlag, input}, &out); err == nil {

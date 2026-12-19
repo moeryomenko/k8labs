@@ -15,7 +15,15 @@ func check(root string) error {
 	base := filepath.Join(root, "research", "linux-sched")
 	otel := filepath.Join(base, "otel")
 	read := func(path string) (string, error) { b, err := evidencefile.Read(path, 4<<20); return string(b), err }
-	paths := []string{"k8s/alloy-daemonset.yaml", "k8s/alloy-config.alloy.tmpl", "host/compose.yaml", "profiles.sh", "check.sh", "k8s/alloy-configmap.yaml", "host/provision-volume.sh"}
+	paths := []string{
+		"k8s/alloy-daemonset.yaml",
+		"k8s/alloy-config.alloy.tmpl",
+		"host/compose.yaml",
+		"profiles.sh",
+		"check.sh",
+		"k8s/alloy-configmap.yaml",
+		"host/provision-volume.sh",
+	}
 	data := map[string]string{}
 	for _, p := range paths {
 		s, err := read(filepath.Join(otel, p))
@@ -75,7 +83,11 @@ func check(root string) error {
 	return nil
 }
 
-func checkOtelConfiguration(paths []string, data map[string]string, require func(text string, needle string) error) error {
+func checkOtelConfiguration(
+	paths []string,
+	data map[string]string,
+	require func(text string, needle string) error,
+) error {
 	if err := require(data[paths[6]], "PROFILE_SIZE_BYTES"); err != nil {
 		return err
 	}
@@ -104,6 +116,7 @@ func checkOtelConfiguration(paths []string, data map[string]string, require func
 	}
 	return nil
 }
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()

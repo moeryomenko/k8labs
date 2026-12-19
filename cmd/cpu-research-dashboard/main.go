@@ -88,6 +88,7 @@ func ratio(a, z map[string]uint64) (string, error) {
 	}
 	return fmt.Sprintf("%.1f%%", 100*v), nil
 }
+
 func readDir(dir, phase string) ([]row, error) {
 	if dir == "" {
 		return nil, nil
@@ -182,6 +183,7 @@ func readDir(dir, phase string) ([]row, error) {
 	}
 	return rows, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-research-dashboard", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -241,6 +243,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cpu-research-dashboard:", err)

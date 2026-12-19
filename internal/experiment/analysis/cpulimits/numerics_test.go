@@ -11,7 +11,8 @@ func TestPairedLogRatiosPreserveMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Blocks) != 1 || got.Blocks[0] != "b1" || len(got.Missing) != 1 || got.Missing[0] != "b2" || math.Abs(got.Logs[0]-math.Log(1.1)) > 1e-14 {
+	if len(got.Blocks) != 1 || got.Blocks[0] != "b1" || len(got.Missing) != 1 || got.Missing[0] != "b2" ||
+		math.Abs(got.Logs[0]-math.Log(1.1)) > 1e-14 {
 		t.Fatalf("%+v", got)
 	}
 	zero := 0.0
@@ -19,6 +20,7 @@ func TestPairedLogRatiosPreserveMissing(t *testing.T) {
 		t.Fatal("zero accepted")
 	}
 }
+
 func TestIntervalsMatchLegacyFixtures(t *testing.T) {
 	logs := make([]float64, 0, 5)
 	for _, v := range []float64{1.05, 1.10, 1.15, 1.20, 1.25} {
@@ -51,6 +53,7 @@ func TestIntervalsMatchLegacyFixtures(t *testing.T) {
 		}
 	}
 }
+
 func TestHolmPlannedFamilyAndInvalidInputs(t *testing.T) {
 	d, err := Holm([]float64{.001, .018, .04}, 4, .05)
 	if err != nil {

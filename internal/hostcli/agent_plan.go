@@ -79,7 +79,11 @@ func readInspection(path string) ([]byte, error) { return readPlanFile(path, 1<<
 func registerAgentPlan(parent *cobra.Command) {
 	var inspection, address string
 	var in agent.QuadletInputs
-	command := &cobra.Command{Use: "plan", Short: "Render an offline HostAgent unit from an explicit network observation", Args: cobra.NoArgs}
+	command := &cobra.Command{
+		Use:   "plan",
+		Short: "Render an offline HostAgent unit from an explicit network observation",
+		Args:  cobra.NoArgs,
+	}
 	command.RunE = func(c *cobra.Command, _ []string) error {
 		if flagBool(c, "dry-run") {
 			return errors.New("agent plan reads a fixture and cannot run with --dry-run")
@@ -98,7 +102,8 @@ func registerAgentPlan(parent *cobra.Command) {
 		_, err = fmt.Fprint(c.OutOrStdout(), plan.Unit)
 		return err
 	}
-	command.Flags().StringVar(&inspection, "network-inspection", "", "absolute path to a Kind network inspection JSON fixture")
+	command.Flags().
+		StringVar(&inspection, "network-inspection", "", "absolute path to a Kind network inspection JSON fixture")
 	command.Flags().StringVar(&address, "address", "", "optional agent IPv4 override")
 	command.Flags().StringVar(&in.Image, commandImage, "", "digest-pinned provider image")
 	command.Flags().StringVar(&in.Root, "root", "", "absolute host-agent root")

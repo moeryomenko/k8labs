@@ -24,7 +24,9 @@ func TestSampleSizeTaskDoesNotCreateAdmissionArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "pilot", name))
+		raw, err := os.ReadFile(
+			filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "pilot", name),
+		)
 		if err != nil {
 			t.Fatal(err)
 		}

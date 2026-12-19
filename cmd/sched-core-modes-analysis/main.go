@@ -104,12 +104,25 @@ func historicalRows[T any](rows []T) ([]map[string]any, error) {
 	}
 	return result, nil
 }
+
 func report(m metadata, r modes.Result, only string) string {
 	descriptions := scenarios.ModeSummaries()
 	var b strings.Builder
 	fmt.Fprintln(&b, "# cgroup_mode workload impact")
 	fmt.Fprintln(&b, "\nOffline historical input; provenance unverified. No campaign verdict.")
-	fmt.Fprintf(&b, "\n- Run: `%s`\n- Node: `%s` kernel `%s`\n- CPUs: %d, repetitions: %d, measurement window: %g s, warmup: %g s\n- Mode before/after: `%s` / `%s`\n", m.RunID, m.Node, m.Kernel, m.CPUs, m.Reps, *m.Duration, *m.Warmup, m.Original, m.Restored)
+	fmt.Fprintf(
+		&b,
+		"\n- Run: `%s`\n- Node: `%s` kernel `%s`\n- CPUs: %d, repetitions: %d, measurement window: %g s, warmup: %g s\n- Mode before/after: `%s` / `%s`\n",
+		m.RunID,
+		m.Node,
+		m.Kernel,
+		m.CPUs,
+		m.Reps,
+		*m.Duration,
+		*m.Warmup,
+		m.Original,
+		m.Restored,
+	)
 	fmt.Fprintln(&b, "\n## Mode semantics\n\n| mode | model |\n|---|---|")
 	for _, name := range m.Modes {
 		if only == "" || only == name {
@@ -117,13 +130,23 @@ func report(m metadata, r modes.Result, only string) string {
 		}
 	}
 	for _, sc := range m.Scenarios {
-		fmt.Fprintf(&b, "\n## %s\n\nThe model assumes full concurrency; model deltas are references, not verdicts.\n\n| mode | group | weight | threads | share mean %% | share sd %% | expected %% | delta pp | per-task %% | relative to smp |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n", sc)
+		fmt.Fprintf(
+			&b,
+			"\n## %s\n\nThe model assumes full concurrency; model deltas are references, not verdicts.\n\n| mode | group | weight | threads | share mean %% | share sd %% | expected %% | delta pp | per-task %% | relative to smp |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n",
+			sc,
+		)
 		writeScenarioShares(&r, only, &b, sc)
 		writeQoSSplit(&r, only, &b, sc)
-		fmt.Fprintln(&b, "\n| mode | group | metric | mean | sd | n | unit | expected | delta | note |\n|---|---|---|---:|---:|---:|---|---:|---:|---|")
+		fmt.Fprintln(
+			&b,
+			"\n| mode | group | metric | mean | sd | n | unit | expected | delta | note |\n|---|---|---|---:|---:|---:|---|---:|---:|---|",
+		)
 		writeScenarioMetrics(&r, only, &b, sc)
 	}
-	fmt.Fprintln(&b, "\n## Findings\n\nThese descriptions are computed from the supplied rows and are not statistical verdicts.")
+	fmt.Fprintln(
+		&b,
+		"\n## Findings\n\nThese descriptions are computed from the supplied rows and are not statistical verdicts.",
+	)
 	writeScenarioFindings(&m, &r, only, &b)
 	return b.String()
 }
@@ -141,16 +164,42 @@ func writeScenarioMetrics(r *modes.Result, only string, b *strings.Builder, sc s
 		if v.Delta != nil {
 			delta = fmt.Sprint(*v.Delta)
 		}
-		fmt.Fprintf(b, "| %s | %s | %s | %g | %g | %d | %s | %s | %s | %s |\n", v.Mode, v.Group, v.Metric, v.Mean, v.SD, v.N, v.Unit, expected, delta, strings.ReplaceAll(v.Note, "|", "\\|"))
+		fmt.Fprintf(
+			b,
+			"| %s | %s | %s | %g | %g | %d | %s | %s | %s | %s |\n",
+			v.Mode,
+			v.Group,
+			v.Metric,
+			v.Mean,
+			v.SD,
+			v.N,
+			v.Unit,
+			expected,
+			delta,
+			strings.ReplaceAll(v.Note, "|", "\\|"),
+		)
 	}
 }
 
 func writeQoSSplit(r *modes.Result, only string, b *strings.Builder, sc string) {
 	if sc == "qos_nested" && len(r.Pods) > 0 {
-		fmt.Fprintln(b, "\n### QoS and pod split\n\n| mode | parent | child | within parent % | sd % | machine % | n |\n|---|---|---|---:|---:|---:|---:|")
+		fmt.Fprintln(
+			b,
+			"\n### QoS and pod split\n\n| mode | parent | child | within parent % | sd % | machine % | n |\n|---|---|---|---:|---:|---:|---:|",
+		)
 		for _, v := range r.Pods {
 			if v.Scenario == sc && (only == "" || v.Mode == only) {
-				fmt.Fprintf(b, "| %s | %s | %s | %.2f | %.2f | %.2f | %d |\n", v.Mode, v.Parent, v.Child, v.MeanPct, v.SDPct, v.MachinePct, v.N)
+				fmt.Fprintf(
+					b,
+					"| %s | %s | %s | %.2f | %.2f | %.2f | %d |\n",
+					v.Mode,
+					v.Parent,
+					v.Child,
+					v.MeanPct,
+					v.SDPct,
+					v.MachinePct,
+					v.N,
+				)
 			}
 		}
 	}
@@ -180,7 +229,20 @@ func writeScenarioShares(r *modes.Result, only string, b *strings.Builder, sc st
 		if v.DeltaPP != nil {
 			delta = fmt.Sprintf("%+.2f", *v.DeltaPP)
 		}
-		fmt.Fprintf(b, "| %s | %s | %d | %d | %.2f | %.2f | %s | %s | %.2f | %s |\n", v.Mode, v.Group, v.Weight, v.Threads, v.ShareMeanPct, v.ShareSDPct, expected, delta, v.PerTaskMeanPct, relative)
+		fmt.Fprintf(
+			b,
+			"| %s | %s | %d | %d | %.2f | %.2f | %s | %s | %.2f | %s |\n",
+			v.Mode,
+			v.Group,
+			v.Weight,
+			v.Threads,
+			v.ShareMeanPct,
+			v.ShareSDPct,
+			expected,
+			delta,
+			v.PerTaskMeanPct,
+			relative,
+		)
 	}
 }
 
@@ -197,10 +259,18 @@ func writeScenarioFindings(m *metadata, r *modes.Result, only string, b *strings
 			}
 		}
 		if best != nil {
-			fmt.Fprintf(b, "- `%s`: the highest reported group share is %.2f%% for `%s` under `%s`.\n", scenario, best.ShareMeanPct, best.Group, best.Mode)
+			fmt.Fprintf(
+				b,
+				"- `%s`: the highest reported group share is %.2f%% for `%s` under `%s`.\n",
+				scenario,
+				best.ShareMeanPct,
+				best.Group,
+				best.Mode,
+			)
 		}
 	}
 }
+
 func run(matrix, meta, output string) error {
 	mr, e := os.ReadFile(matrix)
 	if e != nil {
@@ -254,7 +324,25 @@ func run(matrix, meta, output string) error {
 	if e != nil {
 		return e
 	}
-	summary := map[string]any{"run_id": info.RunID, "node": info.Node, "kernel": info.Kernel, "cpus": info.CPUs, "reps": info.Reps, "duration_s": info.Duration, "warmup_s": info.Warmup, "modes": info.Modes, "scenarios": info.Scenarios, "original_mode": info.Original, "restored_mode": info.Restored, "mode_summary": scenarios.ModeSummaries(), "wide": wide, "metrics": metrics, "pods": pods, "scope": result.Scope, "campaign_eligible": false}
+	summary := map[string]any{
+		"run_id":            info.RunID,
+		"node":              info.Node,
+		"kernel":            info.Kernel,
+		"cpus":              info.CPUs,
+		"reps":              info.Reps,
+		"duration_s":        info.Duration,
+		"warmup_s":          info.Warmup,
+		"modes":             info.Modes,
+		"scenarios":         info.Scenarios,
+		"original_mode":     info.Original,
+		"restored_mode":     info.Restored,
+		"mode_summary":      scenarios.ModeSummaries(),
+		"wide":              wide,
+		"metrics":           metrics,
+		"pods":              pods,
+		"scope":             result.Scope,
+		"campaign_eligible": false,
+	}
 	raw, e := json.MarshalIndent(summary, "", "  ")
 	if e != nil {
 		return e
@@ -272,6 +360,7 @@ func run(matrix, meta, output string) error {
 	}
 	return nil
 }
+
 func main() {
 	matrix := flag.String("matrix", "", "matrix JSONL")
 	meta := flag.String("meta", "", "metadata JSON")

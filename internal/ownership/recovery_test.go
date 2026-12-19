@@ -18,9 +18,14 @@ type fakeRecovery struct {
 }
 
 func (f *fakeRecovery) Fence(context.Context) error { f.fenced = true; return nil }
-func (f *fakeRecovery) Inspect(_ context.Context, r Record) (owner Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (f *fakeRecovery) Inspect(
+	_ context.Context,
+	r Record,
+) (owner Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, f.states[r.Key], json.RawMessage(`{"restored":true}`), nil
 }
+
 func (f *fakeRecovery) Restore(_ context.Context, r Record, key string) error {
 	if !f.fenced || key != "restore/"+r.Key {
 		return errors.New("unfenced or wrong key")
@@ -33,11 +38,18 @@ func (f *fakeRecovery) Restore(_ context.Context, r Record, key string) error {
 	}
 	return nil
 }
+
 func TestRecoveryReverseAndLostReply(t *testing.T) {
 	dir := t.TempDir()
 	s := Store{Path: filepath.Join(dir, "journal")}
 	for _, key := range []string{"a", "b"} {
-		r := Record{Key: key, Action: "apply", Owner: owner(), Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}
+		r := Record{
+			Key:           key,
+			Action:        "apply",
+			Owner:         owner(),
+			Before:        json.RawMessage(`{}`),
+			Preconditions: json.RawMessage(`{}`),
+		}
 		if err := s.Begin(r); err != nil {
 			t.Fatal(err)
 		}
@@ -69,6 +81,7 @@ func TestRecoveryReverseAndLostReply(t *testing.T) {
 		t.Fatalf("dirty=%v err=%v", dirty, err)
 	}
 }
+
 func TestR06MeasurementOneShot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "started")
 	if err := StartMeasurement(path, json.RawMessage(`{"attempt":"1"}`)); err != nil {

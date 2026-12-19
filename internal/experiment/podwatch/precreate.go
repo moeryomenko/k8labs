@@ -54,7 +54,16 @@ func Start(ctx context.Context, reader Reader, namespace string, names []string)
 		cancel()
 		return nil, errors.New("watch returned no stream")
 	}
-	s := &Session{reader: reader, namespace: namespace, names: planned, stream: stream, events: make(chan watch.Event, 1024), terminal: make(chan error, 1), cancel: cancel, done: make(chan struct{})}
+	s := &Session{
+		reader:    reader,
+		namespace: namespace,
+		names:     planned,
+		stream:    stream,
+		events:    make(chan watch.Event, 1024),
+		terminal:  make(chan error, 1),
+		cancel:    cancel,
+		done:      make(chan struct{}),
+	}
 	go func() {
 		defer close(s.done)
 		defer close(s.events)
@@ -86,7 +95,12 @@ func Start(ctx context.Context, reader Reader, namespace string, names []string)
 	return s, nil
 }
 
-func validateInitialPodList(namespace string, planned map[string]bool, cancel context.CancelFunc, list *corev1.PodList) error {
+func validateInitialPodList(
+	namespace string,
+	planned map[string]bool,
+	cancel context.CancelFunc,
+	list *corev1.PodList,
+) error {
 	if list == nil || list.ResourceVersion == "" {
 		cancel()
 		return errors.New("missing list resource version")
@@ -163,7 +177,8 @@ func (s *Session) Next(ctx context.Context) (Event, error) {
 				}
 			}
 			if event.Type == watch.Error {
-				if status, ok := event.Object.(*metav1.Status); ok && (status.Code == 410 || status.Reason == metav1.StatusReasonExpired) {
+				if status, ok := event.Object.(*metav1.Status); ok &&
+					(status.Code == 410 || status.Reason == metav1.StatusReasonExpired) {
 					return Event{}, s.relist(ctx)
 				}
 				return Event{}, errors.New("watch error")
@@ -195,6 +210,7 @@ func (s *Session) Next(ctx context.Context) (Event, error) {
 		}
 	}
 }
+
 func (s *Session) relist(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

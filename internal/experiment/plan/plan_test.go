@@ -62,7 +62,8 @@ func TestFiveFamilyPreviews(t *testing.T) {
 			if err = json.Unmarshal(b, &d); err != nil {
 				t.Fatal(err)
 			}
-			if len(d.Claims) == 0 || (tc.phase == modePreview && (d.Cost == nil || d.Cost.Cells < tc.cells || d.Cost.DurationMS != nil)) {
+			if len(d.Claims) == 0 ||
+				(tc.phase == modePreview && (d.Cost == nil || d.Cost.Cells < tc.cells || d.Cost.DurationMS != nil)) {
 				t.Fatal("missing claims or unresolved cost")
 			}
 			if len(d.Blocks) == 0 {

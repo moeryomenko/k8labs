@@ -39,6 +39,7 @@ func readSessions(path string) ([]map[string]any, error) {
 	}
 	return rows, nil
 }
+
 func text(row map[string]any, key string) (string, error) {
 	s, ok := row[key].(string)
 	if !ok || s == "" || strings.ContainsAny(s, "\t\r\n") {
@@ -46,6 +47,7 @@ func text(row map[string]any, key string) (string, error) {
 	}
 	return s, nil
 }
+
 func integer(v any) (int64, error) {
 	if v == nil {
 		return 0, nil
@@ -62,6 +64,7 @@ func integer(v any) (int64, error) {
 		return 0, fmt.Errorf("invalid integer")
 	}
 }
+
 func input(r io.Reader) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(r, 16<<20+1))
 	if err != nil {
@@ -219,7 +222,12 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		if *path == "" || f.NArg() != 0 || *seconds <= 0 || *before < 0 || *after < 0 {
 			return fmt.Errorf("invalid session")
 		}
-		row := map[string]any{"service_name": "linux-sched-profile", "seconds": *seconds, "profile_bytes_before": *before, "profile_bytes_after": *after}
+		row := map[string]any{
+			"service_name":         "linux-sched-profile",
+			"seconds":              *seconds,
+			"profile_bytes_before": *before,
+			"profile_bytes_after":  *after,
+		}
 		for k, v := range fields {
 			if *v == "" || strings.ContainsAny(*v, "\r\n\t") {
 				return fmt.Errorf("invalid %s", k)
@@ -254,6 +262,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("unknown subcommand")
 	}
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

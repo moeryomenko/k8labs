@@ -11,7 +11,10 @@ import (
 type outputError struct{ value string }
 
 func (e outputError) Error() string {
-	return fmt.Sprintf("error: invalid value '%s' for '--output <OUTPUT>'\n  [possible values: table, json]\n\nFor more information, try '--help'.", e.value)
+	return fmt.Sprintf(
+		"error: invalid value '%s' for '--output <OUTPUT>'\n  [possible values: table, json]\n\nFor more information, try '--help'.",
+		e.value,
+	)
 }
 
 type outputValue string

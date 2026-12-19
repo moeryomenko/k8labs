@@ -83,6 +83,7 @@ func readLock(raw []byte) (lockDigest string, stages []stage, artifacts map[stri
 	digest, err := lockfile.Digest(raw)
 	return digest, v.Matrix, byID, err
 }
+
 func safeFile(path string) (*os.File, error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -96,6 +97,7 @@ func safeFile(path string) (*os.File, error) {
 	}
 	return f, nil
 }
+
 func copyFile(ctx context.Context, src, dst string, mode os.FileMode, expected string) error {
 	f, err := safeFile(src)
 	if err != nil {
@@ -119,7 +121,13 @@ func copyFile(ctx context.Context, src, dst string, mode os.FileMode, expected s
 	return copyVerifiedUpgradeInput(ctx, expected, f, before, out)
 }
 
-func copyVerifiedUpgradeInput(ctx context.Context, expected string, f *os.File, before os.FileInfo, out *os.File) error {
+func copyVerifiedUpgradeInput(
+	ctx context.Context,
+	expected string,
+	f *os.File,
+	before os.FileInfo,
+	out *os.File,
+) error {
 	var err error
 	h := sha256.New()
 	buf := make([]byte, 128*1024)
@@ -162,6 +170,7 @@ func finishUpgradeCopy(f *os.File, err error, before os.FileInfo, out *os.File) 
 	}
 	return err
 }
+
 func copyTemplate(ctx context.Context, source, dest, extension string) error {
 	return filepath.WalkDir(source, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -185,6 +194,7 @@ func copyTemplate(ctx context.Context, source, dest, extension string) error {
 		return copyFile(ctx, p, filepath.Join(dest, rel), 0o600, "")
 	})
 }
+
 func matches(name, binary, layout string) bool {
 	if strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || archivepath.Clean(name) != name {
 		return false
@@ -228,7 +238,12 @@ func extract(ctx context.Context, archive, dest, extension string) error {
 	return nil
 }
 
-func extractUpgradeArchive(ctx context.Context, dest, extension string, tr *tar.Reader, remaining, seen map[string]bool) error {
+func extractUpgradeArchive(
+	ctx context.Context,
+	dest, extension string,
+	tr *tar.Reader,
+	remaining, seen map[string]bool,
+) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -280,6 +295,7 @@ func extractUpgradeBinary(dest string, tr *tar.Reader, seen map[string]bool, h *
 	}
 	return nil
 }
+
 func hashFile(path string) (digest string, size int64, resultErr error) {
 	f, err := safeFile(path)
 	if err != nil {
@@ -296,6 +312,7 @@ func hashFile(path string) (digest string, size int64, resultErr error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), i.Size(), nil
 }
+
 func jsonFile(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {

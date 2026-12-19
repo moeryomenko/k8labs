@@ -30,7 +30,11 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 		t.Fatalf("build: %v: %s", e, out)
 	}
 	base := filepath.Join(root, "testdata", "migration", "reference", modeSynthetic, "cpu-limits", modeConfirmatory)
-	originals := []string{filepath.Join(base, "blocks.csv"), filepath.Join(base, "metrics.csv"), filepath.Join(base, "cgroups.csv")}
+	originals := []string{
+		filepath.Join(base, "blocks.csv"),
+		filepath.Join(base, "metrics.csv"),
+		filepath.Join(base, "cgroups.csv"),
+	}
 	invoke := func(args ...string) (string, string, error) {
 		t.Helper()
 		cmd := exec.Command(binary, args...)
@@ -42,7 +46,18 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 		return out.String(), stderr.String(), err
 	}
 	argsFor := func(paths []string) []string {
-		return []string{commandExperiment, "analyze", "--blocks", paths[0], "--metrics", paths[1], "--cgroups", paths[2], phaseFlag, modeConfirmatory}
+		return []string{
+			commandExperiment,
+			"analyze",
+			"--blocks",
+			paths[0],
+			"--metrics",
+			paths[1],
+			"--cgroups",
+			paths[2],
+			phaseFlag,
+			modeConfirmatory,
+		}
 	}
 	if out, stderr, e := invoke(argsFor(originals)...); e != nil || !strings.Contains(out, `"synthetic":true`) {
 		t.Fatalf("synthetic baseline: %v %s %s", e, out, stderr)
@@ -144,7 +159,8 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 			}
 		})
 	}
-	if out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, fixture, phaseFlag, modePilot); e == nil || out != "" {
+	if out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, fixture, phaseFlag, modePilot); e == nil ||
+		out != "" {
 		t.Fatalf("ignored pilot phase: %v %q", e, out)
 	}
 }
@@ -161,14 +177,38 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, out)
 	}
-	design := json.RawMessage(`{"format":"k8labs.confirmatory-design/v1","phase":"confirmatory","block_id":"b001","cells":[{"id":"p01","sources":["workload","observer"]},{"id":"p02","sources":["workload","observer"]}]}`)
+	design := json.RawMessage(
+		`{"format":"k8labs.confirmatory-design/v1","phase":"confirmatory","block_id":"b001","cells":[{"id":"p01","sources":["workload","observer"]},{"id":"p02","sources":["workload","observer"]}]}`,
+	)
 	payload := json.RawMessage(`{"value":1}`)
 	designSum, payloadSum := sha256.Sum256(design), sha256.Sum256(payload)
 	no := false
-	input := analysis.ConfirmatoryEvidence{Format: "k8labs.confirmatory-evidence/v1", Design: design, DesignSHA256: fmt.Sprintf("%x", designSum), BindingSHA256: strings.Repeat("a", 64), RunID: "r1", BlockID: "b001", AttemptID: "a1"}
+	input := analysis.ConfirmatoryEvidence{
+		Format:        "k8labs.confirmatory-evidence/v1",
+		Design:        design,
+		DesignSHA256:  fmt.Sprintf("%x", designSum),
+		BindingSHA256: strings.Repeat("a", 64),
+		RunID:         "r1",
+		BlockID:       "b001",
+		AttemptID:     "a1",
+	}
 	for _, cell := range []string{"p01", "p02"} {
 		for _, source := range []string{"workload", "observer"} {
-			input.Records = append(input.Records, analysis.ConfirmatoryRecord{RunID: "r1", BlockID: "b001", AttemptID: "a1", CellID: cell, Phase: modeConfirmatory, Source: source, Synthetic: &no, Status: "complete", Payload: payload, SHA256: fmt.Sprintf("%x", payloadSum)})
+			input.Records = append(
+				input.Records,
+				analysis.ConfirmatoryRecord{
+					RunID:     "r1",
+					BlockID:   "b001",
+					AttemptID: "a1",
+					CellID:    cell,
+					Phase:     modeConfirmatory,
+					Source:    source,
+					Synthetic: &no,
+					Status:    "complete",
+					Payload:   payload,
+					SHA256:    fmt.Sprintf("%x", payloadSum),
+				},
+			)
 		}
 	}
 	invoke := func(v analysis.ConfirmatoryEvidence) (string, error) {
@@ -189,7 +229,8 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 		e = cmd.Run()
 		return stdout.String(), e
 	}
-	if out, err := invoke(input); err != nil || !strings.Contains(out, `"promotion_performed":false`) || !strings.Contains(out, `"live_admission_qualified":false`) {
+	if out, err := invoke(input); err != nil || !strings.Contains(out, `"promotion_performed":false`) ||
+		!strings.Contains(out, `"live_admission_qualified":false`) {
 		t.Fatalf("valid guard: %q %v", out, err)
 	}
 	yes := true

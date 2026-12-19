@@ -21,6 +21,7 @@ func (i Identity) Validate() error {
 	}
 	return nil
 }
+
 func (i Identity) Match(actual Identity) error {
 	if err := i.Validate(); err != nil {
 		return err
@@ -81,7 +82,8 @@ func (s Store) read() (journal, error) {
 	seen := map[string]bool{}
 	for i := range j.Records {
 		r := &j.Records[i]
-		if r.Key == "" || seen[r.Key] || r.Action == "" || r.Owner.Validate() != nil || !json.Valid(r.Before) || !json.Valid(r.Preconditions) {
+		if r.Key == "" || seen[r.Key] || r.Action == "" || r.Owner.Validate() != nil || !json.Valid(r.Before) ||
+			!json.Valid(r.Preconditions) {
 			return j, errors.New("invalid journal record")
 		}
 		seen[r.Key] = true
@@ -151,7 +153,8 @@ func (s Store) Begin(r Record) error {
 }
 
 func validateIntent(r Record) error {
-	if r.Key == "" || r.Action == "" || len(r.Before) == 0 || len(r.Preconditions) == 0 || !json.Valid(r.Before) || !json.Valid(r.Preconditions) {
+	if r.Key == "" || r.Action == "" || len(r.Before) == 0 || len(r.Preconditions) == 0 || !json.Valid(r.Before) ||
+		!json.Valid(r.Preconditions) {
 		return errors.New("incomplete intent")
 	}
 	if e := r.Owner.Validate(); e != nil {
@@ -159,6 +162,7 @@ func validateIntent(r Record) error {
 	}
 	return nil
 }
+
 func (s Store) Advance(key string, state State, result json.RawMessage) error {
 	j, e := s.read()
 	if e != nil {
@@ -195,6 +199,7 @@ func validateTransition(state State, r *Record) error {
 	}
 	return nil
 }
+
 func (s Store) SetDirty(dirty bool) error {
 	j, e := s.read()
 	if e != nil {
@@ -206,6 +211,7 @@ func (s Store) SetDirty(dirty bool) error {
 	j.Dirty = true
 	return s.write(j)
 }
+
 func (s Store) write(j journal) (err error) {
 	b, err := json.Marshal(j)
 	if err != nil {

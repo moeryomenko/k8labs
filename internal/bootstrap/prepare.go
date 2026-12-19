@@ -43,7 +43,13 @@ func Prepare(in Inputs) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, fmt.Errorf("CoreDNS: %w", err)
 	}
-	deployment, webhooks, err := PatchProvider(in.ProviderDeployment, in.ProviderWebhooks, in.ProviderImage, in.Material.Address, in.Material.ServerName)
+	deployment, webhooks, err := PatchProvider(
+		in.ProviderDeployment,
+		in.ProviderWebhooks,
+		in.ProviderImage,
+		in.Material.Address,
+		in.Material.ServerName,
+	)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("provider: %w", err)
 	}
@@ -56,14 +62,35 @@ func Prepare(in Inputs) (Prepared, error) {
 		return Prepared{}, fmt.Errorf("network policy: %w", err)
 	}
 	hash := sha256.Sum256(in.CoreComponents)
-	plan := Prepared{CoreComponents: core, ProviderDeployment: deployment, ProviderWebhooks: webhooks, ProviderRelease: release, NetworkPolicy: policy, Corefile: corefile, Secrets: secrets, coreSourceDigest: hex.EncodeToString(hash[:]), providerImage: in.ProviderImage}
+	plan := Prepared{
+		CoreComponents:     core,
+		ProviderDeployment: deployment,
+		ProviderWebhooks:   webhooks,
+		ProviderRelease:    release,
+		NetworkPolicy:      policy,
+		Corefile:           corefile,
+		Secrets:            secrets,
+		coreSourceDigest:   hex.EncodeToString(hash[:]),
+		providerImage:      in.ProviderImage,
+	}
 	plan.fingerprint = preparedFingerprint(plan)
 	return plan, nil
 }
 
 func preparedFingerprint(plan Prepared) string {
 	hash := sha256.New()
-	values := append(make([][]byte, 0, 8+len(plan.Secrets)), [][]byte{plan.CoreComponents, plan.ProviderDeployment, plan.ProviderWebhooks, plan.ProviderRelease, plan.NetworkPolicy, []byte(plan.Corefile), []byte(plan.coreSourceDigest), []byte(plan.providerImage)}...)
+	values := append(
+		make([][]byte, 0, 8+len(plan.Secrets)),
+		[][]byte{
+			plan.CoreComponents,
+			plan.ProviderDeployment,
+			plan.ProviderWebhooks,
+			plan.ProviderRelease,
+			plan.NetworkPolicy,
+			[]byte(plan.Corefile),
+			[]byte(plan.coreSourceDigest),
+			[]byte(plan.providerImage),
+		}...)
 	values = append(values, plan.Secrets...)
 	for _, value := range values {
 		var size [8]byte

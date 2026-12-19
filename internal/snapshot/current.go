@@ -58,7 +58,14 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 			return fmt.Errorf("snapshot path is not a real directory: %s", n)
 		}
 	}
-	release, err := ownership.Acquire(ctx, p.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: p.Owner.Installation}, {Level: ownership.Cluster, Name: p.Owner.ClusterUID}})
+	release, err := ownership.Acquire(
+		ctx,
+		p.LeaseDir,
+		[]ownership.Scope{
+			{Level: ownership.Host, Name: p.Owner.Installation},
+			{Level: ownership.Cluster, Name: p.Owner.ClusterUID},
+		},
+	)
 	if err != nil {
 		return err
 	}
@@ -123,38 +130,49 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		}{current})
 		return owner, current == target, data, nil
 	}
-	effect := reconcile.OwnedEffect{Journal: store, Record: ownership.Record{Key: p.OperationKey, Action: "snapshot-current", Owner: p.Owner, Before: b, Preconditions: conditions}, Inspect: inspect, Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		now, e := read()
-		if e != nil {
-			return nil, e
-		}
-		if now != before {
-			return nil, fmt.Errorf("current changed since observation")
-		}
-		var nonce [16]byte
-		if _, e = rand.Read(nonce[:]); e != nil {
-			return nil, e
-		}
-		tmp := filepath.Join(p.Cluster, ".current-"+hex.EncodeToString(nonce[:]))
-		if e := root.Symlink(target, tmp); e != nil {
-			return nil, e
-		}
-		if e = root.Rename(tmp, filepath.Join(p.Cluster, "current")); e != nil {
-			return nil, errors.Join(e, root.Remove(tmp))
-		}
-		d, e := root.Open(p.Cluster)
-		if e != nil {
-			return nil, e
-		}
-		e = errors.Join(d.Sync(), d.Close())
-		if e != nil {
-			return nil, e
-		}
-		return json.RawMessage(`{"switched":true}`), nil
-	}}
+	effect := reconcile.OwnedEffect{
+		Journal: store,
+		Record: ownership.Record{
+			Key:           p.OperationKey,
+			Action:        "snapshot-current",
+			Owner:         p.Owner,
+			Before:        b,
+			Preconditions: conditions,
+		},
+		Inspect: inspect,
+		Apply: func(ctx context.Context, _ string) (json.RawMessage, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			now, e := read()
+			if e != nil {
+				return nil, e
+			}
+			if now != before {
+				return nil, fmt.Errorf("current changed since observation")
+			}
+			var nonce [16]byte
+			if _, e = rand.Read(nonce[:]); e != nil {
+				return nil, e
+			}
+			tmp := filepath.Join(p.Cluster, ".current-"+hex.EncodeToString(nonce[:]))
+			if e := root.Symlink(target, tmp); e != nil {
+				return nil, e
+			}
+			if e = root.Rename(tmp, filepath.Join(p.Cluster, "current")); e != nil {
+				return nil, errors.Join(e, root.Remove(tmp))
+			}
+			d, e := root.Open(p.Cluster)
+			if e != nil {
+				return nil, e
+			}
+			e = errors.Join(d.Sync(), d.Close())
+			if e != nil {
+				return nil, e
+			}
+			return json.RawMessage(`{"switched":true}`), nil
+		},
+	}
 	for range 2 {
 		done, e := effect.Step(ctx)
 		if e != nil {
@@ -184,7 +202,10 @@ func validateCurrentSwitch(ctx context.Context, p *CurrentRequest) error {
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("current switch requires deadline")
 	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.Fence == nil || p.VerifyInventory == nil {
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" ||
+		p.ObserveOwner == nil ||
+		p.Fence == nil ||
+		p.VerifyInventory == nil {
 		return fmt.Errorf("missing current switch inputs")
 	}
 	return nil

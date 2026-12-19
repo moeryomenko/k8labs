@@ -22,17 +22,37 @@ func NewMetrics(m metric.Meter) (*Metrics, error) {
 	var err error
 	result.requestRate, err = m.Float64Gauge("http.server.request.rate", metric.WithUnit("1/s"))
 	errs = append(errs, err)
-	result.requestDuration, err = m.Float64Histogram("http.server.request.duration", metric.WithUnit("ms"), metric.WithExplicitBucketBoundaries(requestBuckets...))
+	result.requestDuration, err = m.Float64Histogram(
+		"http.server.request.duration",
+		metric.WithUnit("ms"),
+		metric.WithExplicitBucketBoundaries(requestBuckets...),
+	)
 	errs = append(errs, err)
 	result.requestErrors, err = m.Int64Counter("http.server.request.errors")
 	errs = append(errs, err)
-	result.pgDuration, err = m.Float64Histogram("db.client.operation.duration", metric.WithUnit("ms"), metric.WithExplicitBucketBoundaries(dependencyBuckets...))
+	result.pgDuration, err = m.Float64Histogram(
+		"db.client.operation.duration",
+		metric.WithUnit("ms"),
+		metric.WithExplicitBucketBoundaries(dependencyBuckets...),
+	)
 	errs = append(errs, err)
-	result.pgWait, err = m.Float64Histogram("db.client.pool.wait.duration", metric.WithUnit("ms"), metric.WithExplicitBucketBoundaries(poolBuckets...))
+	result.pgWait, err = m.Float64Histogram(
+		"db.client.pool.wait.duration",
+		metric.WithUnit("ms"),
+		metric.WithExplicitBucketBoundaries(poolBuckets...),
+	)
 	errs = append(errs, err)
-	result.redisDuration, err = m.Float64Histogram("cache.client.operation.duration", metric.WithUnit("ms"), metric.WithExplicitBucketBoundaries(dependencyBuckets...))
+	result.redisDuration, err = m.Float64Histogram(
+		"cache.client.operation.duration",
+		metric.WithUnit("ms"),
+		metric.WithExplicitBucketBoundaries(dependencyBuckets...),
+	)
 	errs = append(errs, err)
-	result.redisWait, err = m.Float64Histogram("cache.client.pool.wait.duration", metric.WithUnit("ms"), metric.WithExplicitBucketBoundaries(poolBuckets...))
+	result.redisWait, err = m.Float64Histogram(
+		"cache.client.pool.wait.duration",
+		metric.WithUnit("ms"),
+		metric.WithExplicitBucketBoundaries(poolBuckets...),
+	)
 	errs = append(errs, err)
 	if err := errors.Join(errs...); err != nil {
 		return nil, err

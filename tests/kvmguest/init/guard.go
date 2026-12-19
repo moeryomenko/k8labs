@@ -26,6 +26,7 @@ func requireGuestInit() error {
 	}
 	return nil
 }
+
 func guardCmdline() error {
 	exe, err := os.Readlink("/proc/self/exe")
 	if err != nil || exe != initPath {
@@ -42,6 +43,7 @@ func guardCmdline() error {
 	}
 	return errors.New("missing disposable kernel marker")
 }
+
 func guardChild() error {
 	if os.Getppid() != 1 {
 		return errors.New("parent is not PID 1")

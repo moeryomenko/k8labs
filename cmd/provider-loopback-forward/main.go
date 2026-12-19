@@ -16,8 +16,10 @@ import (
 
 const gateway = "169.254.1.2"
 
-var imagePattern = regexp.MustCompile(`^docker\.io/alpine/socat@sha256:[0-9a-f]{64}$`)
-var resourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+var (
+	imagePattern = regexp.MustCompile(`^docker\.io/alpine/socat@sha256:[0-9a-f]{64}$`)
+	resourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+)
 
 type settings struct {
 	Context, Namespace, Deployment, ClusterNamespace, Image string
@@ -38,11 +40,16 @@ func command(ports map[int]int) ([]string, error) {
 	}
 	return []string{"sh", "-c", strings.Join(parts, " & ") + " & wait"}, nil
 }
+
 func execute(ctx context.Context, s settings, run runner) (string, error) {
 	if err := validateForwardSettings(s, run); err != nil {
 		return "", err
 	}
-	out, err := run(ctx, []string{contextFlag, s.Context, "get", "hypervisormachines", "-n", s.ClusterNamespace, "-o", "json"}, nil)
+	out, err := run(
+		ctx,
+		[]string{contextFlag, s.Context, "get", "hypervisormachines", "-n", s.ClusterNamespace, "-o", "json"},
+		nil,
+	)
 	if err != nil {
 		return "", err
 	}
@@ -57,7 +64,15 @@ func execute(ctx context.Context, s settings, run runner) (string, error) {
 	if s.Dry {
 		return args[2], nil
 	}
-	patch := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"containers": []any{map[string]any{"name": "loopback-forward", "image": s.Image, "command": args}}}}}}
+	patch := map[string]any{
+		"spec": map[string]any{
+			"template": map[string]any{
+				"spec": map[string]any{
+					"containers": []any{map[string]any{"name": "loopback-forward", "image": s.Image, "command": args}},
+				},
+			},
+		},
+	}
 	data, err := json.Marshal(patch)
 	if err != nil {
 		return "", err
@@ -108,7 +123,10 @@ func selectPublishedPorts(out []byte) (map[int]int, error) {
 }
 
 func validateForwardSettings(s settings, run runner) error {
-	if s.Context == "" || strings.ContainsAny(s.Context, "\x00\r\n") || !resourceName.MatchString(s.Namespace) || !resourceName.MatchString(s.Deployment) || !resourceName.MatchString(s.ClusterNamespace) || !imagePattern.MatchString(s.Image) {
+	if s.Context == "" || strings.ContainsAny(s.Context, "\x00\r\n") || !resourceName.MatchString(s.Namespace) ||
+		!resourceName.MatchString(s.Deployment) ||
+		!resourceName.MatchString(s.ClusterNamespace) ||
+		!imagePattern.MatchString(s.Image) {
 		return errors.New("explicit context, target names and immutable docker.io/alpine/socat image digest are required")
 	}
 	if !s.Dry && !s.Confirm {

@@ -58,7 +58,8 @@ var ErrBudget = errors.New("campaign exceeds budget")
 
 // Compile uses a versioned Go ordering. Historical orders require saved-order import.
 func Compile(factors []Factor, cfg Config) (Plan, error) {
-	if cfg.Repetitions < 1 || cfg.BudgetCap < 1 || cfg.SecondsPerTrial < 1 || cfg.CPUMillicoresPerTrial < 1 || len(factors) == 0 {
+	if cfg.Repetitions < 1 || cfg.BudgetCap < 1 || cfg.SecondsPerTrial < 1 || cfg.CPUMillicoresPerTrial < 1 ||
+		len(factors) == 0 {
 		return Plan{}, errors.New("invalid campaign configuration")
 	}
 	products, productsErr := expandFactorialProducts(factors)
@@ -123,7 +124,27 @@ func Compile(factors []Factor, cfg Config) (Plan, error) {
 		}
 		blocks = append(blocks, block)
 	}
-	return Plan{Format: "k8labs.phase8-preview/v1", Case: "cpu-limits/phase8", Phase: "preview", Factors: factors, Config: cfg, Blocks: blocks, Unresolved: []string{"factor units", "workload identity", "verified binding"}, Exclusions: []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"}, Claims: []string{"lab", "workload-cluster"}, Design: design, Ordering: "phase8-sha256/v1", FullCells: full, Cells: cells, TotalTrials: total, EstimatedSeconds: seconds, EstimatedCPUMillicoreSeconds: seconds * int64(cfg.CPUMillicoresPerTrial), Seed: cfg.Seed, Repetitions: cfg.Repetitions, Executable: false}, nil
+	return Plan{
+		Format:                       "k8labs.phase8-preview/v1",
+		Case:                         "cpu-limits/phase8",
+		Phase:                        "preview",
+		Factors:                      factors,
+		Config:                       cfg,
+		Blocks:                       blocks,
+		Unresolved:                   []string{"factor units", "workload identity", "verified binding"},
+		Exclusions:                   []string{"incomplete blocks", "synthetic evidence from confirmatory analysis"},
+		Claims:                       []string{"lab", "workload-cluster"},
+		Design:                       design,
+		Ordering:                     "phase8-sha256/v1",
+		FullCells:                    full,
+		Cells:                        cells,
+		TotalTrials:                  total,
+		EstimatedSeconds:             seconds,
+		EstimatedCPUMillicoreSeconds: seconds * int64(cfg.CPUMillicoresPerTrial),
+		Seed:                         cfg.Seed,
+		Repetitions:                  cfg.Repetitions,
+		Executable:                   false,
+	}, nil
 }
 
 func expandFactorialProducts(factors []Factor) ([]map[string]int, error) {

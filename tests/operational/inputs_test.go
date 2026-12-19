@@ -55,7 +55,8 @@ func TestManagementKindInput(t *testing.T) {
 	if cfg.Name != "k8labs-mgmt" || cfg.Networking.DisableDefaultCNI || len(cfg.Nodes) == 0 {
 		t.Fatalf("unexpected Kind management configuration: %+v", cfg)
 	}
-	if !strings.HasPrefix(cfg.Nodes[0].Image, "kindest/node:v1.37.0@sha256:") || len(cfg.Nodes[0].ExtraMounts) != 0 || len(cfg.Nodes[0].KubeadmConfigPatches) != 0 {
+	if !strings.HasPrefix(cfg.Nodes[0].Image, "kindest/node:v1.37.0@sha256:") || len(cfg.Nodes[0].ExtraMounts) != 0 ||
+		len(cfg.Nodes[0].KubeadmConfigPatches) != 0 {
 		t.Fatal("unexpected Kind node configuration")
 	}
 	for _, forbidden := range []string{"/dev/kvm", "/run/user", "k8netd", "/host-state", "systemd"} {

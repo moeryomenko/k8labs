@@ -42,7 +42,11 @@ func TestMain(m *testing.M) {
 type fakeRecovery struct{ owner ownership.Identity }
 
 func (f fakeRecovery) Fence(context.Context) error { return nil }
-func (f fakeRecovery) Inspect(context.Context, ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
+
+func (f fakeRecovery) Inspect(
+	context.Context,
+	ownership.Record,
+) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	return f.owner, true, json.RawMessage(`{"restored":true}`), nil
 }
 func (f fakeRecovery) Restore(context.Context, ownership.Record, string) error { return nil }
@@ -92,10 +96,29 @@ func TestExperiments(t *testing.T) {
 	if mode == gateG05 {
 		attempts = 2
 	}
-	report := []any{map[string]any{"SuiteSucceeded": true, "SuiteConfig": map[string]any{"DryRun": false}, "SpecReports": []any{map[string]any{"State": state, "NumAttempts": attempts, "LeafNodeText": "simulated block b001", "LeafNodeLabels": []string{"block-b001"}, "ReportEntries": []any{map[string]any{"Name": "descriptor", "Value": map[string]any{"AsJSON": string(digestJSON)}}}}}}}
+	report := []any{
+		map[string]any{
+			"SuiteSucceeded": true,
+			"SuiteConfig":    map[string]any{"DryRun": false},
+			"SpecReports": []any{
+				map[string]any{
+					"State":          state,
+					"NumAttempts":    attempts,
+					"LeafNodeText":   "simulated block b001",
+					"LeafNodeLabels": []string{"block-b001"},
+					"ReportEntries": []any{
+						map[string]any{"Name": "descriptor", "Value": map[string]any{"AsJSON": string(digestJSON)}},
+					},
+				},
+			},
+		},
+	}
 	if mode == eXTRALabel {
 		suite := report[0].(map[string]any)
-		suite["SpecReports"] = append(suite["SpecReports"].([]any), map[string]any{"State": "passed", "LeafNodeText": "unexpected"})
+		suite["SpecReports"] = append(
+			suite["SpecReports"].([]any),
+			map[string]any{"State": "passed", "LeafNodeText": "unexpected"},
+		)
 	}
 	reportFlag := flag.Lookup("ginkgo.json-report")
 	if reportFlag == nil {
@@ -125,7 +148,13 @@ func TestExperiments(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := ownership.Store{Path: filepath.Join(d.Directory, "fixture-journal.json")}
-	owner := ownership.Identity{Installation: modeSimulated, Network: modeSimulated, ClusterUID: "simulated-cluster", OwnerUID: "simulated-owner", Generation: 1}
+	owner := ownership.Identity{
+		Installation: modeSimulated,
+		Network:      modeSimulated,
+		ClusterUID:   "simulated-cluster",
+		OwnerUID:     "simulated-owner",
+		Generation:   1,
+	}
 	for _, cell := range d.Cells {
 		start, err := evidence.StartDescriptor(d, cell)
 		if err != nil {
@@ -134,11 +163,29 @@ func TestExperiments(t *testing.T) {
 		if err = ownership.StartMeasurement(filepath.Join(d.Directory, cell.ID+".started"), start); err != nil {
 			t.Fatal(err)
 		}
-		m := evidence.Manifest{Version: simulatedCellSchemaV1, Run: d.Run, Block: d.Block, Attempt: d.Attempt, Cell: cell, DesignHash: d.DesignHash, FixtureHash: d.FixtureHash, ResultHash: evidence.Hash(payload), Simulated: true, CleanupVerified: mode != gateG02, Result: payload}
+		m := evidence.Manifest{
+			Version:         simulatedCellSchemaV1,
+			Run:             d.Run,
+			Block:           d.Block,
+			Attempt:         d.Attempt,
+			Cell:            cell,
+			DesignHash:      d.DesignHash,
+			FixtureHash:     d.FixtureHash,
+			ResultHash:      evidence.Hash(payload),
+			Simulated:       true,
+			CleanupVerified: mode != gateG02,
+			Result:          payload,
+		}
 		if err = evidence.WriteJSON(filepath.Join(d.Directory, cell.ID+".json"), m); err != nil {
 			t.Fatal(err)
 		}
-		record := ownership.Record{Key: cell.ID, Action: simulatedProfileLabel, Owner: owner, Before: json.RawMessage(`{"profile":"baseline"}`), Preconditions: json.RawMessage(`{"simulated":true}`)}
+		record := ownership.Record{
+			Key:           cell.ID,
+			Action:        simulatedProfileLabel,
+			Owner:         owner,
+			Before:        json.RawMessage(`{"profile":"baseline"}`),
+			Preconditions: json.RawMessage(`{"simulated":true}`),
+		}
 		if err = store.Begin(record); err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +231,9 @@ func TestCompiledSubprocessFaults(t *testing.T) {
 				}
 				// Independently exercise the paired analyzer on the injected corpus;
 				// a statistical regression is a result, not a workflow failure.
-				corpus, readErr := os.ReadFile(filepath.Join(root, "testdata", "migration", "reference", "synthetic", "linux-injected.json"))
+				corpus, readErr := os.ReadFile(
+					filepath.Join(root, "testdata", "migration", "reference", "synthetic", "linux-injected.json"),
+				)
 				if readErr != nil {
 					t.Fatal(readErr)
 				}
@@ -277,7 +326,13 @@ func TestSyntheticRecoveryPreservesStartedMarkers(t *testing.T) {
 	}
 	t.Setenv("K8LABS_TEST_FAULT", gateG02)
 	output := t.TempDir()
-	err = Simulate(context.Background(), exe, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), output)
+	err = Simulate(
+		context.Background(),
+		exe,
+		filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"),
+		filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"),
+		output,
+	)
 	if err == nil {
 		t.Fatal("fault accepted")
 	}
@@ -334,7 +389,13 @@ printf 'PASS\n'
 	t.Setenv("K8LABS_SIM_DESCRIPTOR", "must-not-propagate")
 	t.Setenv("VERSION_MARKER", marker)
 	out := filepath.Join(dir, "not-created")
-	err = Simulate(context.Background(), script, filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"), filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"), out)
+	err = Simulate(
+		context.Background(),
+		script,
+		filepath.Join(root, "testdata", "migration", "proposed", "placement-design.json"),
+		filepath.Join(root, "testdata", "migration", "reference", "findings", "placement.json"),
+		out,
+	)
 	if err == nil || !strings.Contains(err.Error(), "suite release") {
 		t.Fatalf("old suite accepted: %v", err)
 	}

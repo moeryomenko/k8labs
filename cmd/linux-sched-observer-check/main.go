@@ -34,6 +34,7 @@ func installBlocks(text string) string {
 	}
 	return strings.Join(result, "\n")
 }
+
 func hasPackage(block, name string) bool {
 	for _, token := range regexp.MustCompile(`[A-Za-z0-9_$\{\}.+-]+`).FindAllString(block, -1) {
 		if token == name || strings.HasPrefix(token, name+"-") {
@@ -42,6 +43,7 @@ func hasPackage(block, name string) bool {
 	}
 	return false
 }
+
 func check(root string) []string {
 	series := filepath.Join(root, "research", "linux-sched")
 	provisioner := filepath.Join(root, "packer", "scripts", "01-configure-system.sh")
@@ -97,6 +99,7 @@ func checkObserverProvisioning(series, text string) []string {
 	}
 	return issues
 }
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()

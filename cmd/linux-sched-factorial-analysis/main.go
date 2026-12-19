@@ -53,7 +53,18 @@ func rows(data []byte) ([]analysis.FactorialRow, error) {
 			}
 			return ""
 		}
-		out = append(out, analysis.FactorialRow{Block: get("block_id"), Workload: get(workloadLabel), Metric: get(fieldMetric), Scheduler: get(schedulerLabel), Policy: get("policy"), Direction: get("direction"), Value: get("value")})
+		out = append(
+			out,
+			analysis.FactorialRow{
+				Block:     get("block_id"),
+				Workload:  get(workloadLabel),
+				Metric:    get(fieldMetric),
+				Scheduler: get(schedulerLabel),
+				Policy:    get("policy"),
+				Direction: get("direction"),
+				Value:     get("value"),
+			},
+		)
 	}
 	return out, nil
 }
@@ -106,14 +117,49 @@ func run(args []string, out io.Writer) error {
 	values := []map[string]any{}
 	var csvout bytes.Buffer
 	w := csv.NewWriter(&csvout)
-	_ = w.Write([]string{"scope", workloadLabel, fieldMetric, schedulerLabel, "blocks", "geometric_mean_ratio", "ci_low", "ci_high", "bootstrap_low", "bootstrap_high", "decision", "effect", "descriptive", "contrast", "policy", "family"})
+	_ = w.Write(
+		[]string{
+			"scope",
+			workloadLabel,
+			fieldMetric,
+			schedulerLabel,
+			"blocks",
+			"geometric_mean_ratio",
+			"ci_low",
+			"ci_high",
+			"bootstrap_low",
+			"bootstrap_high",
+			"decision",
+			"effect",
+			"descriptive",
+			"contrast",
+			"policy",
+			"family",
+		},
+	)
 	for i := range result.Verdicts {
 		v := &result.Verdicts[i]
 		var policy any
 		if v.Policy != "" {
 			policy = v.Policy
 		}
-		m := map[string]any{workloadLabel: v.Workload, fieldMetric: v.Metric, schedulerLabel: v.Scheduler, "blocks": v.Blocks, "geometric_mean_ratio": r6(v.Ratio), "ci_low": nil, "ci_high": nil, "bootstrap_low": nil, "bootstrap_high": nil, "decision": v.Decision, "effect": v.Effect, "descriptive": v.Descriptive, "contrast": v.Contrast, "policy": policy, "family": v.Family}
+		m := map[string]any{
+			workloadLabel:          v.Workload,
+			fieldMetric:            v.Metric,
+			schedulerLabel:         v.Scheduler,
+			"blocks":               v.Blocks,
+			"geometric_mean_ratio": r6(v.Ratio),
+			"ci_low":               nil,
+			"ci_high":              nil,
+			"bootstrap_low":        nil,
+			"bootstrap_high":       nil,
+			"decision":             v.Decision,
+			"effect":               v.Effect,
+			"descriptive":          v.Descriptive,
+			"contrast":             v.Contrast,
+			"policy":               policy,
+			"family":               v.Family,
+		}
 		lo, hi, bl, bh := nanText, nanText, nanText, nanText
 		if v.Decision != "incomplete" {
 			m["ci_low"] = r6(v.CILow)
@@ -130,13 +176,52 @@ func run(args []string, out io.Writer) error {
 		if v.Descriptive {
 			desc = "yes"
 		}
-		_ = w.Write([]string{"historical-unverified", v.Workload, v.Metric, v.Scheduler, strconv.Itoa(v.Blocks), fmt.Sprintf("%.6f", v.Ratio), lo, hi, bl, bh, v.Decision, fmt.Sprintf("%.2f", v.Effect), desc, v.Contrast, v.Policy, v.Family})
+		_ = w.Write(
+			[]string{
+				"historical-unverified",
+				v.Workload,
+				v.Metric,
+				v.Scheduler,
+				strconv.Itoa(v.Blocks),
+				fmt.Sprintf("%.6f", v.Ratio),
+				lo,
+				hi,
+				bl,
+				bh,
+				v.Decision,
+				fmt.Sprintf("%.2f", v.Effect),
+				desc,
+				v.Contrast,
+				v.Policy,
+				v.Family,
+			},
+		)
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {
 		return err
 	}
-	summary := map[string]any{"schema_version": 2, "scope": "historical-unverified", "control_scheduler": "eevdf", "performance_effect": .05, "throttle_effect": .1, "practical_effect": .05, "descriptive_workloads": []string{}, "min_blocks_for_verdict": 3, "primary_contrasts": 55, "families": map[string]int{"scheduler_unlimited": 25, "quota_interaction": 10, "throttling": 20}, "quota_capable_schedulers": []string{"scx_lavd", "scx_mavd"}, "policies": []string{"unlimited", "limited"}, "multiplicity": "holm step-down within each pre-registered family", "bootstrap_resamples": 10000, "bootstrap_seed": 20261015, "power": .9, "alpha": .05, "verdicts": values, "skipped": result.Skipped}
+	summary := map[string]any{
+		"schema_version":           2,
+		"scope":                    "historical-unverified",
+		"control_scheduler":        "eevdf",
+		"performance_effect":       .05,
+		"throttle_effect":          .1,
+		"practical_effect":         .05,
+		"descriptive_workloads":    []string{},
+		"min_blocks_for_verdict":   3,
+		"primary_contrasts":        55,
+		"families":                 map[string]int{"scheduler_unlimited": 25, "quota_interaction": 10, "throttling": 20},
+		"quota_capable_schedulers": []string{"scx_lavd", "scx_mavd"},
+		"policies":                 []string{"unlimited", "limited"},
+		"multiplicity":             "holm step-down within each pre-registered family",
+		"bootstrap_resamples":      10000,
+		"bootstrap_seed":           20261015,
+		"power":                    .9,
+		"alpha":                    .05,
+		"verdicts":                 values,
+		"skipped":                  result.Skipped,
+	}
 	raw, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
 		return err
@@ -169,6 +254,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %d historical-unverified verdicts to %s\n", len(values), *output)
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)

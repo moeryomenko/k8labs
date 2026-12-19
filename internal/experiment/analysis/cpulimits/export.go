@@ -21,7 +21,27 @@ func ExportSummary(cells []Cell, contrasts []Contrast) map[string]any {
 		for k, v := range c.CgroupParameters {
 			params[k] = v
 		}
-		rows = append(rows, map[string]any{blockIDField: c.BlockID, valueCellId: c.CellID, valueWorkload: c.Workload, valuePolicy: c.Policy, valueCondition: c.Condition, "cpu_usage_seconds": c.CPUUsage, "quota_utilization": c.QuotaUtilization, throttledPeriodRatioMetric: c.ThrottledRatio, "throttled_time_seconds": c.ThrottledTime, "psi_some_seconds": c.PSISome, "psi_full_seconds": c.PSIFull, throughputMetric: c.Throughput, latencyP99Metric: c.Latency, "metrics": metrics, "cgroup_parameters": params, syntheticField: true})
+		rows = append(
+			rows,
+			map[string]any{
+				blockIDField:               c.BlockID,
+				valueCellId:                c.CellID,
+				valueWorkload:              c.Workload,
+				valuePolicy:                c.Policy,
+				valueCondition:             c.Condition,
+				"cpu_usage_seconds":        c.CPUUsage,
+				"quota_utilization":        c.QuotaUtilization,
+				throttledPeriodRatioMetric: c.ThrottledRatio,
+				"throttled_time_seconds":   c.ThrottledTime,
+				"psi_some_seconds":         c.PSISome,
+				"psi_full_seconds":         c.PSIFull,
+				throughputMetric:           c.Throughput,
+				latencyP99Metric:           c.Latency,
+				"metrics":                  metrics,
+				"cgroup_parameters":        params,
+				syntheticField:             true,
+			},
+		)
 	}
 	results := make([]any, 0, len(contrasts))
 	for i := range contrasts {
@@ -35,8 +55,16 @@ func ExportSummary(cells []Cell, contrasts []Contrast) map[string]any {
 		}
 		results = append(results, m)
 	}
-	return map[string]any{valueProtocol: cpuLimitsSchema, fieldPhase: phaseConfirmatory, "cells": rows, "contrasts": results, "incomplete_cells": []any{}, syntheticField: true}
+	return map[string]any{
+		valueProtocol:      cpuLimitsSchema,
+		fieldPhase:         phaseConfirmatory,
+		"cells":            rows,
+		"contrasts":        results,
+		"incomplete_cells": []any{},
+		syntheticField:     true,
+	}
 }
+
 func ExportSizing(s SizingResult) map[string]any {
 	b, _ := json.Marshal(s)
 	m := map[string]any{}
@@ -94,7 +122,23 @@ func writeSummaryRows(cells []Cell, synthetic bool, writer *csv.Writer, number f
 		if synthetic {
 			qualification = "true"
 		}
-		row := []string{c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition, number(c.CPUUsage), number(c.QuotaUtilization), number(c.ThrottledRatio), number(c.ThrottledTime), number(c.PSISome), number(c.PSIFull), number(c.Throughput), number(c.Latency), string(b), qualification}
+		row := []string{
+			c.BlockID,
+			c.CellID,
+			c.Workload,
+			c.Policy,
+			c.Condition,
+			number(c.CPUUsage),
+			number(c.QuotaUtilization),
+			number(c.ThrottledRatio),
+			number(c.ThrottledTime),
+			number(c.PSISome),
+			number(c.PSIFull),
+			number(c.Throughput),
+			number(c.Latency),
+			string(b),
+			qualification,
+		}
 		if err := writer.Write(row); err != nil {
 			return err
 		}

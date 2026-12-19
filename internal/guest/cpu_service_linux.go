@@ -19,8 +19,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var safeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-var safeToken = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var (
+	safeID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	safeToken = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
 
 type cpuRecord struct {
 	Identity Identity    `json:"identity"`
@@ -36,19 +38,22 @@ type CPUService struct {
 }
 
 func (s CPUService) token(id Identity) (string, error) {
-	if !safeID.MatchString(id.RunID) || !safeID.MatchString(id.AttemptID) || !safeID.MatchString(id.OperationID) || !safeID.MatchString(id.BootID) {
+	if !safeID.MatchString(id.RunID) || !safeID.MatchString(id.AttemptID) || !safeID.MatchString(id.OperationID) ||
+		!safeID.MatchString(id.BootID) {
 		return "", errors.New("invalid operation identity")
 	}
 	b, _ := json.Marshal(id)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:]), nil
 }
+
 func (s CPUService) dir(token string) (string, error) {
 	if !filepath.IsAbs(s.Root) || !filepath.IsAbs(s.Binary) || !safeToken.MatchString(token) {
 		return "", errors.New("invalid CPU service configuration")
 	}
 	return filepath.Join(s.Root, token), nil
 }
+
 func syncDir(dir string) error {
 	f, err := os.Open(dir)
 	if err != nil {
@@ -56,6 +61,7 @@ func syncDir(dir string) error {
 	}
 	return errors.Join(f.Sync(), f.Close())
 }
+
 func createRecord(path string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -78,6 +84,7 @@ func createRecord(path string, v any) error {
 	}
 	return syncDir(filepath.Dir(path))
 }
+
 func readJSON(path string, v any) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -93,6 +100,7 @@ func readJSON(path string, v any) error {
 	}
 	return json.Unmarshal(b, v)
 }
+
 func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 	token, err := s.token(r.Identity)
 	if err != nil {
@@ -202,7 +210,8 @@ func prepareCPUStart(s CPUService, token, dir string, rec *cpuRecord) (string, e
 		NoWorkers     bool `json:"no_workers"`
 		BarrierAbsent bool `json:"barrier_absent"`
 	}
-	if err := readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
+	if err := readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers ||
+		!baseline.BarrierAbsent {
 		return "", errors.New("missing verified baseline")
 	}
 	if s.Launch == nil {
@@ -365,7 +374,8 @@ func monitorCPUWorkers(s CPUService, ctx context.Context, dir string, rec *cpuRe
 		NoWorkers     bool `json:"no_workers"`
 		BarrierAbsent bool `json:"barrier_absent"`
 	}
-	if err := readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers || !baseline.BarrierAbsent {
+	if err := readJSON(filepath.Join(dir, "baseline.json"), &baseline); err != nil || !baseline.NoWorkers ||
+		!baseline.BarrierAbsent {
 		return errors.New("missing verified baseline")
 	}
 	if err := ensureAbsent(filepath.Join(dir, "stop")); err != nil {
@@ -447,7 +457,8 @@ func parseWorkerEvidence(w CPUWorker, e error, data []byte) error {
 		Iterations  *uint64 `json:"iterations"`
 		Accumulator *uint64 `json:"accumulator"`
 	}
-	if e = json.Unmarshal(data, &parsed); e != nil || parsed.Threads != w.Threads || parsed.Iterations == nil || parsed.Accumulator == nil {
+	if e = json.Unmarshal(data, &parsed); e != nil || parsed.Threads != w.Threads || parsed.Iterations == nil ||
+		parsed.Accumulator == nil {
 		return errors.New("invalid worker result")
 	}
 	return nil
@@ -463,6 +474,7 @@ func ensureAbsent(path string) error {
 	}
 	return errors.New("blocked by existing state")
 }
+
 func ensureRegular(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {

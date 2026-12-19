@@ -11,7 +11,13 @@ type fake func(context.Context, Request) (Response, error)
 func (f fake) Call(ctx context.Context, r Request) (Response, error) { return f(ctx, r) }
 func TestIdentityAndDeadline(t *testing.T) {
 	now := time.Now()
-	r := Request{Version: Version, Method: Start, Identity: Identity{RunID: "run", AttemptID: "a", OperationID: "op", BootID: "boot"}, Deadline: now.Add(time.Minute), Operation: "workload"}
+	r := Request{
+		Version:   Version,
+		Method:    Start,
+		Identity:  Identity{RunID: "run", AttemptID: "a", OperationID: "op", BootID: "boot"},
+		Deadline:  now.Add(time.Minute),
+		Operation: "workload",
+	}
 	ctx, cancel := context.WithDeadline(context.Background(), r.Deadline)
 	defer cancel()
 	calls := 0
@@ -39,8 +45,20 @@ func (h handler) Handle(ctx context.Context, r Request) (string, error) { return
 func TestServerRejectsChangedBootBeforeDispatch(t *testing.T) {
 	now := time.Now()
 	calls := 0
-	s := Server{Now: func() time.Time { return now }, BootID: func(context.Context) (string, error) { return "new-boot", nil }, Operations: map[string]Handler{"fixture": handler(func(context.Context, Request) (string, error) { calls++; return "done", nil })}}
-	req := Request{Version: Version, Method: Prepare, Identity: Identity{RunID: "r", AttemptID: "a", OperationID: "o", BootID: "old-boot"}, Deadline: now.Add(time.Minute), Operation: "fixture"}
+	s := Server{
+		Now:    func() time.Time { return now },
+		BootID: func(context.Context) (string, error) { return "new-boot", nil },
+		Operations: map[string]Handler{
+			"fixture": handler(func(context.Context, Request) (string, error) { calls++; return "done", nil }),
+		},
+	}
+	req := Request{
+		Version:   Version,
+		Method:    Prepare,
+		Identity:  Identity{RunID: "r", AttemptID: "a", OperationID: "o", BootID: "old-boot"},
+		Deadline:  now.Add(time.Minute),
+		Operation: "fixture",
+	}
 	if _, err := s.Handle(context.Background(), req); err == nil || calls != 0 {
 		t.Fatalf("err=%v calls=%d", err, calls)
 	}

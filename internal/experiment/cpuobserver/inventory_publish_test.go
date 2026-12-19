@@ -59,10 +59,16 @@ func TestInventoryPublishAndObserve(t *testing.T) {
 		t.Fatal("empty inventory became ready")
 	}
 }
+
 func TestInventoryPublishRejectsCanceledAndLinkedRoot(t *testing.T) {
 	root, p, _ := podFixture(t)
 	_ = root
-	inv := LiveInventory{RunID: valueRun1, Namespace: cpuLimitsLabel, Node: workerNameA, Targets: []LiveTarget{{UID: testUID, Name: p.Name, CellID: firstCellID, BlockID: 1}}}
+	inv := LiveInventory{
+		RunID:     valueRun1,
+		Namespace: cpuLimitsLabel,
+		Node:      workerNameA,
+		Targets:   []LiveTarget{{UID: testUID, Name: p.Name, CellID: firstCellID, BlockID: 1}},
+	}
 	client := fake.NewSimpleClientset(&p)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

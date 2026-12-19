@@ -45,7 +45,8 @@ func TestRenderFrozenCellsAndNoise(t *testing.T) {
 			if err = json.Unmarshal(noise, &pod); err != nil {
 				t.Fatal(err)
 			}
-			if pod.Labels["cpu-limits.k8labs.io/cell-id"] != cell.ID || pod.Spec.NodeName != "worker-a" || len(pod.Spec.Containers) != 1 {
+			if pod.Labels["cpu-limits.k8labs.io/cell-id"] != cell.ID || pod.Spec.NodeName != "worker-a" ||
+				len(pod.Spec.Containers) != 1 {
 				t.Fatal("wrong support Pod")
 			}
 			cpu := pod.Spec.Containers[0].Resources.Requests.Cpu()
@@ -55,6 +56,7 @@ func TestRenderFrozenCellsAndNoise(t *testing.T) {
 		})
 	}
 }
+
 func TestRenderCellRejectsUnknown(t *testing.T) {
 	if _, err := RenderCell(nil, "unknown", "worker-a", valueRun, "1", "1"); err == nil {
 		t.Fatal("unknown cell accepted")

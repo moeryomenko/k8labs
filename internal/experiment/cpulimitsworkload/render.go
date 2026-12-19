@@ -15,9 +15,11 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-var placeholder = regexp.MustCompile(`__[A-Z][A-Z0-9_]*__`)
-var resourceLine = regexp.MustCompile(`(?m)^([ \t]*)__RESOURCES__:[ \t]*(?:\{\})?[ \t]*$`)
-var normalizeName = regexp.MustCompile(`[^a-z0-9.-]+`)
+var (
+	placeholder   = regexp.MustCompile(`__[A-Z][A-Z0-9_]*__`)
+	resourceLine  = regexp.MustCompile(`(?m)^([ \t]*)__RESOURCES__:[ \t]*(?:\{\})?[ \t]*$`)
+	normalizeName = regexp.MustCompile(`[^a-z0-9.-]+`)
+)
 
 // Render renders exactly one Pod from an existing, bounded multi-document template.
 // CPU quantities must be positive. The returned manifest has not been admitted.
@@ -108,7 +110,13 @@ func validateResourceInputs(policy, node, runID, fitCPU, lowCPU string) error {
 }
 
 func substituteWorkloadTemplate(workload, policy, node, runID, resources, template string) ([]byte, error) {
-	allowed := map[string]bool{namePlaceholder: true, valueNODE: true, valueRUNID: true, valueWORKLOAD: true, "__RESOURCES__": true}
+	allowed := map[string]bool{
+		namePlaceholder: true,
+		valueNODE:       true,
+		valueRUNID:      true,
+		valueWORKLOAD:   true,
+		"__RESOURCES__": true,
+	}
 	for _, p := range placeholder.FindAllString(template, -1) {
 		if !allowed[p] {
 			return nil, fmt.Errorf("unknown placeholder %s", p)
@@ -159,13 +167,17 @@ func validateRenderedTemplate(template string) ([]byte, error) {
 }
 
 func podName(workload, policy, runID string) string {
-	name := "cl-" + workload + "-" + policy + "-" + strings.Trim(normalizeName.ReplaceAllString(strings.ToLower(runID), "-"), "-")
+	name := "cl-" + workload + "-" + policy + "-" + strings.Trim(
+		normalizeName.ReplaceAllString(strings.ToLower(runID), "-"),
+		"-",
+	)
 	if len(name) > 63 {
 		h := sha1.Sum([]byte(name)) // #nosec G401 -- Preserve existing pod names; this is not authentication.
 		name = fmt.Sprintf("%s-%x", name[:54], h[:4])
 	}
 	return name
 }
+
 func cpuResources(limit, request string) string {
 	s := "resources:"
 	if limit != "" {

@@ -24,17 +24,19 @@ type File struct {
 
 // SourceSHA256 must come from an independently approved input, such as the
 // pinned cloud_image_checksum in packer/vars.pkrvars.hcl.
-type Options struct{ BakeImage, ImageID, VarFile, Only, SourceSHA256, RawSHA256, FirmwareSHA256, CIDATASHA256 string }
-type Plan struct {
-	Version int    `json:"version"`
-	Image   string `json:"image"`
-	ImageID string `json:"image_id"`
-	VarFile string `json:"var_file"`
-	Only    string `json:"only"`
-	Files   []File `json:"files"`
-	ID      string `json:"id"`
-	source  string
-}
+type (
+	Options struct{ BakeImage, ImageID, VarFile, Only, SourceSHA256, RawSHA256, FirmwareSHA256, CIDATASHA256 string }
+	Plan    struct {
+		Version int    `json:"version"`
+		Image   string `json:"image"`
+		ImageID string `json:"image_id"`
+		VarFile string `json:"var_file"`
+		Only    string `json:"only"`
+		Files   []File `json:"files"`
+		ID      string `json:"id"`
+		source  string
+	}
+)
 
 func fileHash(ctx context.Context, path string) (string, error) {
 	f, info, err := openRegular(path)
@@ -64,6 +66,7 @@ func fileHash(ctx context.Context, path string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
 func validRelative(p string) bool {
 	return p != "" && !filepath.IsAbs(p) && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
 }
@@ -72,7 +75,10 @@ func validRelative(p string) bool {
 // image and prepare script. It does not invoke tools or access credentials.
 func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 	var p Plan
-	if !filepath.IsAbs(root) || !validRelative(o.VarFile) || filepath.Base(o.VarFile) != o.VarFile || o.Only != "cloud-hypervisor.base" || o.BakeImage == "" || strings.ContainsAny(o.BakeImage, " \t\r\n\x00") {
+	if !filepath.IsAbs(root) || !validRelative(o.VarFile) || filepath.Base(o.VarFile) != o.VarFile ||
+		o.Only != "cloud-hypervisor.base" ||
+		o.BakeImage == "" ||
+		strings.ContainsAny(o.BakeImage, " \t\r\n\x00") {
 		return p, errors.New("invalid bake inputs")
 	}
 	if !strings.HasPrefix(o.ImageID, "sha256:") {
@@ -113,7 +119,13 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 	if err := validateVars(vars, o.SourceSHA256); err != nil {
 		return Plan{}, err
 	}
-	names := []string{"versions.lock.yaml", "build/fedora-cloud-base.qcow2", buildFedoraCloudBaseRawPath, "build/CLOUDHV.fd", "build/cloudinit.img"}
+	names := []string{
+		"versions.lock.yaml",
+		"build/fedora-cloud-base.qcow2",
+		buildFedoraCloudBaseRawPath,
+		"build/CLOUDHV.fd",
+		"build/cloudinit.img",
+	}
 	for _, dir := range []string{packerName, extensionsLabel} {
 		err = filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, e error) error {
 			if e != nil {
@@ -199,7 +211,12 @@ var varLine = regexp.MustCompile(`^\s*([a-z_]+)\s*=\s*"([^"\\]*)"\s*(?:#.*)?$`)
 // Only the paths consumed by this adapter and the independently supplied
 // source checksum are accepted. Unknown HCL syntax for these keys fails closed.
 func validateVars(data []byte, source string) error {
-	want := map[string]string{"cloud_image_checksum": source, "cloud_image_path": "../build/fedora-cloud-base.raw", "firmware_path": "../build/CLOUDHV.fd", "cloudinit_disk_path": "../build/cloudinit.img"}
+	want := map[string]string{
+		"cloud_image_checksum": source,
+		"cloud_image_path":     "../build/fedora-cloud-base.raw",
+		"firmware_path":        "../build/CLOUDHV.fd",
+		"cloudinit_disk_path":  "../build/cloudinit.img",
+	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)

@@ -104,7 +104,11 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if err := validateCellConfiguration(&c, seenGroups); err != nil {
 		return err
 	}
-	lease, err := ownership.AcquireLease(ctx, c.LeaseDir, []ownership.Scope{{Level: ownership.Node, Name: c.Node}, {Level: ownership.Run, Name: c.RunID}})
+	lease, err := ownership.AcquireLease(
+		ctx,
+		c.LeaseDir,
+		[]ownership.Scope{{Level: ownership.Node, Name: c.Node}, {Level: ownership.Run, Name: c.RunID}},
+	)
 	if err != nil {
 		return err
 	}
@@ -153,11 +157,15 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 }
 
 func invalidCellIdentity(c *Cell) bool {
-	return !token.MatchString(c.Session.BootID) || !token.MatchString(c.Node) || !token.MatchString(c.RunID) || !token.MatchString(c.ID) || !token.MatchString(c.Group)
+	return !token.MatchString(c.Session.BootID) || !token.MatchString(c.Node) || !token.MatchString(c.RunID) ||
+		!token.MatchString(c.ID) ||
+		!token.MatchString(c.Group)
 }
 
 func invalidCellStorage(c *Cell) bool {
-	return !filepath.IsAbs(c.Session.Store.Path) || filepath.Clean(c.Session.Store.Path) != c.Session.Store.Path || c.CleanupTimeout <= 0 || c.CleanupTimeout > time.Minute
+	return !filepath.IsAbs(c.Session.Store.Path) || filepath.Clean(c.Session.Store.Path) != c.Session.Store.Path ||
+		c.CleanupTimeout <= 0 ||
+		c.CleanupTimeout > time.Minute
 }
 
 func validateOwnedGroups(c *Cell) (groups []string, seenGroups map[string]bool, err error) {

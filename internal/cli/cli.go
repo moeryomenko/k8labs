@@ -33,6 +33,7 @@ func ExitCode(err error) int {
 	}
 	return 1
 }
+
 func args(n int) cobra.PositionalArgs {
 	return func(c *cobra.Command, a []string) error {
 		if err := cobra.ExactArgs(n)(c, a); err != nil {
@@ -50,12 +51,18 @@ func Execute(ctx context.Context, root *cobra.Command, argv []string) error {
 	root.SetArgs(argv)
 	return root.ExecuteContext(ctx)
 }
+
 func New(out, errOut io.Writer) *cobra.Command {
 	versionBytes, err := release.JSON()
 	if err != nil {
 		panic(err)
 	}
-	root := &cobra.Command{Use: "k8labs", Version: strings.TrimSpace(string(versionBytes)), SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{
+		Use:           "k8labs",
+		Version:       strings.TrimSpace(string(versionBytes)),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return UsageError{err} })
 	root.SetOut(out)

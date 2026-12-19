@@ -113,6 +113,7 @@ func dashboard(dir string, out io.Writer) error {
 	}
 	return tmpl.Execute(out, rows)
 }
+
 func dashboardCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("dashboard", flag.ContinueOnError)
 	f.SetOutput(io.Discard)

@@ -127,7 +127,14 @@ func validCPU(maximum, weight string) bool {
 // evidence is always marked unqualified and cannot authorize a live campaign.
 func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence, error) {
 	var zero Evidence
-	if ctx == nil || adapter == nil || n < 2 || n > 10000 || !valid(req.ExperimentID) || !valid(req.WorkloadName) || !valid(req.WorkloadType) || !valid(req.QoS) || !valid(req.Identity.RunID) || !valid(req.Identity.PodUID) || !valid(req.Identity.PodName) || !valid(req.Identity.Node) || !valid(req.Identity.Container) {
+	if ctx == nil || adapter == nil || n < 2 || n > 10000 || !valid(req.ExperimentID) || !valid(req.WorkloadName) ||
+		!valid(req.WorkloadType) ||
+		!valid(req.QoS) ||
+		!valid(req.Identity.RunID) ||
+		!valid(req.Identity.PodUID) ||
+		!valid(req.Identity.PodName) ||
+		!valid(req.Identity.Node) ||
+		!valid(req.Identity.Container) {
 		return zero, errors.New("invalid collection request")
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -280,11 +287,33 @@ func Collect(ctx context.Context, req Request, n int, adapter Adapter) (Evidence
 	start, _ := time.Parse(time.RFC3339Nano, first.Timestamp)
 	end, _ := time.Parse(time.RFC3339Nano, last.Timestamp)
 	row := func(s *Snapshot) map[string]string {
-		return map[string]string{"timestamp": s.Timestamp, "cpu_stat": s.CPUStat, "cpu_max": s.CPUMax, "cpu_weight": s.CPUWeight}
+		return map[string]string{
+			"timestamp":  s.Timestamp,
+			"cpu_stat":   s.CPUStat,
+			"cpu_max":    s.CPUMax,
+			"cpu_weight": s.CPUWeight,
+		}
 	}
 	rows := make([]map[string]string, 0, len(snapshots))
 	for i := range snapshots {
 		rows = append(rows, row(&snapshots[i]))
 	}
-	return Evidence{Qualification: "UNQUALIFIED", ExperimentID: req.ExperimentID, WorkloadName: req.WorkloadName, WorkloadType: req.WorkloadType, QoS: req.QoS, Identity: req.Identity, StartTime: first.Timestamp, EndTime: last.Timestamp, Duration: end.Sub(start).Seconds(), BaselineCgroup: row(&first), FinalCgroup: row(&last), BaselineCPU: first.NodeCPU, FinalCPU: last.NodeCPU, Samples: rows, ExitCode: *completion.ExitCode, Logs: completion.Logs}, nil
+	return Evidence{
+		Qualification:  "UNQUALIFIED",
+		ExperimentID:   req.ExperimentID,
+		WorkloadName:   req.WorkloadName,
+		WorkloadType:   req.WorkloadType,
+		QoS:            req.QoS,
+		Identity:       req.Identity,
+		StartTime:      first.Timestamp,
+		EndTime:        last.Timestamp,
+		Duration:       end.Sub(start).Seconds(),
+		BaselineCgroup: row(&first),
+		FinalCgroup:    row(&last),
+		BaselineCPU:    first.NodeCPU,
+		FinalCPU:       last.NodeCPU,
+		Samples:        rows,
+		ExitCode:       *completion.ExitCode,
+		Logs:           completion.Logs,
+	}, nil
 }

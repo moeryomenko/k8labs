@@ -70,7 +70,8 @@ func registerFreeze(experiment *cobra.Command) {
 		if err := evidence.WriteNewBytes(freezeOut, canonical); err != nil {
 			return err
 		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{modeSynthetic: true, "binding_sha256": digest, pathKey: freezeOut})
+		return json.NewEncoder(c.OutOrStdout()).
+			Encode(map[string]any{modeSynthetic: true, "binding_sha256": digest, pathKey: freezeOut})
 	}}
 	freeze.Flags().StringVar(&freezePlan, planCommand, "", "smoke design")
 	freeze.Flags().StringVar(&freezeFixture, "fixture", "", "synthetic fixture")

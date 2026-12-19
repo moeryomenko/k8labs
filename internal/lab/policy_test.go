@@ -16,6 +16,7 @@ import (
 func identity() ownership.Identity {
 	return ownership.Identity{Installation: labName, Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 }
+
 func TestL01HealthyUpNoop(t *testing.T) {
 	id := identity()
 	d, err := Decide(Up, id, Observation{Known: true, Owner: id, Healthy: true})
@@ -23,6 +24,7 @@ func TestL01HealthyUpNoop(t *testing.T) {
 		t.Fatalf("%s %v", d, err)
 	}
 }
+
 func TestL02InspectionPreservesStaging(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "staging")
 	if err := os.WriteFile(p, []byte("intent"), 0o600); err != nil {
@@ -37,6 +39,7 @@ func TestL02InspectionPreservesStaging(t *testing.T) {
 		t.Fatal("staging changed", err)
 	}
 }
+
 func TestL03ExactForeignOwner(t *testing.T) {
 	id := identity()
 	foreign := id
@@ -45,6 +48,7 @@ func TestL03ExactForeignOwner(t *testing.T) {
 		t.Fatal("foreign owner accepted")
 	}
 }
+
 func TestL04MissingDiskBlocksPublication(t *testing.T) {
 	id := identity()
 	disk := Disk{ID: "disk-1", Owner: id}
@@ -52,6 +56,7 @@ func TestL04MissingDiskBlocksPublication(t *testing.T) {
 		t.Fatal("missing disk accepted")
 	}
 }
+
 func TestL05RunLeaseBlocksDown(t *testing.T) {
 	dir := t.TempDir()
 	scopes := []ownership.Scope{{Level: ownership.Host, Name: "h"}, {Level: ownership.Cluster, Name: "c"}}
@@ -67,12 +72,14 @@ func TestL05RunLeaseBlocksDown(t *testing.T) {
 		t.Fatalf("down lease not blocked: %v", err)
 	}
 }
+
 func TestL06MissingNamedRestoreCannotCreate(t *testing.T) {
 	id := identity()
 	if _, err := Decide(Up, id, Observation{Known: true, Owner: id, Absent: true, NamedSnapshot: statusMissing}); err == nil {
 		t.Fatal("fell back to fresh create")
 	}
 }
+
 func TestL08LockInodePersists(t *testing.T) {
 	dir := t.TempDir()
 	scopes := []ownership.Scope{{Level: ownership.Host, Name: "h"}}
@@ -125,15 +132,33 @@ func TestL08LockInodePersists(t *testing.T) {
 		t.Fatal("lease inode replaced", err)
 	}
 }
+
 func TestL09MissingSentinelNotFullRecovery(t *testing.T) {
 	id := identity()
-	d, err := Decide(Restore, id, Observation{Known: true, Owner: id, SnapshotAvailable: true, SnapshotVerified: true, RestoredSnapshotID: snapLabel, ManagementReady: true, WorkloadReady: true})
+	d, err := Decide(
+		Restore,
+		id,
+		Observation{
+			Known:              true,
+			Owner:              id,
+			SnapshotAvailable:  true,
+			SnapshotVerified:   true,
+			RestoredSnapshotID: snapLabel,
+			ManagementReady:    true,
+			WorkloadReady:      true,
+		},
+	)
 	if err != nil || d != Incomplete {
 		t.Fatalf("%s %v", d, err)
 	}
 }
+
 func TestRetentionProtectsPinsAndDependencies(t *testing.T) {
-	entries := []Snapshot{{ID: "2026-10-15T12-00-03Z", Complete: true, Current: true, Dependencies: []string{"2026-10-15T12-00-01Z"}}, {ID: "2026-10-15T12-00-02Z", Complete: true, Pinned: true}, {ID: "2026-10-15T12-00-01Z", Complete: true}}
+	entries := []Snapshot{
+		{ID: "2026-10-15T12-00-03Z", Complete: true, Current: true, Dependencies: []string{"2026-10-15T12-00-01Z"}},
+		{ID: "2026-10-15T12-00-02Z", Complete: true, Pinned: true},
+		{ID: "2026-10-15T12-00-01Z", Complete: true},
+	}
 	removed, err := Retain(entries, 1, true)
 	if err != nil || len(removed) != 0 {
 		t.Fatal(removed, err)

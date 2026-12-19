@@ -75,21 +75,35 @@ func (r *result) add(name string, ok bool, detail string) {
 		r.Passed = false
 	}
 }
+
 func envGate(e environment) result {
 	r := result{Scope: "offline supplied observation", Passed: true, Checks: []check{}}
-	r.add("identity", e.Node != "" && e.Node != statusUnknown && e.Kernel != "" && e.Kernel != statusUnknown && e.Boot != "" && e.Boot != statusUnknown, "node, kernel and boot identity")
+	r.add(
+		"identity",
+		e.Node != "" && e.Node != statusUnknown && e.Kernel != "" && e.Kernel != statusUnknown && e.Boot != "" &&
+			e.Boot != statusUnknown,
+		"node, kernel and boot identity",
+	)
 	checkKernelModes(e, &r)
 	checkBPFSupport(e, &r)
 	return r
 }
 
 func checkBPFSupport(e environment, r *result) {
-	r.add("bpf", e.BPF.BTF && e.BPF.Trace && e.BPF.Bpftrace != "" && e.BPF.Bpftool != "" && e.BPF.Runqlat && e.BPF.Runqlen, "BTF, tracefs and tracing tools")
+	r.add(
+		"bpf",
+		e.BPF.BTF && e.BPF.Trace && e.BPF.Bpftrace != "" && e.BPF.Bpftool != "" && e.BPF.Runqlat && e.BPF.Runqlen,
+		"BTF, tracefs and tracing tools",
+	)
 	events := map[string]bool{}
 	for _, event := range e.BPF.Events {
 		events[event] = true
 	}
-	r.add("tracepoints", events["sched_switch"] && events["sched_wakeup"] && events["sched_stat_runtime"], "required scheduler tracepoints")
+	r.add(
+		"tracepoints",
+		events["sched_switch"] && events["sched_wakeup"] && events["sched_stat_runtime"],
+		"required scheduler tracepoints",
+	)
 }
 
 func checkKernelModes(e environment, r *result) {
@@ -102,8 +116,13 @@ func checkKernelModes(e environment, r *result) {
 		seen[cpu] = true
 	}
 	r.add("smp", e.KernelMode.SMP && valid, "SMP and valid online CPU inventory")
-	r.add("cpu_controller", e.Cgroup.Version == 2 && e.Cgroup.CPU && e.Cgroup.Max && e.Cgroup.Stat, "cgroup v2 CPU controller, cpu.max and cpu.stat")
+	r.add(
+		"cpu_controller",
+		e.Cgroup.Version == 2 && e.Cgroup.CPU && e.Cgroup.Max && e.Cgroup.Stat,
+		"cgroup v2 CPU controller, cpu.max and cpu.stat",
+	)
 }
+
 func milliCPU(v *string) (int64, error) {
 	if v == nil {
 		return 0, nil
@@ -119,6 +138,7 @@ func milliCPU(v *string) (int64, error) {
 	}
 	return n, nil
 }
+
 func expectedWeight(m int64) uint64 {
 	shares := uint64(2)
 	if m > 0 {
@@ -132,6 +152,7 @@ func expectedWeight(m int64) uint64 {
 	}
 	return 1 + (shares-2)*9999/262142
 }
+
 func groupGate(gs []group) result {
 	r := result{Scope: "offline supplied observations", Passed: true, Checks: []check{}}
 	if len(gs) == 0 || len(gs) > 10000 {
@@ -145,13 +166,22 @@ func groupGate(gs []group) result {
 		g := &gs[i]
 		name := g.Namespace + "/" + g.Pod + "/" + g.Container
 		key := name + "/" + g.ID
-		valid := g.Namespace != "" && g.Pod != "" && g.Container != "" && g.ID != "" && !seen[key] && !paths[g.Path] && !ids[g.ID] && strings.HasPrefix(g.Path, "/sys/fs/cgroup/") && filepath.Clean(g.Path) == g.Path
+		valid := g.Namespace != "" && g.Pod != "" && g.Container != "" && g.ID != "" && !seen[key] && !paths[g.Path] &&
+			!ids[g.ID] &&
+			strings.HasPrefix(g.Path, "/sys/fs/cgroup/") &&
+			filepath.Clean(g.Path) == g.Path
 		seen[key] = true
 		paths[g.Path] = true
 		ids[g.ID] = true
 		req, e1 := milliCPU(g.Request)
 		lim, e2 := milliCPU(g.Limit)
-		valid = valid && e1 == nil && e2 == nil && (g.Limit == nil || (lim > 0 && req <= lim)) && g.Weight != nil && g.Period != nil && *g.Period >= 1000 && *g.Period <= 1_000_000 && g.Usage != nil && g.Periods != nil && g.Throttled != nil
+		valid = valid && e1 == nil && e2 == nil && (g.Limit == nil || (lim > 0 && req <= lim)) && g.Weight != nil &&
+			g.Period != nil &&
+			*g.Period >= 1000 &&
+			*g.Period <= 1_000_000 &&
+			g.Usage != nil &&
+			g.Periods != nil &&
+			g.Throttled != nil
 		if valid {
 			valid = *g.Weight == expectedWeight(req) && *g.Throttled <= *g.Periods
 			switch {
@@ -171,6 +201,7 @@ func groupGate(gs []group) result {
 	}
 	return r
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase1-gate", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -211,6 +242,7 @@ func run(args []string, out io.Writer) error {
 	}
 	return nil
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

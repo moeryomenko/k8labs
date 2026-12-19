@@ -27,8 +27,14 @@ func offlineFixture(t *testing.T) (cachePath, mirrorPath string, lockData []byte
 	if err := os.WriteFile(filepath.Join(mirror, "files", "a"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return root, mirror, []byte(fmt.Sprintf("schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n", h))
+	return root, mirror, []byte(
+		fmt.Sprintf(
+			"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n",
+			h,
+		),
+	)
 }
+
 func TestOfflineWarmAbsentMirrorAndPreview(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
 	if _, _, err := PreviewPopulation(context.Background(), root, "", lock); err == nil {
@@ -77,6 +83,7 @@ func TestOfflineWarmAbsentMirrorAndPreview(t *testing.T) {
 		t.Fatalf("corruption modified: %v", err)
 	}
 }
+
 func TestWarmReuseRejectsUnknownFilesAndLinkedLease(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
 	dest, err := PopulateContext(context.Background(), root, mirror, lock)
@@ -112,6 +119,7 @@ func TestWarmReuseRejectsUnknownFilesAndLinkedLease(t *testing.T) {
 		t.Fatal("linked lease accepted by prune")
 	}
 }
+
 func TestPopulationAndPruneLeaseCancellation(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
 	dest, err := PopulateContext(context.Background(), root, mirror, lock)
@@ -141,6 +149,7 @@ func TestPopulationAndPruneLeaseCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestOfflineRejectsLinkedMirrorAndLocks(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
 	if err := os.Rename(filepath.Join(mirror, "files", "a"), filepath.Join(mirror, "files", "real")); err != nil {
@@ -192,6 +201,7 @@ func TestFIFOLeaseAndArtifactAreRejected(t *testing.T) {
 		t.Fatal("FIFO artifact accepted")
 	}
 }
+
 func TestPruneRejectsUppercaseActiveDigest(t *testing.T) {
 	root, mirror, lock := offlineFixture(t)
 	dest, err := PopulateContext(context.Background(), root, mirror, lock)

@@ -10,11 +10,13 @@ import (
 	"strings"
 )
 
-var mutable = regexp.MustCompile(`(?i)(^|[/:@])(latest|main|master)($|[/:@])`)
-var pinned = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
-var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
-var commit = regexp.MustCompile(`^[0-9a-f]{40}$`)
-var version = regexp.MustCompile(`^v1\.(\d+)\.(\d+)$`)
+var (
+	mutable = regexp.MustCompile(`(?i)(^|[/:@])(latest|main|master)($|[/:@])`)
+	pinned  = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+	digest  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	commit  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	version = regexp.MustCompile(`^v1\.(\d+)\.(\d+)$`)
+)
 
 // Validate checks the operational v2 lock contract before it is consumed.
 func Validate(raw []byte) error {
@@ -220,7 +222,18 @@ func validateArtifactURL(item map[string]any, ok bool, u string) error {
 }
 
 func validateLockVersions(m map[string]any) error {
-	required := [][]string{{"fedora", "kernel"}, {kubernetesLabel, versionKey}, {kubernetesLabel, "cri_o"}, {kubernetesLabel, "crun"}, {"cilium", versionKey}, {"cluster_api", versionKey}, {"kind", versionKey}, {"kind", "node_image"}, {"packer", versionKey}, {"cloud_hypervisor", versionKey}}
+	required := [][]string{
+		{"fedora", "kernel"},
+		{kubernetesLabel, versionKey},
+		{kubernetesLabel, "cri_o"},
+		{kubernetesLabel, "crun"},
+		{"cilium", versionKey},
+		{"cluster_api", versionKey},
+		{"kind", versionKey},
+		{"kind", "node_image"},
+		{"packer", versionKey},
+		{"cloud_hypervisor", versionKey},
+	}
 	for _, path := range required {
 		v := any(m)
 		for _, key := range path {

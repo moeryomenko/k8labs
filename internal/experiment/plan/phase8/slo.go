@@ -53,7 +53,9 @@ func validateSLOThresholds(s SLO) error {
 			return errors.New("non-finite SLO")
 		}
 	}
-	if s.MaxP99LatencyMS <= 0 || s.MinThroughputRPS < 0 || s.MaxErrorRatio < 0 || s.MaxErrorRatio > 1 || s.MinAvailabilityRatio < 0 || s.MinAvailabilityRatio > 1 {
+	if s.MaxP99LatencyMS <= 0 || s.MinThroughputRPS < 0 || s.MaxErrorRatio < 0 || s.MaxErrorRatio > 1 ||
+		s.MinAvailabilityRatio < 0 ||
+		s.MinAvailabilityRatio > 1 {
 		return errors.New("invalid SLO")
 	}
 	return nil
@@ -63,13 +65,22 @@ func evaluateSLOMeasurements(o Observation, s SLO) (Outcome, error) {
 	if o.CompletedRequests < 1 {
 		return Invalid, nil
 	}
-	values := []*float64{o.P50LatencyMS, o.P99LatencyMS, o.ThroughputRPS, o.ErrorRatio, o.AvailabilityRatio, o.CPUUsageMillicores, o.ThrottledMSPerSecond}
+	values := []*float64{
+		o.P50LatencyMS,
+		o.P99LatencyMS,
+		o.ThroughputRPS,
+		o.ErrorRatio,
+		o.AvailabilityRatio,
+		o.CPUUsageMillicores,
+		o.ThrottledMSPerSecond,
+	}
 	for _, value := range values {
 		if value == nil || math.IsNaN(*value) || math.IsInf(*value, 0) {
 			return Invalid, nil
 		}
 	}
-	if *o.P99LatencyMS > s.MaxP99LatencyMS || *o.ThroughputRPS < s.MinThroughputRPS || *o.ErrorRatio > s.MaxErrorRatio || *o.AvailabilityRatio < s.MinAvailabilityRatio {
+	if *o.P99LatencyMS > s.MaxP99LatencyMS || *o.ThroughputRPS < s.MinThroughputRPS || *o.ErrorRatio > s.MaxErrorRatio ||
+		*o.AvailabilityRatio < s.MinAvailabilityRatio {
 		return BreachesSLO, nil
 	}
 	return MeetsSLO, nil

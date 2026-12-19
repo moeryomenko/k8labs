@@ -11,14 +11,27 @@ import (
 
 func TestModesAnalyzeCLIRequiresSyntheticAndExports(t *testing.T) {
 	dir := t.TempDir()
-	meta := []byte(`{"run_id":"test","node":"synthetic","kernel":"test","cpus":2,"reps":1,"rows":3,"modes":["smp"],"scenarios":["weighted_threads"],"duration_s":10,"warmup_s":1}`)
+	meta := []byte(
+		`{"run_id":"test","node":"synthetic","kernel":"test","cpus":2,"reps":1,"rows":3,"modes":["smp"],"scenarios":["weighted_threads"],"duration_s":10,"warmup_s":1}`,
+	)
 	groups := []struct {
 		name                   string
 		weight, threads, usage int
 	}{{"w400-t1", 400, 1, 400}, {"w200-t2", 200, 2, 200}, {"w100-t4", 100, 4, 100}}
 	var matrix bytes.Buffer
 	for _, g := range groups {
-		row := map[string]any{"scenario": "weighted_threads", "mode": "smp", "group": g.name, "kind": "group", "rep": 1, "usage_usec": g.usage, "elapsed_s": 10, "weight": g.weight, "threads": g.threads, "cpus": 2}
+		row := map[string]any{
+			"scenario":   "weighted_threads",
+			"mode":       "smp",
+			"group":      g.name,
+			"kind":       "group",
+			"rep":        1,
+			"usage_usec": g.usage,
+			"elapsed_s":  10,
+			"weight":     g.weight,
+			"threads":    g.threads,
+			"cpus":       2,
+		}
 		if err := json.NewEncoder(&matrix).Encode(row); err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +56,8 @@ func TestModesAnalyzeCLIRequiresSyntheticAndExports(t *testing.T) {
 	if out, err := invoke("--synthetic"); err != nil || !strings.Contains(out, `"synthetic":true`) {
 		t.Fatalf("json %s %v", out, err)
 	}
-	if out, err := invoke("--synthetic", "--format", "metrics-csv"); err != nil || !strings.Contains(out, "relative_to_smp") {
+	if out, err := invoke("--synthetic", "--format", "metrics-csv"); err != nil ||
+		!strings.Contains(out, "relative_to_smp") {
 		t.Fatalf("metrics csv %s %v", out, err)
 	}
 }

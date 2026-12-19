@@ -36,12 +36,18 @@ type summary struct {
 	Note     string   `json:"qualification"`
 }
 
-var safe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-var eventLine = regexp.MustCompile(`^(\d+)\s+(\S+)\s+(\d+)\s+(\d+)(?:\s|$)`)
-var claimLine = regexp.MustCompile(`^Total throttle events:\s*(\d+)\s*$`)
+var (
+	safe      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	eventLine = regexp.MustCompile(`^(\d+)\s+(\S+)\s+(\d+)\s+(\d+)(?:\s|$)`)
+	claimLine = regexp.MustCompile(`^Total throttle events:\s*(\d+)\s*$`)
+)
 
 func parse(workload string, raw []byte) (summary, error) {
-	s := summary{Workload: workload, Events: []event{}, Note: "Historical text only: probe identity, coverage, loss, run identity and cgroup continuity are unverified. Event rows and reported summary counts may differ; no causal or correlation claim is made."}
+	s := summary{
+		Workload: workload,
+		Events:   []event{},
+		Note:     "Historical text only: probe identity, coverage, loss, run identity and cgroup continuity are unverified. Event rows and reported summary counts may differ; no causal or correlation claim is made.",
+	}
 	if !safe.MatchString(workload) {
 		return s, errors.New("invalid workload name")
 	}
@@ -98,6 +104,7 @@ func parse(workload string, raw []byte) (summary, error) {
 	}
 	return s, nil
 }
+
 func generate(dir, workload string, compare bool) (map[string][]byte, error) {
 	if workload != "" && !safe.MatchString(workload) {
 		return nil, errors.New("invalid workload")
@@ -139,7 +146,9 @@ func generate(dir, workload string, compare bool) (map[string][]byte, error) {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Workload < rows[j].Workload })
 	files := map[string][]byte{}
 	var report strings.Builder
-	report.WriteString("# Historical BPF trace summary\n\nProbe identity, coverage, event loss, run identity and cgroup continuity are unverified. These rows do not establish correlation or causality. Reported counts may differ from observed event rows.\n\n| workload | observed event rows | claimed event count | observed total (us) | mean (us) |\n|---|---:|---:|---:|---:|\n")
+	report.WriteString(
+		"# Historical BPF trace summary\n\nProbe identity, coverage, event loss, run identity and cgroup continuity are unverified. These rows do not establish correlation or causality. Reported counts may differ from observed event rows.\n\n| workload | observed event rows | claimed event count | observed total (us) | mean (us) |\n|---|---:|---:|---:|---:|\n",
+	)
 	for _, r := range rows {
 		raw, e := json.MarshalIndent(r, "", "  ")
 		if e != nil {
@@ -160,6 +169,7 @@ func generate(dir, workload string, compare bool) (map[string][]byte, error) {
 	}
 	return files, nil
 }
+
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase3-traces", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -183,6 +193,7 @@ func run(args []string, out io.Writer) error {
 	_, err = fmt.Fprintf(out, "wrote %d artifacts\n", len(files))
 	return err
 }
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

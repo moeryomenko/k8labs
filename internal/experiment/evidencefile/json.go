@@ -36,6 +36,7 @@ func ValidateJSON(raw []byte, limit int64) error {
 	}
 	return nil
 }
+
 func jsonValue(dec *json.Decoder, depth int) error {
 	if depth > 64 {
 		return errors.New("JSON nesting too deep")

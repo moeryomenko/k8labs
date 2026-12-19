@@ -22,7 +22,15 @@ func TestMutualTLSRequiresExpectedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	caTemplate := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test CA"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	caTemplate := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test CA"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
 	caDER, err := x509.CreateCertificate(rand.Reader, caTemplate, caTemplate, caPub, caKey)
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +46,13 @@ func TestMutualTLSRequiresExpectedIdentity(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		tpl := &x509.Certificate{SerialNumber: big.NewInt(serial), DNSNames: []string{name}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{usage}}
+		tpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			DNSNames:     []string{name},
+			NotBefore:    now.Add(-time.Hour),
+			NotAfter:     now.Add(time.Hour),
+			ExtKeyUsage:  []x509.ExtKeyUsage{usage},
+		}
 		der, e := x509.CreateCertificate(rand.Reader, tpl, ca, pub, caKey)
 		if e != nil {
 			t.Fatal(e)
@@ -47,7 +61,11 @@ func TestMutualTLSRequiresExpectedIdentity(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk})
+		return pem.EncodeToMemory(
+				&pem.Block{Type: "CERTIFICATE", Bytes: der},
+			), pem.EncodeToMemory(
+				&pem.Block{Type: "PRIVATE KEY", Bytes: pk},
+			)
 	}
 	serverCert, serverKey := makeLeaf(2, "agent.example", x509.ExtKeyUsageServerAuth)
 	clientCert, clientKey := makeLeaf(3, "client", x509.ExtKeyUsageClientAuth)
@@ -70,7 +88,15 @@ func TestMutualTLSRequiresExpectedIdentity(t *testing.T) {
 				serverErr <- e
 				return
 			}
-			c := tls.Server(raw, &tls.Config{Certificates: []tls.Certificate{pair}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots, MinVersion: tls.VersionTLS12})
+			c := tls.Server(
+				raw,
+				&tls.Config{
+					Certificates: []tls.Certificate{pair},
+					ClientAuth:   tls.RequireAndVerifyClientCert,
+					ClientCAs:    roots,
+					MinVersion:   tls.VersionTLS12,
+				},
+			)
 			if err := c.SetDeadline(time.Now().Add(time.Second)); err != nil {
 				serverErr <- err
 				_ = c.Close()

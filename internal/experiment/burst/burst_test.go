@@ -30,18 +30,22 @@ func (f *fakeAdapter) ObservedBinding(context.Context) (binding.Binding, error) 
 	f.trace = append(f.trace, "binding")
 	return f.binding, nil
 }
+
 func (f *fakeAdapter) Prepare(context.Context, ownership.Store) error {
 	f.trace = append(f.trace, "prepare")
 	return nil
 }
+
 func (f *fakeAdapter) Profile(context.Context) (string, error) {
 	f.trace = append(f.trace, "profile")
 	return "least-allocated", nil
 }
+
 func (f *fakeAdapter) OpenWatch(context.Context) (Watch, error) {
 	f.trace = append(f.trace, "watch")
 	return fakeWatch{f}, nil
 }
+
 func (f *fakeAdapter) CreateOnce(context.Context) (map[string]string, error) {
 	if _, e := os.Stat(f.marker); e != nil {
 		return nil, errors.New("missing durable start")
@@ -53,6 +57,7 @@ func (f *fakeAdapter) CreateOnce(context.Context) (map[string]string, error) {
 	}
 	return m, nil
 }
+
 func (f *fakeAdapter) Fence(context.Context) error {
 	f.trace = append(f.trace, "fence")
 	if f.failFence {
@@ -60,9 +65,14 @@ func (f *fakeAdapter) Fence(context.Context) error {
 	}
 	return nil
 }
-func (f *fakeAdapter) Inspect(context.Context, ownership.Record) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
+
+func (f *fakeAdapter) Inspect(
+	context.Context,
+	ownership.Record,
+) (resultOwner ownership.Identity, resultFound bool, resultData json.RawMessage, resultErr error) {
 	return ownership.Identity{}, false, nil, errors.New("unexpected record")
 }
+
 func (f *fakeAdapter) Restore(context.Context, ownership.Record, string) error {
 	return errors.New("unexpected restore")
 }
@@ -93,7 +103,20 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 	}
 	dir := t.TempDir()
 	h := strings.Repeat("a", 64)
-	bound := binding.Binding{Format: "k8labs.binding/v1", DesignDigest: h, ClusterUID: "cluster", Workers: []binding.Worker{{Name: "w1", UID: "1", BootID: "boot1", Kernel: "k", CPUSet: "0"}, {Name: "w2", UID: "2", BootID: "boot2", Kernel: "k", CPUSet: "0"}, {Name: "w3", UID: "3", BootID: "boot3", Kernel: "k", CPUSet: "0"}}, Images: map[string]string{"image": h}, Tools: map[string]string{"tool": h}, ClockSource: "pod", ClockPrecision: "1s"}
+	bound := binding.Binding{
+		Format:       "k8labs.binding/v1",
+		DesignDigest: h,
+		ClusterUID:   "cluster",
+		Workers: []binding.Worker{
+			{Name: "w1", UID: "1", BootID: "boot1", Kernel: "k", CPUSet: "0"},
+			{Name: "w2", UID: "2", BootID: "boot2", Kernel: "k", CPUSet: "0"},
+			{Name: "w3", UID: "3", BootID: "boot3", Kernel: "k", CPUSet: "0"},
+		},
+		Images:         map[string]string{"image": h},
+		Tools:          map[string]string{"tool": h},
+		ClockSource:    "pod",
+		ClockPrecision: "1s",
+	}
 	_, digest, e := binding.Freeze(bound)
 	if e != nil {
 		t.Fatal(e)
@@ -105,7 +128,26 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 	}
 	defer func() { _ = lease.Close() }()
 	a := &fakeAdapter{binding: bound, pods: fixture.Capacity.Observed, marker: marker}
-	in := Input{Lease: lease, CellID: firstProfileID, MarkerDescriptor: json.RawMessage(`{"simulated":true}`), Journal: ownership.Store{Path: filepath.Join(dir, "journal.json")}, AttemptDir: dir, Attempt: attempt.Attempt{Format: "k8labs.attempt/v1", RunID: "r", BlockID: "b001", AttemptID: "a", DesignDigest: h, BindingDigest: digest, State: "started"}, PlannedCells: []string{firstProfileID, "p02"}, Binding: bound, Profile: "least-allocated", Workers: []string{"w1", "w2", "w3"}}
+	in := Input{
+		Lease:            lease,
+		CellID:           firstProfileID,
+		MarkerDescriptor: json.RawMessage(`{"simulated":true}`),
+		Journal:          ownership.Store{Path: filepath.Join(dir, "journal.json")},
+		AttemptDir:       dir,
+		Attempt: attempt.Attempt{
+			Format:        "k8labs.attempt/v1",
+			RunID:         "r",
+			BlockID:       "b001",
+			AttemptID:     "a",
+			DesignDigest:  h,
+			BindingDigest: digest,
+			State:         "started",
+		},
+		PlannedCells: []string{firstProfileID, "p02"},
+		Binding:      bound,
+		Profile:      "least-allocated",
+		Workers:      []string{"w1", "w2", "w3"},
+	}
 	result, e := Run(context.Background(), in, a)
 	if e != nil {
 		t.Fatal(e)

@@ -25,13 +25,16 @@ func TestPythonRandomAndGauss(t *testing.T) {
 		}
 	}
 }
+
 func TestLinuxRowsMatchCapturedInputs(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		injected, full bool
 	}{{"null", false, false}, {"injected", true, false}, {"full", true, true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			b, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata/migration/reference/synthetic/linux-"+tc.name+".json"))
+			b, err := os.ReadFile(
+				filepath.Join("..", "..", "..", "testdata/migration/reference/synthetic/linux-"+tc.name+".json"),
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +73,20 @@ func TestCPUPhaseMatchesCapturedSourceRows(t *testing.T) {
 				if err := WriteCSV(&out, tc.columns, tc.rows); err != nil {
 					t.Fatal(err)
 				}
-				want, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", phase, tc.name+".csv"))
+				want, err := os.ReadFile(
+					filepath.Join(
+						"..",
+						"..",
+						"..",
+						"testdata",
+						"migration",
+						"reference",
+						modeSynthetic,
+						"cpu-limits",
+						phase,
+						tc.name+".csv",
+					),
+				)
 				if err != nil {
 					t.Fatal(err)
 				}

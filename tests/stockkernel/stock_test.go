@@ -22,7 +22,11 @@ func TestOfflineCacheMissAndVerifiedHit(t *testing.T) {
 	if err = os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	scripts := map[string]string{"curl": "#!/bin/sh\nprintf called > \"$CURL_MARKER\"\nexit 1\n", "rpm2cpio": "#!/bin/sh\nprintf fixture-config\n", "cpio": "#!/bin/sh\ncat\n"}
+	scripts := map[string]string{
+		"curl":     "#!/bin/sh\nprintf called > \"$CURL_MARKER\"\nexit 1\n",
+		"rpm2cpio": "#!/bin/sh\nprintf fixture-config\n",
+		"cpio":     "#!/bin/sh\ncat\n",
+	}
 	for name, s := range scripts {
 		if err = os.WriteFile(filepath.Join(bin, name), []byte(s), 0o700); err != nil {
 			t.Fatal(err)
@@ -62,7 +66,15 @@ func TestOfflineCacheMissAndVerifiedHit(t *testing.T) {
 	marker := filepath.Join(tmp, "curl-called")
 	run := func() (string, error) {
 		cmd := exec.Command("bash", filepath.Join(repo, "scripts", "fetch-stock-kernel.sh"))
-		cmd.Env = append(os.Environ(), "OFFLINE=1", "GOMAXPROCS=2", "PATH="+bin+":"+os.Getenv("PATH"), "LOCK="+lock, "DEST="+dest, "CURL_MARKER="+marker)
+		cmd.Env = append(
+			os.Environ(),
+			"OFFLINE=1",
+			"GOMAXPROCS=2",
+			"PATH="+bin+":"+os.Getenv("PATH"),
+			"LOCK="+lock,
+			"DEST="+dest,
+			"CURL_MARKER="+marker,
+		)
 		out, e := cmd.CombinedOutput()
 		return string(out), e
 	}

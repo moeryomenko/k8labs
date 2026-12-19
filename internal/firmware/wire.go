@@ -10,9 +10,11 @@ import (
 	"strings"
 )
 
-const driverINF = "OvmfPkg/K8LabsEnrollKeys/K8LabsEnrollKeys.inf"
-const dscAnchor = "  OvmfPkg/EnrollDefaultKeys/EnrollDefaultKeys.inf\n"
-const fdfAnchor = "  INF  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf\n"
+const (
+	driverINF = "OvmfPkg/K8LabsEnrollKeys/K8LabsEnrollKeys.inf"
+	dscAnchor = "  OvmfPkg/EnrollDefaultKeys/EnrollDefaultKeys.inf\n"
+	fdfAnchor = "  INF  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf\n"
+)
 
 func WireDSC(text string) (string, error) {
 	if strings.Contains(text, driverINF) {
@@ -23,6 +25,7 @@ func WireDSC(text string) (string, error) {
 	}
 	return strings.Replace(text, dscAnchor, dscAnchor+"  "+driverINF+"\n", 1), nil
 }
+
 func WireFDF(text string) (string, error) {
 	if strings.Contains(text, "INF  "+driverINF) {
 		return text, nil

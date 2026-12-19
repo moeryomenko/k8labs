@@ -276,6 +276,7 @@ func writeInventoryMetadata(i Inventory, canonical []byte, write func(name strin
 	}
 	return nil
 }
+
 func syncDirs(root string) error {
 	var dirs []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, e error) error {
@@ -405,7 +406,11 @@ func rejectUnknownMirrorFiles(i Inventory, r *os.Root, known map[string]bool) er
 
 // PreviewPopulation verifies a warm generation or a cold local mirror without writes.
 // A cold preview is advisory: another process may change the store afterwards.
-func PreviewPopulation(ctx context.Context, root, mirror string, lock []byte) (digest string, warm bool, resultErr error) {
+func PreviewPopulation(
+	ctx context.Context,
+	root, mirror string,
+	lock []byte,
+) (digest string, warm bool, resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return "", false, err
 	}
@@ -448,7 +453,12 @@ func validatePopulationDirectory(st os.FileInfo) error {
 	return nil
 }
 
-func previewColdPopulation(ctx context.Context, mirror string, lock []byte, destination string) (path string, warm bool, resultErr error) {
+func previewColdPopulation(
+	ctx context.Context,
+	mirror string,
+	lock []byte,
+	destination string,
+) (path string, warm bool, resultErr error) {
 	if mirror == "" {
 		return "", false, fmt.Errorf("cold cache requires a local mirror")
 	}

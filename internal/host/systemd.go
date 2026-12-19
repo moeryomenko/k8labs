@@ -11,23 +11,40 @@ import (
 
 const HostAgentService = "k8labs-hypervisor-agent.service"
 
-type Runner func(context.Context, execx.Request) (execx.Result, error)
-type ServiceState struct {
-	LoadState   string
-	ActiveState string
-	SubState    string
-}
+type (
+	Runner       func(context.Context, execx.Request) (execx.Result, error)
+	ServiceState struct {
+		LoadState   string
+		ActiveState string
+		SubState    string
+	}
+)
 
 // InspectAgent observes the user service without starting or repairing it.
 func InspectAgent(ctx context.Context, run Runner, systemctl string, env []string) (ServiceState, error) {
 	return inspectService(ctx, run, systemctl, env, HostAgentService)
 }
-func inspectService(ctx context.Context, run Runner, systemctl string, env []string, unit string) (ServiceState, error) {
+
+func inspectService(
+	ctx context.Context,
+	run Runner,
+	systemctl string,
+	env []string,
+	unit string,
+) (ServiceState, error) {
 	var state ServiceState
 	if run == nil {
 		return state, errors.New("missing process runner")
 	}
-	res, err := run(ctx, execx.Request{Path: systemctl, Args: []string{"--user", "show", "--property=LoadState,ActiveState,SubState", "--", unit}, Env: env, OutputLimit: 4096})
+	res, err := run(
+		ctx,
+		execx.Request{
+			Path:        systemctl,
+			Args:        []string{"--user", "show", "--property=LoadState,ActiveState,SubState", "--", unit},
+			Env:         env,
+			OutputLimit: 4096,
+		},
+	)
 	if err != nil {
 		return state, err
 	}

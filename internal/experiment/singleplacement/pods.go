@@ -49,12 +49,16 @@ type podRun struct {
 	Directory                        string
 }
 
-const pauseRoot = "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
-const pauseManifest = "sha256:7c38f24774e3cbd906d2d33c38354ccf787635581c122965132c9bd309754d4a"
-const pauseID = "sha256:873ed75102791e5b0b8a7fcd41606c92fcec98d56d05ead4ac5131650004c136"
+const (
+	pauseRoot     = "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+	pauseManifest = "sha256:7c38f24774e3cbd906d2d33c38354ccf787635581c122965132c9bd309754d4a"
+	pauseID       = "sha256:873ed75102791e5b0b8a7fcd41606c92fcec98d56d05ead4ac5131650004c136"
+)
 
 func verifiedReady(p corev1.Pod, expectedImage string) bool {
-	if p.Status.Phase != corev1.PodRunning || len(p.Spec.Containers) != 1 || p.Spec.Containers[0].Image != expectedImage || len(p.Status.ContainerStatuses) != 1 || !p.Status.ContainerStatuses[0].Ready {
+	if p.Status.Phase != corev1.PodRunning || len(p.Spec.Containers) != 1 || p.Spec.Containers[0].Image != expectedImage ||
+		len(p.Status.ContainerStatuses) != 1 ||
+		!p.Status.ContainerStatuses[0].Ready {
 		return false
 	}
 	return verifiedImageAndReady(p)
@@ -62,7 +66,8 @@ func verifiedReady(p corev1.Pod, expectedImage string) bool {
 
 func verifiedImageAndReady(p corev1.Pod) bool {
 	imageID := p.Status.ContainerStatuses[0].ImageID
-	if !strings.HasSuffix(imageID, pauseRoot) && !strings.HasSuffix(imageID, pauseManifest) && !strings.HasSuffix(imageID, pauseID) {
+	if !strings.HasSuffix(imageID, pauseRoot) && !strings.HasSuffix(imageID, pauseManifest) &&
+		!strings.HasSuffix(imageID, pauseID) {
 		return false
 	}
 	for _, c := range p.Status.Conditions {
@@ -95,7 +100,8 @@ func validateNodePopulation(r podRun, ctx context.Context) error {
 			return controlErr
 		}
 		if !control {
-			if node.Spec.Unschedulable || r.WorkerBootIDs[node.Name] == "" || r.WorkerBootIDs[node.Name] != node.Status.NodeInfo.BootID {
+			if node.Spec.Unschedulable || r.WorkerBootIDs[node.Name] == "" ||
+				r.WorkerBootIDs[node.Name] != node.Status.NodeInfo.BootID {
 				return fmt.Errorf("worker state changed: %s", node.Name)
 			}
 			if err := validateWorkerReadiness(node); err != nil {
@@ -115,7 +121,8 @@ func validateNodeIdentity(r podRun, node *corev1.Node) (bool, error) {
 	if control != (node.Name == r.ControlPlane) {
 		return false, fmt.Errorf("node role changed: %s", node.Name)
 	}
-	if control && (len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != controlPlaneLabel || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
+	if control &&
+		(len(node.Spec.Taints) != 1 || node.Spec.Taints[0].Key != controlPlaneLabel || node.Spec.Taints[0].Value != "" || node.Spec.Taints[0].Effect != corev1.TaintEffectNoSchedule) {
 		return false, errors.New("control-plane taint differs")
 	}
 	return control, nil
@@ -179,7 +186,9 @@ func (r podRun) cleanupPods(ctx context.Context, j *podJournal) error {
 		if err != nil {
 			return err
 		}
-		if pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID || pod.UID == "" || j.Created[name] == "" || j.Created[name] != pod.UID {
+		if pod.Labels[fixture.RunLabel] != r.RunID || pod.Labels[fixture.OwnerLabel] != r.OwnerID || pod.UID == "" ||
+			j.Created[name] == "" ||
+			j.Created[name] != pod.UID {
 			return fmt.Errorf("pod ownership or UID uncertain: %s", name)
 		}
 		targets = append(targets, target{name: name, bound: pod.Spec.NodeName != ""})
@@ -206,7 +215,14 @@ func (r podRun) cleanupPods(ctx context.Context, j *podJournal) error {
 			if rv == "" {
 				return errors.New("missing pod resource version")
 			}
-			err = r.Pods.Delete(ctx, name, metav1.DeleteOptions{GracePeriodSeconds: &zero, Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}})
+			err = r.Pods.Delete(
+				ctx,
+				name,
+				metav1.DeleteOptions{
+					GracePeriodSeconds: &zero,
+					Preconditions:      &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
+				},
+			)
 			if apierrors.IsConflict(err) {
 				select {
 				case <-ctx.Done():
@@ -228,7 +244,8 @@ func (r podRun) cleanupPods(ctx context.Context, j *podJournal) error {
 			if e != nil {
 				return e
 			}
-			if current.UID != uid || current.Labels[fixture.RunLabel] != r.RunID || current.Labels[fixture.OwnerLabel] != r.OwnerID {
+			if current.UID != uid || current.Labels[fixture.RunLabel] != r.RunID ||
+				current.Labels[fixture.OwnerLabel] != r.OwnerID {
 				return fmt.Errorf("pod replaced while deleting %s", name)
 			}
 			select {
@@ -273,7 +290,15 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 		return result, err
 	}
 	defer stream.Close()
-	j := podJournal{Namespace: r.Namespace, NamespaceUID: r.NamespaceUID, RunID: r.RunID, OwnerID: r.OwnerID, Planned: names, Names: []string{}, Created: make(map[string]types.UID)}
+	j := podJournal{
+		Namespace:    r.Namespace,
+		NamespaceUID: r.NamespaceUID,
+		RunID:        r.RunID,
+		OwnerID:      r.OwnerID,
+		Planned:      names,
+		Names:        []string{},
+		Created:      make(map[string]types.UID),
+	}
 	marker, err := json.Marshal(j)
 	if err != nil {
 		return result, err
@@ -304,7 +329,31 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 		if err := r.journal(j); err != nil {
 			return result, err
 		}
-		pod := &corev1.Pod{Name: name, Namespace: r.Namespace, Labels: map[string]string{fixture.RunLabel: r.RunID, fixture.OwnerLabel: r.OwnerID}, Spec: corev1.PodSpec{SchedulerName: r.Scheduler, AutomountServiceAccountToken: new(false), RestartPolicy: corev1.RestartPolicyNever, TerminationGracePeriodSeconds: new(int64(0)), Affinity: workerAffinity(r.Workers), Containers: []corev1.Container{{Name: "pause", Image: r.Image, ImagePullPolicy: corev1.PullNever, Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: *resource.NewMilliQuantity(r.CPUMillicores, resource.DecimalSI), corev1.ResourceMemory: *resource.NewQuantity(MemoryBytes, resource.BinarySI)}}}}}}
+		pod := &corev1.Pod{
+			Name:      name,
+			Namespace: r.Namespace,
+			Labels:    map[string]string{fixture.RunLabel: r.RunID, fixture.OwnerLabel: r.OwnerID},
+			Spec: corev1.PodSpec{
+				SchedulerName:                 r.Scheduler,
+				AutomountServiceAccountToken:  new(false),
+				RestartPolicy:                 corev1.RestartPolicyNever,
+				TerminationGracePeriodSeconds: new(int64(0)),
+				Affinity:                      workerAffinity(r.Workers),
+				Containers: []corev1.Container{
+					{
+						Name:            "pause",
+						Image:           r.Image,
+						ImagePullPolicy: corev1.PullNever,
+						Resources: corev1.ResourceRequirements{
+							Requests: corev1.ResourceList{
+								corev1.ResourceCPU:    *resource.NewMilliQuantity(r.CPUMillicores, resource.DecimalSI),
+								corev1.ResourceMemory: *resource.NewQuantity(MemoryBytes, resource.BinarySI),
+							},
+						},
+					},
+				},
+			},
+		}
 		created, e := r.Pods.Create(ctx, pod, metav1.CreateOptions{})
 		if apierrors.IsAlreadyExists(e) {
 			j.Names = j.Names[:len(j.Names)-1]
@@ -333,12 +382,28 @@ func (r podRun) runPods(ctx context.Context) (result placement.Result, err error
 func workerAffinity(workers []string) *corev1.Affinity {
 	terms := make([]corev1.NodeSelectorTerm, 0, len(workers))
 	for _, name := range workers {
-		terms = append(terms, corev1.NodeSelectorTerm{MatchFields: []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{name}}}})
+		terms = append(
+			terms,
+			corev1.NodeSelectorTerm{
+				MatchFields: []corev1.NodeSelectorRequirement{
+					{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{name}},
+				},
+			},
+		)
 	}
-	return &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: terms}}}
+	return &corev1.Affinity{
+		NodeAffinity: &corev1.NodeAffinity{
+			RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: terms},
+		},
+	}
 }
 
-func (r podRun) observe(ctx context.Context, stream *podwatch.Session, names []string, uids map[string]types.UID) (placement.Result, error) {
+func (r podRun) observe(
+	ctx context.Context,
+	stream *podwatch.Session,
+	names []string,
+	uids map[string]types.UID,
+) (placement.Result, error) {
 	states := make(map[string]corev1.Pod)
 	var observations []placement.Observation
 	var start, last time.Time
@@ -428,7 +493,13 @@ func (r podRun) observe(ctx context.Context, stream *podwatch.Session, names []s
 	}
 }
 
-func countReadyBindings(r podRun, names []string, states map[string]corev1.Pod, ready bool, counts map[string]int) (int, error) {
+func countReadyBindings(
+	r podRun,
+	names []string,
+	states map[string]corev1.Pod,
+	ready bool,
+	counts map[string]int,
+) (int, error) {
 	bound := 0
 	if ready {
 		for _, name := range names {
@@ -454,7 +525,13 @@ func countReadyBindings(r podRun, names []string, states map[string]corev1.Pod, 
 	return bound, nil
 }
 
-func writePlacementEvidence(r podRun, names []string, uids map[string]types.UID, states map[string]corev1.Pod, observations []placement.Observation) (placement.Result, error) {
+func writePlacementEvidence(
+	r podRun,
+	names []string,
+	uids map[string]types.UID,
+	states map[string]corev1.Pod,
+	observations []placement.Observation,
+) (placement.Result, error) {
 	created := make(map[string]string, len(uids))
 	for name, uid := range uids {
 		created[name] = string(uid)
@@ -471,7 +548,14 @@ func writePlacementEvidence(r podRun, names []string, uids map[string]types.UID,
 	for _, name := range names {
 		pod := states[name]
 		if pod.Spec.NodeName != "" {
-			readyRecords[name] = map[string]any{"uid": pod.UID, "node": pod.Spec.NodeName, "phase": pod.Status.Phase, "image": pod.Spec.Containers[0].Image, "image_id": pod.Status.ContainerStatuses[0].ImageID, "ready": true}
+			readyRecords[name] = map[string]any{
+				"uid":      pod.UID,
+				"node":     pod.Spec.NodeName,
+				"phase":    pod.Status.Phase,
+				"image":    pod.Spec.Containers[0].Image,
+				"image_id": pod.Status.ContainerStatuses[0].ImageID,
+				"ready":    true,
+			}
 		}
 	}
 	if e := evidence.WriteJSON(filepath.Join(r.Directory, "ready.json"), readyRecords); e != nil {

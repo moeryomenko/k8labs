@@ -12,7 +12,9 @@ import (
 func TestPilotSizingUnqualified(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{blocksCsvFile, metricsCSVFile, cgroupsCSVFile} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "pilot", name))
+		raw, err := os.ReadFile(
+			filepath.Join("..", "..", "testdata", "migration", "reference", modeSynthetic, "cpu-limits", "pilot", name),
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +81,8 @@ func TestPilotSizingUnqualified(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != statusUNQUALIFIED || report.Admissible || len(report.Contrasts) != 16 || report.Contrasts[0].Decision != "pilot descriptive" {
+	if report.Status != statusUNQUALIFIED || report.Admissible || len(report.Contrasts) != 16 ||
+		report.Contrasts[0].Decision != "pilot descriptive" {
 		t.Fatalf("unexpected descriptive analysis: %+v", report)
 	}
 	summary := filepath.Join(dir, "summary.json")
@@ -87,7 +90,8 @@ func TestPilotSizingUnqualified(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := pilotReport([]string{"--summary-json", summary}, &out); err != nil || !bytes.Contains(out.Bytes(), []byte(statusUNQUALIFIED)) {
+	if err := pilotReport([]string{"--summary-json", summary}, &out); err != nil ||
+		!bytes.Contains(out.Bytes(), []byte(statusUNQUALIFIED)) {
 		t.Fatalf("pilot report: %v %s", err, out.String())
 	}
 	if err := os.Remove(filepath.Join(dir, metricsCSVFile)); err != nil {

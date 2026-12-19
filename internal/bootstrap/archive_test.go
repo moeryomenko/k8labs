@@ -38,6 +38,7 @@ func archive(t *testing.T, name string, kind byte) []byte {
 	}
 	return buf.Bytes()
 }
+
 func TestExtractRejectsUnsafeArchivesBeforeWrites(t *testing.T) {
 	for _, tc := range []struct {
 		name, path string
@@ -65,6 +66,7 @@ func TestExtractRejectsUnsafeArchivesBeforeWrites(t *testing.T) {
 		})
 	}
 }
+
 func TestExtractOfflineFixture(t *testing.T) {
 	dir := t.TempDir()
 	data := archive(t, "provider/file.txt", tar.TypeReg)
@@ -86,6 +88,7 @@ func TestExtractOfflineFixture(t *testing.T) {
 		t.Fatalf("got %q %v", got, err)
 	}
 }
+
 func TestPinnedProviderArchive(t *testing.T) {
 	p := os.Getenv("CAPH_SOURCE_ARCHIVE")
 	if p == "" {

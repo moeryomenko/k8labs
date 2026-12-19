@@ -8,7 +8,19 @@ import (
 
 func TestFreezeDeterminismAndDrift(t *testing.T) {
 	hash := strings.Repeat("a", 64)
-	b := Binding{Format: "k8labs.binding/v1", DesignDigest: hash, ClusterUID: "cluster", Workers: []Worker{{Name: "w2", UID: "2", BootID: "boot2", Kernel: "k", CPUSet: "0"}, {Name: "w1", UID: "1", BootID: "boot1", Kernel: "k", CPUSet: "0"}}, Images: map[string]string{"image": hash}, Tools: map[string]string{"tool": hash}, ClockSource: "pod", ClockPrecision: "1s"}
+	b := Binding{
+		Format:       "k8labs.binding/v1",
+		DesignDigest: hash,
+		ClusterUID:   "cluster",
+		Workers: []Worker{
+			{Name: "w2", UID: "2", BootID: "boot2", Kernel: "k", CPUSet: "0"},
+			{Name: "w1", UID: "1", BootID: "boot1", Kernel: "k", CPUSet: "0"},
+		},
+		Images:         map[string]string{"image": hash},
+		Tools:          map[string]string{"tool": hash},
+		ClockSource:    "pod",
+		ClockPrecision: "1s",
+	}
 	raw, d, e := Freeze(b)
 	if e != nil {
 		t.Fatal(e)

@@ -76,7 +76,8 @@ func TestAcceptanceInventory(t *testing.T) {
 	used := map[string]bool{}
 	for _, c := range cases {
 		item, ok := tests[c.ID]
-		if !ok || seen[c.ID] || item.file == "" || !strings.HasPrefix(item.function, "Test") || used[item.file+":"+item.function] {
+		if !ok || seen[c.ID] || item.file == "" || !strings.HasPrefix(item.function, "Test") ||
+			used[item.file+":"+item.function] {
 			t.Fatalf("invalid test mapping for %s", c.ID)
 		}
 		seen[c.ID] = true
@@ -96,7 +97,11 @@ func TestAcceptanceInventory(t *testing.T) {
 		found := false
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || fn.Name.Name != item.function || fn.Body == nil || len(fn.Body.List) == 0 || fn.Type.Params == nil || len(fn.Type.Params.List) != 1 || len(fn.Type.Params.List[0].Names) != 1 || fn.Type.Results != nil {
+			if !ok || fn.Recv != nil || fn.Name.Name != item.function || fn.Body == nil || len(fn.Body.List) == 0 ||
+				fn.Type.Params == nil ||
+				len(fn.Type.Params.List) != 1 ||
+				len(fn.Type.Params.List[0].Names) != 1 ||
+				fn.Type.Results != nil {
 				continue
 			}
 			ptr, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)

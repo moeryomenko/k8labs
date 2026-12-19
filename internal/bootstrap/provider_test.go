@@ -28,6 +28,7 @@ spec:
       - name: agent-ca
         secret: {secretName: old}
 `
+
 const webhookFixture = `apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingWebhookConfiguration
 metadata:
@@ -42,7 +43,13 @@ webhooks:
 
 func TestPatchProviderWithLockedIdentity(t *testing.T) {
 	image := "example/provider@sha256:" + strings.Repeat("a", 64)
-	deployment, webhooks, err := PatchProvider([]byte(deploymentFixture), []byte(webhookFixture), image, hostAgentIP, hypervisorAgentName)
+	deployment, webhooks, err := PatchProvider(
+		[]byte(deploymentFixture),
+		[]byte(webhookFixture),
+		image,
+		hostAgentIP,
+		hypervisorAgentName,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +58,8 @@ func TestPatchProviderWithLockedIdentity(t *testing.T) {
 			t.Fatalf("missing %s", want)
 		}
 	}
-	if !strings.Contains(string(webhooks), "hypervisor-system/hypervisor-webhook-serving") || !strings.Contains(string(webhooks), "namespace: hypervisor-system") {
+	if !strings.Contains(string(webhooks), "hypervisor-system/hypervisor-webhook-serving") ||
+		!strings.Contains(string(webhooks), "namespace: hypervisor-system") {
 		t.Fatal("webhook not updated")
 	}
 	again, _, err := PatchProvider(deployment, webhooks, image, hostAgentIP, hypervisorAgentName)
@@ -59,6 +67,7 @@ func TestPatchProviderWithLockedIdentity(t *testing.T) {
 		t.Fatalf("non-idempotent patch: %v", err)
 	}
 }
+
 func TestPatchProviderRejectsMissingIdentityOrTLS(t *testing.T) {
 	valid := "example/provider@sha256:" + strings.Repeat("a", 64)
 	for _, tc := range []struct{ deployment, image, address, name string }{{deploymentFixture, "example/provider:latest", hostAgentIP, hypervisorAgentName}, {deploymentFixture, valid, "127.0.0.1", hypervisorAgentName}, {deploymentFixture, valid, hostAgentIP, "wrong"}, {strings.Replace(deploymentFixture, "--agent-ca=old", "--unrelated=old", 1), valid, hostAgentIP, hypervisorAgentName}, {strings.Replace(deploymentFixture, "agent-ca", "missing-ca", 1), valid, hostAgentIP, hypervisorAgentName}} {

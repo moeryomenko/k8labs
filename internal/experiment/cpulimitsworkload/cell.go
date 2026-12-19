@@ -70,7 +70,31 @@ func NoisePod(cellID, node, runID string) (*corev1.Pod, error) {
 	if len(validation.IsDNS1123Subdomain(name)) != 0 {
 		return nil, fmt.Errorf("invalid generated name")
 	}
-	return &corev1.Pod{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"}, ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"app.kubernetes.io/name": "cpu-limits-support", "cpu-limits.k8labs.io/run-id": runID, "cpu-limits.k8labs.io/cell-id": cell.ID}}, Spec: corev1.PodSpec{NodeName: node, RestartPolicy: corev1.RestartPolicyNever, Containers: []corev1.Container{{Name: workloadStressNg, Image: "polinux/stress-ng@sha256:aa26e8ffd2c0a1192de691a22401a5fd008a940bb8f30dc2a4ddfe72e0dfdc10", Args: []string{"--cpu", "1", "--cpu-method", "matrixprod", "--timeout", "25s"}, Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse(oneCPU)}}}}}}, nil
+	return &corev1.Pod{
+		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"},
+		ObjectMeta: metav1.ObjectMeta{
+			Name: name,
+			Labels: map[string]string{
+				"app.kubernetes.io/name":       "cpu-limits-support",
+				"cpu-limits.k8labs.io/run-id":  runID,
+				"cpu-limits.k8labs.io/cell-id": cell.ID,
+			},
+		},
+		Spec: corev1.PodSpec{
+			NodeName:      node,
+			RestartPolicy: corev1.RestartPolicyNever,
+			Containers: []corev1.Container{
+				{
+					Name:  workloadStressNg,
+					Image: "polinux/stress-ng@sha256:aa26e8ffd2c0a1192de691a22401a5fd008a940bb8f30dc2a4ddfe72e0dfdc10",
+					Args:  []string{"--cpu", "1", "--cpu-method", "matrixprod", "--timeout", "25s"},
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse(oneCPU)},
+					},
+				},
+			},
+		},
+	}, nil
 }
 
 // NoiseManifest serializes the support Pod in JSON, which is valid YAML.

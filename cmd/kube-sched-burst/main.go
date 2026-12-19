@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +62,7 @@ func (c cluster) call(ctx context.Context, input []byte, args ...string) ([]byte
 	}
 	return out, nil
 }
+
 func cpu(s string) (int64, error) {
 	s = strings.TrimSpace(s)
 	if strings.HasSuffix(s, "m") {
@@ -74,6 +74,7 @@ func cpu(s string) (int64, error) {
 	}
 	return v * 1000, nil
 }
+
 func memory(s string) (int64, error) {
 	s = strings.TrimSpace(s)
 	for _, v := range []struct {
@@ -88,6 +89,7 @@ func memory(s string) (int64, error) {
 	v, e := strconv.ParseInt(s, 10, 64)
 	return v / 1024, e
 }
+
 func fit(nodes []node, pods []pod) (int, error) {
 	usage := map[string][2]int64{}
 	for _, p := range pods {
@@ -138,6 +140,7 @@ func availableCapacity(nodes []node, usage map[string][2]int64) (int, error) {
 	}
 	return int(total), nil
 }
+
 func readList[T any](c cluster, ctx context.Context, args ...string) ([]T, error) {
 	data, e := c.call(ctx, nil, args...)
 	if e != nil {
@@ -151,12 +154,39 @@ func readList[T any](c cluster, ctx context.Context, args ...string) ([]T, error
 	}
 	return result.Items, nil
 }
+
 func manifest(block, index, maxSkew int, topology string) map[string]any {
-	spec := map[string]any{"restartPolicy": "Never", "terminationGracePeriodSeconds": 0, "containers": []any{map[string]any{"name": "probe", "image": "docker.io/library/nginx:1.27.3-alpine", "command": []string{"sleep", "600"}, "resources": map[string]any{"requests": map[string]string{"cpu": "500m", "memory": "256Mi"}}}}}
-	if topology != "" {
-		spec["topologySpreadConstraints"] = []any{map[string]any{"maxSkew": maxSkew, "topologyKey": topology, "whenUnsatisfiable": "DoNotSchedule", "labelSelector": map[string]any{"matchLabels": map[string]string{"app": "kube-sched-probe"}}}}
+	spec := map[string]any{
+		"restartPolicy":                 "Never",
+		"terminationGracePeriodSeconds": 0,
+		"containers": []any{
+			map[string]any{
+				"name":      "probe",
+				"image":     "docker.io/library/nginx:1.27.3-alpine",
+				"command":   []string{"sleep", "600"},
+				"resources": map[string]any{"requests": map[string]string{"cpu": "500m", "memory": "256Mi"}},
+			},
+		},
 	}
-	return map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": map[string]any{"name": fmt.Sprintf("sched-probe-b%d-%d", block, index), "labels": map[string]string{"app": "kube-sched-probe"}}, "spec": spec}
+	if topology != "" {
+		spec["topologySpreadConstraints"] = []any{
+			map[string]any{
+				"maxSkew":           maxSkew,
+				"topologyKey":       topology,
+				"whenUnsatisfiable": "DoNotSchedule",
+				"labelSelector":     map[string]any{"matchLabels": map[string]string{"app": "kube-sched-probe"}},
+			},
+		}
+	}
+	return map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Pod",
+		"metadata": map[string]any{
+			"name":   fmt.Sprintf("sched-probe-b%d-%d", block, index),
+			"labels": map[string]string{"app": "kube-sched-probe"},
+		},
+		"spec": spec,
+	}
 }
 
 type options struct {
@@ -166,7 +196,12 @@ type options struct {
 
 // observe validates exact create UIDs and sustained capacity rejection. It does
 // not claim a live operation is safe to dispatch or clean up.
-func observe(created map[string]string, workers []string, events []placement.Observation, fitCount int) (placement.Result, error) {
+func observe(
+	created map[string]string,
+	workers []string,
+	events []placement.Observation,
+	fitCount int,
+) (placement.Result, error) {
 	r, err := placement.WatchWithControlPlane(created, workers, events, true)
 	if err != nil {
 		return r, err
@@ -177,7 +212,11 @@ func observe(created map[string]string, workers []string, events []placement.Obs
 	return r, nil
 }
 
-func observeTopology(created, zones map[string]string, events []placement.Observation, maxSkew int) (placement.Result, error) {
+func observeTopology(
+	created, zones map[string]string,
+	events []placement.Observation,
+	maxSkew int,
+) (placement.Result, error) {
 	workers := make([]string, 0, len(zones))
 	domainSet := map[string]bool{}
 	for worker, zone := range zones {
@@ -193,7 +232,13 @@ func observeTopology(created, zones map[string]string, events []placement.Observ
 	return summarizeDomains(created, zones, events, maxSkew, workers, domainSet)
 }
 
-func summarizeDomains(created, zones map[string]string, events []placement.Observation, maxSkew int, workers []string, domainSet map[string]bool) (placement.Result, error) {
+func summarizeDomains(
+	created, zones map[string]string,
+	events []placement.Observation,
+	maxSkew int,
+	workers []string,
+	domainSet map[string]bool,
+) (placement.Result, error) {
 	domains := make([]string, 0, len(domainSet))
 	for domain := range domainSet {
 		domains = append(domains, domain)
@@ -219,7 +264,13 @@ func summarizeDomains(created, zones map[string]string, events []placement.Obser
 	return r, nil
 }
 
-func candidate(created map[string]string, workers []string, zones map[string]string, pods []placement.Pod, fitCount, maxSkew int) (bool, error) {
+func candidate(
+	created map[string]string,
+	workers []string,
+	zones map[string]string,
+	pods []placement.Pod,
+	fitCount, maxSkew int,
+) (bool, error) {
 	seen := map[string]bool{}
 	for _, p := range pods {
 		uid, ok := created[p.Metadata.Name]
@@ -401,6 +452,7 @@ func run(ctx context.Context, c cluster, o options, stdout io.Writer) error {
 		}
 	}
 }
+
 func boolInt(v bool) int {
 	if v {
 		return 1
@@ -464,7 +516,8 @@ func main() {
 		}
 		return
 	}
-	if *matrix == "" || *block <= 0 || *burst <= 0 || *timeout <= 0 || *topology == "" || *skew <= 0 || !filepath.IsAbs(*kube) {
+	if *matrix == "" || *block <= 0 || *burst <= 0 || *timeout <= 0 || *topology == "" || *skew <= 0 ||
+		!filepath.IsAbs(*kube) {
 		fmt.Fprintln(os.Stderr, "invalid burst arguments: explicit absolute kubeconfig required")
 		os.Exit(2)
 	}

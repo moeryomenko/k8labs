@@ -91,7 +91,12 @@ func TestHashVerificationAndForbiddenOptions(t *testing.T) {
 }
 
 func TestReproducibleRecipePins(t *testing.T) {
-	env := map[string]string{tarOptionsEnv: "--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name", "KBUILD_BUILD_TIMESTAMP": "Mon Oct 19 00:00:00 UTC 2026", "KBUILD_BUILD_USER": "k8labs", "KBUILD_BUILD_HOST": "k8labs-build"}
+	env := map[string]string{
+		tarOptionsEnv:            "--mtime=@1792368000 --owner=0 --group=0 --numeric-owner --sort=name",
+		"KBUILD_BUILD_TIMESTAMP": "Mon Oct 19 00:00:00 UTC 2026",
+		"KBUILD_BUILD_USER":      "k8labs",
+		"KBUILD_BUILD_HOST":      "k8labs-build",
+	}
 	if err := validateRecipe(env, "%_buildtime 1792368000"); err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +152,18 @@ func TestCheckRejectsChangedLockedNVR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated := strings.Replace(string(lockBytes), "46c58e1ac6d6a7162a38f31d42ffeda13e5820e800add2dff49dd03505b59497", configDigest(fragmentBytes), 1)
-	updated = strings.Replace(updated, "nvr: kernel-7.3.0-0.0.next.20261016.64.k8.46c58e1.fc44", "nvr: kernel-7.3.0-0.0.next.20261016.64.k8."+configDigest(fragmentBytes)[:7]+".fc44", 1)
+	updated := strings.Replace(
+		string(lockBytes),
+		"46c58e1ac6d6a7162a38f31d42ffeda13e5820e800add2dff49dd03505b59497",
+		configDigest(fragmentBytes),
+		1,
+	)
+	updated = strings.Replace(
+		updated,
+		"nvr: kernel-7.3.0-0.0.next.20261016.64.k8.46c58e1.fc44",
+		"nvr: kernel-7.3.0-0.0.next.20261016.64.k8."+configDigest(fragmentBytes)[:7]+".fc44",
+		1,
+	)
 	if err = os.WriteFile(lockPath, []byte(updated), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +205,12 @@ func TestCheckRejectsChangedLockedNVR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed := strings.Replace(string(b), "nvr: kernel-7.3.0-0.0.next.20261016.64.k8."+configDigest(fragmentBytes)[:7]+".fc44", "nvr: kernel-invalid", 1)
+	changed := strings.Replace(
+		string(b),
+		"nvr: kernel-7.3.0-0.0.next.20261016.64.k8."+configDigest(fragmentBytes)[:7]+".fc44",
+		"nvr: kernel-invalid",
+		1,
+	)
 	if changed == string(b) {
 		t.Fatal("NVR fixture missing")
 	}
@@ -226,20 +246,32 @@ func TestRecordedKernelLockAndReleasePolicy(t *testing.T) {
 	if err = yaml.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Source != source || doc.Image != image || !strings.HasPrefix(doc.NVR, "kernel-") || doc.Builds != 2 || !doc.HSM || !doc.Approval {
+	if doc.Source != source || doc.Image != image || !strings.HasPrefix(doc.NVR, "kernel-") || doc.Builds != 2 ||
+		!doc.HSM ||
+		!doc.Approval {
 		t.Fatal("release pins differ")
 	}
 	if err = validateBuildOptions(doc.Options); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{tarOptionsEnv: doc.Recipe.Tar, "KBUILD_BUILD_TIMESTAMP": doc.Recipe.Timestamp, "KBUILD_BUILD_USER": doc.Recipe.User, "KBUILD_BUILD_HOST": doc.Recipe.Host}
+	env := map[string]string{
+		tarOptionsEnv:            doc.Recipe.Tar,
+		"KBUILD_BUILD_TIMESTAMP": doc.Recipe.Timestamp,
+		"KBUILD_BUILD_USER":      doc.Recipe.User,
+		"KBUILD_BUILD_HOST":      doc.Recipe.Host,
+	}
 	if err = validateRecipe(env, doc.Recipe.Macro); err != nil {
 		t.Fatal(err)
 	}
 	if len(requiredRPMs()) != 4 {
 		t.Fatalf("runtime RPM count %d", len(requiredRPMs()))
 	}
-	want := map[string]bool{"kernel-core": true, "kernel-modules": true, "kernel-modules-core": true, "kernel-modules-extra": true}
+	want := map[string]bool{
+		"kernel-core":          true,
+		"kernel-modules":       true,
+		"kernel-modules-core":  true,
+		"kernel-modules-extra": true,
+	}
 	for _, name := range requiredRPMs() {
 		if !want[name] {
 			t.Fatalf("unexpected RPM %s", name)

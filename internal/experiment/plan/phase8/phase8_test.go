@@ -17,7 +17,9 @@ func TestBudgetAndFractional(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.FullCells != 12 || p.TotalTrials != 8 || p.Design != "fractional" || p.EstimatedSeconds != 4800 || p.EstimatedCPUMillicoreSeconds != 2400000 || p.Executable {
+	if p.FullCells != 12 || p.TotalTrials != 8 || p.Design != "fractional" || p.EstimatedSeconds != 4800 ||
+		p.EstimatedCPUMillicoreSeconds != 2400000 ||
+		p.Executable {
 		t.Fatalf("%+v", p)
 	}
 	if !reflect.DeepEqual(p.Cells[0], map[string]int{"cpu_millis": 250, "replicas": 1, "load_rps": 50}) {

@@ -59,7 +59,11 @@ func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach A
 	if err := validateApprovedPrograms(approved, attach, copyMap); err != nil {
 		return nil, err
 	}
-	fd, err := unix.Open(filepath.Join(root, ".workers.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
+	fd, err := unix.Open(
+		filepath.Join(root, ".workers.lock"),
+		unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW,
+		0o600,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +75,11 @@ func NewLocalBackend(root string, approved map[string]ApprovedWorkload, attach A
 	return &LocalBackend{root: root, approved: copyMap, attach: attach, lock: lock}, nil
 }
 
-func validateApprovedPrograms(approved map[string]ApprovedWorkload, attach Attacher, copyMap map[string]ApprovedWorkload) error {
+func validateApprovedPrograms(
+	approved map[string]ApprovedWorkload,
+	attach Attacher,
+	copyMap map[string]ApprovedWorkload,
+) error {
 	for path, spec := range approved {
 		digest := spec.SHA256
 		if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(digest) != 64 {
@@ -95,7 +103,8 @@ func validateApprovedPrograms(approved map[string]ApprovedWorkload, attach Attac
 }
 
 func (b *LocalBackend) ownedPath(path string) bool {
-	return filepath.IsAbs(path) && filepath.Clean(path) == path && filepath.Dir(path) == b.root && filepath.Base(path) != ".workers.lock"
+	return filepath.IsAbs(path) && filepath.Clean(path) == path && filepath.Dir(path) == b.root &&
+		filepath.Base(path) != ".workers.lock"
 }
 
 func (b *LocalBackend) Allows(kind string) bool {
@@ -163,7 +172,9 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 	if b.closed {
 		return nil, errors.New("backend closed")
 	}
-	cmd := exec.Command("/proc/self/fd/3", args[1:]...) // #nosec G204 -- The executable descriptor is digest checked and arguments were validated above.
+	cmd := exec.Command(
+		"/proc/self/fd/3",
+		args[1:]...) // #nosec G204 -- The executable descriptor is digest checked and arguments were validated above.
 	cmd.ExtraFiles = []*os.File{f, b.lock}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if err := cmd.Start(); err != nil {
@@ -181,13 +192,26 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 		_ = unix.Close(pidfd)
 		return nil, err
 	}
-	p := &localProcess{cmd: cmd, pidfd: pidfd, output: output, done: make(chan struct{}), backend: b, group: group, descendants: kind == workloadChurn}
+	p := &localProcess{
+		cmd:         cmd,
+		pidfd:       pidfd,
+		output:      output,
+		done:        make(chan struct{}),
+		backend:     b,
+		group:       group,
+		descendants: kind == workloadChurn,
+	}
 	b.active++
 	go p.reap()
 	return p, nil
 }
 
-func validateWorkloadCommand(b *LocalBackend, ctx context.Context, group, kind string, args []string) (ApprovedWorkload, error) {
+func validateWorkloadCommand(
+	b *LocalBackend,
+	ctx context.Context,
+	group, kind string,
+	args []string,
+) (ApprovedWorkload, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return ApprovedWorkload{}, errors.New("workload requires deadline")
 	}
@@ -241,7 +265,15 @@ func parseWorkloadArguments(b *LocalBackend, args []string, seen map[string]bool
 			if !b.ownedPath(value) {
 				return "", "", errors.New("barrier outside attempt")
 			}
-		case valueThreads, durationFlag, "--interval-us", "--period-us", burnUsFlag, "--rate", "--work-us", "--pin", "--pin-cpu":
+		case valueThreads,
+			durationFlag,
+			"--interval-us",
+			"--period-us",
+			burnUsFlag,
+			"--rate",
+			"--work-us",
+			"--pin",
+			"--pin-cpu":
 			if value == "" || strings.ContainsAny(value, "\x00\r\n") {
 				return "", "", errors.New("invalid argument value")
 			}
@@ -274,6 +306,7 @@ func (b *LocalBackend) Release(ctx context.Context, path string) error {
 	}
 	return f.Close()
 }
+
 func (b *LocalBackend) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -311,6 +344,7 @@ func (p *localProcess) finish() {
 	defer p.mu.Unlock()
 	p.once.Do(func() { _ = unix.Close(p.pidfd); p.backend.mu.Lock(); p.backend.active--; p.backend.mu.Unlock() })
 }
+
 func (p *localProcess) Wait(ctx context.Context) ([]byte, error) {
 	select {
 	case <-ctx.Done():
@@ -358,6 +392,7 @@ func readProcessOutput(p *localProcess) ([]byte, error) {
 	}
 	return data, nil
 }
+
 func (p *localProcess) Stop(ctx context.Context) error {
 	p.mu.Lock()
 	select {

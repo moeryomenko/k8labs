@@ -20,8 +20,10 @@ import (
 	"github.com/moeryomenko/k8labs/internal/cancelio"
 )
 
-const KernelNVR = "kernel-7.3.0-65.fc46"
-const CertFingerprint = "81b6f09f7be0746ca177e07fdc1503d44803dcf6e701b85c7777ba7f3dc017a4"
+const (
+	KernelNVR       = "kernel-7.3.0-65.fc46"
+	CertFingerprint = "81b6f09f7be0746ca177e07fdc1503d44803dcf6e701b85c7777ba7f3dc017a4"
+)
 
 // Schedulers returns the schedulers included in the validation report.
 func Schedulers() []string {
@@ -47,12 +49,24 @@ type Report struct {
 }
 
 func Preflight(root string, kvmExists, hypervisorExists bool) Report {
-	a := Artifacts{Firmware: filepath.Join(root, "build", "firmware", "k8labs-cloudhv-secureboot.fd"), UKI: filepath.Join(root, "build", "uki", "EFI", "BOOT", "BOOTX64.EFI"), QCOW2: filepath.Join(root, "build", "k8labs-custom-kernel.qcow2")}
+	a := Artifacts{
+		Firmware: filepath.Join(root, "build", "firmware", "k8labs-cloudhv-secureboot.fd"),
+		UKI:      filepath.Join(root, "build", "uki", "EFI", "BOOT", "BOOTX64.EFI"),
+		QCOW2:    filepath.Join(root, "build", "k8labs-custom-kernel.qcow2"),
+	}
 	regular := func(p string) bool { i, e := os.Lstat(p); return e == nil && i.Mode().IsRegular() }
 	a.FirmwarePresent = regular(a.Firmware)
 	a.UKIPresent = regular(a.UKI)
 	a.QCOW2Present = regular(a.QCOW2)
-	r := Report{Status: "PASS", Errors: []string{}, EnvironmentOK: kvmExists && hypervisorExists, Artifacts: a, Kernel: KernelNVR, Fingerprint: CertFingerprint, Schedulers: Schedulers()}
+	r := Report{
+		Status:        "PASS",
+		Errors:        []string{},
+		EnvironmentOK: kvmExists && hypervisorExists,
+		Artifacts:     a,
+		Kernel:        KernelNVR,
+		Fingerprint:   CertFingerprint,
+		Schedulers:    Schedulers(),
+	}
 	if !kvmExists {
 		r.Errors = append(r.Errors, "KVM device missing: /dev/kvm")
 	}
@@ -75,25 +89,31 @@ func Preflight(root string, kvmExists, hypervisorExists bool) Report {
 }
 
 // Fence must establish exclusive ownership and isolated namespace guarantees.
-type Fence interface{ Check(context.Context) error }
-type Request struct {
-	Binary, Firmware, Disk, Workspace, Nonce string
-	Args                                     []string
-}
+type (
+	Fence   interface{ Check(context.Context) error }
+	Request struct {
+		Binary, Firmware, Disk, Workspace, Nonce string
+		Args                                     []string
+	}
+)
+
 type ProcessResult struct {
 	ExitCode int
 	Serial   string
 }
-type Runner func(context.Context, Request) (ProcessResult, error)
-type Inputs struct {
-	Binary, Firmware, RawDisk               string
-	BinarySHA256, FirmwareSHA256, RawSHA256 string
-	TempRoot                                string
-	Fence                                   Fence
-}
+type (
+	Runner func(context.Context, Request) (ProcessResult, error)
+	Inputs struct {
+		Binary, Firmware, RawDisk               string
+		BinarySHA256, FirmwareSHA256, RawSHA256 string
+		TempRoot                                string
+		Fence                                   Fence
+	}
+)
 
 func openInput(ctx context.Context, path, expected string) (*os.File, error) {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(expected) != 64 || strings.ToLower(expected) != expected {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(expected) != 64 ||
+		strings.ToLower(expected) != expected {
 		return nil, errors.New("invalid pinned input")
 	}
 	return openPinnedInput(ctx, path, expected)
@@ -130,7 +150,9 @@ func verifyPinnedInput(ctx context.Context, path, expected string, f *os.File, i
 	}
 	after, e := f.Stat()
 	current, pathErr := os.Lstat(path)
-	if e != nil || pathErr != nil || !os.SameFile(info, after) || !os.SameFile(after, current) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
+	if e != nil || pathErr != nil || !os.SameFile(info, after) || !os.SameFile(after, current) ||
+		info.Size() != after.Size() ||
+		!info.ModTime().Equal(after.ModTime()) {
 		_ = f.Close()
 		return nil, errors.New("pinned input changed while read")
 	}
@@ -221,7 +243,23 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 		return zero, err
 	}
 	token := hex.EncodeToString(nonce[:])
-	request := Request{Binary: binaryCopy, Firmware: firmwareCopy, Disk: disk, Workspace: workspace, Nonce: token, Args: []string{"--cpus", "boot=2", "--memory", "size=1024M", "--firmware", firmwareCopy, "--disk", "path=" + disk + ",image_type=raw"}}
+	request := Request{
+		Binary:    binaryCopy,
+		Firmware:  firmwareCopy,
+		Disk:      disk,
+		Workspace: workspace,
+		Nonce:     token,
+		Args: []string{
+			"--cpus",
+			"boot=2",
+			"--memory",
+			"size=1024M",
+			"--firmware",
+			firmwareCopy,
+			"--disk",
+			"path=" + disk + ",image_type=raw",
+		},
+	}
 	bounded, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	result, err := run(bounded, request)
@@ -231,7 +269,13 @@ func RunQualified(ctx context.Context, in Inputs, run Runner) (outcome ProcessRe
 	return validateQualifiedResult(token, bounded, result)
 }
 
-func stageQualifiedInput(ctx context.Context, workspace string, source *os.File, name, expected string, mode os.FileMode) (string, error) {
+func stageQualifiedInput(
+	ctx context.Context,
+	workspace string,
+	source *os.File,
+	name, expected string,
+	mode os.FileMode,
+) (string, error) {
 	path := filepath.Join(workspace, name)
 	dst, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if e != nil {

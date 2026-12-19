@@ -43,6 +43,7 @@ type PublicationRequest struct {
 func PublishStaged(ctx context.Context, p PublicationRequest) error {
 	return publishStaged(ctx, p, nil)
 }
+
 func publishStaged(ctx context.Context, p PublicationRequest, fault func(string) error) (result error) {
 	if err := validatePublicationRequest(ctx, &p); err != nil {
 		return err
@@ -89,7 +90,14 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 		_, _, _, err = inspect(ctx)
 		return err
 	}
-	release, err := ownership.Acquire(ctx, p.LeaseDir, []ownership.Scope{{Level: ownership.Host, Name: p.Owner.Installation}, {Level: ownership.Cluster, Name: p.Owner.ClusterUID}})
+	release, err := ownership.Acquire(
+		ctx,
+		p.LeaseDir,
+		[]ownership.Scope{
+			{Level: ownership.Host, Name: p.Owner.Installation},
+			{Level: ownership.Cluster, Name: p.Owner.ClusterUID},
+		},
+	)
 	if err != nil {
 		return err
 	}
@@ -142,7 +150,12 @@ func publishStaged(ctx context.Context, p PublicationRequest, fault func(string)
 	return nil
 }
 
-func makePublicationEffect(p *PublicationRequest, fault func(string) error, stage, dest *os.Root, inspect func(ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error)) reconcile.OwnedEffect {
+func makePublicationEffect(
+	p *PublicationRequest,
+	fault func(string) error,
+	stage, dest *os.Root,
+	inspect func(ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error),
+) reconcile.OwnedEffect {
 	before, _ := json.Marshal(struct {
 		Staging          string `json:"staging"`
 		CurrentUntouched bool   `json:"current_untouched"`
@@ -152,37 +165,48 @@ func makePublicationEffect(p *PublicationRequest, fault func(string) error, stag
 		Plan     string             `json:"plan_sha256"`
 		Owner    ownership.Identity `json:"owner"`
 	}{p.MetadataSHA256, p.PlanSHA256, p.Owner})
-	effect := reconcile.OwnedEffect{Journal: ownership.Store{Path: p.JournalPath}, Record: ownership.Record{Key: p.OperationKey, Action: "snapshot-publish", Owner: p.Owner, Before: before, Preconditions: conditions}, Inspect: inspect, Apply: func(ctx context.Context, _ string) (data json.RawMessage, result error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if fault != nil {
-			if err := fault("intent"); err != nil {
+	effect := reconcile.OwnedEffect{
+		Journal: ownership.Store{Path: p.JournalPath},
+		Record: ownership.Record{
+			Key:           p.OperationKey,
+			Action:        "snapshot-publish",
+			Owner:         p.Owner,
+			Before:        before,
+			Preconditions: conditions,
+		},
+		Inspect: inspect,
+		Apply: func(ctx context.Context, _ string) (data json.RawMessage, result error) {
+			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-		}
-		candidate, err := stage.OpenRoot(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		if err = syncSnapshot(candidate); err != nil {
-			return nil, errors.Join(err, candidate.Close())
-		}
-		if err := candidate.Close(); err != nil {
-			return nil, err
-		}
-		sf, err := stage.Open(".")
-		if err != nil {
-			return nil, err
-		}
-		defer func() { result = errors.Join(result, sf.Close()) }()
-		df, err := dest.Open(".")
-		if err != nil {
-			return nil, err
-		}
-		defer func() { result = errors.Join(result, df.Close()) }()
-		return publishStagedDirectory(p, fault, sf, df)
-	}}
+			if fault != nil {
+				if err := fault("intent"); err != nil {
+					return nil, err
+				}
+			}
+			candidate, err := stage.OpenRoot(p.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err = syncSnapshot(candidate); err != nil {
+				return nil, errors.Join(err, candidate.Close())
+			}
+			if err := candidate.Close(); err != nil {
+				return nil, err
+			}
+			sf, err := stage.Open(".")
+			if err != nil {
+				return nil, err
+			}
+			defer func() { result = errors.Join(result, sf.Close()) }()
+			df, err := dest.Open(".")
+			if err != nil {
+				return nil, err
+			}
+			defer func() { result = errors.Join(result, df.Close()) }()
+			return publishStagedDirectory(p, fault, sf, df)
+		},
+	}
 	return effect
 }
 
@@ -213,7 +237,10 @@ func validatePublicationRequest(ctx context.Context, p *PublicationRequest) erro
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("publication requires deadline")
 	}
-	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" || p.ObserveOwner == nil || p.VerifyInventory == nil || p.Fence == nil {
+	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || !filepath.IsAbs(p.JournalPath) || p.OperationKey == "" ||
+		p.ObserveOwner == nil ||
+		p.VerifyInventory == nil ||
+		p.Fence == nil {
 		return fmt.Errorf("missing publication inputs")
 	}
 	return nil
@@ -235,7 +262,12 @@ func validatePublicationIdentity(p *PublicationRequest) error {
 	return nil
 }
 
-func inspectPublication(p PublicationRequest, stage, dest *os.Root, verify func(r *os.Root) error, ctx context.Context) (identity ownership.Identity, done bool, data json.RawMessage, result error) {
+func inspectPublication(
+	p PublicationRequest,
+	stage, dest *os.Root,
+	verify func(r *os.Root) error,
+	ctx context.Context,
+) (identity ownership.Identity, done bool, data json.RawMessage, result error) {
 	owner, err := p.ObserveOwner(ctx)
 	if err != nil {
 		return owner, false, nil, err
@@ -414,6 +446,7 @@ func checkPublishedFiles(root *os.Root, m Metadata) error {
 		return nil
 	})
 }
+
 func syncSnapshot(root *os.Root) error {
 	var dirs []string
 	err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {

@@ -16,16 +16,27 @@ func TestOwnedEffectLostReplyAndOwnerChange(t *testing.T) {
 	current := id
 	applied := false
 	writes := 0
-	e := OwnedEffect{Journal: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}, Record: ownership.Record{Key: "stable-key", Action: commandApply, Owner: id, Before: json.RawMessage(`{ "value": 0 }`), Preconditions: json.RawMessage(`{ "generation": 1 }`)}, Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-		return current, applied, json.RawMessage(`{"value":1}`), nil
-	}, Apply: func(_ context.Context, key string) (json.RawMessage, error) {
-		writes++
-		if key != "stable-key" {
-			t.Fatal(key)
-		}
-		applied = true
-		return nil, errors.New("lost reply")
-	}}
+	e := OwnedEffect{
+		Journal: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")},
+		Record: ownership.Record{
+			Key:           "stable-key",
+			Action:        commandApply,
+			Owner:         id,
+			Before:        json.RawMessage(`{ "value": 0 }`),
+			Preconditions: json.RawMessage(`{ "generation": 1 }`),
+		},
+		Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+			return current, applied, json.RawMessage(`{"value":1}`), nil
+		},
+		Apply: func(_ context.Context, key string) (json.RawMessage, error) {
+			writes++
+			if key != "stable-key" {
+				t.Fatal(key)
+			}
+			applied = true
+			return nil, errors.New("lost reply")
+		},
+	}
 	if _, err := e.Step(context.Background()); err == nil {
 		t.Fatal("lost reply not reported")
 	}
@@ -63,16 +74,28 @@ func TestCanceledBeforeEffect(t *testing.T) {
 type restoredAdapter struct{}
 
 func (restoredAdapter) Fence(context.Context) error { return nil }
-func (restoredAdapter) Inspect(_ context.Context, r ownership.Record) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
+
+func (restoredAdapter) Inspect(
+	_ context.Context,
+	r ownership.Record,
+) (owner ownership.Identity, complete bool, observed json.RawMessage, resultErr error) {
 	return r.Owner, true, json.RawMessage(`{}`), nil
 }
+
 func (restoredAdapter) Restore(context.Context, ownership.Record, string) error {
 	return errors.New("unexpected restore")
 }
+
 func TestRestoredIntentCannotReplay(t *testing.T) {
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}
-	old := ownership.Record{Key: "old", Action: commandApply, Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}
+	old := ownership.Record{
+		Key:           "old",
+		Action:        commandApply,
+		Owner:         id,
+		Before:        json.RawMessage(`{}`),
+		Preconditions: json.RawMessage(`{}`),
+	}
 	if err := store.Begin(old); err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +108,14 @@ func TestRestoredIntentCannotReplay(t *testing.T) {
 		t.Fatal("advanced restored record")
 	}
 	writes := 0
-	e := OwnedEffect{Journal: store, Record: old, Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
-		return id, false, json.RawMessage(`{}`), nil
-	}, Apply: func(context.Context, string) (json.RawMessage, error) { writes++; return json.RawMessage(`{}`), nil }}
+	e := OwnedEffect{
+		Journal: store,
+		Record:  old,
+		Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
+			return id, false, json.RawMessage(`{}`), nil
+		},
+		Apply: func(context.Context, string) (json.RawMessage, error) { writes++; return json.RawMessage(`{}`), nil },
+	}
 	if _, err := e.Step(ctx); err == nil || writes != 0 {
 		t.Fatal("replayed restored operation")
 	}

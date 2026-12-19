@@ -35,7 +35,8 @@ func (v *values) String() string     { return strings.Join(*v, ",") }
 func (v *values) Set(s string) error { *v = append(*v, s); return nil }
 
 func TestQualification(t *testing.T) {
-	if flag.Lookup("confirm-disposable-kind").Value.String() != "true" && os.Getenv("K8LABS_FAKE_GINKGO_PREFLIGHT") != "1" {
+	if flag.Lookup("confirm-disposable-kind").Value.String() != "true" &&
+		os.Getenv("K8LABS_FAKE_GINKGO_PREFLIGHT") != "1" {
 		t.Skip("explicit disposable Kind qualification not enabled")
 	}
 	RegisterFailHandler(Fail)
@@ -47,9 +48,30 @@ func TestQualificationFlagsFailBeforeClusterAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(self, "-test.run=^TestQualification$", "--confirm-disposable-kind", "--qualification-kubeconfig=/nonexistent", "--context=kind-k8labs-single", "--kube-system-uid=cluster", "--namespace=k8labs-qualification-test", "--namespace-uid=ns", "--run-id=run", "--owner-id=owner", "--scheduler-binary=/nonexistent-scheduler", "--scheduler-sha256="+qual.SchedulerDigest, "--image="+qual.PauseImage, "--artifact-dir=/nonexistent-artifacts", "--lease-dir=/nonexistent-leases", "--control-plane=k8labs-single-control-plane=cp", "--worker=k8labs-single-worker=w1", "--worker=k8labs-single-worker2=w2", "--worker=k8labs-single-worker3=w3")
+	cmd := exec.Command(
+		self,
+		"-test.run=^TestQualification$",
+		"--confirm-disposable-kind",
+		"--qualification-kubeconfig=/nonexistent",
+		"--context=kind-k8labs-single",
+		"--kube-system-uid=cluster",
+		"--namespace=k8labs-qualification-test",
+		"--namespace-uid=ns",
+		"--run-id=run",
+		"--owner-id=owner",
+		"--scheduler-binary=/nonexistent-scheduler",
+		"--scheduler-sha256="+qual.SchedulerDigest,
+		"--image="+qual.PauseImage,
+		"--artifact-dir=/nonexistent-artifacts",
+		"--lease-dir=/nonexistent-leases",
+		"--control-plane=k8labs-single-control-plane=cp",
+		"--worker=k8labs-single-worker=w1",
+		"--worker=k8labs-single-worker2=w2",
+		"--worker=k8labs-single-worker3=w3",
+	)
 	out, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "/nonexistent") || strings.Contains(string(out), "flag redefined") || strings.Contains(string(out), "flag provided but not defined") {
+	if err == nil || !strings.Contains(string(out), "/nonexistent") || strings.Contains(string(out), "flag redefined") ||
+		strings.Contains(string(out), "flag provided but not defined") {
 		t.Fatalf("flags or fail-closed check failed: %v: %s", err, out)
 	}
 }
@@ -80,7 +102,9 @@ type qualificationOptions struct {
 }
 
 func explicitSettings(ctx context.Context, opts qualificationOptions) (qual.Settings, error) {
-	if *opts.contextName != "kind-k8labs-single" || !strings.HasPrefix(*opts.namespace, "k8labs-qualification-") || *opts.schedulerSHA != qual.SchedulerDigest || *opts.image != qual.PauseImage {
+	if *opts.contextName != "kind-k8labs-single" || !strings.HasPrefix(*opts.namespace, "k8labs-qualification-") ||
+		*opts.schedulerSHA != qual.SchedulerDigest ||
+		*opts.image != qual.PauseImage {
 		return qual.Settings{}, fmt.Errorf("qualification context, namespace, scheduler or image not approved")
 	}
 	if !filepath.IsAbs(*opts.kubeconfig) || filepath.Clean(*opts.kubeconfig) != *opts.kubeconfig {
@@ -99,11 +123,21 @@ func explicitSettings(ctx context.Context, opts qualificationOptions) (qual.Sett
 	}
 	cluster := raw.Clusters[selected.Cluster]
 	auth := raw.AuthInfos[selected.AuthInfo]
-	if cluster == nil || auth == nil || cluster.InsecureSkipTLSVerify || cluster.ProxyURL != "" || len(cluster.CertificateAuthorityData) == 0 || len(auth.ClientCertificateData) == 0 || len(auth.ClientKeyData) == 0 || auth.Exec != nil || auth.AuthProvider != nil || auth.Token != "" || auth.TokenFile != "" || auth.Impersonate != "" {
+	if cluster == nil || auth == nil || cluster.InsecureSkipTLSVerify || cluster.ProxyURL != "" ||
+		len(cluster.CertificateAuthorityData) == 0 ||
+		len(auth.ClientCertificateData) == 0 ||
+		len(auth.ClientKeyData) == 0 ||
+		auth.Exec != nil ||
+		auth.AuthProvider != nil ||
+		auth.Token != "" ||
+		auth.TokenFile != "" ||
+		auth.Impersonate != "" {
 		return qual.Settings{}, fmt.Errorf("unsupported kubeconfig credentials")
 	}
 	endpoint, err := url.Parse(cluster.Server)
-	if err != nil || endpoint.Scheme != "https" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Path != "" && endpoint.Path != "/") {
+	if err != nil || endpoint.Scheme != "https" || endpoint.User != nil || endpoint.RawQuery != "" ||
+		endpoint.Fragment != "" ||
+		(endpoint.Path != "" && endpoint.Path != "/") {
 		return qual.Settings{}, fmt.Errorf("invalid API endpoint")
 	}
 	ip := net.ParseIP(endpoint.Hostname())
@@ -148,7 +182,21 @@ func explicitSettings(ctx context.Context, opts qualificationOptions) (qual.Sett
 		delete(want, worker.Name)
 		refs = append(refs, worker)
 	}
-	return qual.Settings{Client: clientset, Workload: bound, Workers: refs, ControlPlane: cp, Namespace: *opts.namespace, NamespaceUID: types.UID(*opts.namespaceUID), RunID: *opts.runID, OwnerID: *opts.ownerID, Kubeconfig: *opts.kubeconfig, SchedulerBinary: *opts.schedulerBinary, Image: *opts.image, ArtifactDir: *opts.artifactDir, LeaseDir: *opts.leaseDir}, nil
+	return qual.Settings{
+		Client:          clientset,
+		Workload:        bound,
+		Workers:         refs,
+		ControlPlane:    cp,
+		Namespace:       *opts.namespace,
+		NamespaceUID:    types.UID(*opts.namespaceUID),
+		RunID:           *opts.runID,
+		OwnerID:         *opts.ownerID,
+		Kubeconfig:      *opts.kubeconfig,
+		SchedulerBinary: *opts.schedulerBinary,
+		Image:           *opts.image,
+		ArtifactDir:     *opts.artifactDir,
+		LeaseDir:        *opts.leaseDir,
+	}, nil
 }
 
 func TestMain(m *testing.M) {
@@ -197,7 +245,12 @@ func TestMain(m *testing.M) {
 			Expect(summary.CleanupVerified).To(BeTrue())
 			Expect(summary.DefaultSchedulerUnchanged).To(BeTrue())
 			Expect(summary.ExternalSchedulerStopped).To(BeTrue())
-			_, err = fmt.Fprintf(GinkgoWriter, "qualification complete: %d bound and %d rejected per profile\n", summary.Bound, summary.Rejected)
+			_, err = fmt.Fprintf(
+				GinkgoWriter,
+				"qualification complete: %d bound and %d rejected per profile\n",
+				summary.Bound,
+				summary.Rejected,
+			)
 			Expect(err).NotTo(HaveOccurred())
 		})
 	})

@@ -32,7 +32,8 @@ const (
 // expected manager certificate and server identity. It makes no other RPC.
 func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.Capabilities, error) {
 	endpoint, err := netip.ParseAddrPort(address)
-	if err != nil || !endpoint.Addr().IsValid() || endpoint.Addr().IsUnspecified() || endpoint.Addr().Zone() != "" || endpoint.Port() == 0 {
+	if err != nil || !endpoint.Addr().IsValid() || endpoint.Addr().IsUnspecified() || endpoint.Addr().Zone() != "" ||
+		endpoint.Port() == 0 {
 		return nil, errors.New("numeric HostAgent IP and port required")
 	}
 	if err := validateHealthTLS(config); err != nil {
@@ -41,9 +42,14 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	target := endpoint.String()
-	conn, err := grpc.NewClient("passthrough:///"+target, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())), grpc.WithNoProxy(), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "tcp", target)
-	}))
+	conn, err := grpc.NewClient(
+		"passthrough:///"+target,
+		grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())),
+		grpc.WithNoProxy(),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", target)
+		}),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("HostAgent transport: %w", err)
 	}
@@ -59,7 +65,9 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 }
 
 func validateHealthTLS(config *tls.Config) error {
-	if config == nil || config.InsecureSkipVerify || config.ServerName != HostAgentServerName || config.RootCAs == nil || len(config.Certificates) != 1 || len(config.Certificates[0].Certificate) == 0 {
+	if config == nil || config.InsecureSkipVerify || config.ServerName != HostAgentServerName || config.RootCAs == nil ||
+		len(config.Certificates) != 1 ||
+		len(config.Certificates[0].Certificate) == 0 {
 		return errors.New("unverified HostAgent TLS configuration")
 	}
 	return validateManagerCertificate(config.Certificates[0].Certificate[0])
@@ -103,7 +111,8 @@ func ValidateCapabilities(c *agentv1.Capabilities) error {
 }
 
 func validateHypervisorPath(path string) error {
-	if strings.TrimSpace(path) == "" || !utf8.ValidString(path) || !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.IndexFunc(path, unicode.IsControl) >= 0 {
+	if strings.TrimSpace(path) == "" || !utf8.ValidString(path) || !filepath.IsAbs(path) || filepath.Clean(path) != path ||
+		strings.IndexFunc(path, unicode.IsControl) >= 0 {
 		return errors.New("invalid Cloud Hypervisor path")
 	}
 	return nil

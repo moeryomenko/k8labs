@@ -39,9 +39,22 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 	if len(names) == 0 {
 		return Plan{}, errors.New("at least one scenario required")
 	}
-	p := Plan{Format: "k8labs.cpu-incident-plan/v1", Scope: "offline preview; live operations are not qualified", Request: "100m", Limited: "120m"}
+	p := Plan{
+		Format:  "k8labs.cpu-incident-plan/v1",
+		Scope:   "offline preview; live operations are not qualified",
+		Request: "100m",
+		Limited: "120m",
+	}
 	seen := map[string]bool{}
-	ramp := []Window{{rampLabel, 300, 6}, {rampLabel, 600, 6}, {rampLabel, 900, 6}, {rampLabel, 1200, 8}, {rampLabel, 1600, 8}, {rampLabel, 2200, 8}, {rampLabel, 3000, 8}}
+	ramp := []Window{
+		{rampLabel, 300, 6},
+		{rampLabel, 600, 6},
+		{rampLabel, 900, 6},
+		{rampLabel, 1200, 8},
+		{rampLabel, 1600, 8},
+		{rampLabel, 2200, 8},
+		{rampLabel, 3000, 8},
+	}
 	for _, name := range names {
 		if seen[name] {
 			return Plan{}, fmt.Errorf("duplicate scenario %q", name)
@@ -50,11 +63,24 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 		var s Scenario
 		switch name {
 		case spikeLabel:
-			s = Scenario{Name: name, Arms: []string{modeUnlimited, modeLimited}, Windows: []Window{{baselineLabel, 800, 8}, {spikeLabel, 3000, 15}, {"recovery", 800, 10}}}
+			s = Scenario{
+				Name:    name,
+				Arms:    []string{modeUnlimited, modeLimited},
+				Windows: []Window{{baselineLabel, 800, 8}, {spikeLabel, 3000, 15}, {"recovery", 800, 10}},
+			}
 		case rampLabel:
-			s = Scenario{Name: name, Arms: []string{modeUnlimited, modeLimited, hpaLabel}, Windows: append([]Window(nil), ramp...), HPA: &HPA{1, 6, 60, "100m", "120m"}}
+			s = Scenario{
+				Name:    name,
+				Arms:    []string{modeUnlimited, modeLimited, hpaLabel},
+				Windows: append([]Window(nil), ramp...),
+				HPA:     &HPA{1, 6, 60, "100m", "120m"},
+			}
 		case evictionLabel:
-			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{baselineLabel, 1000, 10}, {valueOutage, 1000, 15}, {"recovery", 1000, 20}}}
+			s = Scenario{
+				Name:     name,
+				Replicas: 3,
+				Windows:  []Window{{baselineLabel, 1000, 10}, {valueOutage, 1000, 15}, {"recovery", 1000, 20}},
+			}
 		case commandDrain:
 			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{baselineLabel, 1000, 10}, {"during-recovery", 1000, 25}}}
 			if pdb {
