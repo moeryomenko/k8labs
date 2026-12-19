@@ -112,75 +112,137 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 	for _, w := range workloads {
 		allowed[w] = true
 	}
+	blocks, indices, err := collectCalibrationBlocks(rows, allowed)
+	if err != nil {
+		return result, err
+	}
+	cgroups, err := readCalibrationCSV(cgroupsInput, "run_id", "block_id", "cell_id", "window", "level", "key", "value")
+	if err != nil {
+		return result, err
+	}
+	values, err := collectCalibrationValues(cgroups, indices)
+	if err != nil {
+		return result, err
+	}
+	samples, err := collectCalibrationSamples(blocks, values)
+	if err != nil {
+		return result, err
+	}
+	defaults := calibrationDefaults()
+	result.Status = statusPASS
+	for _, workload := range workloads {
+		policy := buildCalibrationPolicy(&result, workload, defaults[workload], samples)
+		result.Policies = append(result.Policies, policy)
+	}
+	return result, nil
+}
+
+func collectCalibrationBlocks(
+	rows []map[string]string,
+	allowed map[string]bool,
+) ([]calibrationBlock, map[string]int, error) {
 	blocks := []calibrationBlock{}
 	indices := map[string]int{}
 	for _, row := range rows {
 		if err := validateCalibrationProvenance(row); err != nil {
-			return result, err
+			return nil, nil, err
 		}
 		if row["phase"] != "pilot" {
-			return result, errors.New("pilot calibration requires non-synthetic pilot rows")
+			return nil, nil, errors.New("pilot calibration requires non-synthetic pilot rows")
 		}
 		if row["status"] != "complete" {
 			continue
 		}
 		b := calibrationBlock{row["run_id"], row["block_id"], row["cell_id"], row["workload"], row["policy"]}
 		key := b.run + "\x00" + b.block + "\x00" + b.cell
-		if b.run == "" || b.block == "" || b.cell == "" || b.policy == "" || !allowed[b.workload] {
-			return result, errors.New("invalid pilot block")
+		if !validCalibrationBlock(b, allowed) {
+			return nil, nil, errors.New("invalid pilot block")
 		}
 		if _, ok := indices[key]; ok {
-			return result, errors.New("duplicate pilot cell")
+			return nil, nil, errors.New("duplicate pilot cell")
 		}
 		indices[key] = len(blocks)
 		blocks = append(blocks, b)
 	}
-	cgroups, err := readCalibrationCSV(cgroupsInput, "run_id", "block_id", "cell_id", "window", "level", "key", "value")
-	if err != nil {
-		return result, err
-	}
+	return blocks, indices, nil
+}
+
+func validCalibrationBlock(b calibrationBlock, allowed map[string]bool) bool {
+	return b.run != "" && b.block != "" && b.cell != "" && b.policy != "" && allowed[b.workload]
+}
+
+func collectCalibrationValues(
+	cgroups []map[string]string,
+	indices map[string]int,
+) (map[string]map[string]string, error) {
 	values := map[string]map[string]string{}
 	for _, row := range cgroups {
 		if err := validateCalibrationProvenance(row); err != nil {
-			return result, err
+			return nil, err
 		}
 		base := row["run_id"] + "\x00" + row["block_id"] + "\x00" + row["cell_id"]
 		if _, ok := indices[base]; !ok {
 			continue
 		}
-		level := row["level"]
-		if level != "container_leaf" && level != "container_scope" && level != "pod_slice" {
+		level, ok := calibrationCgroupLevel(row)
+		if !ok {
 			continue
 		}
-		key := row["key"]
-		switch key {
-		case "cpu.stat.nr_periods", "cpu.stat.nr_throttled":
-			if row["window"] != "measurement_delta" {
-				continue
-			}
-		case "cpu.max.quota", "cpu.max.period":
-			if row["window"] != "start" && row["window"] != "end" {
-				continue
-			}
-		default:
+		key, ok := calibrationCgroupKey(row)
+		if !ok {
 			continue
 		}
 		if row["value"] == "" {
-			return result, errors.New("empty cgroup value")
+			return nil, errors.New("empty cgroup value")
 		}
 		group := base + "\x00" + level
-		if values[group] == nil {
-			values[group] = map[string]string{}
+		if err := recordCalibrationCgroupValue(values, group, key, row["value"]); err != nil {
+			return nil, err
 		}
-		if prior, ok := values[group][key]; ok && prior != row["value"] {
-			return result, errors.New("conflicting cgroup values")
+	}
+	return values, nil
+}
+
+func calibrationCgroupLevel(row map[string]string) (string, bool) {
+	level := row["level"]
+	if level != "container_leaf" && level != "container_scope" && level != "pod_slice" {
+		return "", false
+	}
+	return level, true
+}
+
+func calibrationCgroupKey(row map[string]string) (string, bool) {
+	key := row["key"]
+	switch key {
+	case "cpu.stat.nr_periods", "cpu.stat.nr_throttled":
+		if row["window"] != "measurement_delta" {
+			return "", false
 		}
-		values[group][key] = row["value"]
+	case "cpu.max.quota", "cpu.max.period":
+		if row["window"] != "start" && row["window"] != "end" {
+			return "", false
+		}
+	default:
+		return "", false
 	}
-	samples, samplesErr := collectCalibrationSamples(blocks, values)
-	if samplesErr != nil {
-		return result, samplesErr
+	return key, true
+}
+
+func recordCalibrationCgroupValue(
+	values map[string]map[string]string,
+	group, key, value string,
+) error {
+	if values[group] == nil {
+		values[group] = map[string]string{}
 	}
+	if prior, ok := values[group][key]; ok && prior != value {
+		return errors.New("conflicting cgroup values")
+	}
+	values[group][key] = value
+	return nil
+}
+
+func calibrationDefaults() map[string][2]int {
 	defaults := map[string][2]int{}
 	for _, c := range cpulimits.Cells() {
 		if c.Condition != modeSolo || c.Limit == nil {
@@ -195,40 +257,58 @@ func CalibrateCPU(blocksInput, cgroupsInput io.Reader) (Calibration, error) {
 		}
 		defaults[c.Workload] = v
 	}
-	result.Status = statusPASS
-	for _, workload := range workloads {
-		d := defaults[workload]
-		policy := CalibrationPolicy{
-			Workload: workload,
-			Fit:      d[0],
-			Low:      d[1],
-			Status:   statusFAIL,
-			Evidence: []CalibrationEvidence{},
-		}
-		fit := d[0]
-		var best *calibrationSample
-		for i := range samples {
-			s := &samples[i]
-			if s.workload != workload {
-				continue
-			}
-			if s.policy == fitLabel && s.quota != nil && *s.quota > fit {
-				fit = *s.quota
-			}
-			inBand := s.ratio >= 0.1 && s.ratio <= 0.4
-			policy.Evidence = append(
-				policy.Evidence,
-				CalibrationEvidence{s.block, s.cell, s.level, s.policy, s.quota, s.ratio, inBand},
-			)
-			if s.quota != nil && inBand &&
-				(best == nil || math.Abs(s.ratio-.25) < math.Abs(best.ratio-.25) || math.Abs(s.ratio-.25) == math.Abs(best.ratio-.25) && *s.quota < *best.quota) {
-				best = s
-			}
-		}
-		setCalibrationPolicy(&result, &policy, fit, best)
-		result.Policies = append(result.Policies, policy)
+	return defaults
+}
+
+func buildCalibrationPolicy(
+	result *Calibration,
+	workload string,
+	d [2]int,
+	samples []calibrationSample,
+) CalibrationPolicy {
+	policy := CalibrationPolicy{
+		Workload: workload,
+		Fit:      d[0],
+		Low:      d[1],
+		Status:   statusFAIL,
+		Evidence: []CalibrationEvidence{},
 	}
-	return result, nil
+	fit := d[0]
+	var best *calibrationSample
+	for i := range samples {
+		s := &samples[i]
+		if s.workload != workload {
+			continue
+		}
+		if s.policy == fitLabel && s.quota != nil && *s.quota > fit {
+			fit = *s.quota
+		}
+		inBand := s.ratio >= 0.1 && s.ratio <= 0.4
+		policy.Evidence = append(
+			policy.Evidence,
+			CalibrationEvidence{s.block, s.cell, s.level, s.policy, s.quota, s.ratio, inBand},
+		)
+		if preferCalibrationSample(s, best, inBand) {
+			best = s
+		}
+	}
+	setCalibrationPolicy(result, &policy, fit, best)
+	return policy
+}
+
+func preferCalibrationSample(s, best *calibrationSample, inBand bool) bool {
+	if s.quota == nil || !inBand {
+		return false
+	}
+	if best == nil {
+		return true
+	}
+	dist := math.Abs(s.ratio - .25)
+	bestDist := math.Abs(best.ratio - .25)
+	if dist < bestDist {
+		return true
+	}
+	return dist == bestDist && *s.quota < *best.quota
 }
 
 func collectCalibrationSamples(
