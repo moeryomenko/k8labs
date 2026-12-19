@@ -8,6 +8,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/clientcmd"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -21,24 +22,8 @@ func ExplicitClient(path, contextName string, scheme *runtime.Scheme) (client.Cl
 	if err != nil {
 		return nil, err
 	}
-	selected, ok := raw.Contexts[contextName]
-	if !ok || selected == nil {
-		return nil, errors.New("unknown kubeconfig context")
-	}
-	cluster, ok := raw.Clusters[selected.Cluster]
-	if !ok || cluster == nil {
-		return nil, errors.New("unknown kubeconfig cluster")
-	}
-	auth, ok := raw.AuthInfos[selected.AuthInfo]
-	if !ok || auth == nil {
-		return nil, errors.New("unknown kubeconfig user")
-	}
-	if auth.Exec != nil || auth.AuthProvider != nil {
-		return nil, errors.New("external credential plugins are unsupported")
-	}
-	u, err := url.Parse(cluster.Server)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || cluster.InsecureSkipTLSVerify {
-		return nil, errors.New("verified HTTPS endpoint required")
+	if err := validateSelectedContext(raw, contextName); err != nil {
+		return nil, err
 	}
 	conf, err := clientcmd.NewNonInteractiveClientConfig(*raw, contextName, &clientcmd.ConfigOverrides{}, nil).
 		ClientConfig()
@@ -46,6 +31,33 @@ func ExplicitClient(path, contextName string, scheme *runtime.Scheme) (client.Cl
 		return nil, err
 	}
 	return client.New(conf, client.Options{Scheme: scheme})
+}
+
+func validateSelectedContext(raw *clientcmdapi.Config, contextName string) error {
+	selected, ok := raw.Contexts[contextName]
+	if !ok || selected == nil {
+		return errors.New("unknown kubeconfig context")
+	}
+	cluster, ok := raw.Clusters[selected.Cluster]
+	if !ok || cluster == nil {
+		return errors.New("unknown kubeconfig cluster")
+	}
+	auth, ok := raw.AuthInfos[selected.AuthInfo]
+	if !ok || auth == nil {
+		return errors.New("unknown kubeconfig user")
+	}
+	if auth.Exec != nil || auth.AuthProvider != nil {
+		return errors.New("external credential plugins are unsupported")
+	}
+	return validateClusterEndpoint(cluster)
+}
+
+func validateClusterEndpoint(cluster *clientcmdapi.Cluster) error {
+	u, err := url.Parse(cluster.Server)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || cluster.InsecureSkipTLSVerify {
+		return errors.New("verified HTTPS endpoint required")
+	}
+	return nil
 }
 
 func OpenManagement(ctx context.Context, path, name string, scheme *runtime.Scheme, id Identity) (Management, error) {

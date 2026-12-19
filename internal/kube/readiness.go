@@ -28,48 +28,62 @@ func DiscoveryReady(d Discovery, requirements []RequiredResource) (bool, error) 
 	}
 	cache := map[string]*metav1.APIResourceList{}
 	for _, need := range requirements {
-		if need.Resource.Version == "" || need.Resource.Resource == "" {
-			return false, errors.New("invalid discovery requirement")
+		ready, err := discoveryRequirementReady(d, cache, need)
+		if err != nil {
+			return false, err
 		}
-		gv := need.Resource.GroupVersion().String()
-		list, ok := cache[gv]
-		if !ok {
-			var err error
-			list, err = d.ServerResourcesForGroupVersion(gv)
-			if apierrors.IsNotFound(err) {
-				return false, nil
-			}
-			if err != nil {
-				return false, err
-			}
-			if list == nil {
-				return false, errors.New("empty discovery response")
-			}
-			cache[gv] = list
-		}
-		found := false
-		for i := range list.APIResources {
-			item := &list.APIResources[i]
-			if item.Name != need.Resource.Resource {
-				continue
-			}
-			found = true
-			verbs := map[string]bool{}
-			for _, v := range item.Verbs {
-				verbs[v] = true
-			}
-			for _, v := range need.Verbs {
-				if !verbs[v] {
-					return false, nil
-				}
-			}
-			break
-		}
-		if !found {
+		if !ready {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+func discoveryRequirementReady(
+	d Discovery,
+	cache map[string]*metav1.APIResourceList,
+	need RequiredResource,
+) (bool, error) {
+	if need.Resource.Version == "" || need.Resource.Resource == "" {
+		return false, errors.New("invalid discovery requirement")
+	}
+	gv := need.Resource.GroupVersion().String()
+	list, ok := cache[gv]
+	if !ok {
+		var err error
+		list, err = d.ServerResourcesForGroupVersion(gv)
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if list == nil {
+			return false, errors.New("empty discovery response")
+		}
+		cache[gv] = list
+	}
+	return apiResourceSupports(list, need), nil
+}
+
+func apiResourceSupports(list *metav1.APIResourceList, need RequiredResource) bool {
+	for i := range list.APIResources {
+		item := &list.APIResources[i]
+		if item.Name != need.Resource.Resource {
+			continue
+		}
+		verbs := map[string]bool{}
+		for _, v := range item.Verbs {
+			verbs[v] = true
+		}
+		for _, v := range need.Verbs {
+			if !verbs[v] {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // DeploymentReady rechecks the cluster binding before reading the workload or
