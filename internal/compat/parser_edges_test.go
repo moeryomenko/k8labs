@@ -48,13 +48,33 @@ func TestCompatRejectsEmptyFlagValues(t *testing.T) {
 		{"output empty", []string{quietFlag, commandCluster, commandList, outputFlagName, ""}, parserCompatOutputRequired},
 		{"output equals empty", []string{commandCluster, commandList, outputFlagName + "="}, parserCompatOutputRequired},
 		{"output missing value", []string{commandValidate, outputFlagName}, parserCompatOutputRequired},
-		{"snapshot list output empty", []string{commandSnapshot, commandList, outputFlagName, ""}, parserCompatOutputRequired},
-		{"image list output equals empty", []string{commandImage, commandList, outputFlagName + "="}, parserCompatOutputRequired},
-		{"validate output whitespace", []string{commandValidate, outputFlagName, parserCompatWhitespaceValue}, parserCompatOutputWhitespace},
-		{"snapshot list output whitespace", []string{commandSnapshot, commandList, outputFlagName, parserCompatWhitespaceValue}, parserCompatOutputWhitespace},
+		{
+			"snapshot list output empty",
+			[]string{commandSnapshot, commandList, outputFlagName, ""},
+			parserCompatOutputRequired,
+		},
+		{
+			"image list output equals empty",
+			[]string{commandImage, commandList, outputFlagName + "="},
+			parserCompatOutputRequired,
+		},
+		{
+			"validate output whitespace",
+			[]string{commandValidate, outputFlagName, parserCompatWhitespaceValue},
+			parserCompatOutputWhitespace,
+		},
+		{
+			"snapshot list output whitespace",
+			[]string{commandSnapshot, commandList, outputFlagName, parserCompatWhitespaceValue},
+			parserCompatOutputWhitespace,
+		},
 		{"validate output bogus", []string{commandValidate, outputFlagName, bogusInput}, parserCompatOutputBogus},
 		{"manifest path empty", []string{quietFlag, commandValidate, validateManifestsCommand, ""}, parserCompatPathRequired},
-		{"manifest second path empty", []string{commandValidate, validateManifestsCommand, parserCompatClusterManifest, ""}, parserCompatPathRequired},
+		{
+			"manifest second path empty",
+			[]string{commandValidate, validateManifestsCommand, parserCompatClusterManifest, ""},
+			parserCompatPathRequired,
+		},
 	}
 
 	for _, tc := range cases {

@@ -215,7 +215,10 @@ func (s *statusAPIServer) handleDeployment(w http.ResponseWriter) {
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		statusTestJSONAPIVersion: "apps/v1",
 		statusTestJSONKind:       "Deployment",
-		statusTestJSONMetadata:   map[string]any{statusTestJSONName: "controller-manager", statusTestJSONNamespace: statusTestProviderNamespace},
+		statusTestJSONMetadata: map[string]any{
+			statusTestJSONName:      "controller-manager",
+			statusTestJSONNamespace: statusTestProviderNamespace,
+		},
 		statusTestJSONStatus: map[string]any{
 			statusTestJSONConditions: []any{
 				map[string]any{statusTestJSONType: "Available", statusTestJSONStatus: status},
@@ -1211,8 +1214,12 @@ func TestStatusExplicitKubeconfigGuards(t *testing.T) {
 		kind := writeFakeKind(t, dir, "printf '%s\\n' k8labs-mgmt\n")
 		store := filepath.Join(dir, statusTestStoreEnv)
 		cfg := statusConfig(t, dir, kind, store)
-		path := writeCompatConfig(t, dir, "exec.yaml",
-			"apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: https://example.invalid\n    certificate-authority-data: YQ==\ncontexts:\n- name: "+statusTestManagementContext+"\n  context: {cluster: c, user: u}\ncurrent-context: "+statusTestManagementContext+"\nusers:\n- name: u\n  user:\n    exec: {apiVersion: client.authentication.k8s.io/v1, command: touch, args: [\""+marker+"\"]}\n")
+		path := writeCompatConfig(
+			t,
+			dir,
+			"exec.yaml",
+			"apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: https://example.invalid\n    certificate-authority-data: YQ==\ncontexts:\n- name: "+statusTestManagementContext+"\n  context: {cluster: c, user: u}\ncurrent-context: "+statusTestManagementContext+"\nusers:\n- name: u\n  user:\n    exec: {apiVersion: client.authentication.k8s.io/v1, command: touch, args: [\""+marker+"\"]}\n",
+		)
 
 		stdout, _, err := executeCompatCLI(
 			quietFlag,
@@ -1238,8 +1245,12 @@ func TestStatusExplicitKubeconfigGuards(t *testing.T) {
 		kind := writeFakeKind(t, dir, "printf '%s\\n' k8labs-mgmt\n")
 		store := filepath.Join(dir, statusTestStoreEnv)
 		cfg := statusConfig(t, dir, kind, store)
-		path := writeCompatConfig(t, dir, "auth-provider.yaml",
-			"apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: https://example.invalid\n    certificate-authority-data: YQ==\ncontexts:\n- name: "+statusTestManagementContext+"\n  context: {cluster: c, user: u}\ncurrent-context: "+statusTestManagementContext+"\nusers:\n- name: u\n  user:\n    auth-provider: {name: oidc}\n")
+		path := writeCompatConfig(
+			t,
+			dir,
+			"auth-provider.yaml",
+			"apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: https://example.invalid\n    certificate-authority-data: YQ==\ncontexts:\n- name: "+statusTestManagementContext+"\n  context: {cluster: c, user: u}\ncurrent-context: "+statusTestManagementContext+"\nusers:\n- name: u\n  user:\n    auth-provider: {name: oidc}\n",
+		)
 
 		stdout, _, err := executeCompatCLI(
 			quietFlag,

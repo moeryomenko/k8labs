@@ -277,7 +277,10 @@ func TestLegacyAgentInstallRequiresVerifiedCache(t *testing.T) {
 	)
 
 	if result.code != 1 || result.stdout != "" ||
-		!strings.Contains(result.stderr, "error: "+legacyAgentError+"verified management cache required: cache directory is missing:") ||
+		!strings.Contains(
+			result.stderr,
+			"error: "+legacyAgentError+"verified management cache required: cache directory is missing:",
+		) ||
 		!strings.Contains(result.stderr, filepath.Join(lab.home, ".cache", "k8labs")) ||
 		strings.Contains(result.stderr, legacyPanickedMarker) {
 		t.Fatalf("exit %d stdout=%q stderr=%q", result.code, result.stdout, result.stderr)

@@ -5,7 +5,6 @@ package hostagent
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,15 +111,36 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 		t.Fatal("unit missing or changed", err)
 	}
 
-	settings, err := os.ReadFile(filepath.Join(root, "settings.json"))
+	settingsPath := filepath.Join(root, "settings.json")
+
+	settings, err := os.ReadFile(settingsPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var doc map[string]string
-	if err := json.Unmarshal(settings, &doc); err != nil || doc["agent_address"] != plan.Address ||
-		doc["ssh_public_key"] != filepath.Join(root, "ssh", "id_ed25519.pub") {
-		t.Fatalf("invalid settings: %v", err)
+	info, err := os.Lstat(settingsPath)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("settings mode = %v, err = %v", info, err)
+	}
+
+	wantSettings := AgentSettings{
+		AgentAddress:      plan.Address,
+		ServerName:        agent.HostAgentServerName,
+		ManagerIdentity:   agent.ManagerIdentity,
+		Unit:              filepath.Join(units, "k8labs-hypervisor-agent.container"),
+		TLSDir:            filepath.Join(root, "tls"),
+		SSHPublicKey:      filepath.Join(root, "ssh", "id_ed25519.pub"),
+		ReleaseProxyImage: "",
+		SocketRoot:        DefaultSocketRoot,
+	}
+
+	parsed, err := ParseAgentSettings(settings)
+	if err != nil || parsed != wantSettings {
+		t.Fatalf("invalid settings: parsed=%#v err=%v", parsed, err)
+	}
+
+	if string(settings) != wantSettings.Render() {
+		t.Fatalf("settings bytes = %q, want %q", settings, wantSettings.Render())
 	}
 
 	if err := agent.VerifyStaged(ctx, filepath.Join(root, "state")); err != nil {
@@ -184,5 +204,65 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 
 	if err := Install(ctx, partialPlan, partial); err == nil {
 		t.Fatal("partial install replay accepted")
+	}
+}
+
+func TestFilesystemBackendRecordsConfiguredSocketRootAndProxyImage(t *testing.T) {
+	lock, err := os.ReadFile("../../versions.lock.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lockedImage, err := LockedImage(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	private, public, err := NewSSHKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	agentRoot := "/root"
+	socketRoot := "/tmp/example-socket-root"
+	proxyImage := "example/proxy@sha256:" + strings.Repeat("b", 64)
+	unitPath := "/units/k8labs-hypervisor-agent.container"
+
+	backend, err := NewFilesystemBackend(
+		FilesystemInputs{
+			Quadlet:           agent.QuadletInputs{Image: lockedImage, Root: agentRoot},
+			Lock:              lock,
+			SSHPrivate:        private,
+			SSHPublic:         public,
+			SocketRoot:        socketRoot,
+			ReleaseProxyImage: proxyImage,
+			Clock:             time.Now,
+		},
+		&unitGuard{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+
+	got := backend.settingsDocument(InstallPlan{Address: exampleHostIP}, unitPath)
+	want := AgentSettings{
+		AgentAddress:      exampleHostIP,
+		ServerName:        agent.HostAgentServerName,
+		ManagerIdentity:   agent.ManagerIdentity,
+		Unit:              unitPath,
+		TLSDir:            filepath.Join(agentRoot, "tls"),
+		SSHPublicKey:      filepath.Join(agentRoot, "ssh", "id_ed25519.pub"),
+		ReleaseProxyImage: proxyImage,
+		SocketRoot:        socketRoot,
+	}
+
+	if got != want {
+		t.Fatalf("settings = %#v, want %#v", got, want)
+	}
+
+	parsed, err := ParseAgentSettings([]byte(got.Render()))
+	if err != nil || parsed != want {
+		t.Fatalf("round trip = %#v, err = %v", parsed, err)
 	}
 }

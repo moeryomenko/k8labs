@@ -689,7 +689,8 @@ kubernetes_upgrade_matrix:
 	}
 
 	missing := []byte(strings.Replace(string(raw), "kubelet_artifact: kubelet", "kubelet_artifact: missing", 1))
-	if _, err = upgradeInventory(missing); err == nil || !strings.Contains(err.Error(), "missing upgrade artifact: missing") {
+	if _, err = upgradeInventory(missing); err == nil ||
+		!strings.Contains(err.Error(), "missing upgrade artifact: missing") {
 		t.Fatalf("missing error = %v", err)
 	}
 }
@@ -928,7 +929,11 @@ func legacyBuildLayout(t *testing.T, layout, platform string) string {
 		configDigest,
 		layerDigest,
 	)))
-	legacyWrite(t, filepath.Join(layout, "index.json"), []byte(fmt.Sprintf(`{"manifests":[{"digest":%q}]}`, manifestDigest)))
+	legacyWrite(
+		t,
+		filepath.Join(layout, "index.json"),
+		[]byte(fmt.Sprintf(`{"manifests":[{"digest":%q}]}`, manifestDigest)),
+	)
 	legacyWrite(t, filepath.Join(layout, "oci-layout"), []byte(`{"imageLayoutVersion":"1.0.0"}`))
 
 	return manifestDigest

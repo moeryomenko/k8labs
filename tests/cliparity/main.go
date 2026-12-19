@@ -686,7 +686,13 @@ func mutateCacheGeneration(root *os.Root, base, variant string, data cacheFixtur
 			return writeFixtureFile(
 				root,
 				filepath.Join(ociDir, "index.json"),
-				[]byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"},{"digest":"sha256:%s"}]}`, zeroDigest, strings.Repeat("1", 64))),
+				[]byte(
+					fmt.Sprintf(
+						`{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"},{"digest":"sha256:%s"}]}`,
+						zeroDigest,
+						strings.Repeat("1", 64),
+					),
+				),
 			)
 		},
 		"index-wrong-digest": func() error {

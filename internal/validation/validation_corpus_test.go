@@ -407,7 +407,8 @@ spec: {topology: {classRef: {name: c}, workers: {machineDeployments: []}}}
 	path := writeLegacyManifest(t, "topology.yaml", source)
 
 	err := CheckManifestTopology([]string{path})
-	if err == nil || !strings.Contains(err.Error(), `lives in namespace "" but ClusterClass c lives in namespace "<none>"`) {
+	if err == nil ||
+		!strings.Contains(err.Error(), `lives in namespace "" but ClusterClass c lives in namespace "<none>"`) {
 		t.Fatalf("error = %v, want namespace presence mismatch", err)
 	}
 }

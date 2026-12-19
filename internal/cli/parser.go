@@ -284,7 +284,9 @@ type usageTextError string
 func (e usageTextError) Error() string { return string(e) }
 
 func requiredOutputError() error {
-	return usageTextError("error: a value is required for '--output <OUTPUT>' but none was supplied\n  [possible values: table, json]\n\nFor more information, try '--help'.")
+	return usageTextError(
+		"error: a value is required for '--output <OUTPUT>' but none was supplied\n  [possible values: table, json]\n\nFor more information, try '--help'.",
+	)
 }
 
 func invalidOutputError(value string) error {

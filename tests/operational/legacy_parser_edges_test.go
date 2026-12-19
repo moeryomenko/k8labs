@@ -44,8 +44,14 @@ func TestLegacyCLIRejectsMisplacedLocalFlags(t *testing.T) {
 		{"output in snapshot group", []string{legacySnapshotCommand, legacyOutputFlag, legacyJSONFormat, legacyListCommand}},
 		{"output in cluster group", []string{legacyTimingClusterVerb, legacyOutputFlag, legacyJSONFormat, legacyListCommand}},
 		{"output in cache group", []string{legacyCacheCommand, legacyOutputFlag, legacyJSONFormat, legacyVerifyCommand}},
-		{"timeout before agent health", []string{parserEdgeTimeoutFlag, parserEdgeTimeoutValue, legacyAgentCommand, "health"}},
-		{"manifest before validate manifests", []string{legacyManifestFlag, parserEdgeMissingManifest, legacyValidateCmd, parserEdgeManifests}},
+		{
+			"timeout before agent health",
+			[]string{parserEdgeTimeoutFlag, parserEdgeTimeoutValue, legacyAgentCommand, "health"},
+		},
+		{
+			"manifest before validate manifests",
+			[]string{legacyManifestFlag, parserEdgeMissingManifest, legacyValidateCmd, parserEdgeManifests},
+		},
 	}
 
 	for _, tc := range cases {
@@ -111,15 +117,43 @@ func TestLegacyCLIRejectsEmptyAndInvalidOutputValues(t *testing.T) {
 		{"validate empty", []string{legacyValidateCmd, legacyOutputFlag, ""}, parserEdgeOutputRequired},
 		{"validate equals empty", []string{legacyValidateCmd, parserEdgeOutputEquals}, parserEdgeOutputRequired},
 		{"validate missing value", []string{legacyValidateCmd, legacyOutputFlag}, parserEdgeOutputRequired},
-		{"snapshot list empty", []string{legacySnapshotCommand, legacyListCommand, legacyOutputFlag, ""}, parserEdgeOutputRequired},
-		{"cluster list equals empty", []string{legacyTimingClusterVerb, legacyListCommand, parserEdgeOutputEquals}, parserEdgeOutputRequired},
-		{"cache verify equals empty", []string{legacyCacheCommand, legacyVerifyCommand, parserEdgeOutputEquals}, parserEdgeOutputRequired},
-		{"image list empty", []string{parserEdgeImageCommand, legacyListCommand, legacyOutputFlag, ""}, parserEdgeOutputRequired},
+		{
+			"snapshot list empty",
+			[]string{legacySnapshotCommand, legacyListCommand, legacyOutputFlag, ""},
+			parserEdgeOutputRequired,
+		},
+		{
+			"cluster list equals empty",
+			[]string{legacyTimingClusterVerb, legacyListCommand, parserEdgeOutputEquals},
+			parserEdgeOutputRequired,
+		},
+		{
+			"cache verify equals empty",
+			[]string{legacyCacheCommand, legacyVerifyCommand, parserEdgeOutputEquals},
+			parserEdgeOutputRequired,
+		},
+		{
+			"image list empty",
+			[]string{parserEdgeImageCommand, legacyListCommand, legacyOutputFlag, ""},
+			parserEdgeOutputRequired,
+		},
 		{"agent status empty", []string{legacyAgentCommand, legacyStatus, legacyOutputFlag, ""}, parserEdgeOutputRequired},
-		{"validate whitespace", []string{legacyValidateCmd, legacyOutputFlag, parserEdgeWhitespaceValue}, parserEdgeOutputWhitespaceTip},
-		{"snapshot whitespace", []string{legacySnapshotCommand, legacyListCommand, legacyOutputFlag, parserEdgeWhitespaceValue}, parserEdgeOutputWhitespaceTip},
+		{
+			"validate whitespace",
+			[]string{legacyValidateCmd, legacyOutputFlag, parserEdgeWhitespaceValue},
+			parserEdgeOutputWhitespaceTip,
+		},
+		{
+			"snapshot whitespace",
+			[]string{legacySnapshotCommand, legacyListCommand, legacyOutputFlag, parserEdgeWhitespaceValue},
+			parserEdgeOutputWhitespaceTip,
+		},
 		{"validate bogus", []string{legacyValidateCmd, legacyOutputFlag, parserEdgeBogusValue}, parserEdgeOutputBogus},
-		{"snapshot bogus", []string{legacySnapshotCommand, legacyListCommand, legacyOutputFlag, parserEdgeBogusValue}, parserEdgeOutputBogus},
+		{
+			"snapshot bogus",
+			[]string{legacySnapshotCommand, legacyListCommand, legacyOutputFlag, parserEdgeBogusValue},
+			parserEdgeOutputBogus,
+		},
 	}
 
 	for _, tc := range cases {
@@ -146,7 +180,10 @@ func TestLegacyCLIRejectsEmptyManifestPathPositional(t *testing.T) {
 		args []string
 	}{
 		{"sole empty path", []string{legacyQuietFlag, legacyValidateCmd, parserEdgeManifests, ""}},
-		{"trailing empty path", []string{legacyQuietFlag, legacyValidateCmd, parserEdgeManifests, parserEdgeClusterManifest, ""}},
+		{
+			"trailing empty path",
+			[]string{legacyQuietFlag, legacyValidateCmd, parserEdgeManifests, parserEdgeClusterManifest, ""},
+		},
 		{"empty path after separator", []string{legacyQuietFlag, legacyValidateCmd, parserEdgeManifests, "--", ""}},
 	}
 

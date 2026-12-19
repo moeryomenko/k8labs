@@ -250,7 +250,8 @@ func TestSystemProbesReportsSelectionBeforeObservingNetwork(t *testing.T) {
 	}
 	opt.ConfigPath = filepath.Join(t.TempDir(), "missing.yaml")
 
-	if _, err := probes.Network(context.Background(), opt); err == nil || !strings.Contains(err.Error(), "failed to read") {
+	if _, err := probes.Network(context.Background(), opt); err == nil ||
+		!strings.Contains(err.Error(), "failed to read") {
 		t.Fatalf("missing config err=%v", err)
 	}
 }

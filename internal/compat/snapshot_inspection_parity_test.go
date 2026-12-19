@@ -301,7 +301,9 @@ func TestSnapshotJournalValidationScenarios(t *testing.T) {
 		}
 
 		recordSnapshotFile(t, metadata, snapshotJournal, content)
-		metadata[snapTestKeyDependencies] = []map[string]any{{snapTestKeyMachine: "md-1", snapTestKeyOverlay: snapTestOverlayMD1, snapTestKeySnapshot: snapshotIDOne}}
+		metadata[snapTestKeyDependencies] = []map[string]any{
+			{snapTestKeyMachine: "md-1", snapTestKeyOverlay: snapTestOverlayMD1, snapTestKeySnapshot: snapshotIDOne},
+		}
 	})
 	before := compatTreeState(t, store)
 	stdout, _, err = executeCompatCLI(
@@ -473,9 +475,21 @@ func TestSnapshotOverlayInspectionPinsDanglingAndProblems(t *testing.T) {
 	snap := writeCompatPublishedSnapshot(t, store, labName, snapshotIDOne, 123)
 	clusterDir := filepath.Join(store, labName)
 	overlayDir := filepath.Join(clusterDir, snapTestKeyOverlay)
-	writeCompatFile(t, filepath.Join(overlayDir, "a.qcow2"), string(snapshotOverlayV3Fixture("../snapshots/"+snapshotIDOne+"/vm-node.qcow2")))
-	writeCompatFile(t, filepath.Join(overlayDir, "b.qcow2"), string(snapshotOverlayV2Fixture("../snapshots/"+snapshotIDOne+"/vm-node.qcow2")))
-	writeCompatFile(t, filepath.Join(overlayDir, "dangling.qcow2"), string(snapshotOverlayV3Fixture("../snapshots/not-an-id/vm-node.qcow2")))
+	writeCompatFile(
+		t,
+		filepath.Join(overlayDir, "a.qcow2"),
+		string(snapshotOverlayV3Fixture("../snapshots/"+snapshotIDOne+"/vm-node.qcow2")),
+	)
+	writeCompatFile(
+		t,
+		filepath.Join(overlayDir, "b.qcow2"),
+		string(snapshotOverlayV2Fixture("../snapshots/"+snapshotIDOne+"/vm-node.qcow2")),
+	)
+	writeCompatFile(
+		t,
+		filepath.Join(overlayDir, "dangling.qcow2"),
+		string(snapshotOverlayV3Fixture("../snapshots/not-an-id/vm-node.qcow2")),
+	)
 	writeCompatFile(t, filepath.Join(overlayDir, "raw.qcow2"), "not qcow2 at all")
 	writeCompatFile(t, filepath.Join(overlayDir, "short.qcow2"), "QFI\xfb\x00\x00\x00\x00")
 	hostOverlay := filepath.Join(dir, ".config", "k8labs", "host-agent", "state", "vms", "md-0-root.qcow2")
@@ -540,8 +554,11 @@ func TestSnapshotInspectionNeverRepairsStagingOrCurrent(t *testing.T) {
 	stagingID := "2026-10-17T00-00-00Z"
 	staging := filepath.Join(clusterDir, "staging", stagingID)
 	writeCompatFile(t, filepath.Join(staging, "etcd.db"), "partial")
-	writeCompatFile(t, filepath.Join(staging, snapshotJournal),
-		`{"schema_version":1,"snapshot":"`+stagingID+`","cluster":"`+labName+`","pid":1,"started_at":1,"updated_at":2,"phase":"running","last_completed":"etcd","current":"kind_config","steps":{},"error":null}`)
+	writeCompatFile(
+		t,
+		filepath.Join(staging, snapshotJournal),
+		`{"schema_version":1,"snapshot":"`+stagingID+`","cluster":"`+labName+`","pid":1,"started_at":1,"updated_at":2,"phase":"running","last_completed":"etcd","current":"kind_config","steps":{},"error":null}`,
+	)
 
 	if err := os.Symlink("snapshots/"+snapshotIDMissing, filepath.Join(clusterDir, "current")); err != nil {
 		t.Fatal(err)
@@ -632,7 +649,8 @@ func TestSnapshotInspectionUnreadableDirectoriesFailClosed(t *testing.T) {
 	}
 
 	stdout, _, err = executeCompatCLI(quietFlag, jsonFlag, configFlag, cfg, commandSnapshot, verifyCommand)
-	if err == nil || !strings.Contains(stdout, `"ok": false`) || !strings.Contains(stdout, "Permission denied (os error 13)") {
+	if err == nil || !strings.Contains(stdout, `"ok": false`) ||
+		!strings.Contains(stdout, "Permission denied (os error 13)") {
 		t.Fatalf("unreadable snapshot verify stdout=%q err=%v", stdout, err)
 	}
 

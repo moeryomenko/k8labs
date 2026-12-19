@@ -53,7 +53,8 @@ func checkRequiredGroups(document map[string]any) error {
 		key    string
 		fields []string
 	}{
-		{fedoraKey, []string{releaseKey, kernelKey}}, {kubernetesLabel, []string{versionKey, criOKey, crunKey, cniPluginsKey}},
+		{fedoraKey, []string{releaseKey, kernelKey}},
+		{kubernetesLabel, []string{versionKey, criOKey, crunKey, cniPluginsKey}},
 		{ciliumKey, []string{versionKey, gatewayAPIKey}},
 		{clusterAPIKey, []string{versionKey}},
 		{kindKey, []string{versionKey, nodeImageKey}},

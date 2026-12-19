@@ -200,18 +200,63 @@ oci_images:
 		wanted string
 	}{
 		{"artifact id", "id: a", `id: " "`, "lock.artifacts[0].id must be a non-empty string"},
-		{"artifact empty path", artifactPathLine, `cache_path: ""`, "lock.artifacts[0].cache_path must be a non-empty relative path"},
+		{
+			"artifact empty path",
+			artifactPathLine,
+			`cache_path: ""`,
+			"lock.artifacts[0].cache_path must be a non-empty relative path",
+		},
 		{"artifact dot path", artifactPathLine, `cache_path: "."`, "lock.artifacts[0].cache_path must stay inside the cache"},
-		{"artifact parent path", artifactPathLine, `cache_path: "../escape"`, "lock.artifacts[0].cache_path must stay inside the cache"},
-		{"artifact digest", "sha256: " + artifactHash, "sha256: abc", "lock.artifacts[0].sha256 must be a hexadecimal SHA-256 digest"},
+		{
+			"artifact parent path",
+			artifactPathLine,
+			`cache_path: "../escape"`,
+			"lock.artifacts[0].cache_path must stay inside the cache",
+		},
+		{
+			"artifact digest",
+			"sha256: " + artifactHash,
+			"sha256: abc",
+			"lock.artifacts[0].sha256 must be a hexadecimal SHA-256 digest",
+		},
 		{"artifact URL", "https://example.invalid/a", "http://example.invalid/a", "lock.artifacts[0].url must use HTTPS"},
 		{"image id", "id: image", `id: " "`, "lock.oci_images[0].id must be a non-empty string"},
-		{"image dot path", "cache_path: oci/image", `cache_path: "."`, "lock.oci_images[0].cache_path must stay inside the cache"},
-		{"duplicate cache path", "cache_path: oci/image", artifactPathLine, "lock.oci_images[0].cache_path duplicates another cache path"},
-		{"missing image digest", `"example/image@sha256:` + imageHash + `"`, `"example/image"`, "lock.oci_images[0].reference must be pinned by a sha256 digest"},
-		{"empty image repository", `"example/image@sha256:`, `"@sha256:`, "lock.oci_images[0].reference must be pinned by a sha256 digest"},
-		{"bad image digest", "@sha256:" + imageHash, "@sha256:abc", "lock.oci_images[0].reference must end with a full sha256 digest"},
-		{"bad image platform", "platform: linux/amd64", "platform: linux", "lock.oci_images[0].platform must be OS/architecture"},
+		{
+			"image dot path",
+			"cache_path: oci/image",
+			`cache_path: "."`,
+			"lock.oci_images[0].cache_path must stay inside the cache",
+		},
+		{
+			"duplicate cache path",
+			"cache_path: oci/image",
+			artifactPathLine,
+			"lock.oci_images[0].cache_path duplicates another cache path",
+		},
+		{
+			"missing image digest",
+			`"example/image@sha256:` + imageHash + `"`,
+			`"example/image"`,
+			"lock.oci_images[0].reference must be pinned by a sha256 digest",
+		},
+		{
+			"empty image repository",
+			`"example/image@sha256:`,
+			`"@sha256:`,
+			"lock.oci_images[0].reference must be pinned by a sha256 digest",
+		},
+		{
+			"bad image digest",
+			"@sha256:" + imageHash,
+			"@sha256:abc",
+			"lock.oci_images[0].reference must end with a full sha256 digest",
+		},
+		{
+			"bad image platform",
+			"platform: linux/amd64",
+			"platform: linux",
+			"lock.oci_images[0].platform must be OS/architecture",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

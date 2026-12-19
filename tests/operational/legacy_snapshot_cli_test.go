@@ -440,9 +440,13 @@ func TestLegacySnapshotRetentionCLI(t *testing.T) {
 			"* marks the restore point `current` names",
 		)
 
-		currentRow := regexp.MustCompile(`(?m)^  \* 2026-11-02T21-12-29Z\s+complete\s+405 B\s+(?:\d+d \d+h|\d+h \d+m|\d+m \d+s|\d+s)\s+current`)
+		currentRow := regexp.MustCompile(
+			`(?m)^  \* 2026-11-02T21-12-29Z\s+complete\s+405 B\s+(?:\d+d \d+h|\d+h \d+m|\d+m \d+s|\d+s)\s+current`,
+		)
 
-		olderRow := regexp.MustCompile(`(?m)^    2026-11-02T17-30-06Z\s+complete\s+405 B\s+(?:\d+d \d+h|\d+h \d+m|\d+m \d+s|\d+s)`)
+		olderRow := regexp.MustCompile(
+			`(?m)^    2026-11-02T17-30-06Z\s+complete\s+405 B\s+(?:\d+d \d+h|\d+h \d+m|\d+m \d+s|\d+s)`,
+		)
 		if !currentRow.MatchString(out) || !olderRow.MatchString(out) {
 			t.Fatalf("snapshot rows missing size/age/current marker:\n%s", out)
 		}

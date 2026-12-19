@@ -86,7 +86,8 @@ func TestDecodeMetadataAcceptsValidDocumentsAndDefaults(t *testing.T) {
 	document[testKeyPaths].(map[string]any)[testKeyKindPKI] = nil
 
 	document[testKeyKindPKI] = nil
-	if metadata, err = DecodeMetadata(marshalMetadataDocument(t, document)); err != nil || ValidateMetadata(metadata) != nil {
+	if metadata, err = DecodeMetadata(marshalMetadataDocument(t, document)); err != nil ||
+		ValidateMetadata(metadata) != nil {
 		t.Fatalf("null optional fields rejected: %v", err)
 	}
 }
@@ -99,20 +100,48 @@ func TestDecodeMetadataRejectsInvalidShapesAndEnums(t *testing.T) {
 	}{
 		{"missing schema", func(d map[string]any) { delete(d, testKeySchema) }, "missing field `schema_version`"},
 		{testUnknownField, func(d map[string]any) { d["unexpected"] = true }, testUnknownField},
-		{"missing paths capi", func(d map[string]any) { delete(d[testKeyPaths].(map[string]any), testKeyCAPIState) }, "missing field `capi_state`"},
-		{"missing etcd member", func(d map[string]any) { delete(d[etcdKey].(map[string]any), testKeyMember) }, "missing field `member`"},
-		{"etcd wrong type", func(d map[string]any) { d[etcdKey].(map[string]any)[testKeyRevision] = "nope" }, testCannotUnmarshal},
+		{
+			"missing paths capi",
+			func(d map[string]any) { delete(d[testKeyPaths].(map[string]any), testKeyCAPIState) },
+			"missing field `capi_state`",
+		},
+		{
+			"missing etcd member",
+			func(d map[string]any) { delete(d[etcdKey].(map[string]any), testKeyMember) },
+			"missing field `member`",
+		},
+		{
+			"etcd wrong type",
+			func(d map[string]any) { d[etcdKey].(map[string]any)[testKeyRevision] = "nope" },
+			testCannotUnmarshal,
+		},
 		{"etcd unknown field", func(d map[string]any) { d[etcdKey].(map[string]any)[testKeyExtra] = true }, testUnknownField},
-		{"missing kind node", func(d map[string]any) { delete(d[fieldKind].(map[string]any), testKeyNode) }, "missing field `node`"},
-		{"bad status", func(d map[string]any) { d[testKeyStatus] = testBogus }, "unknown variant `bogus`, expected `complete` or `failed`"},
-		{"bad restore path", func(d map[string]any) { d["restore_path"] = testBogus }, "unknown variant `bogus`, expected `etcd` or `kind-recreate`"},
+		{
+			"missing kind node",
+			func(d map[string]any) { delete(d[fieldKind].(map[string]any), testKeyNode) },
+			"missing field `node`",
+		},
+		{
+			"bad status",
+			func(d map[string]any) { d[testKeyStatus] = testBogus },
+			"unknown variant `bogus`, expected `complete` or `failed`",
+		},
+		{
+			"bad restore path",
+			func(d map[string]any) { d["restore_path"] = testBogus },
+			"unknown variant `bogus`, expected `etcd` or `kind-recreate`",
+		},
 		{"null restore path", func(d map[string]any) { d["restore_path"] = nil }, "unknown variant"},
 		{"null files", func(d map[string]any) { d[testKeyFiles] = nil }, "invalid type: null, expected a sequence"},
 		{"files wrong type", func(d map[string]any) { d[testKeyFiles] = map[string]any{} }, testCannotUnmarshal},
 		{"file missing sha", func(d map[string]any) {
 			d[testKeyFiles] = []any{map[string]any{nameKey: testEtcdFile, sizeKey: 1}}
 		}, "missing field `sha256`"},
-		{"paths kind pki wrong type", func(d map[string]any) { d[testKeyPaths].(map[string]any)[testKeyKindPKI] = 5 }, testCannotUnmarshal},
+		{
+			"paths kind pki wrong type",
+			func(d map[string]any) { d[testKeyPaths].(map[string]any)[testKeyKindPKI] = 5 },
+			testCannotUnmarshal,
+		},
 		{"pki unknown field", func(d map[string]any) {
 			d[testKeyPaths].(map[string]any)[testKeyKindPKI] = testKindPKIFile
 			d[testKeyKindPKI] = map[string]any{
@@ -200,7 +229,11 @@ func TestValidateMetadataReportsLegacyProblems(t *testing.T) {
 		mutate func(*Metadata)
 		want   string
 	}{
-		{"schema version", func(m *Metadata) { m.SchemaVersion = 1 }, "schema_version 1 is not supported; this build requires 2"},
+		{
+			"schema version",
+			func(m *Metadata) { m.SchemaVersion = 1 },
+			"schema_version 1 is not supported; this build requires 2",
+		},
 		{"invalid id", func(m *Metadata) { m.ID = testInvalidID }, `id "not-an-id" is not a snapshot id`},
 		{"empty cluster", func(m *Metadata) { m.Cluster = "" }, "cluster must not be empty"},
 		{"empty kind cluster", func(m *Metadata) { m.KindCluster = "" }, "kind_cluster must not be empty"},
@@ -221,7 +254,9 @@ func TestValidateMetadataReportsLegacyProblems(t *testing.T) {
 			m.KindPKI = pki(testKindPKIFile, sha, []string{})
 		}, "kind_pki.paths must list the archived directories"},
 		{"empty etcd member", func(m *Metadata) {
-			m.Etcd = json.RawMessage(`{"file":"etcd.db","member":"","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`)
+			m.Etcd = json.RawMessage(
+				`{"file":"etcd.db","member":"","peer_url":"p","endpoint":"e","revision":1,"keys":1,"size":1,"server_version":"v"}`,
+			)
 		}, "etcd.member is required for `etcdutl snapshot restore --name`"},
 		{"duplicate record", func(m *Metadata) {
 			m.Files = []File{{Name: testEtcdFile, Size: 1, SHA256: sha}, {Name: testEtcdFile, Size: 1, SHA256: sha}}
@@ -294,7 +329,8 @@ func TestDecodeJournalRejectsInvalidShapesAndEnums(t *testing.T) {
 			document := validJournalDocument()
 			tc.change(document)
 
-			if _, err := DecodeJournal(marshalJournalDocument(t, document)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := DecodeJournal(marshalJournalDocument(t, document)); err == nil ||
+				!strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
 		})
@@ -308,7 +344,8 @@ func TestDecodeJournalRejectsInvalidShapesAndEnums(t *testing.T) {
 		t.Fatalf("default steps/error rejected: %v", err)
 	}
 
-	if _, err = DecodeJournal(append(valid, []byte(" trailing")...)); err == nil || !strings.Contains(err.Error(), "trailing") {
+	if _, err = DecodeJournal(append(valid, []byte(" trailing")...)); err == nil ||
+		!strings.Contains(err.Error(), "trailing") {
 		t.Fatalf("trailing journal accepted: %v", err)
 	}
 }
@@ -382,7 +419,13 @@ func TestStrictDocumentReadersAndConfinement(t *testing.T) {
 	}
 
 	journalPath := filepath.Join(dir, testJournalFile)
-	writeSnapshotTestFile(t, journalPath, []byte(`{"schema_version":2,"snapshot":"`+id+`","cluster":"c","pid":1,"started_at":1,"updated_at":2,"phase":"complete","last_completed":"completed","current":"completed","steps":{},"error":null}`))
+	writeSnapshotTestFile(
+		t,
+		journalPath,
+		[]byte(
+			`{"schema_version":2,"snapshot":"`+id+`","cluster":"c","pid":1,"started_at":1,"updated_at":2,"phase":"complete","last_completed":"completed","current":"completed","steps":{},"error":null}`,
+		),
+	)
 
 	if _, err = ReadJournal(journalPath); err == nil || !strings.Contains(err.Error(), "schema_version 2") {
 		t.Fatalf("unsupported journal schema accepted: %v", err)

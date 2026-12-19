@@ -164,7 +164,11 @@ func TestLegacyInventoryRejectsInvalidImagesAndPlatforms(t *testing.T) {
 	}{
 		{name: "empty repository", reference: "@sha256:" + digest, platform: legacyPlatform},
 		{name: "mutable tag", reference: legacyExampleRepo + ":latest", platform: legacyPlatform},
-		{name: "uppercase digest", reference: legacyExampleRepo + "@sha256:" + strings.ToUpper(digest), platform: legacyPlatform},
+		{
+			name:      "uppercase digest",
+			reference: legacyExampleRepo + "@sha256:" + strings.ToUpper(digest),
+			platform:  legacyPlatform,
+		},
 		{name: "missing platform slash", reference: legacyExampleRepo + "@sha256:" + digest, platform: "linux"},
 		{name: "empty architecture", reference: legacyExampleRepo + "@sha256:" + digest, platform: "linux/"},
 		{name: "empty os", reference: legacyExampleRepo + "@sha256:" + digest, platform: "/amd64"},
@@ -289,7 +293,8 @@ func TestLegacyStripTagAndPlatformParsing(t *testing.T) {
 		t.Fatalf("defensive platform split = %q/%q", defensive.OS(), defensive.Architecture())
 	}
 
-	if !validPlatform(legacyPlatform) || validPlatform("linux") || validPlatform("linux/amd64/v8") || validPlatform("/amd64") {
+	if !validPlatform(legacyPlatform) || validPlatform("linux") || validPlatform("linux/amd64/v8") ||
+		validPlatform("/amd64") {
 		t.Fatal("platform validation mismatch")
 	}
 }

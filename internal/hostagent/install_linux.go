@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -30,6 +29,8 @@ type FilesystemInputs struct {
 	TLS                   Certificates
 	SSHPrivate, SSHPublic []byte
 	Artifacts             Input
+	SocketRoot            string
+	ReleaseProxyImage     string
 	Clock                 func() time.Time
 }
 
@@ -66,6 +67,10 @@ func NewFilesystemBackend(inputs FilesystemInputs, guard UnitGuard) (*Filesystem
 
 	if err := validateSSHKey(inputs.SSHPrivate, inputs.SSHPublic); err != nil {
 		return nil, err
+	}
+
+	if inputs.SocketRoot == "" {
+		inputs.SocketRoot = DefaultSocketRoot
 	}
 
 	inputs.TLS = Certificates{
@@ -164,36 +169,39 @@ func publishQuadlet(b *FilesystemBackend, ctx context.Context, plan InstallPlan)
 	}
 
 	unitPath := filepath.Join(b.inputs.Quadlet.UnitDir, "k8labs-hypervisor-agent.container")
-	for _, target := range []string{unitPath, filepath.Join(root, "settings.json")} {
+	for _, target := range []string{unitPath, filepath.Join(root, settingsFileName)} {
 		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("publication target must be absent: %s", target)
 		}
 	}
 
-	settings, err := json.Marshal(
-		map[string]string{
-			"agent_address":    plan.Address,
-			"server_name":      agent.HostAgentServerName,
-			"manager_identity": agent.ManagerIdentity,
-			"unit":             unitPath,
-			"tls_dir":          filepath.Join(root, "tls"),
-			"ssh_public_key":   filepath.Join(root, "ssh", "id_ed25519.pub"),
-		},
-	)
-	if err != nil {
-		return err
-	}
+	settings := b.settingsDocument(plan, unitPath)
 
 	fence := filesystemFence{backend: b, plan: plan}
 	if err := publishPrivateFile(ctx, b.inputs.Quadlet.UnitDir, filepath.Base(unitPath), []byte(plan.Unit), fence); err != nil {
 		return err
 	}
 
-	if err := publishPrivateFile(ctx, root, "settings.json", append(settings, '\n'), fence); err != nil {
+	if err := publishPrivateFile(ctx, root, settingsFileName, []byte(settings.Render()), fence); err != nil {
 		return fmt.Errorf("unit published; settings require reconciliation: %w", err)
 	}
 
 	return nil
+}
+
+func (b *FilesystemBackend) settingsDocument(plan InstallPlan, unitPath string) AgentSettings {
+	root := b.inputs.Quadlet.Root
+
+	return AgentSettings{
+		AgentAddress:      plan.Address,
+		ServerName:        agent.HostAgentServerName,
+		ManagerIdentity:   agent.ManagerIdentity,
+		Unit:              unitPath,
+		TLSDir:            filepath.Join(root, "tls"),
+		SSHPublicKey:      filepath.Join(root, "ssh", "id_ed25519.pub"),
+		ReleaseProxyImage: b.inputs.ReleaseProxyImage,
+		SocketRoot:        b.inputs.SocketRoot,
+	}
 }
 
 func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, fence Fence) error {

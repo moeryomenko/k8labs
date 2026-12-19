@@ -264,12 +264,24 @@ func TestScanPinsOverlayHeadersAndProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	writeSnapshotTestFile(t, filepath.Join(overlayDir, "good.qcow2"), qcow2V3Fixture("../snapshots/"+id+"/vm-node.qcow2", "qcow2"))
+	writeSnapshotTestFile(
+		t,
+		filepath.Join(overlayDir, "good.qcow2"),
+		qcow2V3Fixture("../snapshots/"+id+"/vm-node.qcow2", "qcow2"),
+	)
 	writeSnapshotTestFile(t, filepath.Join(overlayDir, "v2.qcow2"), qcow2V2Fixture("../snapshots/"+id+"/vm-node.qcow2"))
 	writeSnapshotTestFile(t, filepath.Join(overlayDir, "standalone.qcow2"), qcow2V3Fixture("", ""))
 	writeSnapshotTestFile(t, filepath.Join(overlayDir, "raw.qcow2"), []byte("not qcow2 at all"))
-	writeSnapshotTestFile(t, filepath.Join(overlayDir, "dangling.qcow2"), qcow2V3Fixture("../snapshots/not-an-id/vm-node.qcow2", "qcow2"))
-	writeSnapshotTestFile(t, filepath.Join(overlayDir, "short.qcow2"), []byte{qcow2Magic[0], qcow2Magic[1], qcow2Magic[2], qcow2Magic[3], 0, 0, 0, 0})
+	writeSnapshotTestFile(
+		t,
+		filepath.Join(overlayDir, "dangling.qcow2"),
+		qcow2V3Fixture("../snapshots/not-an-id/vm-node.qcow2", "qcow2"),
+	)
+	writeSnapshotTestFile(
+		t,
+		filepath.Join(overlayDir, "short.qcow2"),
+		[]byte{qcow2Magic[0], qcow2Magic[1], qcow2Magic[2], qcow2Magic[3], 0, 0, 0, 0},
+	)
 
 	scan := ScanPins(snapshotDir, []string{overlayDir}, map[string]bool{id: true})
 	if len(scan.Pins) != 2 {
@@ -338,7 +350,11 @@ func TestScanPinsMetadataDependenciesAndHostState(t *testing.T) {
 			{testKeyMachine: "md-3", testKeyOverlay: "overlay/md-3.qcow2", testKeySnapshot: testInvalidID},
 		},
 	})
-	writeSnapshotTestFile(t, filepath.Join(hostVMs, "md-0-root.qcow2"), qcow2V2Fixture("../snapshots/"+id+"/vm-node.qcow2"))
+	writeSnapshotTestFile(
+		t,
+		filepath.Join(hostVMs, "md-0-root.qcow2"),
+		qcow2V2Fixture("../snapshots/"+id+"/vm-node.qcow2"),
+	)
 
 	scan := ScanPins(snapshotDir, []string{overlayDir, hostVMs}, map[string]bool{id: true})
 	if len(scan.Problems) != 0 || len(scan.Dangling) != 0 {

@@ -64,7 +64,13 @@ func TestConfigCorpusKeysAndInvalidUTF8CLI(t *testing.T) {
 	t.Run("non-string struct key rejected", func(t *testing.T) {
 		dir := t.TempDir()
 		cfg := filepath.Join(dir, "k8labs.yaml")
-		writeCorpusFile(t, cfg, []byte("schema_version: 1\nnull: x\ndefault_cluster: k8labs\nclusters:\n  k8labs:\n    kubernetes_version: v1.37.0\n    control_plane: {cpu: 1, ram: 1, disk: 1}\n"))
+		writeCorpusFile(
+			t,
+			cfg,
+			[]byte(
+				"schema_version: 1\nnull: x\ndefault_cluster: k8labs\nclusters:\n  k8labs:\n    kubernetes_version: v1.37.0\n    control_plane: {cpu: 1, ram: 1, disk: 1}\n",
+			),
+		)
 
 		_, _, err := executeCompatCLI(quietFlag, configFlag, cfg, commandCluster, commandList)
 		if err == nil || err.Error() != "configuration error: invalid "+cfg {
@@ -476,7 +482,9 @@ func TestLockCorpusErrorsAndCanonicalDigestCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		raw = append(raw, []byte("x_extra: {{z: 1, a: 2}: value}\nx_custom: {!foo bar: 1}\nx_collision: {\"1\": first, 1: second}\n")...)
+		raw = append(
+			raw,
+			[]byte("x_extra: {{z: 1, a: 2}: value}\nx_custom: {!foo bar: 1}\nx_collision: {\"1\": first, 1: second}\n")...)
 		stdout, _, _ := runCorpusCacheVerify(t, raw, outputFlagName, jsonFormat)
 
 		var report cacheVerifyReport
@@ -485,7 +493,8 @@ func TestLockCorpusErrorsAndCanonicalDigestCLI(t *testing.T) {
 		}
 
 		const wantDigest = "598bc67025741005875d1a642e4019d6f9e52036e06028c3733dac6014dc9459"
-		if report.LockSHA != wantDigest || len(report.Problems) != 1 || !strings.Contains(report.Problems[0], "cache directory is missing") {
+		if report.LockSHA != wantDigest || len(report.Problems) != 1 ||
+			!strings.Contains(report.Problems[0], "cache directory is missing") {
 			t.Fatalf("report = %+v", report)
 		}
 	})

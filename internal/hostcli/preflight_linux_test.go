@@ -293,7 +293,16 @@ func TestPreflightNetworkMutationsValidateConfigBeforeGate(t *testing.T) {
 		t.Fatalf("invalid config out=%q err=%v", out, err)
 	}
 
-	out, err = execute(t, probes, configFlagName, fixture.config, clusterFlagName, "missing", networkCommand, commandTeardown)
+	out, err = execute(
+		t,
+		probes,
+		configFlagName,
+		fixture.config,
+		clusterFlagName,
+		"missing",
+		networkCommand,
+		commandTeardown,
+	)
 	if err == nil || !strings.Contains(err.Error(), "unknown cluster") || out != "" {
 		t.Fatalf("unknown cluster out=%q err=%v", out, err)
 	}
@@ -314,7 +323,8 @@ func TestPreflightAgentInstallVerifiesCacheReadOnly(t *testing.T) {
 		before := preflightTree(t, fixture.home, fixture.dir)
 
 		out, err := execute(t, probes, configFlagName, fixture.config, commandAgent, commandInstall)
-		if err == nil || !strings.Contains(err.Error(), "agent error: verified management cache required: cache directory is missing:") ||
+		if err == nil ||
+			!strings.Contains(err.Error(), "agent error: verified management cache required: cache directory is missing:") ||
 			!strings.Contains(err.Error(), fixture.cacheRoot) ||
 			out != "" {
 			t.Fatalf("out=%q err=%v", out, err)

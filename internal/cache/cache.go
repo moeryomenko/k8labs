@@ -263,7 +263,8 @@ func validPlatform(platform string) bool {
 }
 
 func safePath(p string) bool {
-	if strings.TrimSpace(p) == "" || p == "." || filepath.IsAbs(p) || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+	if strings.TrimSpace(p) == "" || p == "." || filepath.IsAbs(p) || filepath.Clean(p) != p || p == ".." ||
+		strings.HasPrefix(p, "../") {
 		return false
 	}
 

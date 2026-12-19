@@ -180,7 +180,8 @@ func readV3Backing(f *os.File, path string, size int64, header []byte) (*string,
 		return nil, malformedHeader(path, "backing_file_size")
 	}
 
-	if offset < qcow2V3HeaderBytes || offset > math.MaxInt64 || end > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
+	if offset < qcow2V3HeaderBytes || offset > math.MaxInt64 ||
+		end > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
 		return nil, malformedHeader(path, "backing_file_offset")
 	}
 
@@ -213,7 +214,8 @@ func readV3BackingFormat(f *os.File, path string, size int64, header []byte) (*s
 }
 
 func readExtendedPrefix(f *os.File, path string, size int64, offset uint64) ([]byte, error) {
-	if offset > math.MaxInt64 || offset+8 < offset || offset+8 > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
+	if offset > math.MaxInt64 || offset+8 < offset ||
+		offset+8 > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
 		return nil, malformedHeader(path, "extended_header")
 	}
 
@@ -230,7 +232,8 @@ func readExtendedFormat(f *os.File, path string, size int64, offset, length uint
 		return nil, nil
 	}
 
-	if length > qcow2MaxBackingSize || offset+8+length < offset+8 || offset+8+length > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
+	if length > qcow2MaxBackingSize || offset+8+length < offset+8 ||
+		offset+8+length > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
 		return nil, malformedHeader(path, "backing_file_format")
 	}
 
