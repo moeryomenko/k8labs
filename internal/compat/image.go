@@ -2,7 +2,9 @@ package compat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -70,9 +72,19 @@ func imageList(cmd *cobra.Command, args []string) error {
 	dir := filepath.Dir(config.ExpandPath(c.Global.BaseImage, cwd, home))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return err
+		return imageReadError(dir, err)
 	}
 	return listImageEntries(cmd, dir, entries)
+}
+
+func imageReadError(dir string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to read %s\n  caused by: No such file or directory (os error 2)", dir)
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("failed to read %s\n  caused by: Permission denied (os error 13)", dir)
+	}
+	return fmt.Errorf("failed to read %s\n  caused by: %w", dir, err)
 }
 
 func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) error {
