@@ -64,35 +64,37 @@ func Start(ctx context.Context, reader Reader, namespace string, names []string)
 		cancel:    cancel,
 		done:      make(chan struct{}),
 	}
-	go func() {
-		defer close(s.done)
-		defer close(s.events)
-		for {
+	go s.pump(ctx, stream)
+	return s, nil
+}
+
+func (s *Session) pump(ctx context.Context, stream watch.Interface) {
+	defer close(s.done)
+	defer close(s.events)
+	for {
+		select {
+		case <-ctx.Done():
+			s.terminal <- ctx.Err()
+			return
+		case event, ok := <-stream.ResultChan():
+			if !ok {
+				s.terminal <- ErrContinuity
+				return
+			}
+			if event.Object != nil {
+				event.Object = event.Object.DeepCopyObject()
+			}
 			select {
+			case s.events <- event:
 			case <-ctx.Done():
 				s.terminal <- ctx.Err()
 				return
-			case event, ok := <-stream.ResultChan():
-				if !ok {
-					s.terminal <- ErrContinuity
-					return
-				}
-				if event.Object != nil {
-					event.Object = event.Object.DeepCopyObject()
-				}
-				select {
-				case s.events <- event:
-				case <-ctx.Done():
-					s.terminal <- ctx.Err()
-					return
-				default:
-					s.terminal <- errors.New("watch event buffer overflow")
-					return
-				}
+			default:
+				s.terminal <- errors.New("watch event buffer overflow")
+				return
 			}
 		}
-	}()
-	return s, nil
+	}
 }
 
 func validateInitialPodList(
@@ -169,46 +171,63 @@ func (s *Session) Next(ctx context.Context) (Event, error) {
 			return Event{}, ctx.Err()
 		case event, ok := <-s.events:
 			if !ok {
-				select {
-				case err := <-s.terminal:
-					return Event{}, err
-				default:
-					return Event{}, ErrContinuity
-				}
+				return Event{}, s.closedWatchError()
 			}
-			if event.Type == watch.Error {
-				if status, ok := event.Object.(*metav1.Status); ok &&
-					(status.Code == 410 || status.Reason == metav1.StatusReasonExpired) {
-					return Event{}, s.relist(ctx)
-				}
-				return Event{}, errors.New("watch error")
+			selected, ready, err := s.nextEvent(ctx, event)
+			if err != nil {
+				return Event{}, err
 			}
-			if event.Type == watch.Bookmark {
-				continue
+			if ready {
+				return selected, nil
 			}
-			if event.Type != watch.Added && event.Type != watch.Modified && event.Type != watch.Deleted {
-				return Event{}, errors.New("unsupported watch event")
-			}
-			pod, ok := event.Object.(*corev1.Pod)
-			if !ok {
-				return Event{}, errors.New("invalid watch object")
-			}
-			if pod.Namespace != s.namespace {
-				return Event{}, errors.New("watch namespace mismatch")
-			}
-			uid, managed := s.expected[pod.Name]
-			if !managed {
-				continue
-			}
-			if uid != pod.UID || event.Type == watch.Deleted {
-				return Event{}, fmt.Errorf("managed pod identity lost: %s", pod.Name)
-			}
-			if pod.ResourceVersion == "" {
-				return Event{}, errors.New("missing event resource version")
-			}
-			return Event{Pod: *pod.DeepCopy(), ResourceVersion: pod.ResourceVersion}, nil
 		}
 	}
+}
+
+func (s *Session) closedWatchError() error {
+	select {
+	case err := <-s.terminal:
+		return err
+	default:
+		return ErrContinuity
+	}
+}
+
+func (s *Session) nextEvent(ctx context.Context, event watch.Event) (Event, bool, error) {
+	if event.Type == watch.Error {
+		if isExpiredWatchStatus(event.Object) {
+			return Event{}, false, s.relist(ctx)
+		}
+		return Event{}, false, errors.New("watch error")
+	}
+	if event.Type == watch.Bookmark {
+		return Event{}, false, nil
+	}
+	if event.Type != watch.Added && event.Type != watch.Modified && event.Type != watch.Deleted {
+		return Event{}, false, errors.New("unsupported watch event")
+	}
+	pod, ok := event.Object.(*corev1.Pod)
+	if !ok {
+		return Event{}, false, errors.New("invalid watch object")
+	}
+	return s.podEvent(event.Type, pod)
+}
+
+func (s *Session) podEvent(eventType watch.EventType, pod *corev1.Pod) (Event, bool, error) {
+	if pod.Namespace != s.namespace {
+		return Event{}, false, errors.New("watch namespace mismatch")
+	}
+	uid, managed := s.expected[pod.Name]
+	if !managed {
+		return Event{}, false, nil
+	}
+	if uid != pod.UID || eventType == watch.Deleted {
+		return Event{}, false, fmt.Errorf("managed pod identity lost: %s", pod.Name)
+	}
+	if pod.ResourceVersion == "" {
+		return Event{}, false, errors.New("missing event resource version")
+	}
+	return Event{Pod: *pod.DeepCopy(), ResourceVersion: pod.ResourceVersion}, true, nil
 }
 
 func (s *Session) relist(ctx context.Context) error {

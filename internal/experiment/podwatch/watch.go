@@ -28,15 +28,8 @@ var ErrContinuity = errors.New("watch continuity lost")
 // Observe relists on expiration to verify identities and always reports loss of
 // continuity. The caller must invalidate timing-sensitive measurements.
 func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, consume func(Event) error) error {
-	if reader == nil || len(expected) == 0 || consume == nil {
-		return errors.New("missing watch inputs")
-	}
-	seenUID := map[types.UID]bool{}
-	for name, uid := range expected {
-		if name == "" || uid == "" || seenUID[uid] {
-			return errors.New("invalid expected UIDs")
-		}
-		seenUID[uid] = true
+	if err := validateObserveInputs(reader, expected, consume); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -47,6 +40,31 @@ func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, 
 	if err := checkList(list, expected); err != nil {
 		return err
 	}
+	if err := consumeInitial(list, expected, consume); err != nil {
+		return err
+	}
+	return watchObserved(ctx, reader, expected, consume, list.ResourceVersion)
+}
+
+func validateObserveInputs(reader Reader, expected map[string]types.UID, consume func(Event) error) error {
+	if reader == nil || len(expected) == 0 || consume == nil {
+		return errors.New("missing watch inputs")
+	}
+	return validateExpectedUIDs(expected)
+}
+
+func validateExpectedUIDs(expected map[string]types.UID) error {
+	seenUID := map[types.UID]bool{}
+	for name, uid := range expected {
+		if name == "" || uid == "" || seenUID[uid] {
+			return errors.New("invalid expected UIDs")
+		}
+		seenUID[uid] = true
+	}
+	return nil
+}
+
+func consumeInitial(list *corev1.PodList, expected map[string]types.UID, consume func(Event) error) error {
 	for i := range list.Items {
 		p := &list.Items[i]
 		if _, ok := expected[p.Name]; ok {
@@ -55,7 +73,17 @@ func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, 
 			}
 		}
 	}
-	stream, err := reader.Watch(ctx, metav1.ListOptions{ResourceVersion: list.ResourceVersion, AllowWatchBookmarks: true})
+	return nil
+}
+
+func watchObserved(
+	ctx context.Context,
+	reader Reader,
+	expected map[string]types.UID,
+	consume func(Event) error,
+	resourceVersion string,
+) error {
+	stream, err := reader.Watch(ctx, metav1.ListOptions{ResourceVersion: resourceVersion, AllowWatchBookmarks: true})
 	if err != nil {
 		if apierrors.IsResourceExpired(err) {
 			return relist(ctx, reader, expected)
@@ -71,32 +99,46 @@ func Observe(ctx context.Context, reader Reader, expected map[string]types.UID, 
 			if !ok {
 				return ErrContinuity
 			}
-			if event.Type == watch.Error {
-				if status, ok := event.Object.(*metav1.Status); ok &&
-					(status.Code == 410 || status.Reason == metav1.StatusReasonExpired) {
-					return relist(ctx, reader, expected)
-				}
-				return errors.New("watch error")
-			}
-			if event.Type == watch.Bookmark {
-				continue
-			}
-			p, ok := event.Object.(*corev1.Pod)
-			if !ok {
-				return errors.New("invalid watch object")
-			}
-			uid, managed := expected[p.Name]
-			if !managed {
-				continue
-			}
-			if p.UID != uid || event.Type == watch.Deleted {
-				return fmt.Errorf("managed Pod identity lost: %s", p.Name)
-			}
-			if err := consume(Event{Pod: *p.DeepCopy(), ResourceVersion: p.ResourceVersion}); err != nil {
+			if err := observeEvent(ctx, reader, expected, consume, event); err != nil {
 				return err
 			}
 		}
 	}
+}
+
+func observeEvent(
+	ctx context.Context,
+	reader Reader,
+	expected map[string]types.UID,
+	consume func(Event) error,
+	event watch.Event,
+) error {
+	if event.Type == watch.Error {
+		if isExpiredWatchStatus(event.Object) {
+			return relist(ctx, reader, expected)
+		}
+		return errors.New("watch error")
+	}
+	if event.Type == watch.Bookmark {
+		return nil
+	}
+	p, ok := event.Object.(*corev1.Pod)
+	if !ok {
+		return errors.New("invalid watch object")
+	}
+	uid, managed := expected[p.Name]
+	if !managed {
+		return nil
+	}
+	if p.UID != uid || event.Type == watch.Deleted {
+		return fmt.Errorf("managed Pod identity lost: %s", p.Name)
+	}
+	return consume(Event{Pod: *p.DeepCopy(), ResourceVersion: p.ResourceVersion})
+}
+
+func isExpiredWatchStatus(object any) bool {
+	status, ok := object.(*metav1.Status)
+	return ok && (status.Code == 410 || status.Reason == metav1.StatusReasonExpired)
 }
 
 func checkList(list *corev1.PodList, expected map[string]types.UID) error {
