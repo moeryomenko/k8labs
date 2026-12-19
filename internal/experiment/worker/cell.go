@@ -72,36 +72,14 @@ func nilValue(v any) bool {
 // one-shot dispatch marker, then restores using a fresh bounded context. A
 // failed cleanup leaves the journal dirty and blocks future operations.
 func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return errors.New("cell requires a deadline")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := validateRunStart(ctx, &c, dispatch); err != nil {
 		return err
 	}
-	if dispatch == nil || nilValue(c.Session.Env) || invalidCellIdentity(&c) || invalidCellStorage(&c) {
-		return errors.New("invalid cell configuration")
-	}
-	if err := c.Session.Owner.Validate(); err != nil {
+	if err := validateRunStorage(&c); err != nil {
 		return err
 	}
-	for _, dir := range []string{c.LeaseDir, c.MarkerDir, filepath.Dir(c.Session.Store.Path)} {
-		if err = privateDir(dir); err != nil {
-			return fmt.Errorf("invalid cell directory: %w", err)
-		}
-	}
-	if info, e := os.Lstat(c.Session.Store.Path); e == nil {
-		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || int64(stat.Uid) != int64(os.Geteuid()) {
-			return errors.New("invalid journal file")
-		}
-	} else if !errors.Is(e, os.ErrNotExist) {
-		return e
-	}
-	groups, seenGroups, groupsErr := validateOwnedGroups(&c)
-	if groupsErr != nil {
-		return groupsErr
-	}
-	if err := validateCellConfiguration(&c, seenGroups); err != nil {
+	groups, err := validateRunGroups(&c)
+	if err != nil {
 		return err
 	}
 	lease, err := ownership.AcquireLease(
@@ -113,6 +91,61 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 		return err
 	}
 	defer lease.Release()
+	if err := checkCellStartingState(&c, ctx, groups); err != nil {
+		return err
+	}
+	defer func() { err = c.restoreCell(err) }()
+	if err := c.applyCellMeasurement(ctx, groups); err != nil {
+		return err
+	}
+	return dispatch(ctx, c.ID)
+}
+
+func validateRunStart(ctx context.Context, c *Cell, dispatch Dispatch) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("cell requires a deadline")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if dispatch == nil || nilValue(c.Session.Env) || invalidCellIdentity(c) || invalidCellStorage(c) {
+		return errors.New("invalid cell configuration")
+	}
+	return c.Session.Owner.Validate()
+}
+
+func validateRunStorage(c *Cell) error {
+	for _, dir := range []string{c.LeaseDir, c.MarkerDir, filepath.Dir(c.Session.Store.Path)} {
+		if err := privateDir(dir); err != nil {
+			return fmt.Errorf("invalid cell directory: %w", err)
+		}
+	}
+	info, err := os.Lstat(c.Session.Store.Path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || int64(stat.Uid) != int64(os.Geteuid()) {
+		return errors.New("invalid journal file")
+	}
+	return nil
+}
+
+func validateRunGroups(c *Cell) ([]string, error) {
+	groups, seenGroups, err := validateOwnedGroups(c)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCellConfiguration(c, seenGroups); err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+func checkCellStartingState(c *Cell, ctx context.Context, groups []string) error {
 	marker := filepath.Join(c.MarkerDir, c.ID+".json")
 	if _, e := os.Lstat(marker); e == nil {
 		return errors.New("measurement marker already exists")
@@ -123,19 +156,22 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if e != nil {
 		return e
 	}
-	if err := validateCellPreconditions(&c, ctx, records, dirty); err != nil {
+	if err := validateCellPreconditions(c, ctx, records, dirty); err != nil {
 		return err
 	}
-	if err := verifyGroupsAbsent(&c, ctx, groups); err != nil {
-		return err
+	return verifyGroupsAbsent(c, ctx, groups)
+}
+
+func (c Cell) restoreCell(err error) error {
+	cleanup, cancel := context.WithTimeout(context.Background(), c.CleanupTimeout)
+	defer cancel()
+	if e := c.Session.Restore(cleanup); e != nil {
+		return errors.Join(err, fmt.Errorf("restore cell: %w", e))
 	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), c.CleanupTimeout)
-		defer cancel()
-		if e := c.Session.Restore(cleanup); e != nil {
-			err = errors.Join(err, fmt.Errorf("restore cell: %w", e))
-		}
-	}()
+	return err
+}
+
+func (c Cell) applyCellMeasurement(ctx context.Context, groups []string) error {
 	mode, err := json.Marshal(c.Mode)
 	if err != nil {
 		return err
@@ -150,10 +186,8 @@ func (c Cell) Run(ctx context.Context, dispatch Dispatch) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := ownership.StartMeasurement(marker, descriptor); err != nil {
-		return err
-	}
-	return dispatch(ctx, c.ID)
+	marker := filepath.Join(c.MarkerDir, c.ID+".json")
+	return ownership.StartMeasurement(marker, descriptor)
 }
 
 func invalidCellIdentity(c *Cell) bool {

@@ -49,13 +49,10 @@ func (g GroupEnvironment) Inspect(ctx context.Context, r tuning.Resource) (tunin
 		return tuning.Observed{}, err
 	}
 	if r.Kind != tuning.Cgroup && r.Kind != tuning.CgroupConfig {
-		if nilValue(g.Base) {
-			return tuning.Observed{}, errors.New("missing base environment")
-		}
-		return g.Base.Inspect(ctx, r)
+		return g.inspectBase(ctx, r)
 	}
-	if !token.MatchString(r.Name) || !g.Allowed[r.Name] || nilValue(g.FS) || g.Identity == nil {
-		return tuning.Observed{}, errors.New("unowned group")
+	if err := validateGroupTarget(g, r); err != nil {
+		return tuning.Observed{}, err
 	}
 	owner, boot, err := g.Identity(ctx)
 	if err != nil {
@@ -66,6 +63,20 @@ func (g GroupEnvironment) Inspect(ctx context.Context, r tuning.Resource) (tunin
 		return tuning.Observed{}, err
 	}
 	return inspectGroupConfiguration(g, ctx, r, owner, boot, present)
+}
+
+func (g GroupEnvironment) inspectBase(ctx context.Context, r tuning.Resource) (tuning.Observed, error) {
+	if nilValue(g.Base) {
+		return tuning.Observed{}, errors.New("missing base environment")
+	}
+	return g.Base.Inspect(ctx, r)
+}
+
+func validateGroupTarget(g GroupEnvironment, r tuning.Resource) error {
+	if !token.MatchString(r.Name) || !g.Allowed[r.Name] || nilValue(g.FS) || g.Identity == nil {
+		return errors.New("unowned group")
+	}
+	return nil
 }
 
 func inspectGroupConfiguration(
@@ -107,10 +118,7 @@ func inspectGroupConfiguration(
 
 func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, next json.RawMessage, key string) error {
 	if r.Kind != tuning.Cgroup && r.Kind != tuning.CgroupConfig {
-		if nilValue(g.Base) {
-			return errors.New("missing base environment")
-		}
-		return g.Base.Write(ctx, r, old, next, key)
+		return g.writeBase(ctx, r, old, next, key)
 	}
 	if key == "" {
 		return errors.New("missing operation key")
@@ -120,49 +128,81 @@ func (g GroupEnvironment) Write(ctx context.Context, r tuning.Resource, old, nex
 		return err
 	}
 	if r.Kind == tuning.CgroupConfig {
-		var before, after, current tuning.GroupConfig
-		if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil ||
-			json.Unmarshal(observed.Value, &current) != nil ||
-			current != before {
-			return errors.New("group configuration precondition changed")
-		}
-		if err := g.ConfigFS.WriteConfig(ctx, r.Name, before, after, key); err != nil {
-			return err
-		}
-		observed, err = g.Inspect(ctx, r)
-		if err != nil {
-			return err
-		}
-		if json.Unmarshal(observed.Value, &current) != nil || current != after {
-			return errors.New("group configuration postcondition failed")
-		}
-		return nil
+		return g.writeGroupConfig(ctx, r, old, next, key, observed.Value)
 	}
+	return g.writeGroupState(ctx, r, old, next, observed.Value)
+}
+
+func (g GroupEnvironment) writeBase(
+	ctx context.Context,
+	r tuning.Resource,
+	old, next json.RawMessage,
+	key string,
+) error {
+	if nilValue(g.Base) {
+		return errors.New("missing base environment")
+	}
+	return g.Base.Write(ctx, r, old, next, key)
+}
+
+func (g GroupEnvironment) writeGroupConfig(
+	ctx context.Context,
+	r tuning.Resource,
+	old, next json.RawMessage,
+	key string,
+	observed json.RawMessage,
+) error {
+	var before, after, current tuning.GroupConfig
+	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil ||
+		json.Unmarshal(observed, &current) != nil || current != before {
+		return errors.New("group configuration precondition changed")
+	}
+	if err := g.ConfigFS.WriteConfig(ctx, r.Name, before, after, key); err != nil {
+		return err
+	}
+	updated, err := g.Inspect(ctx, r)
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(updated.Value, &current) != nil || current != after {
+		return errors.New("group configuration postcondition failed")
+	}
+	return nil
+}
+
+func (g GroupEnvironment) writeGroupState(
+	ctx context.Context,
+	r tuning.Resource,
+	old, next json.RawMessage,
+	observed json.RawMessage,
+) error {
 	var before, after, current string
 	if json.Unmarshal(old, &before) != nil || json.Unmarshal(next, &after) != nil ||
-		json.Unmarshal(observed.Value, &current) != nil ||
-		current != before {
+		json.Unmarshal(observed, &current) != nil || current != before {
 		return errors.New("group precondition changed")
 	}
-	switch {
-	case before == statusAbsent && after == statusPresent:
-		err = g.FS.Create(ctx, r.Name)
-	case before == statusPresent && after == statusAbsent:
-		err = g.FS.Remove(ctx, r.Name)
-	default:
-		return errors.New("unsupported group transition")
+	if err := g.applyGroupTransition(ctx, r.Name, before, after); err != nil {
+		return err
 	}
+	updated, err := g.Inspect(ctx, r)
 	if err != nil {
 		return err
 	}
-	observed, err = g.Inspect(ctx, r)
-	if err != nil {
-		return err
-	}
-	if json.Unmarshal(observed.Value, &current) != nil || current != after {
+	if json.Unmarshal(updated.Value, &current) != nil || current != after {
 		return errors.New("group postcondition failed")
 	}
 	return nil
+}
+
+func (g GroupEnvironment) applyGroupTransition(ctx context.Context, name, before, after string) error {
+	switch {
+	case before == statusAbsent && after == statusPresent:
+		return g.FS.Create(ctx, name)
+	case before == statusPresent && after == statusAbsent:
+		return g.FS.Remove(ctx, name)
+	default:
+		return errors.New("unsupported group transition")
+	}
 }
 
 func (g GroupEnvironment) Fence(ctx context.Context) error {
@@ -185,17 +225,7 @@ type LinuxGroupFS struct {
 var errParentAbsent = errors.New("parent cgroup absent")
 
 func (g LinuxGroupFS) open(ctx context.Context, name string) (int, error) {
-	if err := ctx.Err(); err != nil {
-		return -1, err
-	}
-	if !token.MatchString(name) || g.Verify == nil || !filepath.IsAbs(g.Root) || filepath.Clean(g.Root) != g.Root {
-		return -1, errors.New("invalid cgroup scope")
-	}
-	resolved, err := filepath.EvalSymlinks(g.Root)
-	if err != nil || resolved != g.Root {
-		return -1, errors.New("noncanonical cgroup root")
-	}
-	if err := g.Verify(ctx, g.Root, name); err != nil {
+	if err := validateGroupOpen(ctx, g, name); err != nil {
 		return -1, err
 	}
 	fd, err := unix.Open(g.Root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
@@ -208,6 +238,20 @@ func (g LinuxGroupFS) open(ctx context.Context, name string) (int, error) {
 		return -1, errors.New("root is not cgroup v2")
 	}
 	return openGroupAncestors(g, ctx, name, fd)
+}
+
+func validateGroupOpen(ctx context.Context, g LinuxGroupFS, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !token.MatchString(name) || g.Verify == nil || !filepath.IsAbs(g.Root) || filepath.Clean(g.Root) != g.Root {
+		return errors.New("invalid cgroup scope")
+	}
+	resolved, err := filepath.EvalSymlinks(g.Root)
+	if err != nil || resolved != g.Root {
+		return errors.New("noncanonical cgroup root")
+	}
+	return g.Verify(ctx, g.Root, name)
 }
 
 func openGroupAncestors(g LinuxGroupFS, ctx context.Context, name string, fd int) (int, error) {
@@ -286,6 +330,19 @@ func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 		return err
 	}
 	defer func() { _ = unix.Close(dir) }()
+	if err := verifyCgroupProcsEmpty(ctx, dir); err != nil {
+		return err
+	}
+	if err := verifyDirectoryIdentity(root, dir, name); err != nil {
+		return err
+	}
+	if err = unix.Unlinkat(root, name, unix.AT_REMOVEDIR); err != nil {
+		return fmt.Errorf("remove cgroup: %w", err)
+	}
+	return nil
+}
+
+func verifyCgroupProcsEmpty(ctx context.Context, dir int) error {
 	fd, err := unix.Openat(dir, "cgroup.procs", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err
@@ -298,9 +355,10 @@ func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := validateEmptyCgroup(ctx, raw); err != nil {
-		return err
-	}
+	return validateEmptyCgroup(ctx, raw)
+}
+
+func verifyDirectoryIdentity(root, dir int, name string) error {
 	var opened, current unix.Stat_t
 	if err := unix.Fstat(dir, &opened); err != nil {
 		return err
@@ -310,9 +368,6 @@ func (g LinuxGroupFS) Remove(ctx context.Context, name string) error {
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino {
 		return errors.New("cgroup directory changed")
-	}
-	if err = unix.Unlinkat(root, name, unix.AT_REMOVEDIR); err != nil {
-		return fmt.Errorf("remove cgroup: %w", err)
 	}
 	return nil
 }
@@ -443,11 +498,7 @@ func (g LinuxGroupFS) WriteConfig(
 	if key == "" {
 		return errors.New("missing operation key")
 	}
-	data, err := json.Marshal(after)
-	if err != nil {
-		return err
-	}
-	if err := tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data); err != nil {
+	if err := validateGroupConfigWrite(name, after); err != nil {
 		return err
 	}
 	parent, dir, err := g.configDir(ctx, name)
@@ -456,6 +507,38 @@ func (g LinuxGroupFS) WriteConfig(
 	}
 	defer func() { _ = unix.Close(parent) }()
 	defer func() { _ = unix.Close(dir) }()
+	if err := verifyControllerBefore(dir, before); err != nil {
+		return err
+	}
+	write := func(file, value string) error { return writeControllerChecked(ctx, dir, file, value) }
+	if err := writeChangedCgroupSettings(before, after, write); err != nil {
+		return err
+	}
+	if err := g.Verify(ctx, g.Root, name); err != nil {
+		return err
+	}
+	if err := verifyConfigDirectory(parent, dir, name); err != nil {
+		return err
+	}
+	return verifyControllerReadback(dir, after)
+}
+
+func validateGroupConfigWrite(name string, after tuning.GroupConfig) error {
+	data, err := json.Marshal(after)
+	if err != nil {
+		return err
+	}
+	return tuning.Validate(tuning.Resource{Kind: tuning.CgroupConfig, Name: name}, data)
+}
+
+func writeControllerChecked(ctx context.Context, dir int, file, value string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return writeController(dir, file, value)
+}
+
+func verifyControllerBefore(dir int, before tuning.GroupConfig) error {
 	current, err := configAt(dir)
 	if err != nil {
 		return err
@@ -463,34 +546,30 @@ func (g LinuxGroupFS) WriteConfig(
 	if current != before {
 		return errors.New("controller before-image changed")
 	}
-	write := func(file, value string) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		return writeController(dir, file, value)
-	}
-	if err := writeChangedCgroupSettings(before, after, write); err != nil {
-		return err
-	}
-	if err := g.Verify(ctx, g.Root, name); err != nil {
-		return err
-	}
-	var opened, currentStat unix.Stat_t
-	if err := unix.Fstat(dir, &opened); err != nil {
-		return err
-	}
-	if err := unix.Fstatat(parent, name, &currentStat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return err
-	}
-	if opened.Dev != currentStat.Dev || opened.Ino != currentStat.Ino {
-		return errors.New("group changed during configuration")
-	}
-	current, err = configAt(dir)
+	return nil
+}
+
+func verifyControllerReadback(dir int, after tuning.GroupConfig) error {
+	current, err := configAt(dir)
 	if err != nil {
 		return err
 	}
 	if current != after {
 		return errors.New("controller readback mismatch")
+	}
+	return nil
+}
+
+func verifyConfigDirectory(parent, dir int, name string) error {
+	var opened, current unix.Stat_t
+	if err := unix.Fstat(dir, &opened); err != nil {
+		return err
+	}
+	if err := unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return errors.New("group changed during configuration")
 	}
 	return nil
 }

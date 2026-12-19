@@ -21,90 +21,118 @@ func (w Workload) Command() ([]string, error) {
 	if err := validateWorkloadPathsAndTiming(w); err != nil {
 		return nil, err
 	}
-	integer := strconv.Itoa
-	formatReal := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
-	var args []string
-	switch w.Kind {
-	case fieldCpu:
-		if w.Threads < 1 {
-			return nil, errors.New("invalid CPU threads")
-		}
-		args = []string{
-			valueThreads,
-			integer(w.Threads),
-			durationFlag,
-			formatReal(w.Warmup + w.Duration + .5),
-			waitFileFlag,
-			w.LoadBarrier,
-		}
-	case workloadWakeup:
-		if w.IntervalUS < 1 {
-			return nil, errors.New("invalid wakeup interval")
-		}
-		args = []string{
-			durationFlag,
-			formatReal(w.Duration),
-			"--interval-us",
-			integer(w.IntervalUS),
-			waitFileFlag,
-			w.ProbeBarrier,
-		}
-	case modePeriodic:
-		if w.Threads < 1 || w.PeriodUS < 1 || w.BurnUS < 1 || w.BurnUS > w.PeriodUS {
-			return nil, errors.New("invalid periodic workload")
-		}
-		args = []string{
-			valueThreads,
-			integer(w.Threads),
-			"--period-us",
-			integer(w.PeriodUS),
-			burnUsFlag,
-			integer(w.BurnUS),
-			durationFlag,
-			formatReal(w.Duration),
-			waitFileFlag,
-			w.ProbeBarrier,
-		}
-	case workloadChurn:
-		if w.Rate < 1 || w.WorkUS < 1 {
-			return nil, errors.New("invalid churn workload")
-		}
-		args = []string{
-			"--rate",
-			integer(w.Rate),
-			durationFlag,
-			formatReal(w.Duration),
-			"--work-us",
-			integer(w.WorkUS),
-			waitFileFlag,
-			w.ProbeBarrier,
-		}
-	case workloadPingpong:
-		if w.BurnUS < 0 {
-			return nil, errors.New("invalid pingpong burn")
-		}
-		pin := "0"
-		if w.CPUs >= 2 {
-			pin = "1"
-		}
-		args = []string{
-			durationFlag,
-			formatReal(w.Duration),
-			burnUsFlag,
-			integer(w.BurnUS),
-			"--pin",
-			pin,
-			"--pin-cpu",
-			"1",
-			waitFileFlag,
-			w.ProbeBarrier,
-		}
-	default:
-		return nil, errors.New("unsupported workload")
+	args, err := w.commandArguments()
+	if err != nil {
+		return nil, err
 	}
 	base := make([]string, 0, 3+len(args))
 	base = append(base, w.Binary)
 	return append(append(base, args...), "--output", w.Output), nil
+}
+
+func (w Workload) commandArguments() ([]string, error) {
+	switch w.Kind {
+	case fieldCpu:
+		return w.cpuArguments()
+	case workloadWakeup:
+		return w.wakeupArguments()
+	case modePeriodic:
+		return w.periodicArguments()
+	case workloadChurn:
+		return w.churnArguments()
+	case workloadPingpong:
+		return w.pingpongArguments()
+	default:
+		return nil, errors.New("unsupported workload")
+	}
+}
+
+func formatArgumentFloat(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+func (w Workload) cpuArguments() ([]string, error) {
+	if w.Threads < 1 {
+		return nil, errors.New("invalid CPU threads")
+	}
+	return []string{
+		valueThreads,
+		strconv.Itoa(w.Threads),
+		durationFlag,
+		formatArgumentFloat(w.Warmup + w.Duration + .5),
+		waitFileFlag,
+		w.LoadBarrier,
+	}, nil
+}
+
+func (w Workload) wakeupArguments() ([]string, error) {
+	if w.IntervalUS < 1 {
+		return nil, errors.New("invalid wakeup interval")
+	}
+	return []string{
+		durationFlag,
+		formatArgumentFloat(w.Duration),
+		"--interval-us",
+		strconv.Itoa(w.IntervalUS),
+		waitFileFlag,
+		w.ProbeBarrier,
+	}, nil
+}
+
+func (w Workload) periodicArguments() ([]string, error) {
+	if w.Threads < 1 || w.PeriodUS < 1 || w.BurnUS < 1 || w.BurnUS > w.PeriodUS {
+		return nil, errors.New("invalid periodic workload")
+	}
+	return []string{
+		valueThreads,
+		strconv.Itoa(w.Threads),
+		"--period-us",
+		strconv.Itoa(w.PeriodUS),
+		burnUsFlag,
+		strconv.Itoa(w.BurnUS),
+		durationFlag,
+		formatArgumentFloat(w.Duration),
+		waitFileFlag,
+		w.ProbeBarrier,
+	}, nil
+}
+
+func (w Workload) churnArguments() ([]string, error) {
+	if w.Rate < 1 || w.WorkUS < 1 {
+		return nil, errors.New("invalid churn workload")
+	}
+	return []string{
+		"--rate",
+		strconv.Itoa(w.Rate),
+		durationFlag,
+		formatArgumentFloat(w.Duration),
+		"--work-us",
+		strconv.Itoa(w.WorkUS),
+		waitFileFlag,
+		w.ProbeBarrier,
+	}, nil
+}
+
+func (w Workload) pingpongArguments() ([]string, error) {
+	if w.BurnUS < 0 {
+		return nil, errors.New("invalid pingpong burn")
+	}
+	pin := "0"
+	if w.CPUs >= 2 {
+		pin = "1"
+	}
+	return []string{
+		durationFlag,
+		formatArgumentFloat(w.Duration),
+		burnUsFlag,
+		strconv.Itoa(w.BurnUS),
+		"--pin",
+		pin,
+		"--pin-cpu",
+		"1",
+		waitFileFlag,
+		w.ProbeBarrier,
+	}, nil
 }
 
 func validateWorkloadPathsAndTiming(w Workload) error {

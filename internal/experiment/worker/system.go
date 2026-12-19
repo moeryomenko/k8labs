@@ -183,46 +183,103 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	maxPressure := 0.0
-	minCount, maxCount := -1, -1
-	changes := 0
-	previous := first.value.Preferred
-	transitions := []map[string]any{}
+	summary, err := summarizeSamples(samples)
+	if err != nil {
+		return nil, err
+	}
+	out := buildSystemSummary(
+		len(samples),
+		elapsed,
+		delta,
+		first,
+		last,
+		summary.transitions,
+		summary.maxPressure,
+		summary.minCount,
+		summary.maxCount,
+		summary.changes,
+	)
+	s.started = false
+	return out, nil
+}
+
+type sampleSummary struct {
+	transitions []map[string]any
+	maxPressure float64
+	minCount    int
+	maxCount    int
+	changes     int
+}
+
+func summarizeSamples(samples []timedSnapshot) (sampleSummary, error) {
+	summary := sampleSummary{
+		transitions: []map[string]any{},
+		maxPressure: 0,
+		minCount:    -1,
+		maxCount:    -1,
+		changes:     0,
+	}
+	previous := samples[0].value.Preferred
 	for i, sample := range samples {
-		if sample.value.PreferredSupported != first.value.PreferredSupported {
-			return nil, errors.New("preferred CPU support changed")
+		if sample.value.PreferredSupported != samples[0].value.PreferredSupported {
+			return sampleSummary{}, errors.New("preferred CPU support changed")
 		}
-		if sample.value.Pressure > maxPressure {
-			maxPressure = sample.value.Pressure
+		if sample.value.Pressure > summary.maxPressure {
+			summary.maxPressure = sample.value.Pressure
 		}
 		if sample.value.PreferredSupported {
 			cpus, e := ParseCPUList(sample.value.Preferred)
 			if e != nil {
-				return nil, e
+				return sampleSummary{}, e
 			}
 			n := len(cpus)
-			if minCount < 0 || n < minCount {
-				minCount = n
-			}
-			if n > maxCount {
-				maxCount = n
-			}
-			if i > 0 && sample.value.Preferred != previous {
-				changes++
-				transitions = append(
-					transitions,
-					map[string]any{"elapsed_s": sample.at.Sub(first.at).Seconds(), "preferred": sample.value.Preferred, "count": n},
+			summary.minCount, summary.maxCount = updatePreferredCounts(summary.minCount, summary.maxCount, n)
+			if preferredChanged(i, sample.value.Preferred, previous) {
+				summary.changes++
+				summary.transitions = append(
+					summary.transitions,
+					map[string]any{
+						"elapsed_s": sample.at.Sub(samples[0].at).Seconds(),
+						"preferred": sample.value.Preferred,
+						"count":     n,
+					},
 				)
 			}
 			previous = sample.value.Preferred
 		}
 	}
+	return summary, nil
+}
+
+func updatePreferredCounts(minCount, maxCount, n int) (minResult, maxResult int) {
+	if minCount < 0 || n < minCount {
+		minCount = n
+	}
+	if n > maxCount {
+		maxCount = n
+	}
+	return minCount, maxCount
+}
+
+func preferredChanged(index int, preferred, previous string) bool {
+	return index > 0 && preferred != previous
+}
+
+func buildSystemSummary(
+	sampleCount int,
+	elapsed float64,
+	delta collector.StatDelta,
+	first, last timedSnapshot,
+	transitions []map[string]any,
+	maxPressure float64,
+	minCount, maxCount, changes int,
+) map[string]any {
 	perCPU := make([]map[string]any, 0, len(delta.PerCPU))
 	for _, v := range delta.PerCPU {
 		perCPU = append(perCPU, map[string]any{fieldCpu: v.CPU, "steal_pct": v.StealPct})
 	}
 	out := map[string]any{
-		"samples":               len(samples),
+		"samples":               sampleCount,
 		"sample_elapsed_s":      elapsed,
 		"steal_pct_total":       delta.StealPctTotal,
 		"steal_pct_busy":        delta.StealPctBusy,
@@ -243,6 +300,5 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 		out["preferred_min"] = nil
 		out["preferred_max"] = nil
 	}
-	s.started = false
-	return out, nil
+	return out
 }

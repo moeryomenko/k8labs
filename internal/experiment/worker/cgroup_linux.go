@@ -123,6 +123,29 @@ func invalidAttacherSession(a CgroupAttacher) bool {
 // child unreaped throughout attachment and retain its worker fence until all
 // processes have exited.
 func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error {
+	if err := validateAttachRequest(ctx, a, group); err != nil {
+		return err
+	}
+	id, err := observeBootProcess(pid, a.Session.BootID)
+	if err != nil {
+		return err
+	}
+	root, dir, err := a.openGroup(ctx, group)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(root) }()
+	defer func() { _ = unix.Close(dir) }()
+	if err := verifyCgroupDirectory(root, dir, group); err != nil {
+		return err
+	}
+	if err := writeProcessMembership(dir, pid); err != nil {
+		return err
+	}
+	return verifyAttachmentState(ctx, a, group, dir, pid, id)
+}
+
+func validateAttachRequest(ctx context.Context, a CgroupAttacher, group string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -136,30 +159,35 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	if err := a.check(ctx, group); err != nil {
 		return err
 	}
+	return nil
+}
+
+func observeBootProcess(pid int, bootID string) (guest.ProcessIdentity, error) {
 	id, err := guest.ObserveProcess(pid)
 	if err != nil {
-		return err
+		return guest.ProcessIdentity{}, err
 	}
-	if id.BootID != a.Session.BootID {
-		return errors.New("process boot changed")
+	if id.BootID != bootID {
+		return guest.ProcessIdentity{}, errors.New("process boot changed")
 	}
-	root, dir, err := a.openGroup(ctx, group)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = unix.Close(root) }()
-	defer func() { _ = unix.Close(dir) }()
-	var opened unix.Stat_t
+	return id, nil
+}
+
+func verifyCgroupDirectory(root, dir int, group string) error {
+	var opened, current unix.Stat_t
 	if err := unix.Fstat(dir, &opened); err != nil {
 		return err
 	}
-	var current unix.Stat_t
 	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
 	if opened.Dev != current.Dev || opened.Ino != current.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return errors.New("cgroup directory changed")
 	}
+	return nil
+}
+
+func writeProcessMembership(dir, pid int) error {
 	fd, err := unix.Openat(dir, "cgroup.procs", unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err
@@ -169,9 +197,16 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	if e := f.Close(); err == nil {
 		err = e
 	}
-	if err != nil {
-		return err
-	}
+	return err
+}
+
+func verifyAttachmentState(
+	ctx context.Context,
+	a CgroupAttacher,
+	group string,
+	dir, pid int,
+	id guest.ProcessIdentity,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -182,11 +217,15 @@ func (a CgroupAttacher) Attach(ctx context.Context, group string, pid int) error
 	if err := a.check(ctx, group); err != nil {
 		return err
 	}
-	fd, err = unix.Openat(dir, "cgroup.procs", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	return verifyProcessMembership(dir, pid)
+}
+
+func verifyProcessMembership(dir, pid int) error {
+	fd, err := unix.Openat(dir, "cgroup.procs", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
-	f = os.NewFile(uintptr(fd), "cgroup.procs")
+	f := os.NewFile(uintptr(fd), "cgroup.procs")
 	raw, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
 	if e := f.Close(); err == nil {
 		err = e
@@ -301,15 +340,12 @@ func readVerifiedCgroupConfig(a CgroupAttacher, ctx context.Context, group strin
 	}
 	defer func() { _ = unix.Close(root) }()
 	defer func() { _ = unix.Close(dir) }()
-	var opened, current unix.Stat_t
-	if err := unix.Fstat(dir, &opened); err != nil {
+	opened, err := cgroupDirStats(dir)
+	if err != nil {
 		return zero, err
 	}
-	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := verifyCgroupAt(root, group, opened, "cgroup changed before readback"); err != nil {
 		return zero, err
-	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino {
-		return zero, errors.New("cgroup changed before readback")
 	}
 	value, err := configAt(dir)
 	if err != nil {
@@ -318,13 +354,29 @@ func readVerifiedCgroupConfig(a CgroupAttacher, ctx context.Context, group strin
 	if err := a.check(ctx, group); err != nil {
 		return zero, err
 	}
-	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := verifyCgroupAt(root, group, opened, "cgroup changed during readback"); err != nil {
 		return zero, err
 	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino {
-		return zero, errors.New("cgroup changed during readback")
-	}
 	return value, nil
+}
+
+func cgroupDirStats(dir int) (unix.Stat_t, error) {
+	var opened unix.Stat_t
+	if err := unix.Fstat(dir, &opened); err != nil {
+		return unix.Stat_t{}, err
+	}
+	return opened, nil
+}
+
+func verifyCgroupAt(root int, group string, opened unix.Stat_t, message string) error {
+	var current unix.Stat_t
+	if err := unix.Fstatat(root, group, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return errors.New(message)
+	}
+	return nil
 }
 
 // GroupEmpty verifies cgroup.events reports no processes in the group or its descendants.

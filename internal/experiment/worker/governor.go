@@ -69,15 +69,8 @@ func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.G
 	if key == "" {
 		return errors.New("missing governor operation key")
 	}
-	raw, err := json.Marshal(after)
-	if err != nil {
+	if err := validateGovernorAfter(after); err != nil {
 		return err
-	}
-	if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
-		return err
-	}
-	if !after.Loaded && (after.IntervalMS != 0 || after.High != 0 || after.Low != 0) {
-		return errors.New("unloaded governor has parameters")
 	}
 	current, err := g.Read(ctx)
 	if err != nil {
@@ -89,28 +82,11 @@ func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.G
 	if current == after {
 		return nil
 	}
-	if current.Loaded {
-		if err := g.Verify(ctx); err != nil {
-			return err
-		}
-		if err := g.Module.Unload(ctx, key+"/unload"); err != nil {
-			return err
-		}
-		current, err = g.Read(ctx)
-		if err != nil {
-			return err
-		}
-		if current.Loaded {
-			return errors.New("governor unload not observed")
-		}
+	if err := g.unloadIfLoaded(ctx, &current, key); err != nil {
+		return err
 	}
-	if after.Loaded {
-		if err := g.Verify(ctx); err != nil {
-			return err
-		}
-		if err := g.Module.Load(ctx, after, key+"/load"); err != nil {
-			return err
-		}
+	if err := g.loadIfNeeded(ctx, after, key); err != nil {
+		return err
 	}
 	current, err = g.Read(ctx)
 	if err != nil {
@@ -120,6 +96,55 @@ func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.G
 		return errors.New("governor transition not observed")
 	}
 	return nil
+}
+
+func validateGovernorAfter(after tuning.GovernorConfig) error {
+	raw, err := json.Marshal(after)
+	if err != nil {
+		return err
+	}
+	if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
+		return err
+	}
+	if inconsistentLoadState(after) {
+		return errors.New("unloaded governor has parameters")
+	}
+	return nil
+}
+
+func (g ScopedGovernorDriver) unloadIfLoaded(
+	ctx context.Context,
+	current *tuning.GovernorConfig,
+	key string,
+) error {
+	if !current.Loaded {
+		return nil
+	}
+	if err := g.Verify(ctx); err != nil {
+		return err
+	}
+	if err := g.Module.Unload(ctx, key+"/unload"); err != nil {
+		return err
+	}
+	next, err := g.Read(ctx)
+	if err != nil {
+		return err
+	}
+	*current = next
+	if current.Loaded {
+		return errors.New("governor unload not observed")
+	}
+	return nil
+}
+
+func (g ScopedGovernorDriver) loadIfNeeded(ctx context.Context, after tuning.GovernorConfig, key string) error {
+	if !after.Loaded {
+		return nil
+	}
+	if err := g.Verify(ctx); err != nil {
+		return err
+	}
+	return g.Module.Load(ctx, after, key+"/load")
 }
 
 type GovernorEnvironment struct {

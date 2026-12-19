@@ -118,55 +118,124 @@ func (b *LocalBackend) Allows(kind string) bool {
 	return false
 }
 
+type sealedWorkload struct {
+	source *os.File
+	sealed *os.File
+}
+
+func (w sealedWorkload) close() {
+	if w.sealed != nil {
+		_ = w.sealed.Close()
+	}
+	if w.source != nil {
+		_ = w.source.Close()
+	}
+}
+
 func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []string) (Process, error) {
-	approved, approvedErr := validateWorkloadCommand(b, ctx, group, kind, args)
-	if approvedErr != nil {
-		return nil, approvedErr
-	}
-	seen := map[string]bool{}
-	output, barrier, outputErr := parseWorkloadArguments(b, args, seen)
-	if outputErr != nil {
-		return nil, outputErr
-	}
-	if err := validateWorkloadPaths(seen, output, barrier); err != nil {
-		return nil, err
-	}
-	binaryFD, err := unix.Open(args[0], unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	approved, output, err := validateStartCommand(b, ctx, group, kind, args)
 	if err != nil {
 		return nil, err
 	}
+	workload, err := openSealedWorkload(args[0], approved.SHA256)
+	defer workload.close()
+	if err != nil {
+		return nil, err
+	}
+	return b.launchProcess(ctx, group, kind, args, output, workload)
+}
+
+func validateStartCommand(
+	b *LocalBackend,
+	ctx context.Context,
+	group, kind string,
+	args []string,
+) (ApprovedWorkload, string, error) {
+	approved, err := validateWorkloadCommand(b, ctx, group, kind, args)
+	if err != nil {
+		return ApprovedWorkload{}, "", err
+	}
+	seen := map[string]bool{}
+	output, barrier, err := parseWorkloadArguments(b, args, seen)
+	if err != nil {
+		return ApprovedWorkload{}, "", err
+	}
+	if err := validateWorkloadPaths(seen, output, barrier); err != nil {
+		return ApprovedWorkload{}, "", err
+	}
+	return approved, output, nil
+}
+
+func openSealedWorkload(path, digest string) (sealedWorkload, error) {
+	source, info, err := openApprovedSource(path)
+	if err != nil {
+		return sealedWorkload{}, err
+	}
+	workload := sealedWorkload{source: source}
+	sealed, err := sealWorkloadCopy(source, info, digest)
+	if err != nil {
+		return workload, err
+	}
+	workload.sealed = sealed
+	return workload, nil
+}
+
+func openApprovedSource(path string) (*os.File, os.FileInfo, error) {
+	binaryFD, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
 	source := os.NewFile(uintptr(binaryFD), "approved-workload")
-	defer func() { _ = source.Close() }()
 	info, err := source.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("invalid binary")
+		_ = source.Close()
+		return nil, nil, errors.New("invalid binary")
 	}
 	if info.Size() <= 0 || info.Size() > 128<<20 {
-		return nil, errors.New("invalid binary size")
+		_ = source.Close()
+		return nil, nil, errors.New("invalid binary size")
 	}
+	return source, info, nil
+}
+
+func sealWorkloadCopy(source *os.File, info os.FileInfo, digest string) (*os.File, error) {
 	memfd, err := unix.MemfdCreate("k8labs-reviewed-workload", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
 	if err != nil {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(memfd), "sealed-workload")
-	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	count, err := io.Copy(io.MultiWriter(h, f), io.LimitReader(source, 128<<20+1))
 	if err != nil {
+		_ = f.Close()
 		return nil, err
 	}
 	if count != info.Size() || count > 128<<20 {
+		_ = f.Close()
 		return nil, errors.New("binary changed during copy")
 	}
 	if _, err = unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, unix.F_SEAL_WRITE|unix.F_SEAL_GROW|unix.F_SEAL_SHRINK|unix.F_SEAL_SEAL); err != nil {
+		_ = f.Close()
 		return nil, err
 	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		_ = f.Close()
 		return nil, err
 	}
-	if hex.EncodeToString(h.Sum(nil)) != approved.SHA256 {
+	if hex.EncodeToString(h.Sum(nil)) != digest {
+		_ = f.Close()
 		return nil, errors.New("workload digest mismatch")
 	}
+	return f, nil
+}
+
+func (b *LocalBackend) launchProcess(
+	ctx context.Context,
+	group, kind string,
+	args []string,
+	output string,
+	workload sealedWorkload,
+) (Process, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -175,7 +244,7 @@ func (b *LocalBackend) Start(ctx context.Context, group, kind string, args []str
 	cmd := exec.Command(
 		"/proc/self/fd/3",
 		args[1:]...) // #nosec G204 -- The executable descriptor is digest checked and arguments were validated above.
-	cmd.ExtraFiles = []*os.File{f, b.lock}
+	cmd.ExtraFiles = []*os.File{workload.sealed, b.lock}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if err := cmd.Start(); err != nil {
 		return nil, err

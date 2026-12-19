@@ -103,57 +103,82 @@ func (s LinuxSystemSource) Snapshot(ctx context.Context) (SystemSnapshot, error)
 	if err := s.check(ctx); err != nil {
 		return result, err
 	}
-	fd, err := unix.Open(s.Root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	fd, opened, err := openSystemRoot(s.Root)
 	if err != nil {
 		return result, err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	var opened, current unix.Stat_t
-	if err := unix.Fstat(fd, &opened); err != nil {
+	if err := readSystemSnapshot(fd, s, &result); err != nil {
 		return result, err
-	}
-	if err := unix.Lstat(s.Root, &current); err != nil {
-		return result, err
-	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino {
-		return result, errors.New("system root changed")
-	}
-	stat, err := systemRead(fd, s.StatPath, 1<<20)
-	if err != nil {
-		return result, err
-	}
-	result.Stat, err = collector.ParseProcStat(bytes.NewReader(stat))
-	if err != nil {
-		return result, err
-	}
-	pressure, err := systemRead(fd, s.PressurePath, 65536)
-	if err != nil {
-		return result, err
-	}
-	psi, err := collector.ParsePressure(bytes.NewReader(pressure))
-	if err != nil {
-		return result, err
-	}
-	result.Pressure = psi.Some.Avg10
-	if s.PreferredPath != "" {
-		preferred, err := systemRead(fd, s.PreferredPath, 4096)
-		if err != nil {
-			return result, err
-		}
-		result.Preferred = strings.TrimSpace(string(preferred))
-		result.PreferredSupported = true
-		if _, err = ParseCPUList(result.Preferred); err != nil {
-			return result, err
-		}
 	}
 	if err := s.check(ctx); err != nil {
 		return result, err
 	}
-	if err := unix.Lstat(s.Root, &current); err != nil {
+	if err := verifySystemRoot(s.Root, opened); err != nil {
 		return result, err
 	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino {
-		return result, errors.New("system root changed during read")
-	}
 	return result, nil
+}
+
+func openSystemRoot(root string) (int, unix.Stat_t, error) {
+	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return -1, unix.Stat_t{}, err
+	}
+	var opened, current unix.Stat_t
+	if err := unix.Fstat(fd, &opened); err != nil {
+		_ = unix.Close(fd)
+		return -1, unix.Stat_t{}, err
+	}
+	if err := unix.Lstat(root, &current); err != nil {
+		_ = unix.Close(fd)
+		return -1, unix.Stat_t{}, err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		_ = unix.Close(fd)
+		return -1, unix.Stat_t{}, errors.New("system root changed")
+	}
+	return fd, opened, nil
+}
+
+func readSystemSnapshot(fd int, s LinuxSystemSource, result *SystemSnapshot) error {
+	stat, err := systemRead(fd, s.StatPath, 1<<20)
+	if err != nil {
+		return err
+	}
+	result.Stat, err = collector.ParseProcStat(bytes.NewReader(stat))
+	if err != nil {
+		return err
+	}
+	pressure, err := systemRead(fd, s.PressurePath, 65536)
+	if err != nil {
+		return err
+	}
+	psi, err := collector.ParsePressure(bytes.NewReader(pressure))
+	if err != nil {
+		return err
+	}
+	result.Pressure = psi.Some.Avg10
+	if s.PreferredPath == "" {
+		return nil
+	}
+	preferred, err := systemRead(fd, s.PreferredPath, 4096)
+	if err != nil {
+		return err
+	}
+	result.Preferred = strings.TrimSpace(string(preferred))
+	result.PreferredSupported = true
+	_, err = ParseCPUList(result.Preferred)
+	return err
+}
+
+func verifySystemRoot(root string, opened unix.Stat_t) error {
+	var current unix.Stat_t
+	if err := unix.Lstat(root, &current); err != nil {
+		return err
+	}
+	if opened.Dev != current.Dev || opened.Ino != current.Ino {
+		return errors.New("system root changed during read")
+	}
+	return nil
 }
