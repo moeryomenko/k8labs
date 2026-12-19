@@ -121,7 +121,33 @@ names, not immutable node UIDs; a replacement predating observation cannot be
 ruled out without additional ownership evidence. `--dry-run` skips observation;
 its JSON result records the skip. `--offline` refuses live cluster status and
 experiment preflight observations. Full historical status parity and live
-qualification remain open.
+Kind/CAPI qualification remain open.
+
+Opt-in live lanes exercise the current adapter boundaries without mutating host
+stores or launching a cluster:
+
+```sh
+K8LABS_NETWORK_LIVE=1 tests/livenetwork/run.sh
+K8LABS_ENVTEST=1 \
+K8LABS_ENVTEST_ASSETS=/absolute/path/envtest-1.37.0 \
+  GOMAXPROCS=2 go test -count=1 \
+  -run TestClusterStatusAgainstDisposableAPIs -v ./internal/compat
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.17.tar.gz \
+CAPH_REQUIRE_REAL_AGENT=1 GOMAXPROCS=2 tests/caph/run.sh
+```
+
+The network lane runs the Go bridge/NAT manager against real `ip` and `nft`
+inside a private user, mount and network namespace, then checks attachment
+refusal and teardown. The status lane starts two disposable v1.37 API servers
+with real CRDs, provider Deployment, Cluster and Machine objects, distinct
+kube-system identities and workload Nodes, and verifies the read-only
+`cluster status` JSON/complete state without changing the Cluster object or
+creating snapshot state. The CAPH lane starts the pinned real upstream
+`hypervisor-agent` process and runs `k8labs agent health --rpc` over isolated
+loopback, as described in [GO-CAPH.md](GO-CAPH.md). These lanes do not qualify a
+Kind/CAPI workload cluster, HostAgent installation or systemd unit, VM
+lifecycle, or live lifecycle mutations; those CLI routes remain gated and a
+coordinated disposable lab is still required.
 
 An isolated subprocess test runs snapshot list, verification and cluster
 status while a synthetic publication and current-link switch are paused. It

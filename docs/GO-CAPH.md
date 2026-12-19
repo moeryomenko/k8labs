@@ -30,9 +30,19 @@ client-certificate verification, and the manager SPIFFE authorization rule on
 a read-only RPC. The upstream server's capability values are explicit test
 fixtures; they do not establish that KVM, Cloud Hypervisor, k8netd or user D-Bus
 are available. Health deliberately accepts any trusted client certificate;
-the manager SPIFFE rule applies to other RPCs. The check starts no actual host
-agent backend, manager, Kubernetes API, VM or hypervisor, and does not qualify
-mutation, orchestration, real node health or end-to-end provisioning.
+the manager SPIFFE rule applies to other RPCs.
+
+`tests/caph/run.sh` also builds the pinned upstream `cmd/agent`
+(`hypervisor-agent`) binary. `TestK8labsRealHostAgent` starts that process on
+loopback with temporary TLS material, SQLite inventory, an artifact manifest
+verified against temporary files, a user D-Bus socket path and a k8netd socket
+path. When `/dev/kvm`, the user D-Bus socket and a Cloud Hypervisor path are
+available, the test runs the production `k8labs agent health --rpc` CLI against
+it. Set `CAPH_REQUIRE_REAL_AGENT=1` to fail instead of skip when those host
+prerequisites are missing. This qualifies the real agent process's startup
+validation and Health RPC. It does not start a VM, install a systemd unit,
+exercise mutation RPCs, or qualify k8netd, a Kind cluster, a manager or
+end-to-end provisioning.
 
 ## Explicit HostAgent RPC
 

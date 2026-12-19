@@ -30,9 +30,12 @@ export GOWORK=off GOFLAGS="-mod=readonly -buildvcs=false" GOMAXPROCS=${GOMAXPROC
 # go.sum authenticates dependencies; readonly mode prevents changing it.
 go test -c -o "${work}/interop.test" ./internal/agentgrpc
 go build -o "${work}/agent-health" ./cmd/agent-health
+go build -o "${work}/hypervisor-agent" ./cmd/agent
 (cd "${repo}" && go build -o "${work}/k8labs" ./cmd/k8labs)
+user_dbus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+cloud_hv=$(command -v cloud-hypervisor || true)
 # Loopback exists only inside this new user and network namespace. No external
 # network, Kubernetes API, VM, manager, or persistent host daemon is used.
 # Positional arguments are expanded by the isolated shell.
 # shellcheck disable=SC2016
-unshare -Urn bash -c 'set -euo pipefail; ip link set lo up; export CAPH_AGENT_HEALTH="$1" CAPH_K8LABS_BINARY="$3" CAPH_CONFIG_FIXTURE="$4"; exec "$2" -test.v -test.run=^TestK8labsCAPHInterop$ -test.timeout=30s' _ "${work}/agent-health" "${work}/interop.test" "${work}/k8labs" "${repo}/k8labs.yaml"
+unshare -Urn bash -c 'set -euo pipefail; ip link set lo up; export CAPH_AGENT_HEALTH="$1" CAPH_K8LABS_BINARY="$3" CAPH_CONFIG_FIXTURE="$4" CAPH_AGENT_BINARY="$5" CAPH_USER_DBUS_SOCKET="$6" CAPH_CLOUD_HYPERVISOR="$7"; exec "$2" -test.v -test.run=^TestK8labs -test.timeout=30s' _ "${work}/agent-health" "${work}/interop.test" "${work}/k8labs" "${repo}/k8labs.yaml" "${work}/hypervisor-agent" "${user_dbus}" "${cloud_hv}"

@@ -2,12 +2,16 @@
 package agentgrpc_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"math/big"
 	"net"
@@ -258,4 +262,176 @@ func TestK8labsCAPHInterop(t *testing.T) {
 			t.Fatalf("agent-health: %v: %s", e, out)
 		}
 	})
+}
+
+func TestK8labsRealHostAgent(t *testing.T) {
+	binary := os.Getenv("CAPH_AGENT_BINARY")
+	require := os.Getenv("CAPH_REQUIRE_REAL_AGENT") == "1"
+	if binary == "" {
+		if require {
+			t.Fatal("CAPH_AGENT_BINARY required")
+		}
+		t.Skip("CAPH_AGENT_BINARY not provided")
+	}
+	if _, err := os.Stat("/dev/kvm"); err != nil {
+		if require {
+			t.Fatalf("KVM device required: %v", err)
+		}
+		t.Skip("/dev/kvm unavailable")
+	}
+	bus := os.Getenv("CAPH_USER_DBUS_SOCKET")
+	if bus == "" {
+		bus = filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "bus")
+	}
+	if _, err := os.Stat(bus); err != nil {
+		if require {
+			t.Fatalf("user D-Bus required: %v", err)
+		}
+		t.Skip("user D-Bus unavailable")
+	}
+	cloud := os.Getenv("CAPH_CLOUD_HYPERVISOR")
+	if cloud == "" {
+		path, err := exec.LookPath("cloud-hypervisor")
+		if err != nil {
+			if require {
+				t.Fatalf("cloud-hypervisor required: %v", err)
+			}
+			t.Skip("cloud-hypervisor unavailable")
+		}
+		cloud, err = filepath.Abs(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ca := newCA(t, 100)
+	dir := t.TempDir()
+	serverDir := filepath.Join(dir, "server")
+	agentRoot := filepath.Join(dir, "agent")
+	tlsDir := filepath.Join(agentRoot, "tls")
+	imagesDir := filepath.Join(dir, "images")
+	firmwareDir := filepath.Join(dir, "firmware")
+	vmsDir := filepath.Join(dir, "vms")
+	unitsDir := filepath.Join(dir, "units")
+	for _, directory := range []string{serverDir, tlsDir, imagesDir, firmwareDir, vmsDir, unitsDir} {
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	serverCert, serverKey := leaf(t, ca, 101, x509.ExtKeyUsageServerAuth, "")
+	managerCert, managerKey := leaf(t, ca, 102, x509.ExtKeyUsageClientAuth, agentgrpc.ManagerSPIFFEURI)
+	write(filepath.Join(serverDir, "tls.crt"), serverCert)
+	write(filepath.Join(serverDir, "tls.key"), serverKey)
+	write(filepath.Join(dir, "ca.crt"), ca.pem)
+	write(filepath.Join(tlsDir, "ca.crt"), ca.pem)
+	write(filepath.Join(tlsDir, "manager.crt"), managerCert)
+	write(filepath.Join(tlsDir, "manager.key"), managerKey)
+	write(filepath.Join(agentRoot, "settings.json"), []byte(`{"agent_address":"127.0.0.1","server_name":"hypervisor-agent","manager_identity":"spiffe://k8labs/provider/manager"}`))
+	imageBytes := []byte("live hypervisor-agent image fixture")
+	firmwareBytes := []byte("live hypervisor-agent firmware fixture")
+	imagePath := filepath.Join(imagesDir, "k8labs-custom-kernel.qcow2")
+	firmwarePath := filepath.Join(firmwareDir, "CLOUDHV.fd")
+	write(imagePath, imageBytes)
+	write(firmwarePath, firmwareBytes)
+	imageSum := sha256.Sum256(imageBytes)
+	firmwareSum := sha256.Sum256(firmwareBytes)
+	manifest := map[string]any{
+		"images":   map[string]any{"/host-state/images/k8labs-custom-kernel.qcow2": map[string]string{"path": imagePath, "sha256": hex.EncodeToString(imageSum[:])}},
+		"firmware": map[string]string{"path": firmwarePath, "sha256": hex.EncodeToString(firmwareSum[:])},
+	}
+	manifestBytes, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(dir, "manifest.json")
+	write(manifestPath, manifestBytes)
+	socketPath := filepath.Join(dir, "control.sock")
+	socket, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = socket.Close() })
+	agent := exec.Command(binary,
+		"--listen=127.0.0.1:9444",
+		"--node-id=k8labs-host",
+		"--tls-cert-dir="+serverDir,
+		"--client-ca="+filepath.Join(dir, "ca.crt"),
+		"--inventory="+filepath.Join(dir, "inventory.db"),
+		"--user-dbus-address=unix:path="+bus,
+		"--kvm=/dev/kvm",
+		"--k8netd-socket="+socketPath,
+		"--artifact-root="+vmsDir,
+		"--base-image-root="+imagesDir,
+		"--firmware-root="+firmwareDir,
+		"--artifact-manifest="+manifestPath,
+		"--unit-dir="+unitsDir,
+		"--cloud-hypervisor="+cloud,
+	)
+	var output bytes.Buffer
+	agent.Stdout, agent.Stderr = &output, &output
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	wait := make(chan error, 1)
+	go func() { wait <- agent.Wait() }()
+	exited := false
+	defer func() {
+		if exited {
+			return
+		}
+		_ = agent.Process.Kill()
+		<-wait
+	}()
+	ready := false
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-wait:
+			exited = true
+			t.Fatalf("hypervisor-agent exited: %v: %s", err, output.String())
+		default:
+		}
+		conn, dialErr := net.DialTimeout("tcp", "127.0.0.1:9444", 100*time.Millisecond)
+		if dialErr == nil {
+			_ = conn.Close()
+			ready = true
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !ready {
+		t.Fatalf("hypervisor-agent did not listen: %s", output.String())
+	}
+	configPath := os.Getenv("CAPH_CONFIG_FIXTURE")
+	source, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := string(source)
+	config := strings.Replace(input, "agent_config_dir: ~/.config/k8labs/host-agent", "agent_config_dir: "+agentRoot, 1)
+	if input == config {
+		t.Fatal("fixture agent root not found")
+	}
+	localConfig := filepath.Join(dir, "k8labs.yaml")
+	write(localConfig, []byte(config))
+	cli := os.Getenv("CAPH_K8LABS_BINARY")
+	if cli == "" {
+		t.Fatal("missing CLI")
+	}
+	cliCtx, cliCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cliCancel()
+	cmd := exec.CommandContext(cliCtx, cli, "--config", localConfig, "agent", "health", "--rpc")
+	out, err := cmd.CombinedOutput()
+	want := "HostAgent RPC: healthy (k8labs-host, Cloud Hypervisor path " + cloud + ")"
+	if err != nil || !strings.Contains(string(out), want) {
+		t.Fatalf("CLI health: %v: %s", err, out)
+	}
+	_ = agent.Process.Kill()
+	<-wait
+	exited = true
 }
