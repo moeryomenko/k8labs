@@ -22,6 +22,32 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/syntheticgen"
 )
 
+func validCellIdentity(c cpulimits.Cell, seen map[string]bool) bool {
+	return c.ID != "" && !seen[c.ID] && c.Workload != "" && c.Policy != "" && c.Condition != ""
+}
+
+func invalidCellResources(c cpulimits.Cell) bool {
+	return c.Request != nil && *c.Request < 0 || c.Limit != nil && *c.Limit < 0 ||
+		c.Request != nil && c.Limit != nil && *c.Request > *c.Limit
+}
+
+func validateCells(cells []cpulimits.Cell) error {
+	seen := map[string]bool{}
+	for _, c := range cells {
+		if !validCellIdentity(c, seen) {
+			return errors.New("invalid cell identity")
+		}
+		seen[c.ID] = true
+		if invalidCellResources(c) {
+			return errors.New("invalid CPU resources")
+		}
+	}
+	if len(cells) != 36 {
+		return errors.New("expected 36 cells")
+	}
+	return nil
+}
+
 func design(args []string, out io.Writer) error {
 	f := flag.NewFlagSet(designLabel, flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -37,19 +63,8 @@ func design(args []string, out io.Writer) error {
 		return errors.New("choose exactly one of --plan or --validate")
 	}
 	cells := cpulimits.Cells()
-	seen := map[string]bool{}
-	for _, c := range cells {
-		if c.ID == "" || seen[c.ID] || c.Workload == "" || c.Policy == "" || c.Condition == "" {
-			return errors.New("invalid cell identity")
-		}
-		seen[c.ID] = true
-		if c.Request != nil && *c.Request < 0 || c.Limit != nil && *c.Limit < 0 ||
-			c.Request != nil && c.Limit != nil && *c.Request > *c.Limit {
-			return errors.New("invalid CPU resources")
-		}
-	}
-	if len(cells) != 36 {
-		return errors.New("expected 36 cells")
+	if err := validateCells(cells); err != nil {
+		return err
 	}
 	return writeDesign(out, *validate, *blocks, *seed, *jsonMode, cells)
 }
@@ -89,37 +104,45 @@ func writeDesign(out io.Writer, validate bool, blocks int, seed int64, jsonMode 
 	return nil
 }
 
-type syntheticSummary struct {
-	Synthetic bool              `json:"synthetic"`
-	Cells     []json.RawMessage `json:"cells"`
-	Contrasts []struct {
-		Workload string   `json:"workload"`
-		Family   string   `json:"family"`
-		Decision string   `json:"decision"`
-		Estimate *float64 `json:"estimate"`
-	} `json:"contrasts"`
+type syntheticContrast struct {
+	Workload string   `json:"workload"`
+	Family   string   `json:"family"`
+	Decision string   `json:"decision"`
+	Estimate *float64 `json:"estimate"`
 }
 
-func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
-	var value syntheticSummary
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return nil, value, err
+type syntheticSummary struct {
+	Synthetic bool                `json:"synthetic"`
+	Cells     []json.RawMessage   `json:"cells"`
+	Contrasts []syntheticContrast `json:"contrasts"`
+}
+
+type contrastLayout struct {
+	positions map[string]int
+	workloads []string
+	families  []string
+}
+
+func invalidContrastRatio(estimate *float64) bool {
+	if estimate == nil {
+		return false
 	}
-	if !value.Synthetic || len(value.Cells) != 108 || len(value.Contrasts) == 0 {
-		return nil, value, errors.New("invalid synthetic summary")
-	}
+	return math.IsNaN(*estimate) || math.IsInf(*estimate, 0) || *estimate <= 0
+}
+
+func layoutContrasts(value syntheticSummary) (contrastLayout, error) {
 	workloads, families := map[string]bool{}, map[string]bool{}
 	positions := map[string]int{}
 	for i, c := range value.Contrasts {
 		if c.Workload == "" || c.Family == "" {
-			return nil, value, errors.New("missing contrast identity")
+			return contrastLayout{}, errors.New("missing contrast identity")
 		}
 		key := c.Workload + "\x00" + c.Family
 		if _, ok := positions[key]; ok {
-			return nil, value, errors.New("duplicate contrast")
+			return contrastLayout{}, errors.New("duplicate contrast")
 		}
-		if c.Estimate != nil && (math.IsNaN(*c.Estimate) || math.IsInf(*c.Estimate, 0) || *c.Estimate <= 0) {
-			return nil, value, errors.New("invalid contrast ratio")
+		if invalidContrastRatio(c.Estimate) {
+			return contrastLayout{}, errors.New("invalid contrast ratio")
 		}
 		positions[key] = i
 		workloads[c.Workload] = true
@@ -135,11 +158,49 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 	sort.Strings(ws)
 	sort.Strings(fs)
 	if len(ws)*len(fs) != len(value.Contrasts) {
-		return nil, value, errors.New("incomplete contrast matrix")
+		return contrastLayout{}, errors.New("incomplete contrast matrix")
 	}
+	return contrastLayout{positions: positions, workloads: ws, families: fs}, nil
+}
+
+func contrastStyle(estimate *float64) (fill, label string) {
+	fill, label = "#dddddd", "unavailable"
+	if estimate == nil {
+		return fill, label
+	}
+	ratio := *estimate
+	intensity := int(math.Round(math.Min(math.Abs(ratio-1)/0.5, 1) * 145))
+	if ratio < 1 {
+		fill = fmt.Sprintf("#f5%02x%02x", 245-intensity, 245-intensity)
+	} else {
+		fill = fmt.Sprintf("#%02x%02xf5", 245-intensity, 245-intensity)
+	}
+	label = fmt.Sprintf("%.3f", ratio)
+	return fill, label
+}
+
+func writeContrastCell(b *strings.Builder, workload, family string, c syntheticContrast, x, y, cellW, cellH int) {
+	fill, label := contrastStyle(c.Estimate)
+	title := html.EscapeString(workload + " / " + family + " / " + c.Decision + " / ratio " + label)
+	fmt.Fprintf(
+		b,
+		`<g><title>%s</title><rect class="contrast-cell" x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="#888"/><text x="%d" y="%d" text-anchor="middle" font-size="13">%s</text></g>`,
+		title,
+		x,
+		y,
+		cellW,
+		cellH,
+		fill,
+		x+cellW/2,
+		y+32,
+		html.EscapeString(label),
+	)
+}
+
+func renderContrastSVG(value syntheticSummary, layout contrastLayout) ([]byte, error) {
 	const left, top, cellW, cellH = 240, 90, 175, 55
-	width := left + len(fs)*cellW + 20
-	height := top + len(ws)*cellH + 65
+	width := left + len(layout.families)*cellW + 20
+	height := top + len(layout.workloads)*cellH + 65
 	var b strings.Builder
 	fmt.Fprintf(
 		&b,
@@ -152,7 +213,7 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 	b.WriteString(
 		`<rect width="100%" height="100%" fill="white"/><text x="20" y="25">SYNTHETIC DATA ONLY: CPU-limits contrast ratios</text>`,
 	)
-	for col, family := range fs {
+	for col, family := range layout.families {
 		fmt.Fprintf(
 			&b,
 			`<text x="%d" y="65" text-anchor="middle" font-size="11">%s</text>`,
@@ -160,7 +221,7 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 			html.EscapeString(family),
 		)
 	}
-	for row, workload := range ws {
+	for row, workload := range layout.workloads {
 		y := top + row*cellH
 		fmt.Fprintf(
 			&b,
@@ -169,39 +230,12 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 			y+32,
 			html.EscapeString(workload),
 		)
-		for col, family := range fs {
-			index, ok := positions[workload+"\x00"+family]
+		for col, family := range layout.families {
+			index, ok := layout.positions[workload+"\x00"+family]
 			if !ok {
-				return nil, value, errors.New("missing contrast")
+				return nil, errors.New("missing contrast")
 			}
-			c := value.Contrasts[index]
-			x := left + col*cellW
-			fill := "#dddddd"
-			label := "unavailable"
-			if c.Estimate != nil {
-				ratio := *c.Estimate
-				intensity := int(math.Round(math.Min(math.Abs(ratio-1)/0.5, 1) * 145))
-				if ratio < 1 {
-					fill = fmt.Sprintf("#f5%02x%02x", 245-intensity, 245-intensity)
-				} else {
-					fill = fmt.Sprintf("#%02x%02xf5", 245-intensity, 245-intensity)
-				}
-				label = fmt.Sprintf("%.3f", ratio)
-			}
-			title := html.EscapeString(workload + " / " + family + " / " + c.Decision + " / ratio " + label)
-			fmt.Fprintf(
-				&b,
-				`<g><title>%s</title><rect class="contrast-cell" x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="#888"/><text x="%d" y="%d" text-anchor="middle" font-size="13">%s</text></g>`,
-				title,
-				x,
-				y,
-				cellW,
-				cellH,
-				fill,
-				x+cellW/2,
-				y+32,
-				html.EscapeString(label),
-			)
+			writeContrastCell(&b, workload, family, value.Contrasts[index], left+col*cellW, y, cellW, cellH)
 		}
 	}
 	fmt.Fprintf(
@@ -210,35 +244,56 @@ func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
 		height-20,
 	)
 	b.WriteString(`</svg>`)
-	return []byte(b.String()), value, nil
+	return []byte(b.String()), nil
 }
 
-func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
-	var pilot struct {
-		Synthetic bool `json:"synthetic"`
-		Scenarios []struct {
-			Underpowered bool `json:"underpowered"`
-		} `json:"scenarios"`
+func previewSVG(raw []byte) ([]byte, syntheticSummary, error) {
+	var value syntheticSummary
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, value, err
 	}
+	if !value.Synthetic || len(value.Cells) != 108 || len(value.Contrasts) == 0 {
+		return nil, value, errors.New("invalid synthetic summary")
+	}
+	layout, err := layoutContrasts(value)
+	if err != nil {
+		return nil, value, err
+	}
+	svg, err := renderContrastSVG(value, layout)
+	if err != nil {
+		return nil, value, err
+	}
+	return svg, value, nil
+}
+
+type narrativeScenario struct {
+	Underpowered bool `json:"underpowered"`
+}
+
+type narrativeSizing struct {
+	Synthetic bool                `json:"synthetic"`
+	Scenarios []narrativeScenario `json:"scenarios"`
+}
+
+func parseNarrativeSizing(sizing []byte) (narrativeSizing, error) {
+	var pilot narrativeSizing
 	if err := json.Unmarshal(sizing, &pilot); err != nil {
-		return "", err
+		return narrativeSizing{}, err
 	}
 	if !pilot.Synthetic || len(pilot.Scenarios) == 0 {
-		return "", errors.New("invalid synthetic sizing")
+		return narrativeSizing{}, errors.New("invalid synthetic sizing")
 	}
+	return pilot, nil
+}
+
+func summarizeContrasts(contrasts []syntheticContrast) (decisions, ratio string) {
 	counts := map[string]int{}
 	minValue, maxValue := math.Inf(1), math.Inf(-1)
-	for _, c := range summary.Contrasts {
+	for _, c := range contrasts {
 		counts[c.Decision]++
 		if c.Estimate != nil {
 			minValue = math.Min(minValue, *c.Estimate)
 			maxValue = math.Max(maxValue, *c.Estimate)
-		}
-	}
-	underpowered := 0
-	for _, s := range pilot.Scenarios {
-		if s.Underpowered {
-			underpowered++
 		}
 	}
 	keys := make([]string, 0, len(counts))
@@ -250,15 +305,35 @@ func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s: %d", k, counts[k]))
 	}
-	ratio := "unavailable"
+	ratio = "unavailable"
 	if !math.IsInf(minValue, 0) {
 		ratio = fmt.Sprintf("%.3f to %.3f", minValue, maxValue)
 	}
+	return strings.Join(parts, ", "), ratio
+}
+
+func countUnderpowered(scenarios []narrativeScenario) int {
+	underpowered := 0
+	for _, s := range scenarios {
+		if s.Underpowered {
+			underpowered++
+		}
+	}
+	return underpowered
+}
+
+func summaryNarrative(summary syntheticSummary, sizing []byte) (string, error) {
+	pilot, err := parseNarrativeSizing(sizing)
+	if err != nil {
+		return "", err
+	}
+	decisions, ratio := summarizeContrasts(summary.Contrasts)
+	underpowered := countUnderpowered(pilot.Scenarios)
 	return fmt.Sprintf(
 		"SYNTHETIC DATA ONLY: this offline integration check is not a real measurement.\n\nThe generated confirmatory sample contains %d synthetic cells and %d contrasts. Decisions: %s. Observed contrast ratios range from %s. The synthetic pilot sizing marks %d of %d scenarios underpowered.\n\nSee summary.json for individual results and figures/performance-heatmap.svg for the contrast matrix. These results do not authorize a live or confirmatory run.\n",
 		len(summary.Cells),
 		len(summary.Contrasts),
-		strings.Join(parts, ", "),
+		decisions,
 		ratio,
 		underpowered,
 		len(pilot.Scenarios),
@@ -326,53 +401,53 @@ func publishDryRunArtifacts(ctx context.Context, dest string, artifacts map[stri
 	return nil
 }
 
+func dryRunCommand(ctx context.Context, args []string, out io.Writer) error {
+	f := flag.NewFlagSet("dry-run", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	dir := f.String("output-dir", "", "")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("unexpected arguments")
+	}
+	if err := dryRun(ctx, *dir); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(out, "wrote synthetic data, summary, and figures: 108 confirmatory cells")
+	return err
+}
+
+func dispatchCPUOperation(ctx context.Context, args []string, out io.Writer) error {
+	if args[0] == "dry-run" {
+		return dryRunCommand(ctx, args[1:], out)
+	}
+	handlers := map[string]func([]string, io.Writer) error{
+		designLabel:      design,
+		freezeLabel:      freezeCommand,
+		"render":         renderCommand,
+		"gate":           gateCommand,
+		scheduleLabel:    scheduleCommand,
+		"plots":          plotsCommand,
+		"pilot-sizing":   pilotSizing,
+		"pilot-analysis": pilotAnalysis,
+		"pilot-report":   pilotReport,
+		"report":         reportCommand,
+		"analyze":        analyzeCommand,
+		"cgroup-mapping": mappingCommand,
+	}
+	handler, ok := handlers[args[0]]
+	if !ok {
+		return errors.New("unknown CPU-limits operation")
+	}
+	return handler(args[1:], out)
+}
+
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("choose design or dry-run")
 	}
-	switch args[0] {
-	case designLabel:
-		return design(args[1:], out)
-	case freezeLabel:
-		return freezeCommand(args[1:], out)
-	case "render":
-		return renderCommand(args[1:], out)
-	case "gate":
-		return gateCommand(args[1:], out)
-	case scheduleLabel:
-		return scheduleCommand(args[1:], out)
-	case "plots":
-		return plotsCommand(args[1:], out)
-	case "pilot-sizing":
-		return pilotSizing(args[1:], out)
-	case "pilot-analysis":
-		return pilotAnalysis(args[1:], out)
-	case "pilot-report":
-		return pilotReport(args[1:], out)
-	case "report":
-		return reportCommand(args[1:], out)
-	case "analyze":
-		return analyzeCommand(args[1:], out)
-	case "cgroup-mapping":
-		return mappingCommand(args[1:], out)
-	case "dry-run":
-		f := flag.NewFlagSet("dry-run", flag.ContinueOnError)
-		f.SetOutput(io.Discard)
-		dir := f.String("output-dir", "", "")
-		if err := f.Parse(args[1:]); err != nil {
-			return err
-		}
-		if f.NArg() != 0 {
-			return errors.New("unexpected arguments")
-		}
-		if err := dryRun(ctx, *dir); err != nil {
-			return err
-		}
-		_, err := fmt.Fprintln(out, "wrote synthetic data, summary, and figures: 108 confirmatory cells")
-		return err
-	default:
-		return errors.New("unknown CPU-limits operation")
-	}
+	return dispatchCPUOperation(ctx, args, out)
 }
 
 func main() {

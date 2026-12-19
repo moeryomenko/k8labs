@@ -15,32 +15,49 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-func run(args []string, out io.Writer) error {
+type fixtureArgs struct {
+	root, inventory, uid, run, cell, node, when, scheduler, before string
+	block                                                          int
+}
+
+func (a fixtureArgs) complete() bool {
+	return a.root != "" && a.inventory != "" && a.uid != "" && a.run != "" &&
+		a.block >= 1 && a.cell != "" && a.node != "" && a.when != ""
+}
+
+func parseArgs(args []string) (fixtureArgs, error) {
 	f := flag.NewFlagSet("cpu-cgroup-fixture", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
-	root := f.String("root", "", "")
-	inventory := f.String("inventory", "", "")
-	uid := f.String("pod-uid", "", "")
-	run := f.String("run-id", "", "")
-	block := f.Int("block-id", 0, "")
-	cell := f.String("cell-id", "", "")
-	node := f.String("node", "", "")
-	when := f.String("captured-at", "", "")
-	scheduler := f.String("scheduler-name", "", "")
-	before := f.String("before", "", "")
+	var a fixtureArgs
+	f.StringVar(&a.root, "root", "", "")
+	f.StringVar(&a.inventory, "inventory", "", "")
+	f.StringVar(&a.uid, "pod-uid", "", "")
+	f.StringVar(&a.run, "run-id", "", "")
+	f.IntVar(&a.block, "block-id", 0, "")
+	f.StringVar(&a.cell, "cell-id", "", "")
+	f.StringVar(&a.node, "node", "", "")
+	f.StringVar(&a.when, "captured-at", "", "")
+	f.StringVar(&a.scheduler, "scheduler-name", "", "")
+	f.StringVar(&a.before, "before", "", "")
 	if err := f.Parse(args); err != nil {
-		return err
+		return fixtureArgs{}, err
 	}
-	if f.NArg() != 0 || *root == "" || *inventory == "" || *uid == "" || *run == "" || *block < 1 || *cell == "" ||
-		*node == "" ||
-		*when == "" {
-		return errors.New("root, inventory, pod UID, run, block, cell, node and captured-at are required")
+	if f.NArg() != 0 || !a.complete() {
+		return fixtureArgs{}, errors.New("root, inventory, pod UID, run, block, cell, node and captured-at are required")
 	}
-	timestamp, err := time.Parse(time.RFC3339Nano, *when)
+	return a, nil
+}
+
+func run(args []string, out io.Writer) error {
+	a, err := parseArgs(args)
 	if err != nil {
 		return err
 	}
-	raw, err := evidencefile.Read(*inventory, 4<<20)
+	timestamp, err := time.Parse(time.RFC3339Nano, a.when)
+	if err != nil {
+		return err
+	}
+	raw, err := evidencefile.Read(a.inventory, 4<<20)
 	if err != nil {
 		return err
 	}
@@ -49,22 +66,22 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	snapshot, err := cpuobserver.Capture(
-		*root,
+		a.root,
 		cpuobserver.SnapshotIdentity{
-			RunID:         *run,
-			BlockID:       *block,
-			CellID:        *cell,
-			Node:          *node,
-			PodUID:        *uid,
+			RunID:         a.run,
+			BlockID:       a.block,
+			CellID:        a.cell,
+			Node:          a.node,
+			PodUID:        a.uid,
 			CapturedAt:    timestamp,
-			SchedulerName: *scheduler,
+			SchedulerName: a.scheduler,
 		},
 		targets,
 	)
 	if err != nil {
 		return err
 	}
-	return writeFixtureSnapshot(out, *before, snapshot)
+	return writeFixtureSnapshot(out, a.before, snapshot)
 }
 
 func writeFixtureSnapshot(out io.Writer, before string, snapshot cpuobserver.Snapshot) error {

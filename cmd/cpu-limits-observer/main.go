@@ -19,7 +19,12 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/cpuobserver"
 )
 
-func run(ctx context.Context, args []string) (retErr error) {
+type observerOptions struct {
+	root, namespace, node, runID, inventory, listen string
+	allowPodNetwork                                 bool
+}
+
+func parseObserverArgs(args []string) (observerOptions, error) {
 	f := flag.NewFlagSet("cpu-limits-observer", flag.ContinueOnError)
 	f.SetOutput(os.Stderr)
 	root := f.String("cgroup-root", "", " ")
@@ -30,53 +35,53 @@ func run(ctx context.Context, args []string) (retErr error) {
 	listen := f.String("listen", "127.0.0.1:9100", "")
 	allowPodNetwork := f.Bool("allow-pod-network", false, "")
 	if err := f.Parse(args); err != nil {
-		return err
+		return observerOptions{}, err
 	}
 	if f.NArg() != 0 || *root == "" || *namespace == "" || *node == "" || *runID == "" || *inventory == "" {
-		return errors.New("cgroup-root, namespace, node, run-id and inventory are required")
+		return observerOptions{}, errors.New("cgroup-root, namespace, node, run-id and inventory are required")
 	}
-	host, port, err := net.SplitHostPort(*listen)
+	return observerOptions{
+		root:            *root,
+		namespace:       *namespace,
+		node:            *node,
+		runID:           *runID,
+		inventory:       *inventory,
+		listen:          *listen,
+		allowPodNetwork: *allowPodNetwork,
+	}, nil
+}
+
+func validateObserverListen(listen string, allowPodNetwork bool) error {
+	host, port, err := net.SplitHostPort(listen)
 	ip := net.ParseIP(host)
-	if err != nil || ip == nil || port == "" || (!ip.IsLoopback() && (!*allowPodNetwork || !ip.IsUnspecified())) {
+	if err != nil || ip == nil || port == "" || (!ip.IsLoopback() && (!allowPodNetwork || !ip.IsUnspecified())) {
 		return errors.New("listen requires loopback or explicit pod-network wildcard")
 	}
+	return nil
+}
+
+func observerHandler(opts observerOptions) (http.Handler, error) {
 	config, err := rest.InClusterConfig()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	config.Timeout = 10 * time.Second
 	client, err := kubernetes.NewForConfig(config)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	h := cpuobserver.Handler{
-		Root:      *root,
-		Node:      *node,
-		Inventory: cpuobserver.LiveSource(client, *root, *inventory, *namespace, *node, *runID),
+		Root:      opts.root,
+		Node:      opts.node,
+		Inventory: cpuobserver.LiveSource(client, opts.root, opts.inventory, opts.namespace, opts.node, opts.runID),
 	}
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-K8labs-Qualification", "unqualified")
 		h.ServeHTTP(w, r)
-	})
-	listener, err := net.Listen("tcp", *listen)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			retErr = errors.Join(retErr, err)
-		}
-	}()
-	server := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       30 * time.Second,
-		MaxHeaderBytes:    16 << 10,
-	}
-	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
+	}), nil
+}
+
+func serveObserver(ctx context.Context, server *http.Server, done <-chan error) error {
 	select {
 	case err := <-done:
 		if errors.Is(err, http.ErrServerClosed) {
@@ -97,6 +102,40 @@ func run(ctx context.Context, args []string) (retErr error) {
 		}
 		return nil
 	}
+}
+
+func run(ctx context.Context, args []string) (retErr error) {
+	opts, err := parseObserverArgs(args)
+	if err != nil {
+		return err
+	}
+	if err := validateObserverListen(opts.listen, opts.allowPodNetwork); err != nil {
+		return err
+	}
+	handler, err := observerHandler(opts)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", opts.listen)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			retErr = errors.Join(retErr, err)
+		}
+	}()
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	return serveObserver(ctx, server, done)
 }
 func main() { os.Exit(mainExit()) }
 

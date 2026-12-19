@@ -28,20 +28,7 @@ func renderCommand(args []string, out io.Writer) error {
 	if f.NArg() != 0 || *path == "" {
 		return errors.New("manifest and workload parameters are required")
 	}
-	fd, err := unix.Open(*path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return err
-	}
-	file := os.NewFile(uintptr(fd), *path)
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return errors.New("manifest must be a regular file")
-	}
-	source, err := io.ReadAll(io.LimitReader(file, (4<<20)+1))
+	source, err := readManifest(*path)
 	if err != nil {
 		return err
 	}
@@ -54,4 +41,21 @@ func renderCommand(args []string, out io.Writer) error {
 		return io.ErrShortWrite
 	}
 	return err
+}
+
+func readManifest(path string) ([]byte, error) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("manifest must be a regular file")
+	}
+	return io.ReadAll(io.LimitReader(file, (4<<20)+1))
 }

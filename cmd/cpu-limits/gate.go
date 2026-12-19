@@ -166,21 +166,18 @@ func gateCommand(args []string, out io.Writer) error {
 	return writeGateResult(*path, result)
 }
 
-func writeGateResult(path string, result gateResult) error {
-	data, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	parent := filepath.Dir(path)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return err
-	}
-	if info, e := os.Lstat(path); e == nil && !info.Mode().IsRegular() {
+func checkGateOutput(path string) error {
+	info, err := os.Lstat(path)
+	if err == nil && !info.Mode().IsRegular() {
 		return errors.New("gate output is not a regular file")
-	} else if e != nil && !errors.Is(e, os.ErrNotExist) {
-		return e
 	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func writeGateOutput(path, parent string, data []byte) error {
 	file, err := os.CreateTemp(parent, ".runtime-gate-*")
 	if err != nil {
 		return err
@@ -197,7 +194,23 @@ func writeGateResult(path string, result gateResult) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err := os.Rename(file.Name(), path); err != nil {
+	return os.Rename(file.Name(), path)
+}
+
+func writeGateResult(path string, result gateResult) error {
+	data, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	parent := filepath.Dir(path)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	if err := checkGateOutput(path); err != nil {
+		return err
+	}
+	if err := writeGateOutput(path, parent, data); err != nil {
 		return err
 	}
 	if result.Status != statusPASS {

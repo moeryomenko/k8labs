@@ -118,6 +118,25 @@ func writeFresh(root *os.File, relative string, data []byte) error {
 	return nil
 }
 
+func openFreezeRoot(rootPath string) (string, *os.File, error) {
+	root, err := filepath.Abs(rootPath)
+	if err != nil {
+		return "", nil, err
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", nil, err
+	}
+	if resolved != root || root == "/" {
+		return "", nil, errors.New("data root must not contain links")
+	}
+	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	return root, os.NewFile(uintptr(fd), root), nil
+}
+
 func freezeCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet(freezeLabel, flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -131,22 +150,10 @@ func freezeCommand(args []string, out io.Writer) error {
 	if f.NArg() != 0 || *rootPath == "" {
 		return errors.New("--data-root is required")
 	}
-	root, err := filepath.Abs(*rootPath)
+	root, dir, err := openFreezeRoot(*rootPath)
 	if err != nil {
 		return err
 	}
-	resolved, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return err
-	}
-	if resolved != root || root == "/" {
-		return errors.New("data root must not contain links")
-	}
-	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return err
-	}
-	dir := os.NewFile(uintptr(fd), root)
 	defer func() { _ = dir.Close() }()
 	blocks, err := relativeToRoot(root, *blockPath)
 	if err != nil {

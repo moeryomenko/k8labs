@@ -36,38 +36,59 @@ func envInt(name string, def int) (int, error) {
 	return v, nil
 }
 
-func run(ctx context.Context) (result error) {
+type serviceSettings struct {
+	config            service.Config
+	pgURL, redisURL   string
+	endpoint, address string
+	pgSize, redisSize int
+	ratio             float64
+}
+
+func readServiceSettings() (serviceSettings, error) {
 	pgSize, err := envInt("POSTGRES_POOL_SIZE", 16)
 	if err != nil {
-		return err
+		return serviceSettings{}, err
 	}
 	redisSize, err := envInt("REDIS_POOL_SIZE", 16)
 	if err != nil {
-		return err
+		return serviceSettings{}, err
 	}
 	iterations, err := envInt("CPU_ITERATIONS", 20000)
 	if err != nil || iterations < 0 {
-		return errors.New("invalid CPU_ITERATIONS")
+		return serviceSettings{}, errors.New("invalid CPU_ITERATIONS")
 	}
 	ratio, err := strconv.ParseFloat(env("OTEL_TRACES_SAMPLER_ARG", "0.1"), 64)
 	if err != nil {
-		return errors.New("invalid OTEL_TRACES_SAMPLER_ARG")
+		return serviceSettings{}, errors.New("invalid OTEL_TRACES_SAMPLER_ARG")
 	}
 	mix, profile := env("WORKLOAD_MIX", "balanced"), env("WORKLOAD_PROFILE", "db-cache-mixed")
 	config := service.Config{Mix: mix, Profile: profile, CPUIterations: uint64(iterations)}
 	if err := service.ValidateConfig(config); err != nil {
-		return err
+		return serviceSettings{}, err
 	}
 	pgURL := env("POSTGRES_URL", "postgres://bench:bench@postgres:5432/bench")
 	redisURL := env("REDIS_URL", "redis://redis:6379")
 	endpoint := env("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	address := env("LISTEN_ADDR", "0.0.0.0:8080")
 	if err := service.ValidateBackend(pgURL, redisURL, pgSize, redisSize); err != nil {
-		return err
+		return serviceSettings{}, err
 	}
 	if err := service.ValidateTelemetry(endpoint, ratio); err != nil {
-		return err
+		return serviceSettings{}, err
 	}
+	return serviceSettings{
+		config:    config,
+		pgURL:     pgURL,
+		redisURL:  redisURL,
+		endpoint:  endpoint,
+		address:   address,
+		pgSize:    pgSize,
+		redisSize: redisSize,
+		ratio:     ratio,
+	}, nil
+}
+
+func validateServiceListen(address string) error {
 	_, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return errors.New("invalid LISTEN_ADDR")
@@ -76,32 +97,16 @@ func run(ctx context.Context) (result error) {
 	if err != nil || portNumber < 1 || portNumber > 65535 {
 		return errors.New("invalid LISTEN_ADDR")
 	}
-	telemetry, err := service.NewTelemetry(ctx, endpoint, profile, mix, ratio)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		result = errors.Join(result, telemetry.Shutdown(closeCtx))
-	}()
-	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	backend, err := service.Open(connectCtx, pgURL, redisURL, pgSize, redisSize, telemetry.Metrics)
-	cancel()
-	if err != nil {
-		return err
-	}
-	defer func() { result = errors.Join(result, backend.Close()) }()
-	app, err := service.New(config, backend, telemetry.Metrics, telemetry.Tracer)
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+func migrateUntilReady(ctx context.Context, backend *service.Backend) error {
 	for attempt := 0; attempt < 60; attempt++ {
 		attemptCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err = backend.Migrate(attemptCtx)
+		err := backend.Migrate(attemptCtx)
 		cancel()
 		if err == nil {
-			break
+			return nil
 		}
 		if attempt == 59 {
 			return fmt.Errorf("schema never became ready: %w", err)
@@ -114,17 +119,12 @@ func run(ctx context.Context) (result error) {
 		case <-timer.C:
 		}
 	}
-	server := &http.Server{
-		Addr:              address,
-		Handler:           app.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      35 * time.Second,
-		IdleTimeout:       30 * time.Second,
-	}
-	done := make(chan error, 1)
-	go func() { done <- server.ListenAndServe() }()
+	return nil
+}
+
+func serveService(ctx context.Context, server *http.Server, done <-chan error) error {
 	select {
-	case err = <-done:
+	case err := <-done:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
@@ -139,6 +139,62 @@ func run(ctx context.Context) (result error) {
 		}
 		return errors.Join(shutdownErr, serveErr)
 	}
+}
+
+func run(ctx context.Context) (result error) {
+	settings, err := readServiceSettings()
+	if err != nil {
+		return err
+	}
+	if err := validateServiceListen(settings.address); err != nil {
+		return err
+	}
+	telemetry, err := service.NewTelemetry(
+		ctx,
+		settings.endpoint,
+		settings.config.Profile,
+		settings.config.Mix,
+		settings.ratio,
+	)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		result = errors.Join(result, telemetry.Shutdown(closeCtx))
+	}()
+	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	backend, err := service.Open(
+		connectCtx,
+		settings.pgURL,
+		settings.redisURL,
+		settings.pgSize,
+		settings.redisSize,
+		telemetry.Metrics,
+	)
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, backend.Close()) }()
+	app, err := service.New(settings.config, backend, telemetry.Metrics, telemetry.Tracer)
+	if err != nil {
+		return err
+	}
+	if err := migrateUntilReady(ctx, backend); err != nil {
+		return err
+	}
+	server := &http.Server{
+		Addr:              settings.address,
+		Handler:           app.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      35 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	return serveService(ctx, server, done)
 }
 func main() { os.Exit(mainExit()) }
 

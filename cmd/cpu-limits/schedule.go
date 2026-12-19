@@ -9,6 +9,15 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
 )
 
+func validScheduleWorkload(workload string) bool {
+	return workload == "" || workload == "cpu-bound" || workload == "io-bound" || workload == "memory-bound" ||
+		workload == "hybrid"
+}
+
+func validScheduleCondition(condition string) bool {
+	return condition == "" || condition == "solo" || condition == "contention"
+}
+
 // scheduleCommand emits order only; dispatch still requires independent admission.
 func scheduleCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet(scheduleLabel, flag.ContinueOnError)
@@ -23,11 +32,10 @@ func scheduleCommand(args []string, out io.Writer) error {
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
 	}
-	if *workload != "" && *workload != "cpu-bound" && *workload != "io-bound" && *workload != "memory-bound" &&
-		*workload != "hybrid" {
+	if !validScheduleWorkload(*workload) {
 		return errors.New("unknown workload")
 	}
-	if *condition != "" && *condition != "solo" && *condition != "contention" {
+	if !validScheduleCondition(*condition) {
 		return errors.New("unknown condition")
 	}
 	return writeHistoricalSchedule(out, *blocks, *seed, *workload, *condition)

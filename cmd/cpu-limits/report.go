@@ -12,7 +12,11 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-func reportCommand(args []string, out io.Writer) error {
+type reportInputs struct {
+	summary, textPath, output, gates, env, sample, figures, mapping, data string
+}
+
+func parseReportArgs(args []string) (reportInputs, error) {
 	f := flag.NewFlagSet("report", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	summary := f.String("summary-json", "", "")
@@ -25,38 +29,65 @@ func reportCommand(args []string, out io.Writer) error {
 	mapping := f.String("cgroup-mapping", "", "")
 	data := f.String("data-path", "campaign source CSVs", "")
 	if err := f.Parse(args); err != nil {
-		return err
+		return reportInputs{}, err
 	}
 	if f.NArg() != 0 || *summary == "" || *textPath == "" || *output == "" {
-		return errors.New("report requires --summary-json, --summary-md and --output")
+		return reportInputs{}, errors.New("report requires --summary-json, --summary-md and --output")
 	}
-	readJSON := func(path string, dst any) error {
-		raw, err := evidencefile.ReadJSON(path, 64<<20)
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal(raw, dst)
-	}
-	var s cpureport.ReportSummary
-	if err := readJSON(*summary, &s); err != nil {
-		return err
-	}
-	md, err := evidencefile.Read(*textPath, 16<<20)
+	return reportInputs{
+		summary:  *summary,
+		textPath: *textPath,
+		output:   *output,
+		gates:    *gates,
+		env:      *env,
+		sample:   *sample,
+		figures:  *figures,
+		mapping:  *mapping,
+		data:     *data,
+	}, nil
+}
+
+func readEvidenceJSON(path string, dst any) error {
+	raw, err := evidencefile.ReadJSON(path, 64<<20)
 	if err != nil {
 		return err
 	}
-	o := cpureport.ReportOptions{SummaryText: string(md), DataPath: *data}
-	if err := loadReportEvidence(*gates, *env, *sample, *mapping, readJSON, &o); err != nil {
+	return json.Unmarshal(raw, dst)
+}
+
+func readReportSources(opts reportInputs) (cpureport.ReportSummary, []byte, error) {
+	var s cpureport.ReportSummary
+	if err := readEvidenceJSON(opts.summary, &s); err != nil {
+		return s, nil, err
+	}
+	md, err := evidencefile.Read(opts.textPath, 16<<20)
+	if err != nil {
+		return s, nil, err
+	}
+	return s, md, nil
+}
+
+func reportCommand(args []string, out io.Writer) error {
+	opts, err := parseReportArgs(args)
+	if err != nil {
 		return err
 	}
-	if err := loadReportFigures(*figures, &o); err != nil {
+	s, md, err := readReportSources(opts)
+	if err != nil {
+		return err
+	}
+	o := cpureport.ReportOptions{SummaryText: string(md), DataPath: opts.data}
+	if err := loadReportEvidence(opts.gates, opts.env, opts.sample, opts.mapping, readEvidenceJSON, &o); err != nil {
+		return err
+	}
+	if err := loadReportFigures(opts.figures, &o); err != nil {
 		return err
 	}
 	rendered, err := cpureport.Render(s, o)
 	if err != nil {
 		return err
 	}
-	if err := publishFresh(*output, []byte(rendered)); err != nil {
+	if err := publishFresh(opts.output, []byte(rendered)); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "wrote CPU-limits report")

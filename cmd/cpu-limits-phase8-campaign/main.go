@@ -50,7 +50,14 @@ func factorsFrom(r io.Reader) ([]campaign.Factor, error) {
 	return factors, nil
 }
 
-func run(args []string, out, errout io.Writer) int {
+type campaignOptions struct {
+	input, output       string
+	reps, budget        int
+	seed                int64
+	confirm, fractional bool
+}
+
+func parseCampaignArgs(args []string, errout io.Writer) (campaignOptions, bool) {
 	flags := flag.NewFlagSet("cpu-limits-phase8-campaign", flag.ContinueOnError)
 	flags.SetOutput(errout)
 	input := flags.String("factors", "", "JSON factor object")
@@ -62,34 +69,67 @@ func run(args []string, out, errout io.Writer) int {
 	fractional := flags.Bool("fractional-on-over-budget", false, "use a fractional design")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *input == "" || *output == "" {
 		_, _ = fmt.Fprintln(errout, "--factors and --output are required")
+		return campaignOptions{}, false
+	}
+	return campaignOptions{
+		input:      *input,
+		output:     *output,
+		reps:       *reps,
+		seed:       *seed,
+		budget:     *budget,
+		confirm:    *confirm,
+		fractional: *fractional,
+	}, true
+}
+
+func openCampaignInput(path string) (*os.File, error) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		_ = f.Close()
+		return nil, errors.New("factor input must be a regular file within 1 MiB")
+	}
+	return f, nil
+}
+
+func writeCampaignOutput(path string, data []byte) error {
+	dst, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := dst.Write(data)
+	closeErr := dst.Close()
+	return errors.Join(writeErr, closeErr)
+}
+
+func run(args []string, out, errout io.Writer) int {
+	opts, ok := parseCampaignArgs(args, errout)
+	if !ok {
 		return 2
 	}
-	fd, err := unix.Open(*input, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	f, err := openCampaignInput(opts.input)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	f := os.NewFile(uintptr(fd), *input)
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-		_ = f.Close()
-		_, _ = fmt.Fprintln(errout, "factor input must be a regular file within 1 MiB")
-		return 1
-	}
-	factors, err := factorsFrom(f)
+	factors, factorsErr := factorsFrom(f)
 	closeErr := f.Close()
-	if err != nil || closeErr != nil {
-		_, _ = fmt.Fprintln(errout, "invalid factors:", errors.Join(err, closeErr))
+	if factorsErr != nil || closeErr != nil {
+		_, _ = fmt.Fprintln(errout, "invalid factors:", errors.Join(factorsErr, closeErr))
 		return 2
 	}
 	plan, err := campaign.Compile(
 		factors,
 		phase8.Config{
-			Repetitions:           *reps,
-			Seed:                  *seed,
-			BudgetCap:             *budget,
-			Confirmed:             *confirm,
-			AllowFractional:       *fractional,
+			Repetitions:           opts.reps,
+			Seed:                  opts.seed,
+			BudgetCap:             opts.budget,
+			Confirmed:             opts.confirm,
+			AllowFractional:       opts.fractional,
 			SecondsPerTrial:       600,
 			CPUMillicoresPerTrial: 500,
 		},
@@ -104,14 +144,7 @@ func run(args []string, out, errout io.Writer) int {
 		return 1
 	}
 	data = append(data, '\n')
-	dst, err := os.OpenFile(*output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		_, _ = fmt.Fprintln(errout, err)
-		return 1
-	}
-	_, writeErr := dst.Write(data)
-	closeErr = dst.Close()
-	if err = errors.Join(writeErr, closeErr); err != nil {
+	if err := writeCampaignOutput(opts.output, data); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
