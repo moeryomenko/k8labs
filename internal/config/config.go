@@ -197,77 +197,108 @@ func Parse(data []byte) (Config, error) {
 	if fields["default_cluster"] == nil {
 		c.defaultClusterPresent = false
 	}
+	if err := decodeStrictConfig(data, &c); err != nil {
+		return c, err
+	}
+	if err := validateRawConfigFields(fields); err != nil {
+		return c, err
+	}
+	if err := validateConfigSemantics(&c); err != nil {
+		return c, err
+	}
+	return c, nil
+}
+
+func decodeStrictConfig(data []byte, c *Config) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
-	if err := dec.Decode(&c); err != nil {
-		return c, err
+	if err := dec.Decode(c); err != nil {
+		return err
 	}
 	var more any
 	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return c, fmt.Errorf("multiple configuration documents")
+			return fmt.Errorf("multiple configuration documents")
 		}
-		return c, err
+		return err
 	}
-	if clusters, ok := fields["clusters"].(map[string]any); ok {
-		required := func(m map[string]any, keys ...string) error {
-			for _, key := range keys {
-				if value, exists := m[key]; !exists || value == nil {
-					return fmt.Errorf("missing required field %s", key)
-				}
-			}
-			return nil
+	return nil
+}
+
+func validateRawConfigFields(fields map[string]any) error {
+	clusters, ok := fields["clusters"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, value := range clusters {
+		cl, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("invalid cluster")
 		}
-		machine := func(value any) error {
-			m, ok := value.(map[string]any)
-			if !ok {
-				return fmt.Errorf("invalid machine")
-			}
-			return required(m, "cpu", "ram", "disk")
+		if err := requiredFields(cl, "kubernetes_version", "control_plane"); err != nil {
+			return err
 		}
-		for _, value := range clusters {
-			cl, ok := value.(map[string]any)
-			if !ok {
-				return c, fmt.Errorf("invalid cluster")
-			}
-			if err := required(cl, "kubernetes_version", "control_plane"); err != nil {
-				return c, err
-			}
-			if err := machine(cl["control_plane"]); err != nil {
-				return c, err
-			}
-			if workers, ok := cl["workers"].([]any); ok {
-				for _, value := range workers {
-					w, ok := value.(map[string]any)
-					if !ok {
-						return c, fmt.Errorf("invalid worker")
-					}
-					if err := required(w, "name", "class", "replicas", "machine"); err != nil {
-						return c, err
-					}
-					if err := machine(w["machine"]); err != nil {
-						return c, err
-					}
-				}
-			}
+		if err := validateMachineMap(cl["control_plane"]); err != nil {
+			return err
+		}
+		if err := validateRawWorkers(cl); err != nil {
+			return err
 		}
 	}
+	return nil
+}
+
+func validateRawWorkers(cl map[string]any) error {
+	workers, ok := cl["workers"].([]any)
+	if !ok {
+		return nil
+	}
+	for _, value := range workers {
+		w, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("invalid worker")
+		}
+		if err := requiredFields(w, "name", "class", "replicas", "machine"); err != nil {
+			return err
+		}
+		if err := validateMachineMap(w["machine"]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func requiredFields(m map[string]any, keys ...string) error {
+	for _, key := range keys {
+		if value, exists := m[key]; !exists || value == nil {
+			return fmt.Errorf("missing required field %s", key)
+		}
+	}
+	return nil
+}
+
+func validateMachineMap(value any) error {
+	m, ok := value.(map[string]any)
+	if !ok {
+		return fmt.Errorf("invalid machine")
+	}
+	return requiredFields(m, "cpu", "ram", "disk")
+}
+
+func validateConfigSemantics(c *Config) error {
 	for i := range c.Clusters {
 		network := c.Clusters[i].Network
 		for _, value := range []string{network.Gateway, network.DNS} {
 			ip, err := netip.ParseAddr(value)
 			if err != nil || !ip.Is4() {
-				return c, fmt.Errorf("invalid IPv4 address")
+				return fmt.Errorf("invalid IPv4 address")
 			}
 		}
 	}
 	if c.Snapshots.OnDown != "snapshot" && c.Snapshots.OnDown != "skip" {
-		return c, fmt.Errorf("invalid snapshots.on_down")
+		return fmt.Errorf("invalid snapshots.on_down")
 	}
-	if err := c.Validate(); err != nil {
-		return c, err
-	}
-	return c, nil
+	return c.Validate()
 }
 
 // ValidationError are semantic configuration errors in legacy order.
@@ -277,124 +308,161 @@ func (p ValidationError) Error() string { return strings.Join(p, "; ") }
 
 func (c Config) Validate() error {
 	var p ValidationError
-	addName := func(name, loc string) {
-		if name == "" {
-			p = append(p, loc+" must not be empty")
-			return
-		}
-		if len(name) > 63 {
-			p = append(p, fmt.Sprintf("%s %q exceeds 63 characters", loc, name))
-		}
-		for _, r := range name {
-			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-				p = append(
-					p,
-					fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
-				)
-				return
-			}
-		}
-		if strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-") {
-			p = append(
-				p,
-				fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
-			)
-		}
+	validateConfigScalars(c, &p)
+	names := sortedConfigClusterNames(c.Clusters)
+	for _, name := range names {
+		validateClusterConfig(name, c.Clusters[name], &p)
 	}
+	validateDefaultClusterConfig(c, names, &p)
+	if len(p) > 0 {
+		return p
+	}
+	return nil
+}
+
+func validateConfigScalars(c Config, p *ValidationError) {
 	if c.SchemaVersion != 1 {
-		p = append(p, fmt.Sprintf("schema_version %d is not supported; this build requires 1", c.SchemaVersion))
+		*p = append(*p, fmt.Sprintf("schema_version %d is not supported; this build requires 1", c.SchemaVersion))
 	}
 	if c.Global.Tools.Kind == "" {
-		p = append(p, "global.tools.kind must not be empty")
+		*p = append(*p, "global.tools.kind must not be empty")
 	}
 	if c.Global.Timeouts.Default == 0 {
-		p = append(p, "global.timeouts.default must be greater than zero")
+		*p = append(*p, "global.timeouts.default must be greater than zero")
 	}
 	for _, v := range []struct {
 		name string
 		n    uint64
 	}{{"downloads", c.Global.Concurrency.Downloads}, {"image_pulls", c.Global.Concurrency.ImagePulls}, {"cluster_operations", c.Global.Concurrency.ClusterOperations}} {
 		if v.n == 0 {
-			p = append(p, "global.concurrency."+v.name+" must be greater than zero")
+			*p = append(*p, "global.concurrency."+v.name+" must be greater than zero")
 		}
 	}
-	addName(c.Management.Name, "management.name")
+	appendNameProblems(p, c.Management.Name, "management.name")
 	if c.Snapshots.Retention.Keep == 0 {
-		p = append(p, "snapshots.retention.keep must be greater than zero")
+		*p = append(*p, "snapshots.retention.keep must be greater than zero")
 	}
-	names := make([]string, 0, len(c.Clusters))
-	for name := range c.Clusters {
+}
+
+func appendNameProblems(p *ValidationError, name, loc string) {
+	if name == "" {
+		*p = append(*p, loc+" must not be empty")
+		return
+	}
+	if len(name) > 63 {
+		*p = append(*p, fmt.Sprintf("%s %q exceeds 63 characters", loc, name))
+	}
+	for _, r := range name {
+		if !validNameRune(r) {
+			*p = append(
+				*p,
+				fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
+			)
+			return
+		}
+	}
+	if strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-") {
+		*p = append(
+			*p,
+			fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
+		)
+	}
+}
+
+func validNameRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-'
+}
+
+func sortedConfigClusterNames(clusters map[string]Cluster) []string {
+	names := make([]string, 0, len(clusters))
+	for name := range clusters {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	for _, name := range names {
-		cl := c.Clusters[name]
-		pre := "clusters." + name
-		addName(name, pre)
-		if strings.TrimSpace(cl.KubernetesVersion) == "" {
-			p = append(p, pre+".kubernetes_version must not be empty")
+	return names
+}
+
+func validateClusterConfig(name string, cl Cluster, p *ValidationError) {
+	pre := "clusters." + name
+	appendNameProblems(p, name, pre)
+	validateClusterVersionAndMachine(cl, pre, p)
+	validateClusterCIDR(cl.Network, pre, p)
+	validateClusterBridgeAndNAT(cl.Network, pre, p)
+	if cl.Retention.Keep == 0 {
+		*p = append(*p, pre+".retention.keep must be greater than zero")
+	}
+}
+
+func validateClusterVersionAndMachine(cl Cluster, pre string, p *ValidationError) {
+	if strings.TrimSpace(cl.KubernetesVersion) == "" {
+		*p = append(*p, pre+".kubernetes_version must not be empty")
+	}
+	if cl.ControlPlane.CPU == 0 {
+		*p = append(*p, pre+".control_plane.cpu must be greater than zero")
+	}
+	if cl.ControlPlane.RAM == 0 || cl.ControlPlane.Disk == 0 {
+		*p = append(*p, pre+".control_plane.ram and "+pre+".control_plane.disk must be greater than zero")
+	}
+	validateClusterWorkers(cl.Workers, pre, p)
+}
+
+func validateClusterWorkers(workers []Worker, pre string, p *ValidationError) {
+	seen := map[string]bool{}
+	for _, w := range workers {
+		if seen[w.Name] {
+			*p = append(*p, fmt.Sprintf("%s.workers contains a duplicate name %q", pre, w.Name))
 		}
-		if cl.ControlPlane.CPU == 0 {
-			p = append(p, pre+".control_plane.cpu must be greater than zero")
+		seen[w.Name] = true
+		if w.Replicas == 0 {
+			*p = append(*p, fmt.Sprintf("%s.workers[%s].replicas must be greater than zero", pre, w.Name))
 		}
-		if cl.ControlPlane.RAM == 0 || cl.ControlPlane.Disk == 0 {
-			p = append(p, pre+".control_plane.ram and "+pre+".control_plane.disk must be greater than zero")
-		}
-		seen := map[string]bool{}
-		for _, w := range cl.Workers {
-			if seen[w.Name] {
-				p = append(p, fmt.Sprintf("%s.workers contains a duplicate name %q", pre, w.Name))
-			}
-			seen[w.Name] = true
-			if w.Replicas == 0 {
-				p = append(p, fmt.Sprintf("%s.workers[%s].replicas must be greater than zero", pre, w.Name))
-			}
-			if w.Machine.CPU == 0 || w.Machine.RAM == 0 || w.Machine.Disk == 0 {
-				p = append(p, fmt.Sprintf("%s.workers[%s].machine cpu, ram, and disk must be greater than zero", pre, w.Name))
-			}
-		}
-		prefix, err := netip.ParsePrefix(cl.Network.CIDR)
-		if err != nil || !prefix.Addr().Is4() {
-			p = append(p, fmt.Sprintf("%s.network.cidr %q is not an IPv4 CIDR such as 192.168.124.0/24", pre, cl.Network.CIDR))
-		} else {
-			if !prefix.Addr().IsPrivate() {
-				p = append(p, fmt.Sprintf("%s.network.cidr %s must use a private IPv4 range", pre, cl.Network.CIDR))
-			}
-			if prefix.Bits() > 30 {
-				p = append(p, fmt.Sprintf("%s.network.cidr %s leaves no address for a VM", pre, cl.Network.CIDR))
-			}
-			for _, v := range []struct{ name, addr string }{{"gateway", cl.Network.Gateway}, {"dns", cl.Network.DNS}} {
-				ip, e := netip.ParseAddr(v.addr)
-				if e != nil || !prefix.Contains(ip) {
-					p = append(p, fmt.Sprintf("%s.network.%s %s is outside %s", pre, v.name, v.addr, cl.Network.CIDR))
-				}
-			}
-		}
-		if strings.TrimSpace(cl.Network.BridgeName) == "" {
-			p = append(p, pre+".network.bridge_name must not be empty")
-		} else if len(cl.Network.BridgeName) > 15 {
-			p = append(p, fmt.Sprintf("%s.network.bridge_name %q exceeds the 15-byte interface limit", pre, cl.Network.BridgeName))
-		}
-		if strings.TrimSpace(cl.Network.NATTable) == "" {
-			p = append(p, pre+".network.nat_table must not be empty")
-		}
-		if cl.Retention.Keep == 0 {
-			p = append(p, pre+".retention.keep must be greater than zero")
+		if w.Machine.CPU == 0 || w.Machine.RAM == 0 || w.Machine.Disk == 0 {
+			*p = append(*p, fmt.Sprintf("%s.workers[%s].machine cpu, ram, and disk must be greater than zero", pre, w.Name))
 		}
 	}
+}
+
+func validateClusterCIDR(network Network, pre string, p *ValidationError) {
+	prefix, err := netip.ParsePrefix(network.CIDR)
+	if err != nil || !prefix.Addr().Is4() {
+		*p = append(*p, fmt.Sprintf("%s.network.cidr %q is not an IPv4 CIDR such as 192.168.124.0/24", pre, network.CIDR))
+		return
+	}
+	if !prefix.Addr().IsPrivate() {
+		*p = append(*p, fmt.Sprintf("%s.network.cidr %s must use a private IPv4 range", pre, network.CIDR))
+	}
+	if prefix.Bits() > 30 {
+		*p = append(*p, fmt.Sprintf("%s.network.cidr %s leaves no address for a VM", pre, network.CIDR))
+	}
+	for _, v := range []struct{ name, addr string }{{"gateway", network.Gateway}, {"dns", network.DNS}} {
+		ip, e := netip.ParseAddr(v.addr)
+		if e != nil || !prefix.Contains(ip) {
+			*p = append(*p, fmt.Sprintf("%s.network.%s %s is outside %s", pre, v.name, v.addr, network.CIDR))
+		}
+	}
+}
+
+func validateClusterBridgeAndNAT(network Network, pre string, p *ValidationError) {
+	if strings.TrimSpace(network.BridgeName) == "" {
+		*p = append(*p, pre+".network.bridge_name must not be empty")
+	} else if len(network.BridgeName) > 15 {
+		*p = append(*p, fmt.Sprintf("%s.network.bridge_name %q exceeds the 15-byte interface limit", pre, network.BridgeName))
+	}
+	if strings.TrimSpace(network.NATTable) == "" {
+		*p = append(*p, pre+".network.nat_table must not be empty")
+	}
+}
+
+func validateDefaultClusterConfig(c Config, names []string, p *ValidationError) {
 	if !c.defaultClusterPresent && c.DefaultCluster == "" {
 		if len(names) == 0 {
-			p = append(p, "default_cluster is required and no clusters are defined under clusters")
+			*p = append(*p, "default_cluster is required and no clusters are defined under clusters")
 		} else {
-			p = append(p, "default_cluster is required; set it to one of: "+strings.Join(names, ", "))
+			*p = append(*p, "default_cluster is required; set it to one of: "+strings.Join(names, ", "))
 		}
 	} else if _, ok := c.Clusters[c.DefaultCluster]; !ok {
-		p = append(p, fmt.Sprintf("default_cluster %q is not defined under clusters (defined: %s)", c.DefaultCluster, strings.Join(names, ", ")))
+		*p = append(*p, fmt.Sprintf("default_cluster %q is not defined under clusters (defined: %s)", c.DefaultCluster, strings.Join(names, ", ")))
 	}
-	if len(p) > 0 {
-		return p
-	}
-	return nil
 }
 
 // Discover searches upward unless explicit names a file. It does not create paths.
