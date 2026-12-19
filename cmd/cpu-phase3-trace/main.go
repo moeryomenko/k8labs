@@ -49,6 +49,57 @@ type result struct {
 	Unthrottles   int     `json:"unthrottle_count"`
 }
 
+func parseEventLine(line string) (event, error) {
+	p := strings.Split(line, ",")
+	if len(p) != 3 || (p[0] != "throttle_work" && p[0] != "unthrottle") {
+		return event{}, errors.New("invalid trace event")
+	}
+	ts, err := strconv.ParseUint(p[1], 10, 64)
+	if err != nil || ts == 0 {
+		return event{}, errors.New("invalid event timestamp")
+	}
+	pid, err := strconv.ParseUint(p[2], 10, 32)
+	if err != nil {
+		return event{}, errors.New("invalid event PID")
+	}
+	return event{Kind: p[0], Timestamp: ts, PID: uint32(pid)}, nil
+}
+
+func applyTraceEvent(r *result, line string) error {
+	ev, err := parseEventLine(line)
+	if err != nil {
+		return err
+	}
+	r.Events = append(r.Events, ev)
+	if len(r.Events) > 200000 {
+		return errors.New("too many trace events")
+	}
+	if ev.Kind == "throttle_work" {
+		r.Throttles++
+	} else {
+		r.Unthrottles++
+	}
+	return nil
+}
+
+func traceFraming(line string, begun, ended *bool) (bool, error) {
+	if line == "" {
+		return true, nil
+	}
+	if line == "K8LABS_CFS_V1" && !*begun && !*ended {
+		*begun = true
+		return true, nil
+	}
+	if line == "K8LABS_CFS_END" && *begun && !*ended {
+		*ended = true
+		return true, nil
+	}
+	if !*begun || *ended {
+		return true, errors.New("unexpected trace framing")
+	}
+	return false, nil
+}
+
 func parse(raw []byte) (result, error) {
 	r := result{
 		Scope:         "global kernel kprobes",
@@ -63,40 +114,15 @@ func parse(raw []byte) (result, error) {
 	begun, ended := false, false
 	for scan.Scan() {
 		line := strings.TrimSpace(scan.Text())
-		if line == "" {
+		handled, err := traceFraming(line, &begun, &ended)
+		if err != nil {
+			return r, err
+		}
+		if handled {
 			continue
 		}
-		if line == "K8LABS_CFS_V1" && !begun && !ended {
-			begun = true
-			continue
-		}
-		if line == "K8LABS_CFS_END" && begun && !ended {
-			ended = true
-			continue
-		}
-		if !begun || ended {
-			return r, errors.New("unexpected trace framing")
-		}
-		p := strings.Split(line, ",")
-		if len(p) != 3 || (p[0] != "throttle_work" && p[0] != "unthrottle") {
-			return r, errors.New("invalid trace event")
-		}
-		ts, e := strconv.ParseUint(p[1], 10, 64)
-		if e != nil || ts == 0 {
-			return r, errors.New("invalid event timestamp")
-		}
-		pid, e := strconv.ParseUint(p[2], 10, 32)
-		if e != nil {
-			return r, errors.New("invalid event PID")
-		}
-		r.Events = append(r.Events, event{p[0], ts, uint32(pid)})
-		if len(r.Events) > 200000 {
-			return r, errors.New("too many trace events")
-		}
-		if p[0] == "throttle_work" {
-			r.Throttles++
-		} else {
-			r.Unthrottles++
+		if err := applyTraceEvent(&r, line); err != nil {
+			return r, err
 		}
 	}
 	if err := scan.Err(); err != nil {
@@ -182,6 +208,18 @@ func checkedOutput(stdout, stderr *bounded) ([]byte, error) {
 	return stdout.buf.Bytes(), nil
 }
 
+func validTraceDigest(digest string) bool {
+	d, err := hex.DecodeString(digest)
+	return len(d) == 32 && err == nil && strings.ToLower(digest) == digest
+}
+
+func validTraceHarnessOptions(binary, digest string, duration, narg int, confirm bool, r runner) bool {
+	return narg == 0 && confirm && filepath.IsAbs(binary) && filepath.Clean(binary) == binary &&
+		validTraceDigest(digest) &&
+		duration >= 1 && duration <= 120 &&
+		r != nil
+}
+
 func run(ctx context.Context, args []string, out io.Writer, r runner) error {
 	f := flag.NewFlagSet("cpu-phase3-trace", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -192,13 +230,7 @@ func run(ctx context.Context, args []string, out io.Writer, r runner) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	d, e := hex.DecodeString(*digest)
-	if f.NArg() != 0 || !*confirm || !filepath.IsAbs(*binary) || filepath.Clean(*binary) != *binary || len(d) != 32 ||
-		e != nil ||
-		strings.ToLower(*digest) != *digest ||
-		*duration < 1 ||
-		*duration > 120 ||
-		r == nil {
+	if !validTraceHarnessOptions(*binary, *digest, *duration, f.NArg(), *confirm, r) {
 		return errors.New("explicit global capture, absolute pinned bpftrace and duration 1-120 required")
 	}
 	boundedCtx, cancel := context.WithTimeout(ctx, time.Duration(*duration+10)*time.Second)

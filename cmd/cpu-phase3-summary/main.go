@@ -17,6 +17,52 @@ import (
 
 var histogram = regexp.MustCompile(`^\[([0-9]+),\s*([0-9]+)\)\s+([0-9]+)\s+\|@*\|(?:\s+([0-9]+))?\s*$`)
 
+func summaryFieldKey(fields map[string]string, label string) (string, bool) {
+	trimmed := strings.TrimSpace(label)
+	if key, ok := fields[trimmed]; ok {
+		return key, true
+	}
+	for _, prefix := range []string{"Voluntary switches", "Involuntary switches", "Switches in"} {
+		if strings.HasPrefix(trimmed, prefix+" ") {
+			return fields[prefix], true
+		}
+	}
+	return "", false
+}
+
+func summaryFieldAllowed(kind, key string) bool {
+	if kind == fieldSwitches && (key == "total_events" || key == "total_latency_us" || key == "avg_latency_us") {
+		return false
+	}
+	if kind == histogramLabel && (key == "voluntary" || key == "involuntary" || key == "switches_in") {
+		return false
+	}
+	return true
+}
+
+func parseSummaryLine(
+	line, kind string,
+	fields map[string]string,
+	numbers, buckets map[string]uint64,
+) error {
+	trimmed := strings.TrimSpace(line)
+	if m := histogram.FindStringSubmatch(trimmed); m != nil && kind == histogramLabel {
+		return parseHistogramBucket(buckets, m)
+	}
+	label, value, ok := strings.Cut(trimmed, ":")
+	if !ok {
+		return nil
+	}
+	key, ok := summaryFieldKey(fields, label)
+	if !ok {
+		return nil
+	}
+	if !summaryFieldAllowed(kind, key) {
+		return nil
+	}
+	return parseSummaryField(numbers, value, key)
+}
+
 func parse(kind, text string) (map[string]any, error) {
 	fields := map[string]string{
 		"Total scheduling events": "total_events",
@@ -35,36 +81,7 @@ func parse(kind, text string) (map[string]any, error) {
 	numbers := map[string]uint64{}
 	buckets := map[string]uint64{}
 	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if m := histogram.FindStringSubmatch(line); m != nil && kind == histogramLabel {
-			if err := parseHistogramBucket(buckets, m); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		label, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		key, ok := fields[strings.TrimSpace(label)]
-		if !ok {
-			for _, prefix := range []string{"Voluntary switches", "Involuntary switches", "Switches in"} {
-				if strings.HasPrefix(strings.TrimSpace(label), prefix+" ") {
-					key, ok = fields[prefix], true
-					break
-				}
-			}
-		}
-		if !ok {
-			continue
-		}
-		if kind == fieldSwitches && (key == "total_events" || key == "total_latency_us" || key == "avg_latency_us") {
-			continue
-		}
-		if kind == histogramLabel && (key == "voluntary" || key == "involuntary" || key == "switches_in") {
-			continue
-		}
-		if err := parseSummaryField(numbers, value, key); err != nil {
+		if err := parseSummaryLine(line, kind, fields, numbers, buckets); err != nil {
 			return nil, err
 		}
 	}

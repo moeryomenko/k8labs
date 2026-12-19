@@ -42,6 +42,62 @@ var (
 	claimLine = regexp.MustCompile(`^Total throttle events:\s*(\d+)\s*$`)
 )
 
+func parseTraceClaim(line string, s *summary) (bool, error) {
+	m := claimLine.FindStringSubmatch(line)
+	if m == nil {
+		return false, nil
+	}
+	if s.Claimed != nil {
+		return true, errors.New("duplicate event summary")
+	}
+	n, err := strconv.ParseUint(m[1], 10, 64)
+	if err != nil {
+		return true, err
+	}
+	s.Claimed = &n
+	return true, nil
+}
+
+func updateTraceBounds(s *summary, duration uint64) {
+	if s.Min == nil || duration < *s.Min {
+		v := duration
+		s.Min = &v
+	}
+	if s.Max == nil || duration > *s.Max {
+		v := duration
+		s.Max = &v
+	}
+}
+
+func applyTraceEventLine(line string, s *summary) error {
+	m := eventLine.FindStringSubmatch(line)
+	if m == nil {
+		return nil
+	}
+	ts, err := strconv.ParseUint(m[1], 10, 64)
+	if err != nil {
+		return err
+	}
+	pid, err := strconv.ParseUint(m[3], 10, 64)
+	if err != nil {
+		return err
+	}
+	duration, err := strconv.ParseUint(m[4], 10, 64)
+	if err != nil {
+		return err
+	}
+	if math.MaxUint64-s.Total < duration {
+		return errors.New("duration overflow")
+	}
+	s.Total += duration
+	s.Events = append(s.Events, event{ts, m[2], pid, duration})
+	if len(s.Events) > 1000000 {
+		return errors.New("too many event rows")
+	}
+	updateTraceBounds(s, duration)
+	return nil
+}
+
 func parse(workload string, raw []byte) (summary, error) {
 	s := summary{
 		Workload: workload,
@@ -53,48 +109,15 @@ func parse(workload string, raw []byte) (summary, error) {
 	}
 	for _, line := range strings.Split(string(raw), "\n") {
 		line = strings.TrimSpace(line)
-		if m := claimLine.FindStringSubmatch(line); m != nil {
-			if s.Claimed != nil {
-				return s, errors.New("duplicate event summary")
-			}
-			n, e := strconv.ParseUint(m[1], 10, 64)
-			if e != nil {
-				return s, e
-			}
-			s.Claimed = &n
+		claimed, err := parseTraceClaim(line, &s)
+		if err != nil {
+			return s, err
+		}
+		if claimed {
 			continue
 		}
-		m := eventLine.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		ts, e := strconv.ParseUint(m[1], 10, 64)
-		if e != nil {
-			return s, e
-		}
-		pid, e := strconv.ParseUint(m[3], 10, 64)
-		if e != nil {
-			return s, e
-		}
-		duration, e := strconv.ParseUint(m[4], 10, 64)
-		if e != nil {
-			return s, e
-		}
-		if math.MaxUint64-s.Total < duration {
-			return s, errors.New("duration overflow")
-		}
-		s.Total += duration
-		s.Events = append(s.Events, event{ts, m[2], pid, duration})
-		if len(s.Events) > 1000000 {
-			return s, errors.New("too many event rows")
-		}
-		if s.Min == nil || duration < *s.Min {
-			v := duration
-			s.Min = &v
-		}
-		if s.Max == nil || duration > *s.Max {
-			v := duration
-			s.Max = &v
+		if err := applyTraceEventLine(line, &s); err != nil {
+			return s, err
 		}
 	}
 	s.Observed = len(s.Events)
@@ -105,10 +128,34 @@ func parse(workload string, raw []byte) (summary, error) {
 	return s, nil
 }
 
-func generate(dir, workload string, compare bool) (map[string][]byte, error) {
-	if workload != "" && !safe.MatchString(workload) {
-		return nil, errors.New("invalid workload")
+func traceName(path string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "bpf-trace-"), ".txt")
+}
+
+func readTraceSummary(path, workload string, seen map[string]bool) (summary, bool, error) {
+	name := traceName(path)
+	if !safe.MatchString(name) {
+		return summary{}, false, errors.New("invalid trace filename")
 	}
+	if workload != "" && name != workload {
+		return summary{}, false, nil
+	}
+	if seen[name] {
+		return summary{}, false, errors.New("duplicate workload trace")
+	}
+	seen[name] = true
+	raw, err := evidencefile.Read(path, 16<<20)
+	if err != nil {
+		return summary{}, false, err
+	}
+	v, err := parse(name, raw)
+	if err != nil {
+		return summary{}, false, err
+	}
+	return v, true, nil
+}
+
+func loadTraceSummaries(dir, workload string) ([]summary, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "bpf-trace-*.txt"))
 	if err != nil {
 		return nil, err
@@ -119,24 +166,12 @@ func generate(dir, workload string, compare bool) (map[string][]byte, error) {
 	var rows []summary
 	seen := map[string]bool{}
 	for _, p := range paths {
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "bpf-trace-"), ".txt")
-		if !safe.MatchString(name) {
-			return nil, errors.New("invalid trace filename")
+		v, ok, err := readTraceSummary(p, workload, seen)
+		if err != nil {
+			return nil, err
 		}
-		if workload != "" && name != workload {
+		if !ok {
 			continue
-		}
-		if seen[name] {
-			return nil, errors.New("duplicate workload trace")
-		}
-		seen[name] = true
-		raw, e := evidencefile.Read(p, 16<<20)
-		if e != nil {
-			return nil, e
-		}
-		v, e := parse(name, raw)
-		if e != nil {
-			return nil, e
 		}
 		rows = append(rows, v)
 	}
@@ -144,30 +179,50 @@ func generate(dir, workload string, compare bool) (map[string][]byte, error) {
 		return nil, errors.New("no matching traces")
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Workload < rows[j].Workload })
+	return rows, nil
+}
+
+func traceSummaryColumns(r summary) (claimed, mean string) {
+	claimed, mean = "unavailable", "unavailable"
+	if r.Claimed != nil {
+		claimed = strconv.FormatUint(*r.Claimed, 10)
+	}
+	if r.Mean != nil {
+		mean = fmt.Sprintf("%.3f", *r.Mean)
+	}
+	return claimed, mean
+}
+
+func traceFiles(rows []summary, compare bool) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	var report strings.Builder
 	report.WriteString(
 		"# Historical BPF trace summary\n\nProbe identity, coverage, event loss, run identity and cgroup continuity are unverified. These rows do not establish correlation or causality. Reported counts may differ from observed event rows.\n\n| workload | observed event rows | claimed event count | observed total (us) | mean (us) |\n|---|---:|---:|---:|---:|\n",
 	)
 	for _, r := range rows {
-		raw, e := json.MarshalIndent(r, "", "  ")
-		if e != nil {
-			return nil, e
+		raw, err := json.MarshalIndent(r, "", "  ")
+		if err != nil {
+			return nil, err
 		}
 		files[r.Workload+"-analysis.json"] = append(raw, '\n')
-		claimed, mean := "unavailable", "unavailable"
-		if r.Claimed != nil {
-			claimed = strconv.FormatUint(*r.Claimed, 10)
-		}
-		if r.Mean != nil {
-			mean = fmt.Sprintf("%.3f", *r.Mean)
-		}
+		claimed, mean := traceSummaryColumns(r)
 		fmt.Fprintf(&report, "| %s | %d | %s | %d | %s |\n", r.Workload, r.Observed, claimed, r.Total, mean)
 	}
 	if compare {
 		files["comparison-report.md"] = []byte(report.String())
 	}
 	return files, nil
+}
+
+func generate(dir, workload string, compare bool) (map[string][]byte, error) {
+	if workload != "" && !safe.MatchString(workload) {
+		return nil, errors.New("invalid workload")
+	}
+	rows, err := loadTraceSummaries(dir, workload)
+	if err != nil {
+		return nil, err
+	}
+	return traceFiles(rows, compare)
 }
 
 func run(args []string, out io.Writer) error {

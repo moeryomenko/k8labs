@@ -58,6 +58,138 @@ type observation struct {
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$`)
 
+func invalidCorrelationDuration(d *float64) bool {
+	return d != nil && (*d <= 0 || math.IsInf(*d, 0) || math.IsNaN(*d))
+}
+
+func readCorrelationEvidence(path string, seen map[string]bool) (evidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return evidence{}, err
+	}
+	var r evidence
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return evidence{}, err
+	}
+	if !idPattern.MatchString(r.ID) || r.Workload == "" || r.QoS == "" || seen[r.ID] {
+		return evidence{}, errors.New("invalid or duplicate experiment identity")
+	}
+	seen[r.ID] = true
+	if invalidCorrelationDuration(r.Duration) {
+		return evidence{}, errors.New("invalid duration")
+	}
+	return r, nil
+}
+
+func correlationCounterDeltas(id string, a, z map[string]uint64) (map[string]uint64, error) {
+	d := map[string]uint64{}
+	for _, key := range []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"} {
+		x, xok := a[key]
+		y, yok := z[key]
+		if !xok || !yok || y < x {
+			return nil, fmt.Errorf("%s: missing or reset %s", id, key)
+		}
+		d[key] = y - x
+	}
+	if d["nr_throttled"] > d["nr_periods"] {
+		return nil, errors.New("invalid period counts")
+	}
+	return d, nil
+}
+
+func applyCorrelationCgroup(v *observation, r evidence) error {
+	if (r.Before == nil) != (r.After == nil) {
+		return errors.New("one-sided cgroup snapshots")
+	}
+	if r.Before == nil {
+		return nil
+	}
+	a, err := cgroupstats.Parse(strings.NewReader(r.Before.CPUStat))
+	if err != nil {
+		return err
+	}
+	z, err := cgroupstats.Parse(strings.NewReader(r.After.CPUStat))
+	if err != nil {
+		return err
+	}
+	d, err := correlationCounterDeltas(r.ID, a, z)
+	if err != nil {
+		return err
+	}
+	usage := float64(d["usage_usec"]) / 1e6
+	throttled := float64(d["throttled_usec"]) / 1e6
+	v.CPUUse = &usage
+	v.ThrottleSeconds = &throttled
+	if d["nr_periods"] > 0 {
+		ratio := float64(d["nr_throttled"]) / float64(d["nr_periods"])
+		v.ThrottleRatio = &ratio
+	}
+	return nil
+}
+
+func validateCorrelationBPF(trace *bpf) error {
+	var values []*float64
+	if trace.Throttle != nil {
+		values = append(values, trace.Throttle.Average)
+	}
+	if trace.Latency != nil {
+		values = append(values, trace.Latency.Average)
+	}
+	for _, x := range values {
+		if x != nil && (*x < 0 || math.IsNaN(*x) || math.IsInf(*x, 0)) {
+			return errors.New("invalid BPF metric")
+		}
+	}
+	return nil
+}
+
+func readCorrelationBPF(bpfDir, id string) (*bpf, error) {
+	if bpfDir == "" {
+		return nil, nil
+	}
+	path := filepath.Join(bpfDir, id+"-bpf.json")
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var trace bpf
+	if err := json.Unmarshal(raw, &trace); err != nil {
+		return nil, err
+	}
+	if err := validateCorrelationBPF(&trace); err != nil {
+		return nil, err
+	}
+	return &trace, nil
+}
+
+func collectCorrelationRows(paths []string, bpfDir string) ([]observation, error) {
+	seen := map[string]bool{}
+	var rows []observation
+	for _, path := range paths {
+		if filepath.Base(path) == "summary.json" {
+			continue
+		}
+		r, err := readCorrelationEvidence(path, seen)
+		if err != nil {
+			return nil, err
+		}
+		v := observation{ID: r.ID, Workload: r.Workload, QoS: r.QoS, Exit: r.Exit, Duration: r.Duration}
+		if err := applyCorrelationCgroup(&v, r); err != nil {
+			return nil, err
+		}
+		bpfTrace, err := readCorrelationBPF(bpfDir, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		v.BPF = bpfTrace
+		rows = append(rows, v)
+	}
+	return rows, nil
+}
+
 func read(evidenceDir, bpfDir string) ([]observation, error) {
 	paths, err := filepath.Glob(filepath.Join(evidenceDir, "*.json"))
 	if err != nil {
@@ -66,91 +198,9 @@ func read(evidenceDir, bpfDir string) ([]observation, error) {
 	if len(paths) > 200 {
 		return nil, errors.New("too many evidence files")
 	}
-	seen := map[string]bool{}
-	var rows []observation
-	for _, path := range paths {
-		if filepath.Base(path) == "summary.json" {
-			continue
-		}
-		raw, e := evidencefile.ReadJSON(path, 8<<20)
-		if e != nil {
-			return nil, e
-		}
-		var r evidence
-		if e := json.Unmarshal(raw, &r); e != nil {
-			return nil, e
-		}
-		if !idPattern.MatchString(r.ID) || r.Workload == "" || r.QoS == "" || seen[r.ID] {
-			return nil, errors.New("invalid or duplicate experiment identity")
-		}
-		seen[r.ID] = true
-		if r.Duration != nil && (*r.Duration <= 0 || math.IsInf(*r.Duration, 0) || math.IsNaN(*r.Duration)) {
-			return nil, errors.New("invalid duration")
-		}
-		v := observation{ID: r.ID, Workload: r.Workload, QoS: r.QoS, Exit: r.Exit, Duration: r.Duration}
-		if (r.Before == nil) != (r.After == nil) {
-			return nil, errors.New("one-sided cgroup snapshots")
-		}
-		if r.Before != nil {
-			a, e := cgroupstats.Parse(strings.NewReader(r.Before.CPUStat))
-			if e != nil {
-				return nil, e
-			}
-			z, e := cgroupstats.Parse(strings.NewReader(r.After.CPUStat))
-			if e != nil {
-				return nil, e
-			}
-			d := map[string]uint64{}
-			for _, key := range []string{"usage_usec", "throttled_usec", "nr_periods", "nr_throttled"} {
-				x, xok := a[key]
-				y, yok := z[key]
-				if !xok || !yok || y < x {
-					return nil, fmt.Errorf("%s: missing or reset %s", r.ID, key)
-				}
-				d[key] = y - x
-			}
-			if d["nr_throttled"] > d["nr_periods"] {
-				return nil, errors.New("invalid period counts")
-			}
-			usage := float64(d["usage_usec"]) / 1e6
-			throttled := float64(d["throttled_usec"]) / 1e6
-			v.CPUUse = &usage
-			v.ThrottleSeconds = &throttled
-			if d["nr_periods"] > 0 {
-				ratio := float64(d["nr_throttled"]) / float64(d["nr_periods"])
-				v.ThrottleRatio = &ratio
-			}
-		}
-		if bpfDir != "" {
-			path := filepath.Join(bpfDir, r.ID+"-bpf.json")
-			raw, e := evidencefile.ReadJSON(path, 8<<20)
-			if e != nil && !errors.Is(e, os.ErrNotExist) {
-				return nil, e
-			}
-			if e == nil {
-				var trace bpf
-				if e := json.Unmarshal(raw, &trace); e != nil {
-					return nil, e
-				}
-				for _, x := range []*float64{func() *float64 {
-					if trace.Throttle != nil {
-						return trace.Throttle.Average
-					}
-					return nil
-				}(), func() *float64 {
-					if trace.Latency != nil {
-						return trace.Latency.Average
-					}
-					return nil
-				}()} {
-					if x != nil && (*x < 0 || math.IsNaN(*x) || math.IsInf(*x, 0)) {
-						return nil, errors.New("invalid BPF metric")
-					}
-				}
-				v.BPF = &trace
-			}
-		}
-		rows = append(rows, v)
+	rows, err := collectCorrelationRows(paths, bpfDir)
+	if err != nil {
+		return nil, err
 	}
 	if len(rows) == 0 {
 		return nil, errors.New("no individual Phase 2 evidence")

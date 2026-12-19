@@ -140,7 +140,103 @@ func svg(title, unit string, points []point, stacked bool) []byte {
 	return []byte(b.String())
 }
 
-func charts(dir string) (map[string][]byte, error) {
+type chartGroup struct{ throughput, cpu, throttle []point }
+
+func readChartEvidence(path string) (evidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return evidence{}, err
+	}
+	var r evidence
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return evidence{}, err
+	}
+	if r.ID == "" || !safeName.MatchString(r.Workload) || r.QoS == "" {
+		return evidence{}, errors.New("invalid evidence identity")
+	}
+	if strings.IndexFunc(r.ID+r.QoS, unicode.IsControl) >= 0 {
+		return evidence{}, errors.New("control character in evidence identity")
+	}
+	return r, nil
+}
+
+func applyChartThroughput(g *chartGroup, r evidence, label string) error {
+	if r.Exit == nil || *r.Exit != 0 {
+		return nil
+	}
+	m := stress.FindStringSubmatch(r.Logs)
+	if m == nil {
+		return nil
+	}
+	usr, err := strconv.ParseFloat(m[3], 64)
+	if err != nil {
+		return err
+	}
+	sys, err := strconv.ParseFloat(m[4], 64)
+	if err != nil {
+		return err
+	}
+	if math.IsInf(usr+sys, 0) {
+		return errors.New("CPU time overflow")
+	}
+	rate, err := strconv.ParseFloat(m[5], 64)
+	if err != nil {
+		return err
+	}
+	g.cpu[len(g.cpu)-1] = point{label: label, value: usr, extra: sys}
+	g.throughput[len(g.throughput)-1] = point{label: label, value: rate}
+	return nil
+}
+
+func applyChartThrottling(g *chartGroup, r evidence, label string) error {
+	if (r.Before == nil) != (r.After == nil) {
+		return errors.New("one-sided cgroup snapshots")
+	}
+	if r.Before == nil {
+		return nil
+	}
+	a, err := stat(r.Before.CPUStat)
+	if err != nil {
+		return err
+	}
+	z, err := stat(r.After.CPUStat)
+	if err != nil {
+		return err
+	}
+	d := map[string]uint64{}
+	if err := collectChartDeltas(a, z, d); err != nil {
+		return err
+	}
+	if d["nr_periods"] > 0 {
+		g.throttle[len(g.throttle)-1] = point{
+			label: label,
+			value: 100 * float64(d["nr_throttled"]) / float64(d["nr_periods"]),
+		}
+	}
+	return nil
+}
+
+func recordChartEvidence(groups map[string]*chartGroup, seen map[string]bool, r evidence) error {
+	if seen[r.ID] {
+		return errors.New("duplicate evidence identity")
+	}
+	seen[r.ID] = true
+	label := r.QoS + " / " + r.ID
+	g := groups[r.Workload]
+	if g == nil {
+		g = &chartGroup{}
+		groups[r.Workload] = g
+	}
+	g.cpu = append(g.cpu, point{label: label, missing: true})
+	g.throughput = append(g.throughput, point{label: label, missing: true})
+	g.throttle = append(g.throttle, point{label: label, missing: true})
+	if err := applyChartThroughput(g, r, label); err != nil {
+		return err
+	}
+	return applyChartThrottling(g, r, label)
+}
+
+func loadChartGroups(dir string) (map[string]*chartGroup, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
 		return nil, err
@@ -148,87 +244,30 @@ func charts(dir string) (map[string][]byte, error) {
 	if len(paths) > 200 {
 		return nil, errors.New("too many evidence files")
 	}
-	type group struct{ throughput, cpu, throttle []point }
-	groups := map[string]*group{}
+	groups := map[string]*chartGroup{}
 	seen := map[string]bool{}
 	for _, p := range paths {
 		if filepath.Base(p) == "summary.json" {
 			continue
 		}
-		raw, e := evidencefile.ReadJSON(p, 8<<20)
-		if e != nil {
-			return nil, e
+		r, err := readChartEvidence(p)
+		if err != nil {
+			return nil, err
 		}
-		var r evidence
-		if e := json.Unmarshal(raw, &r); e != nil {
-			return nil, e
-		}
-		if r.ID == "" || !safeName.MatchString(r.Workload) || r.QoS == "" {
-			return nil, errors.New("invalid evidence identity")
-		}
-		if strings.IndexFunc(r.ID+r.QoS, unicode.IsControl) >= 0 {
-			return nil, errors.New("control character in evidence identity")
-		}
-		if seen[r.ID] {
-			return nil, errors.New("duplicate evidence identity")
-		}
-		seen[r.ID] = true
-		g := groups[r.Workload]
-		if g == nil {
-			g = &group{}
-			groups[r.Workload] = g
-		}
-		label := r.QoS + " / " + r.ID
-		g.cpu = append(g.cpu, point{label: label, missing: true})
-		g.throughput = append(g.throughput, point{label: label, missing: true})
-		g.throttle = append(g.throttle, point{label: label, missing: true})
-		if r.Exit != nil && *r.Exit == 0 {
-			if m := stress.FindStringSubmatch(r.Logs); m != nil {
-				usr, e := strconv.ParseFloat(m[3], 64)
-				if e != nil {
-					return nil, e
-				}
-				sys, e := strconv.ParseFloat(m[4], 64)
-				if e != nil {
-					return nil, e
-				}
-				if math.IsInf(usr+sys, 0) {
-					return nil, errors.New("CPU time overflow")
-				}
-				rate, e := strconv.ParseFloat(m[5], 64)
-				if e != nil {
-					return nil, e
-				}
-				g.cpu[len(g.cpu)-1] = point{label: label, value: usr, extra: sys}
-				g.throughput[len(g.throughput)-1] = point{label: label, value: rate}
-			}
-		}
-		if (r.Before == nil) != (r.After == nil) {
-			return nil, errors.New("one-sided cgroup snapshots")
-		}
-		if r.Before != nil {
-			a, e := stat(r.Before.CPUStat)
-			if e != nil {
-				return nil, e
-			}
-			z, e := stat(r.After.CPUStat)
-			if e != nil {
-				return nil, e
-			}
-			d := map[string]uint64{}
-			if err := collectChartDeltas(a, z, d); err != nil {
-				return nil, err
-			}
-			if d["nr_periods"] > 0 {
-				g.throttle[len(g.throttle)-1] = point{
-					label: label,
-					value: 100 * float64(d["nr_throttled"]) / float64(d["nr_periods"]),
-				}
-			}
+		if err := recordChartEvidence(groups, seen, r); err != nil {
+			return nil, err
 		}
 	}
 	if len(groups) == 0 {
 		return nil, errors.New("no individual Phase 2 evidence")
+	}
+	return groups, nil
+}
+
+func charts(dir string) (map[string][]byte, error) {
+	groups, err := loadChartGroups(dir)
+	if err != nil {
+		return nil, err
 	}
 	output := map[string][]byte{}
 	for workload, g := range groups {
