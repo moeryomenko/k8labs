@@ -101,3 +101,113 @@ func TestDiscoverPreservesLegacyErrorCategoriesAndAllProblems(t *testing.T) {
 		t.Fatalf("read error: %v", err)
 	}
 }
+
+func TestExpandPathUsesLegacyJoiningWithoutCleaning(t *testing.T) {
+	home, root := "/home/lab", "/work"
+	tests := []struct {
+		name, path, want string
+	}{
+		{"tilde alone", "~", home + "/"},
+		{"tilde slash", "~/", home + "/"},
+		{"tilde child", "~/cluster.yaml", home + "/cluster.yaml"},
+		{"tilde prefix", "~weird", home + "/weird"},
+		{"parent components", "capi/../cluster.yaml", root + "/capi/../cluster.yaml"},
+		{"absolute uncleaned", "/a/../b", "/a/../b"},
+		{"dot relative", "./capi/cluster.yaml", root + "/./capi/cluster.yaml"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ExpandPath(tc.path, root, home); got != tc.want {
+				t.Fatalf("ExpandPath(%q) = %q, want %q", tc.path, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestJoinAndParentPath(t *testing.T) {
+	for _, tc := range []struct {
+		base, path, want string
+	}{
+		{"", "a", "a"},
+		{"base", "", "base/"},
+		{"/", "a", "/a"},
+		{"/base/", "a", "/base/a"},
+		{"base", "/abs", "/abs"},
+		{"", "", ""},
+	} {
+		if got := JoinPath(tc.base, tc.path); got != tc.want {
+			t.Errorf("JoinPath(%q, %q) = %q, want %q", tc.base, tc.path, got, tc.want)
+		}
+	}
+	for _, tc := range []struct{ path, want string }{
+		{"", ""},
+		{"k8labs.yaml", ""},
+		{"./k8labs.yaml", "."},
+		{"alt/mycfg.yaml", "alt"},
+		{"/tmp/k8labs.yaml", "/tmp"},
+		{"/k8labs.yaml", "/"},
+	} {
+		if got := ParentPath(tc.path); got != tc.want {
+			t.Errorf("ParentPath(%q) = %q, want %q", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestDiscoverNoConfigFormat(t *testing.T) {
+	dir := t.TempDir()
+	_, _, err := Discover("", dir)
+	want := "configuration error: invalid " + dir +
+		"\n  - no k8labs.yaml found in " + dir +
+		" or any parent directory; pass --config or create one"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
+
+func TestDiscoverSkipsDirectoryNamedConfig(t *testing.T) {
+	raw, err := os.ReadFile("../../k8labs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "k8labs.yaml"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(filepath.Join(sub, "k8labs.yaml"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, path, err := Discover("", sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != filepath.Join(root, "k8labs.yaml") {
+		t.Fatalf("path = %q", path)
+	}
+}
+
+func TestParseRejectsNonIntegerNumbers(t *testing.T) {
+	raw, err := os.ReadFile("../../k8labs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, old, new string }{
+		{"schema float", "schema_version: 1", "schema_version: 1.5"},
+		{"schema null", "schema_version: 1", "schema_version: null"},
+		{"timeout float", "default: 600", "default: 600.5"},
+		{"concurrency float", "downloads: 4", "downloads: 4.5"},
+		{"snapshot retention float", "keep: 3", "keep: 3.5"},
+		{"machine cpu float", "cpu: 2", "cpu: 2.5"},
+		{"worker replicas float", "replicas: 1", "replicas: 1.5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mutated := strings.Replace(string(raw), tc.old, tc.new, 1)
+			if mutated == string(raw) {
+				t.Fatalf("fixture %q not found", tc.old)
+			}
+			if _, err := Parse([]byte(mutated)); err == nil {
+				t.Fatal("non-integer configuration accepted")
+			}
+		})
+	}
+}

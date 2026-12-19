@@ -15,6 +15,12 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+const (
+	legacyTimeoutsKey    = "timeouts"
+	legacyConcurrencyKey = "concurrency"
+	legacyOnDownSnapshot = "snapshot"
+)
+
 type Config struct {
 	SchemaVersion         int                `yaml:"schema_version"`
 	DefaultCluster        string             `yaml:"default_cluster"`
@@ -180,7 +186,7 @@ func defaults() Config {
 			CAPINamespace:     "capi-system",
 			ProviderNamespace: "hypervisor-system",
 		},
-		Snapshots: Snapshots{Retention: Retention{3, 7}, AutoPrune: true, OnDown: "snapshot"},
+		Snapshots: Snapshots{Retention: Retention{3, 7}, AutoPrune: true, OnDown: legacyOnDownSnapshot},
 	}
 }
 
@@ -226,6 +232,12 @@ func decodeStrictConfig(data []byte, c *Config) error {
 }
 
 func validateRawConfigFields(fields map[string]any) error {
+	if err := validateRawTopNumbers(fields); err != nil {
+		return err
+	}
+	if err := validateRawClusterRetention(fields); err != nil {
+		return err
+	}
 	clusters, ok := fields["clusters"].(map[string]any)
 	if !ok {
 		return nil
@@ -248,6 +260,97 @@ func validateRawConfigFields(fields map[string]any) error {
 	return nil
 }
 
+func validateRawTopNumbers(fields map[string]any) error {
+	if err := requireRawIntegersAt(fields, []string{"schema_version"}); err != nil {
+		return err
+	}
+	if global, ok := fields["global"].(map[string]any); ok {
+		if err := requireRawIntegersAt(
+			global,
+			[]string{legacyTimeoutsKey, "default"},
+			[]string{legacyTimeoutsKey, "kind_ready"},
+			[]string{legacyTimeoutsKey, "capi_ready"},
+			[]string{legacyTimeoutsKey, "cluster_ready"},
+			[]string{legacyTimeoutsKey, "nodes_ready"},
+			[]string{legacyTimeoutsKey, "cluster_delete"},
+			[]string{legacyTimeoutsKey, "snapshot"},
+			[]string{legacyConcurrencyKey, "downloads"},
+			[]string{legacyConcurrencyKey, "image_pulls"},
+			[]string{legacyConcurrencyKey, "cluster_operations"},
+		); err != nil {
+			return err
+		}
+	}
+	if snapshots, ok := fields["snapshots"].(map[string]any); ok {
+		return requireRawIntegersAt(
+			snapshots,
+			[]string{"retention", "keep"},
+			[]string{"retention", "staging_retention_days"},
+		)
+	}
+	return nil
+}
+
+func validateRawClusterRetention(fields map[string]any) error {
+	clusters, ok := fields["clusters"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, value := range clusters {
+		cl, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		if retention, ok := cl["retention"].(map[string]any); ok {
+			if err := requireRawIntegersAt(
+				retention,
+				[]string{"keep"},
+				[]string{"staging_retention_days"},
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func requireRawIntegersAt(root map[string]any, paths ...[]string) error {
+	for _, path := range paths {
+		if err := validateRawIntegerAt(root, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateRawIntegerAt(root map[string]any, path []string) error {
+	var current any = root
+	for _, key := range path {
+		mapping, ok := current.(map[string]any)
+		if !ok {
+			return nil
+		}
+		value, exists := mapping[key]
+		if !exists {
+			return nil
+		}
+		current = value
+	}
+	if !isRawInteger(current) {
+		return fmt.Errorf("field %s must be an integer", strings.Join(path, "."))
+	}
+	return nil
+}
+
+func isRawInteger(value any) bool {
+	switch value.(type) {
+	case int, int64, uint64:
+		return true
+	default:
+		return false
+	}
+}
+
 func validateRawWorkers(cl map[string]any) error {
 	workers, ok := cl["workers"].([]any)
 	if !ok {
@@ -259,6 +362,9 @@ func validateRawWorkers(cl map[string]any) error {
 			return fmt.Errorf("invalid worker")
 		}
 		if err := requiredFields(w, "name", "class", "replicas", "machine"); err != nil {
+			return err
+		}
+		if err := requireRawIntegersAt(w, []string{"replicas"}); err != nil {
 			return err
 		}
 		if err := validateMachineMap(w["machine"]); err != nil {
@@ -282,7 +388,10 @@ func validateMachineMap(value any) error {
 	if !ok {
 		return fmt.Errorf("invalid machine")
 	}
-	return requiredFields(m, "cpu", "ram", "disk")
+	if err := requiredFields(m, "cpu", "ram", "disk"); err != nil {
+		return err
+	}
+	return requireRawIntegersAt(m, []string{"cpu"}, []string{"ram"}, []string{"disk"})
 }
 
 func validateConfigSemantics(c *Config) error {
@@ -295,7 +404,7 @@ func validateConfigSemantics(c *Config) error {
 			}
 		}
 	}
-	if c.Snapshots.OnDown != "snapshot" && c.Snapshots.OnDown != "skip" {
+	if c.Snapshots.OnDown != legacyOnDownSnapshot && c.Snapshots.OnDown != "skip" {
 		return fmt.Errorf("invalid snapshots.on_down")
 	}
 	return c.Validate()
@@ -474,14 +583,18 @@ func Discover(explicit, start string) (Config, string, error) {
 			return Config{}, "", err
 		}
 		for {
-			candidate := filepath.Join(dir, "k8labs.yaml")
-			if _, err := os.Stat(candidate); err == nil {
+			candidate := JoinPath(dir, "k8labs.yaml")
+			if st, err := os.Stat(candidate); err == nil && st.Mode().IsRegular() {
 				path = candidate
 				break
 			}
 			parent := filepath.Dir(dir)
 			if parent == dir {
-				return Config{}, "", fmt.Errorf("no k8labs.yaml found from %s", start)
+				return Config{}, "", fmt.Errorf(
+					"configuration error: invalid %s\n  - no k8labs.yaml found in %s or any parent directory; pass --config or create one",
+					start,
+					start,
+				)
 			}
 			dir = parent
 		}
@@ -500,17 +613,47 @@ func Discover(explicit, start string) (Config, string, error) {
 	return c, path, nil
 }
 
-func ExpandPath(path, root, home string) string {
-	if path == "~" {
-		return home
-	}
-	if strings.HasPrefix(path, "~/") {
-		return filepath.Join(home, path[2:])
+// JoinPath joins a legacy relative path to a base without cleaning the result.
+func JoinPath(base, path string) string {
+	if path == "" {
+		if base == "" || strings.HasSuffix(base, "/") {
+			return base
+		}
+		return base + "/"
 	}
 	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
+		return path
 	}
-	return filepath.Join(root, path)
+	if base == "" {
+		return path
+	}
+	if strings.HasSuffix(base, "/") {
+		return base + path
+	}
+	return base + "/" + path
+}
+
+// ParentPath returns the parent prefix of a legacy path without cleaning it.
+func ParentPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	index := strings.LastIndex(path, "/")
+	if index < 0 {
+		return ""
+	}
+	if index == 0 {
+		return "/"
+	}
+	return path[:index]
+}
+
+// ExpandPath mirrors legacy path expansion and joining without lexical cleaning.
+func ExpandPath(path, root, home string) string {
+	if strings.HasPrefix(path, "~") {
+		return JoinPath(home, strings.TrimLeft(path[1:], "/"))
+	}
+	return JoinPath(root, path)
 }
 
 // UnmarshalYAML applies defaults separately for each map entry.
