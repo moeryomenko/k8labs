@@ -73,90 +73,185 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	}
 	output := filepath.Join(w.path, "build", "k8labs-base.qcow2")
 	receiptPath := filepath.Join(w.path, ".receipt.json")
+	if reuse, reused, err := runWarmBake(ctx, w, output, receiptPath); err != nil || reused {
+		return reuse, err
+	}
+	return runNewBake(ctx, w, o, runner, output, receiptPath)
+}
+
+func runWarmBake(ctx context.Context, w Workspace, output, receiptPath string) (Outcome, bool, error) {
 	if data, e := readSmall(receiptPath, 4096); e == nil {
-		var rec receipt
-		if json.Unmarshal(data, &rec) != nil || rec.Plan != w.plan.ID {
-			return zero, errors.New("bake receipt invalid")
+		sum, err := verifyWarmReceipt(ctx, w, output, receiptPath, data)
+		if err != nil {
+			return Outcome{}, false, err
 		}
-		canonical, e := json.Marshal(rec)
-		if e != nil || !bytes.Equal(canonical, data) {
-			return zero, errors.New("invalid bake receipt encoding")
-		}
-		rawHash, encodedHash, e := encodeRaw(ctx, filepath.Join(w.path, "build", "working.raw"), io.Discard)
-		if e != nil || rawHash != rec.RawSHA256 || encodedHash != rec.OutputSHA256 {
-			return zero, errors.New("raw-to-qcow2 verification failed")
-		}
-		sum, e := outputHash(ctx, output, false)
-		if e != nil || sum != encodedHash {
-			return zero, errors.New("bake output changed")
-		}
-		confirmedRaw, e := fileHash(ctx, filepath.Join(w.path, "build", "working.raw"))
-		if e != nil || confirmedRaw != rawHash {
-			return zero, errors.New("bake raw changed")
-		}
-		confirmedReceipt, e := readSmall(receiptPath, 4096)
-		if e != nil || !bytes.Equal(confirmedReceipt, data) {
-			return zero, errors.New("bake receipt changed")
-		}
-		return Outcome{Path: output, SHA256: sum, Reused: true}, nil
+		return Outcome{Path: output, SHA256: sum, Reused: true}, true, nil
 	} else if !errors.Is(e, os.ErrNotExist) {
-		return zero, e
+		return Outcome{}, false, e
 	}
 	if _, e := os.Lstat(output); !errors.Is(e, os.ErrNotExist) {
-		return zero, errors.New("unverified bake output exists")
+		return Outcome{}, false, errors.New("unverified bake output exists")
 	}
+	return Outcome{}, false, nil
+}
+
+func verifyWarmReceipt(ctx context.Context, w Workspace, output, receiptPath string, data []byte) (string, error) {
+	rec, err := parseReceiptData(data, w.plan.ID)
+	if err != nil {
+		return "", err
+	}
+	rawHash, encodedHash, err := verifyWarmRaw(ctx, w, rec)
+	if err != nil {
+		return "", err
+	}
+	sum, err := verifyWarmOutput(ctx, output, encodedHash)
+	if err != nil {
+		return "", err
+	}
+	if err := verifyWarmConfirmedFiles(ctx, w, receiptPath, data, rawHash); err != nil {
+		return "", err
+	}
+	return sum, nil
+}
+
+func parseReceiptData(data []byte, planID string) (receipt, error) {
+	var rec receipt
+	if json.Unmarshal(data, &rec) != nil || rec.Plan != planID {
+		return receipt{}, errors.New("bake receipt invalid")
+	}
+	canonical, e := json.Marshal(rec)
+	if e != nil || !bytes.Equal(canonical, data) {
+		return receipt{}, errors.New("invalid bake receipt encoding")
+	}
+	return rec, nil
+}
+
+func verifyWarmRaw(ctx context.Context, w Workspace, rec receipt) (rawHash, encodedHash string, err error) {
+	rawHash, encodedHash, e := encodeRaw(ctx, filepath.Join(w.path, "build", "working.raw"), io.Discard)
+	if e != nil || rawHash != rec.RawSHA256 || encodedHash != rec.OutputSHA256 {
+		return "", "", errors.New("raw-to-qcow2 verification failed")
+	}
+	return rawHash, encodedHash, nil
+}
+
+func verifyWarmOutput(ctx context.Context, output, encodedHash string) (string, error) {
+	sum, e := outputHash(ctx, output, false)
+	if e != nil || sum != encodedHash {
+		return "", errors.New("bake output changed")
+	}
+	return sum, nil
+}
+
+func verifyWarmConfirmedFiles(ctx context.Context, w Workspace, receiptPath string, data []byte, rawHash string) error {
+	confirmedRaw, e := fileHash(ctx, filepath.Join(w.path, "build", "working.raw"))
+	if e != nil || confirmedRaw != rawHash {
+		return errors.New("bake raw changed")
+	}
+	confirmedReceipt, e := readSmall(receiptPath, 4096)
+	if e != nil || !bytes.Equal(confirmedReceipt, data) {
+		return errors.New("bake receipt changed")
+	}
+	return nil
+}
+
+func runNewBake(
+	ctx context.Context,
+	w Workspace,
+	o RunOptions,
+	runner Runner,
+	output, receiptPath string,
+) (Outcome, error) {
 	if o.Offline {
-		return zero, errors.New("offline bake inputs do not include a verified output")
+		return Outcome{}, errors.New("offline bake inputs do not include a verified output")
 	}
 	if o.Lease == nil {
-		return zero, errors.New("exclusive device lease required")
+		return Outcome{}, errors.New("exclusive device lease required")
 	}
 	if err := validateBakeRun(ctx, o, runner); err != nil {
-		return zero, err
+		return Outcome{}, err
 	}
-	run := func(req execx.Request) (execx.Result, error) {
+	run := bakeRunner(ctx, runner)
+	if err := probeBakeImage(ctx, w.plan, o, run); err != nil {
+		return Outcome{}, err
+	}
+	if err := createJSON(filepath.Join(w.path, ".started.json"), struct {
+		Plan string `json:"plan"`
+	}{w.plan.ID}); err != nil {
+		return Outcome{}, errors.New("bake attempt already started or uncertain")
+	}
+	build := filepath.Join(w.path, "build")
+	raw := filepath.Join(build, "working.raw")
+	workingHash, err := prepareWorkingRaw(ctx, build, raw)
+	if err != nil {
+		return Outcome{}, err
+	}
+	args := bakeRunArgs(w.path, w.plan)
+	if err := o.Lease.Check(ctx); err != nil {
+		return Outcome{}, err
+	}
+	if _, err = run(execx.Request{Path: o.Podman, Args: args, Dir: w.path, Env: o.PodmanEnv, OutputLimit: 1 << 20}); err != nil {
+		return Outcome{}, err
+	}
+	return completeNewBake(ctx, w, o, raw, output, receiptPath, workingHash)
+}
+
+func bakeRunner(ctx context.Context, runner Runner) func(execx.Request) (execx.Result, error) {
+	return func(req execx.Request) (execx.Result, error) {
 		bounded, cancel := context.WithTimeout(ctx, time.Hour)
 		defer cancel()
 		return runner(bounded, req)
 	}
+}
+
+func probeBakeImage(
+	ctx context.Context,
+	plan Plan,
+	o RunOptions,
+	run func(execx.Request) (execx.Result, error),
+) error {
 	probe, err := run(
 		execx.Request{
 			Path:        o.Podman,
-			Args:        []string{commandImage, "inspect", "--format={{.Id}}", w.plan.Image},
+			Args:        []string{commandImage, "inspect", "--format={{.Id}}", plan.Image},
 			Env:         o.PodmanEnv,
 			OutputLimit: 4096,
 		},
 	)
 	if err != nil {
-		return zero, err
+		return err
 	}
 	actualID := strings.TrimSpace(string(probe.Stdout))
 	if len(actualID) == 64 {
 		actualID = "sha256:" + actualID
 	}
-	if actualID != w.plan.ImageID {
-		return zero, errors.New("bake image identity mismatch")
+	if actualID != plan.ImageID {
+		return errors.New("bake image identity mismatch")
 	}
-	if err = createJSON(filepath.Join(w.path, ".started.json"), struct {
-		Plan string `json:"plan"`
-	}{w.plan.ID}); err != nil {
-		return zero, errors.New("bake attempt already started or uncertain")
+	return nil
+}
+
+func prepareWorkingRaw(ctx context.Context, build, raw string) (string, error) {
+	if err := copyWorkingRaw(ctx, build, raw); err != nil {
+		return "", err
 	}
-	build := filepath.Join(w.path, "build")
+	return confirmWorkingRaw(ctx, build, raw)
+}
+
+func copyWorkingRaw(ctx context.Context, build, raw string) error {
+	sourcePath := filepath.Join(build, "fedora-cloud-base.raw")
 	// Packer modifies its raw disk in place; keep the independently approved
 	// input unchanged and make an exclusive private working copy.
-	raw := filepath.Join(build, "working.raw")
-	input, inputInfo, err := openRegular(filepath.Join(build, "fedora-cloud-base.raw"))
+	input, inputInfo, err := openRegular(sourcePath)
 	if err != nil {
-		return zero, err
+		return err
 	}
 	dst, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return zero, errors.Join(err, input.Close())
+		return errors.Join(err, input.Close())
 	}
 	_, err = copyContext(ctx, dst, input)
 	if err == nil {
-		err = unchanged(input, inputInfo, filepath.Join(build, "fedora-cloud-base.raw"))
+		err = unchanged(input, inputInfo, sourcePath)
 	}
 	err = errors.Join(err, input.Close())
 	if err == nil {
@@ -166,18 +261,25 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 	if err == nil {
 		err = closeErr
 	}
-	if err != nil {
-		return zero, err
-	}
+	return err
+}
+
+func confirmWorkingRaw(ctx context.Context, build, raw string) (string, error) {
 	workingHash, err := fileHash(ctx, raw)
 	if err != nil {
-		return zero, err
+		return "", err
 	}
 	sourceHash, err := fileHash(ctx, filepath.Join(build, "fedora-cloud-base.raw"))
 	if err != nil || workingHash != sourceHash {
-		return zero, errors.New("private raw copy differs")
+		return "", errors.New("private raw copy differs")
 	}
-	argv := []string{
+	return workingHash, nil
+}
+
+func bakeRunArgs(root string, plan Plan) []string {
+	argv := make([]string, 0, 26)
+	argv = append(
+		argv,
 		"run",
 		"--rm",
 		"--pull=never",
@@ -189,73 +291,101 @@ func (w Workspace) Run(ctx context.Context, o RunOptions, runner Runner) (outcom
 		"NET_ADMIN,NET_RAW",
 		"--sysctl",
 		"net.ipv4.ip_forward=1",
-	}
+	)
 	for _, name := range []string{"build", packerName, extensionsLabel} {
-		argv = append(argv, "-v", filepath.Join(w.path, name)+":/src/"+name)
+		argv = append(argv, "-v", filepath.Join(root, name)+":/src/"+name)
 	}
 	argv = append(
 		argv,
 		"-w",
 		"/src/packer",
-		w.plan.ImageID,
+		plan.ImageID,
 		packerName,
 		"build",
-		"-var-file="+w.plan.VarFile,
+		"-var-file="+plan.VarFile,
 		"-var=cloud_image_path=../build/working.raw",
-		"-only="+w.plan.Only,
+		"-only="+plan.Only,
 		".",
 	)
-	if err := o.Lease.Check(ctx); err != nil {
-		return zero, err
+	return argv
+}
+
+func completeNewBake(
+	ctx context.Context,
+	w Workspace,
+	o RunOptions,
+	raw, output, receiptPath, workingHash string,
+) (Outcome, error) {
+	modifiedHash, err := checkPackeredRaw(ctx, w, o, raw, workingHash)
+	if err != nil {
+		return Outcome{}, err
 	}
-	if _, err = run(execx.Request{Path: o.Podman, Args: argv, Dir: w.path, Env: o.PodmanEnv, OutputLimit: 1 << 20}); err != nil {
-		return zero, err
+	rawHash, sum, err := finalizeBakeRaw(ctx, raw, output, modifiedHash)
+	if err != nil {
+		return Outcome{}, err
 	}
+	if err := verifyFinalBake(ctx, w, o, raw, output, receiptPath, rawHash, sum); err != nil {
+		return Outcome{}, err
+	}
+	return Outcome{Path: output, SHA256: sum}, nil
+}
+
+func checkPackeredRaw(ctx context.Context, w Workspace, o RunOptions, raw, workingHash string) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return zero, err
+		return "", err
 	}
-	if _, err = OpenWorkspace(ctx, w.path, w.plan); err != nil {
-		return zero, errors.New("staged inputs changed during bake")
+	if _, err := OpenWorkspace(ctx, w.path, w.plan); err != nil {
+		return "", errors.New("staged inputs changed during bake")
 	}
 	if err := o.Lease.Check(ctx); err != nil {
-		return zero, err
+		return "", err
 	}
 	modifiedHash, err := fileHash(ctx, raw)
 	if err != nil {
-		return zero, err
+		return "", err
 	}
 	if modifiedHash == workingHash {
-		return zero, errors.New("packer left raw disk unchanged")
+		return "", errors.New("packer left raw disk unchanged")
 	}
-	rawHash, sum, err := finalizeRaw(ctx, raw, output)
+	return modifiedHash, nil
+}
+
+func finalizeBakeRaw(ctx context.Context, raw, output, modifiedHash string) (rawHash, sum string, err error) {
+	rawHash, sum, err = finalizeRaw(ctx, raw, output)
 	if err != nil {
-		return zero, fmt.Errorf("encode raw qcow2: %w", err)
+		return "", "", fmt.Errorf("encode raw qcow2: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return zero, err
+		return "", "", err
 	}
 	if rawHash != modifiedHash {
-		return zero, errors.New("raw changed before encoding")
+		return "", "", errors.New("raw changed before encoding")
 	}
-	if _, err = OpenWorkspace(ctx, w.path, w.plan); err != nil {
-		return zero, errors.New("staged inputs changed before receipt")
+	return rawHash, sum, nil
+}
+
+func verifyFinalBake(
+	ctx context.Context,
+	w Workspace,
+	o RunOptions,
+	raw, output, receiptPath, rawHash, sum string,
+) error {
+	if _, err := OpenWorkspace(ctx, w.path, w.plan); err != nil {
+		return errors.New("staged inputs changed before receipt")
 	}
 	if err := o.Lease.Check(ctx); err != nil {
-		return zero, err
+		return err
 	}
 	verifyRaw, err := fileHash(ctx, raw)
 	if err != nil || verifyRaw != rawHash {
-		return zero, errors.New("raw changed before receipt")
+		return errors.New("raw changed before receipt")
 	}
 	verifyOutput, err := outputHash(ctx, output, false)
 	if err != nil || verifyOutput != sum {
-		return zero, errors.New("output changed before receipt")
+		return errors.New("output changed before receipt")
 	}
 	rec := receipt{Plan: w.plan.ID, RawSHA256: rawHash, OutputSHA256: sum}
-	if err := publishReceipt(receiptPath, rec); err != nil {
-		return zero, err
-	}
-	return Outcome{Path: output, SHA256: sum}, nil
+	return publishReceipt(receiptPath, rec)
 }
 
 func validateBakeLock(fd int, lockInfo os.FileInfo) error {

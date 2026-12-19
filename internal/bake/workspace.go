@@ -132,34 +132,7 @@ func populateWorkspace(ctx context.Context, p Plan, dir string) (Workspace, erro
 		}
 	}
 	for _, item := range p.Files {
-		if err := ctx.Err(); err != nil {
-			return zero, err
-		}
-		if !validRelative(filepath.FromSlash(item.Path)) {
-			return zero, errors.New("invalid staged path")
-		}
-		if err := checkComponents(p.source, item.Path); err != nil {
-			return zero, err
-		}
-		src, srcInfo, err := openRegular(filepath.Join(p.source, filepath.FromSlash(item.Path)))
-		if err != nil {
-			return zero, err
-		}
-		info := srcInfo
-		dstPath := filepath.Join(dir, filepath.FromSlash(item.Path))
-		if err = os.MkdirAll(filepath.Dir(dstPath), 0o700); err != nil {
-			return zero, errors.Join(err, src.Close())
-		}
-		dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600|info.Mode().Perm()&0o100)
-		if err != nil {
-			return zero, errors.Join(err, src.Close())
-		}
-		_, err = copyContext(ctx, dst, src)
-		if err == nil {
-			err = unchanged(src, srcInfo, filepath.Join(p.source, filepath.FromSlash(item.Path)))
-		}
-		err = errors.Join(err, src.Close())
-		if err := finishWorkspaceInput(ctx, item, err, dstPath, dst); err != nil {
+		if err := stageWorkspaceInput(ctx, p, dir, item); err != nil {
 			return zero, err
 		}
 	}
@@ -169,6 +142,36 @@ func populateWorkspace(ctx context.Context, p Plan, dir string) (Workspace, erro
 		return zero, err
 	}
 	return Workspace{path: dir, plan: p}, nil
+}
+
+func stageWorkspaceInput(ctx context.Context, p Plan, dir string, item File) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !validRelative(filepath.FromSlash(item.Path)) {
+		return errors.New("invalid staged path")
+	}
+	if err := checkComponents(p.source, item.Path); err != nil {
+		return err
+	}
+	src, srcInfo, err := openRegular(filepath.Join(p.source, filepath.FromSlash(item.Path)))
+	if err != nil {
+		return err
+	}
+	dstPath := filepath.Join(dir, filepath.FromSlash(item.Path))
+	if err := os.MkdirAll(filepath.Dir(dstPath), 0o700); err != nil {
+		return errors.Join(err, src.Close())
+	}
+	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600|srcInfo.Mode().Perm()&0o100)
+	if err != nil {
+		return errors.Join(err, src.Close())
+	}
+	_, err = copyContext(ctx, dst, src)
+	if err == nil {
+		err = unchanged(src, srcInfo, filepath.Join(p.source, filepath.FromSlash(item.Path)))
+	}
+	err = errors.Join(err, src.Close())
+	return finishWorkspaceInput(ctx, item, err, dstPath, dst)
 }
 
 func finishWorkspaceInput(ctx context.Context, item File, err error, dstPath string, dst *os.File) error {
