@@ -2,7 +2,6 @@ package compat
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -384,13 +383,9 @@ func TestCachePopulateDryRunDoesNotCreateRoot(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(mirror, "file"), artifact, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(artifact)
 	lock := filepath.Join(tmp, "lock.yaml")
-	body := fmt.Sprintf(
-		"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: file\n    sha256: %x\n    url: https://example.invalid/a\n",
-		sum,
-	)
-	if err = os.WriteFile(lock, []byte(body), 0o600); err != nil {
+	body := compatLockYAML("a", "file", artifact)
+	if err = os.WriteFile(lock, body, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.ReadFile(filepath.Join(rootPath, "k8labs.yaml"))

@@ -14,6 +14,7 @@ import (
 
 	"github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/config"
+	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 type cacheVerifyReport struct {
@@ -49,7 +50,7 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 
 func runVerifyCache(cmd *cobra.Command, c config.Config, cwd, home string) error {
 	lockPath := config.ExpandPath(c.Management.LockFile, cwd, home)
-	data, err := os.ReadFile(lockPath)
+	data, err := readCacheLock(lockPath)
 	if err != nil {
 		return err
 	}
@@ -184,7 +185,7 @@ func populateCache(cmd *cobra.Command, args []string) error {
 	if mirror != "" {
 		mirror = config.ExpandPath(mirror, cwd, home)
 	}
-	b, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, cwd, home))
+	b, err := readCacheLock(config.ExpandPath(c.Management.LockFile, cwd, home))
 	if err != nil {
 		return err
 	}
@@ -263,7 +264,7 @@ func pruneCache(cmd *cobra.Command, args []string) error {
 	if err := rejectActiveOverlap(c, cwd, home, root); err != nil {
 		return err
 	}
-	b, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, cwd, home))
+	b, err := readCacheLock(config.ExpandPath(c.Management.LockFile, cwd, home))
 	if err != nil {
 		return err
 	}
@@ -327,6 +328,20 @@ func rejectActiveOverlap(c config.Config, cwd, home, root string) error {
 		return fmt.Errorf("cache error: isolated root overlaps configured active cache")
 	}
 	return nil
+}
+
+func readCacheLock(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("lock file error: failed to read %s", path)
+	}
+	if _, err = lockfile.Canonical(data); err != nil {
+		return nil, fmt.Errorf("lock file error: failed to parse %s", path)
+	}
+	if err = lockfile.Validate(data); err != nil {
+		return nil, fmt.Errorf("lock file error: invalid %s\n  - %w", path, err)
+	}
+	return data, nil
 }
 
 func resolvePossible(p string) (string, error) {

@@ -129,8 +129,10 @@ func TestVerifyOCIGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(fmt.Sprintf("oci/image/blobs/sha256/%x", layerHash), []byte("corrupt"))
-	if problems := inv.Verify(root); len(problems) == 0 {
-		t.Fatal("corrupt layer accepted")
+	problems := inv.Verify(root)
+	wantProblem := fmt.Sprintf("checksum mismatch for OCI blob layer 0 for image: sha256:%x", layerHash)
+	if len(problems) != 1 || !strings.Contains(problems[0], wantProblem) {
+		t.Fatalf("corrupt layer problems = %v", problems)
 	}
 }
 

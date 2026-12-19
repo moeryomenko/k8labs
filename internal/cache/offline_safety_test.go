@@ -113,6 +113,88 @@ func TestVerifyReportsMetadataFailuresWithoutRepair(t *testing.T) {
 	}
 }
 
+func TestVerifyReportsLegacyProblemTexts(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*testing.T, string)
+		want   []string
+	}{
+		{"missing artifact", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.Remove(filepath.Join(dir, "files", "a")); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"missing artifact: a (files/a)"}},
+		{"corrupt artifact", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "files", "a"), []byte("tampered"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"checksum mismatch: a (files/a)"}},
+		{"missing metadata", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.Remove(filepath.Join(dir, "artifacts.json")); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"missing cache metadata: artifacts.json"}},
+		{"artifacts inventory mismatch", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "artifacts.json"), []byte("[]\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"artifacts.json does not match the active lock inventory"}},
+		{"images inventory mismatch", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "oci-images.json"), []byte("[{}]\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"oci-images.json does not match the active lock inventory"}},
+		{"checksums mismatch", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "checksums.txt"), []byte("bad\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"checksums.txt does not match the active lock inventory"}},
+		{"completion mismatch", func(t *testing.T, dir string) {
+			t.Helper()
+			body := "{\"schema_version\":1,\"lock_sha256\":\"bad\",\"artifact_count\":1,\"oci_image_count\":0}\n"
+			if err := os.WriteFile(filepath.Join(dir, "complete.json"), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"complete.json does not describe the active lock"}},
+		{"lock schema missing", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "lock.json"), []byte("{}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"lock.json does not match the active lock"}},
+		{"lock digest mismatch", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "lock.json"), []byte("{\"schema_version\":2}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"lock.json does not match the active lock: lock digest mismatch"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, mirror, lock := offlineFixture(t)
+			dest, err := PopulateContext(context.Background(), root, mirror, lock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inv, err := ReadInventory(lock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.mutate(t, dest)
+			problems := inv.Verify(root)
+			if !reflect.DeepEqual(problems, tc.want) {
+				t.Fatalf("problems %v, want %v", problems, tc.want)
+			}
+		})
+	}
+}
+
 func cacheTreeState(t *testing.T, root string) map[string]string {
 	t.Helper()
 	state := map[string]string{}

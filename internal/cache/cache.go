@@ -160,22 +160,22 @@ func (i Inventory) VerifyArtifacts(root string) (problems []string) {
 
 func verifyArtifact(r *os.Root, a Artifact) (string, bool) {
 	if err := requireRegular(r, a.CachePath); err != nil {
-		return fmt.Sprintf("%s: %v", a.ID, err), true
+		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
 	}
 	f, err := r.OpenFile(a.CachePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return fmt.Sprintf("%s: %v", a.ID, err), true
+		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
 	}
 	stat, err := f.Stat()
 	if err != nil || !stat.Mode().IsRegular() {
 		_ = f.Close()
-		return fmt.Sprintf("%s: not a regular file", a.ID), true
+		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
 	}
 	h := sha256.New()
 	_, err = io.Copy(h, f)
 	closeErr := f.Close()
 	if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
-		return fmt.Sprintf("%s: checksum mismatch", a.ID), true
+		return fmt.Sprintf("checksum mismatch: %s (%s)", a.ID, a.CachePath), true
 	}
 	return "", false
 }

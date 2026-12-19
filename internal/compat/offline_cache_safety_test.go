@@ -2,7 +2,6 @@ package compat
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -27,14 +26,7 @@ func newCompatCacheFixture(t *testing.T, tag string) compatCacheFixture {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	data := []byte("artifact")
-	sum := sha256.Sum256(data)
-	lock := []byte(
-		fmt.Sprintf(
-			"schema_version: 2\nartifacts:\n  - id: %s\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n",
-			tag,
-			sum,
-		),
-	)
+	lock := compatLockYAML(tag, "files/a", data)
 	lockPath := filepath.Join(dir, "lock.yaml")
 	if err := os.WriteFile(lockPath, lock, 0o600); err != nil {
 		t.Fatal(err)

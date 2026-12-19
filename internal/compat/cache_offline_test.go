@@ -2,9 +2,7 @@ package compat
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,12 +24,8 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 	}
 	lockPath := filepath.Join(dir, "lock.yaml")
 	data := []byte("artifact")
-	h := sha256.Sum256(data)
-	lock := fmt.Sprintf(
-		"schema_version: 2\nartifacts:\n  - id: a\n    cache_path: files/a\n    sha256: %x\n    url: https://example.invalid/a\n",
-		h,
-	)
-	if err = os.WriteFile(lockPath, []byte(lock), 0o600); err != nil {
+	lock := compatLockYAML("a", "files/a", data)
+	if err = os.WriteFile(lockPath, lock, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg := strings.Replace(string(config), "lock_file: versions.lock.yaml", "lock_file: "+lockPath, 1)
