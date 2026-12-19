@@ -34,40 +34,67 @@ func FreeSlots(ctx context.Context, w kube.Workload, workers []WorkerRef) ([]Slo
 	if err := w.Reader.List(ctx, &pods); err != nil {
 		return nil, err
 	}
-	type use struct{ cpu, mem, pods int64 }
-	used := map[string]use{}
+	used, err := accumulatePodUsage(pods.Items, workers)
+	if err != nil {
+		return nil, err
+	}
+	return buildSlotEvidence(ctx, w, workers, used)
+}
+
+type resourceUsage struct {
+	cpu  int64
+	mem  int64
+	pods int64
+}
+
+func accumulatePodUsage(pods []corev1.Pod, workers []WorkerRef) (map[string]resourceUsage, error) {
 	eligible := map[string]bool{}
 	for _, ref := range workers {
 		eligible[ref.Name] = true
 	}
-	for i := range pods.Items {
-		p := &pods.Items[i]
-		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
-			continue
-		}
-		if p.Spec.NodeName == "" {
-			return nil, errors.New("unbound active pod competes for placement")
-		}
-		if !eligible[p.Spec.NodeName] {
-			continue
-		}
-		cpu, mem, err := podRequests(p)
-		if err != nil {
+	used := map[string]resourceUsage{}
+	for i := range pods {
+		if err := addPodUsage(used, &pods[i], eligible); err != nil {
 			return nil, err
 		}
-		u := used[p.Spec.NodeName]
-		u.pods++
-		u.cpu, err = addRequest(u.cpu, cpu)
-		if err != nil {
-			return nil, err
-		}
-		u.mem, err = addRequest(u.mem, mem)
-		if err != nil {
-			return nil, err
-		}
-		used[p.Spec.NodeName] = u
 	}
+	return used, nil
+}
 
+func addPodUsage(used map[string]resourceUsage, p *corev1.Pod, eligible map[string]bool) error {
+	if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
+		return nil
+	}
+	if p.Spec.NodeName == "" {
+		return errors.New("unbound active pod competes for placement")
+	}
+	if !eligible[p.Spec.NodeName] {
+		return nil
+	}
+	cpu, mem, err := podRequests(p)
+	if err != nil {
+		return err
+	}
+	u := used[p.Spec.NodeName]
+	u.pods++
+	u.cpu, err = addRequest(u.cpu, cpu)
+	if err != nil {
+		return err
+	}
+	u.mem, err = addRequest(u.mem, mem)
+	if err != nil {
+		return err
+	}
+	used[p.Spec.NodeName] = u
+	return nil
+}
+
+func buildSlotEvidence(
+	ctx context.Context,
+	w kube.Workload,
+	workers []WorkerRef,
+	used map[string]resourceUsage,
+) ([]SlotEvidence, error) {
 	result := make([]SlotEvidence, 0, len(workers))
 	for _, ref := range workers {
 		var node corev1.Node
@@ -77,26 +104,36 @@ func FreeSlots(ctx context.Context, w kube.Workload, workers []WorkerRef) ([]Slo
 		if node.UID != ref.UID {
 			return nil, fmt.Errorf("worker %s identity changed", ref.Name)
 		}
-		u := used[ref.Name]
-		cpu := node.Status.Allocatable.Cpu().MilliValue() - u.cpu
-		mem := node.Status.Allocatable.Memory().Value() - u.mem
-		podSlots := node.Status.Allocatable.Pods().Value() - u.pods
-		if cpu < 0 || mem < 0 || podSlots < 0 {
-			return nil, fmt.Errorf("worker %s overcommitted", ref.Name)
+		evidence, err := workerSlotEvidence(ref, &node, used[ref.Name])
+		if err != nil {
+			return nil, err
 		}
-		slots := cpu / 500
-		if m := mem / (256 * 1024 * 1024); m < slots {
-			slots = m
-		}
-		if podSlots < slots {
-			slots = podSlots
-		}
-		result = append(
-			result,
-			SlotEvidence{Worker: ref.Name, CPUMillicores: cpu, MemoryBytes: mem, PodSlots: podSlots, ConservativeSlots: slots},
-		)
+		result = append(result, evidence)
 	}
 	return result, nil
+}
+
+func workerSlotEvidence(ref WorkerRef, node *corev1.Node, u resourceUsage) (SlotEvidence, error) {
+	cpu := node.Status.Allocatable.Cpu().MilliValue() - u.cpu
+	mem := node.Status.Allocatable.Memory().Value() - u.mem
+	podSlots := node.Status.Allocatable.Pods().Value() - u.pods
+	if cpu < 0 || mem < 0 || podSlots < 0 {
+		return SlotEvidence{}, fmt.Errorf("worker %s overcommitted", ref.Name)
+	}
+	slots := cpu / 500
+	if m := mem / (256 * 1024 * 1024); m < slots {
+		slots = m
+	}
+	if podSlots < slots {
+		slots = podSlots
+	}
+	return SlotEvidence{
+		Worker:            ref.Name,
+		CPUMillicores:     cpu,
+		MemoryBytes:       mem,
+		PodSlots:          podSlots,
+		ConservativeSlots: slots,
+	}, nil
 }
 
 func addRequest(total, amount int64) (int64, error) {
@@ -110,77 +147,135 @@ func podRequests(p *corev1.Pod) (resultCPU, resultMemory int64, resultErr error)
 	if err := validatePodResourceState(p); err != nil {
 		return 0, 0, err
 	}
-	regularCPU, regularMem := int64(0), int64(0)
-	for i := range p.Spec.Containers {
-		c := &p.Spec.Containers[i]
-		var err error
-		regularCPU, err = addRequest(regularCPU, c.Resources.Requests.Cpu().MilliValue())
+	regularCPU, regularMemory, err := sumContainerRequests(p.Spec.Containers)
+	if err != nil {
+		return 0, 0, err
+	}
+	sideCPU, sideMemory, peakCPU, peakMemory, err := sumInitContainerRequests(p.Spec.InitContainers)
+	if err != nil {
+		return 0, 0, err
+	}
+	return combinePodRequests(p, regularCPU, regularMemory, sideCPU, sideMemory, peakCPU, peakMemory)
+}
+
+func sumContainerRequests(containers []corev1.Container) (cpu, memory int64, err error) {
+	for i := range containers {
+		c := &containers[i]
+		cpu, err = addRequest(cpu, c.Resources.Requests.Cpu().MilliValue())
 		if err != nil {
 			return 0, 0, err
 		}
-		regularMem, err = addRequest(regularMem, c.Resources.Requests.Memory().Value())
+		memory, err = addRequest(memory, c.Resources.Requests.Memory().Value())
 		if err != nil {
 			return 0, 0, err
 		}
 	}
-	sideCPU, sideMem, peakCPU, peakMem := int64(0), int64(0), int64(0), int64(0)
-	for i := range p.Spec.InitContainers {
-		c := &p.Spec.InitContainers[i]
-		if c.RestartPolicy != nil && *c.RestartPolicy != corev1.ContainerRestartPolicyAlways {
-			return 0, 0, errors.New("unsupported init restart policy")
-		}
-		cpu, mem := c.Resources.Requests.Cpu().MilliValue(), c.Resources.Requests.Memory().Value()
-		var err error
-		if c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways {
-			sideCPU, err = addRequest(sideCPU, cpu)
-			if err != nil {
-				return 0, 0, err
-			}
-			sideMem, err = addRequest(sideMem, mem)
-			if err != nil {
-				return 0, 0, err
-			}
-			cpu, mem = sideCPU, sideMem
-		} else {
-			cpu, err = addRequest(sideCPU, cpu)
-			if err != nil {
-				return 0, 0, err
-			}
-			mem, err = addRequest(sideMem, mem)
-			if err != nil {
-				return 0, 0, err
-			}
-		}
-		if cpu > peakCPU {
-			peakCPU = cpu
-		}
-		if mem > peakMem {
-			peakMem = mem
+	return cpu, memory, nil
+}
+
+type initResourceState struct {
+	sideCPU, sideMemory int64
+	peakCPU, peakMemory int64
+}
+
+func sumInitContainerRequests(containers []corev1.Container) (
+	sideCPU, sideMemory, peakCPU, peakMemory int64,
+	err error,
+) {
+	var state initResourceState
+	for i := range containers {
+		if e := addInitContainerRequests(&state, &containers[i]); e != nil {
+			return 0, 0, 0, 0, e
 		}
 	}
+	return state.sideCPU, state.sideMemory, state.peakCPU, state.peakMemory, nil
+}
+
+func addInitContainerRequests(state *initResourceState, c *corev1.Container) error {
+	restartable, err := restartableInitContainer(c)
+	if err != nil {
+		return err
+	}
+	cpu := c.Resources.Requests.Cpu().MilliValue()
+	mem := c.Resources.Requests.Memory().Value()
+	cpu, mem, err = applyInitContainerRequest(state, restartable, cpu, mem)
+	if err != nil {
+		return err
+	}
+	if cpu > state.peakCPU {
+		state.peakCPU = cpu
+	}
+	if mem > state.peakMemory {
+		state.peakMemory = mem
+	}
+	return nil
+}
+
+func restartableInitContainer(c *corev1.Container) (bool, error) {
+	if c.RestartPolicy == nil {
+		return false, nil
+	}
+	if *c.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+		return false, errors.New("unsupported init restart policy")
+	}
+	return true, nil
+}
+
+func applyInitContainerRequest(
+	state *initResourceState,
+	restartable bool,
+	cpu, mem int64,
+) (resultCPU, resultMemory int64, resultErr error) {
+	if restartable {
+		var err error
+		state.sideCPU, err = addRequest(state.sideCPU, cpu)
+		if err != nil {
+			return 0, 0, err
+		}
+		state.sideMemory, err = addRequest(state.sideMemory, mem)
+		if err != nil {
+			return 0, 0, err
+		}
+		return state.sideCPU, state.sideMemory, nil
+	}
+	cpu, err := addRequest(state.sideCPU, cpu)
+	if err != nil {
+		return 0, 0, err
+	}
+	mem, err = addRequest(state.sideMemory, mem)
+	if err != nil {
+		return 0, 0, err
+	}
+	return cpu, mem, nil
+}
+
+func combinePodRequests(
+	p *corev1.Pod,
+	regularCPU, regularMemory, sideCPU, sideMemory, peakCPU, peakMemory int64,
+) (resultCPU, resultMemory int64, resultErr error) {
 	cpu, err := addRequest(regularCPU, sideCPU)
 	if err != nil {
 		return 0, 0, err
 	}
-	mem, err := addRequest(regularMem, sideMem)
+	memory, err := addRequest(regularMemory, sideMemory)
 	if err != nil {
 		return 0, 0, err
 	}
 	if peakCPU > cpu {
 		cpu = peakCPU
 	}
-	if peakMem > mem {
-		mem = peakMem
+	if peakMemory > memory {
+		memory = peakMemory
 	}
 	cpu, err = addRequest(cpu, p.Spec.Overhead.Cpu().MilliValue())
 	if err != nil {
 		return 0, 0, err
 	}
-	mem, err = addRequest(mem, p.Spec.Overhead.Memory().Value())
+	memory, err = addRequest(memory, p.Spec.Overhead.Memory().Value())
 	if err != nil {
 		return 0, 0, err
 	}
-	return cpu, mem, nil
+	return cpu, memory, nil
 }
 
 func validatePodResourceState(p *corev1.Pod) error {
