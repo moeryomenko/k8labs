@@ -141,7 +141,7 @@ func resolveCurrentSnapshot(
 				current = &id
 				currentDesc = fmt.Sprintf("`current` -> %s (%s)", target, id)
 			} else {
-				currentDesc = fmt.Sprintf("`current` is dangling: %s (%q is not a published snapshot)", target, id)
+				currentDesc = danglingCurrentDescription(clusterDir, snapDir, target, id)
 			}
 		}
 	} else if !os.IsNotExist(e) {
@@ -173,13 +173,23 @@ func buildSnapshotEntries(
 		entry = inspectPublishedSnapshot(name, store, now, id, entry)
 		entries = append(entries, entry)
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Created != entries[j].Created {
-			return entries[i].Created > entries[j].Created
-		}
-		return entries[i].ID > entries[j].ID
-	})
+	sort.Slice(entries, func(i, j int) bool { return entries[i].ID > entries[j].ID })
 	return entries, nil
+}
+
+func danglingCurrentDescription(clusterDir, snapDir, target, id string) string {
+	if _, err := time.Parse("2006-01-02T15-04-05Z", id); err != nil {
+		return fmt.Sprintf("`current` is dangling: %s (%q is not a snapshot id)", target, id)
+	}
+	info, err := os.Stat(filepath.Join(clusterDir, target))
+	switch {
+	case err == nil && !info.IsDir():
+		return fmt.Sprintf("`current` is dangling: %s (the target is not a directory)", target)
+	case os.IsNotExist(err):
+		return fmt.Sprintf("`current` is dangling: %s (%s is not published under %s)", target, id, snapDir)
+	default:
+		return fmt.Sprintf("`current` is dangling: %s (%q is not a published snapshot)", target, id)
+	}
 }
 
 func newSnapshotEntry(id string, current *string, pins snapshot.PinScan) snapshotEntry {
@@ -275,30 +285,63 @@ func printSnapshotListFooter(cmd *cobra.Command, report snapshotListReport) erro
 }
 
 func inspectPublishedSnapshot(name, store string, now uint64, id string, entry snapshotEntry) snapshotEntry {
-	m, j, e := snapshot.ReadPublished(store, name, id)
-	if e != nil {
-		entry.Problems = append(entry.Problems, e.Error())
+	directory := filepath.Join(store, name, "snapshots", id)
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		entry.Problems = append(entry.Problems, err.Error())
+		return entry
+	}
+	defer func() { _ = root.Close() }()
+	if journal, problem := loadSnapshotJournal(root, filepath.Join(directory, snapshotJournalName), name, id); problem != "" {
+		entry.Problems = append(entry.Problems, "journal: "+problem)
 	} else {
-		entry.Created = m.CreatedAt
-		entry.Status = &m.Status
-		for _, f := range m.Files {
-			entry.Size += f.Size
-		}
-		if e = snapshot.VerifySnapshot(store, name, id); e != nil {
-			entry.Problems = append(entry.Problems, e.Error())
-		} else {
-			entry.Verified = true
-		}
-		entry.JournalPhase = &j.Phase
-		entry.JournalComplete = j.Phase == statusComplete
-		if len(m.Dependencies) > 0 && string(m.Dependencies) != "null" && string(m.Dependencies) != "[]" {
-			entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
+		phase := journal.Phase
+		entry.JournalPhase = &phase
+		entry.JournalComplete = snapshotJournalComplete(journal)
+		if !entry.JournalComplete {
+			entry.Problems = append(entry.Problems, journalIncompleteProblem(journal))
 		}
 	}
+	inspectSnapshotMetadata(name, store, id, root, directory, &entry)
 	if entry.Created < now {
 		entry.Age = now - entry.Created
 	}
 	return entry
+}
+
+func inspectSnapshotMetadata(
+	name, store, id string,
+	root *os.Root,
+	directory string,
+	entry *snapshotEntry,
+) {
+	metadata, problem := loadSnapshotMetadata(root, filepath.Join(directory, snapshotMetadataName))
+	if problem != "" {
+		entry.Problems = append(entry.Problems, problem)
+		entry.Size = snapshotFootprint(directory)
+		return
+	}
+	entry.Created = metadata.CreatedAt
+	status := metadata.Status
+	entry.Status = &status
+	for _, file := range metadata.Files {
+		entry.Size += file.Size
+	}
+	if metadata.Status != statusComplete {
+		entry.Problems = append(entry.Problems, fmt.Sprintf("metadata: status is %s, not complete", metadata.Status))
+	}
+	if metadata.ID != id {
+		entry.Problems = append(entry.Problems, fmt.Sprintf("metadata: id %s does not match %s", metadata.ID, id))
+	}
+	if metadata.Cluster != name {
+		entry.Problems = append(entry.Problems, fmt.Sprintf("metadata: cluster %s does not match %s", metadata.Cluster, name))
+	}
+	fileProblems := snapshotFileProblems(root, metadata)
+	entry.Problems = append(entry.Problems, fileProblems...)
+	entry.Verified = len(fileProblems) == 0
+	if len(metadata.Dependencies) > 0 && string(metadata.Dependencies) != "null" && string(metadata.Dependencies) != "[]" {
+		entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
+	}
 }
 
 func snapshotEntryStatus(e snapshotEntry, status string) string {
