@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -20,12 +21,28 @@ type Object struct {
 	} `yaml:"metadata"`
 }
 
+func uniqueManifestPaths(paths []string) []string {
+	if len(paths) < 2 {
+		return paths
+	}
+	seen := make(map[string]bool, len(paths))
+	unique := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		unique = append(unique, path)
+	}
+	return unique
+}
+
 // ParseManifests validates YAML document identities across all supplied files.
 // This does not claim CAPI cross-reference, topology, or admission validation.
 func ParseManifests(paths []string) ([]Object, error) {
 	var objects []Object
 	seen := map[string]bool{}
-	for _, p := range paths {
+	for _, p := range uniqueManifestPaths(paths) {
 		f, err := os.Open(p)
 		if err != nil {
 			return nil, err
@@ -52,7 +69,12 @@ func ParseManifests(paths []string) ([]Object, error) {
 			key := obj.Kind + "/" + obj.Metadata.Namespace + "/" + obj.Metadata.Name
 			if seen[key] {
 				_ = f.Close()
-				return nil, fmt.Errorf("%s document %d: duplicate object %s", p, doc, key)
+				return nil, fmt.Errorf(
+					"%s document %d: duplicate object %s is declared more than once",
+					p,
+					doc,
+					key,
+				)
 			}
 			seen[key] = true
 			objects = append(objects, obj)
@@ -95,13 +117,16 @@ func CheckReferences(paths []string) error {
 		return err
 	}
 	idx := manifestReferenceIndex{known: known}
+	var issues ManifestError
 	for _, o := range objects {
 		meta, _ := o["metadata"].(map[string]any)
 		ns, _ := meta["namespace"].(string)
 		kind, _ := o[fieldKind].(string)
-		if err := idx.walk(o, ns, kind); err != nil {
-			return err
-		}
+		idx.walk(o, ns, kind, &issues)
+	}
+	if len(issues) != 0 {
+		sort.Strings(issues)
+		return issues
 	}
 	return nil
 }
@@ -110,7 +135,7 @@ func loadManifestReferences(
 	paths []string,
 ) (known map[manifestReferenceKey]string, objects []map[string]any, result error) {
 	known = map[manifestReferenceKey]string{}
-	for _, path := range paths {
+	for _, path := range uniqueManifestPaths(paths) {
 		if err := loadManifestReferenceObjects(path, known, &objects); err != nil {
 			return nil, nil, err
 		}
@@ -160,37 +185,38 @@ func loadManifestReferenceObjects(
 	return f.Close()
 }
 
-func (idx manifestReferenceIndex) walk(v any, namespace, sourceKind string) error {
+func (idx manifestReferenceIndex) walk(v any, namespace, sourceKind string, issues *ManifestError) {
 	switch x := v.(type) {
 	case map[string]any:
-		return idx.walkMap(x, namespace, sourceKind)
+		idx.walkMap(x, namespace, sourceKind, issues)
 	case []any:
-		return idx.walkSlice(x, namespace, sourceKind)
+		idx.walkSlice(x, namespace, sourceKind, issues)
 	}
-	return nil
 }
 
-func (idx manifestReferenceIndex) walkMap(x map[string]any, namespace, sourceKind string) error {
+func (idx manifestReferenceIndex) walkMap(
+	x map[string]any,
+	namespace, sourceKind string,
+	issues *ManifestError,
+) {
 	for k, value := range x {
 		if k == fieldTemplateRef || k == "infrastructureRef" {
 			if err := idx.checkReference(value, namespace, sourceKind, k); err != nil {
-				return err
+				*issues = append(*issues, err.Error())
 			}
 		}
-		if err := idx.walk(value, namespace, sourceKind); err != nil {
-			return err
-		}
+		idx.walk(value, namespace, sourceKind, issues)
 	}
-	return nil
 }
 
-func (idx manifestReferenceIndex) walkSlice(items []any, namespace, sourceKind string) error {
+func (idx manifestReferenceIndex) walkSlice(
+	items []any,
+	namespace, sourceKind string,
+	issues *ManifestError,
+) {
 	for _, item := range items {
-		if err := idx.walk(item, namespace, sourceKind); err != nil {
-			return err
-		}
+		idx.walk(item, namespace, sourceKind, issues)
 	}
-	return nil
 }
 
 func (idx manifestReferenceIndex) checkReference(value any, namespace, sourceKind, key string) error {
@@ -227,7 +253,7 @@ func (idx manifestReferenceIndex) validateReference(
 	}
 	actual, exists := idx.known[manifestReferenceKey{kind: kind, name: name, namespace: namespace}]
 	if !exists {
-		return fmt.Errorf("unresolved %s %s/%s", key, kind, name)
+		return fmt.Errorf("%s references %s %s, which is not defined in this manifest set", key, kind, name)
 	}
 	if api, ok := r["apiVersion"].(string); ok && api != actual {
 		return fmt.Errorf("reference apiVersion mismatch for %s/%s", kind, name)

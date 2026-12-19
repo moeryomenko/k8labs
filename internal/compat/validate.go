@@ -332,7 +332,24 @@ func mergeValidationIssues(first, second error) error {
 	return first
 }
 
+func dedupePaths(paths []string) []string {
+	if len(paths) < 2 {
+		return paths
+	}
+	seen := make(map[string]bool, len(paths))
+	unique := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		unique = append(unique, path)
+	}
+	return unique
+}
+
 func makeManifestReport(label string, paths []string, checkErr error) manifestReport {
+	paths = dedupePaths(paths)
 	objects, _ := validation.ParseManifests(paths)
 	report := manifestReport{label, paths, len(objects), checkErr == nil, []string{}}
 	if checkErr != nil {
@@ -491,6 +508,7 @@ func resolveManifestSelection(
 	for _, p := range args {
 		selection.paths = append(selection.paths, config.ExpandPath(p, inv.cwd, inv.home))
 	}
+	selection.paths = dedupePaths(selection.paths)
 	selection.cluster, _ = cmd.Flags().GetString(commandCluster)
 	if inv.haveConfig && len(selection.paths) == 0 {
 		cluster, err := selectedCluster(cmd, inv.config)
