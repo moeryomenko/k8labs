@@ -25,65 +25,85 @@ func registerInspection(experiment *cobra.Command) {
 	registerCPUValidation(experiment)
 	var validationPath string
 	validate := &cobra.Command{Use: "validate", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if validationPath == "" {
-			return UsageError{fmt.Errorf("--plan is required")}
-		}
-		caseID, phase, err := validateAnyPlan(validationPath)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "case": caseID, fieldPhase: phase})
+		return runInspectValidate(c, validationPath)
 	}}
 	validate.Flags().StringVar(&validationPath, planCommand, "", "design path")
 	experiment.AddCommand(validate)
 	var attemptPath, inspectPlan, inspectBinding string
 	inspect := &cobra.Command{Use: "inspect", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if attemptPath == "" || inspectPlan == "" || inspectBinding == "" {
-			return UsageError{fmt.Errorf("--attempt, --plan and --binding are required")}
-		}
-		if err := validatePlan(inspectPlan); err != nil {
-			return err
-		}
-		data, err := os.ReadFile(attemptPath)
-		if err != nil {
-			return err
-		}
-		var a attempt.Attempt
-		dec := json.NewDecoder(bytes.NewReader(data))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&a); err != nil {
-			return err
-		}
-		var extra any
-		if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
-			return fmt.Errorf("trailing attempt data")
-		}
-		if err := attempt.Validate(a, []string{"p01", "p02"}); err != nil {
-			return err
-		}
-		planBytes, err := os.ReadFile(inspectPlan)
-		if err != nil {
-			return err
-		}
-		sum := sha256.Sum256(planBytes)
-		planHash := hex.EncodeToString(sum[:])
-		if a.DesignDigest != planHash || a.BlockID != "b001" {
-			return fmt.Errorf("attempt does not match design")
-		}
-		bindingBytes, err := os.ReadFile(inspectBinding)
-		if err != nil {
-			return err
-		}
-		if err := validateSavedBinding(&a, planHash, bindingBytes); err != nil {
-			return err
-		}
-		return json.NewEncoder(c.OutOrStdout()).
-			Encode(map[string]any{"identity_consistent": true, "attempt": a, fieldReadOnly: true, "live_identity_verified": false, "evidence_complete_verified": false})
+		return runInspectAttempt(c, attemptPath, inspectPlan, inspectBinding)
 	}}
 	inspect.Flags().StringVar(&attemptPath, "attempt", "", "attempt manifest")
 	inspect.Flags().StringVar(&inspectBinding, "binding", "", "binding manifest")
 	inspect.Flags().StringVar(&inspectPlan, planCommand, "", "design path")
 	experiment.AddCommand(inspect)
+}
+
+func runInspectValidate(c *cobra.Command, validationPath string) error {
+	if validationPath == "" {
+		return UsageError{fmt.Errorf("--plan is required")}
+	}
+	caseID, phase, err := validateAnyPlan(validationPath)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(c.OutOrStdout()).Encode(map[string]any{statusValid: true, "case": caseID, fieldPhase: phase})
+}
+
+func runInspectAttempt(c *cobra.Command, attemptPath, inspectPlan, inspectBinding string) error {
+	if attemptPath == "" || inspectPlan == "" || inspectBinding == "" {
+		return UsageError{fmt.Errorf("--attempt, --plan and --binding are required")}
+	}
+	if err := validatePlan(inspectPlan); err != nil {
+		return err
+	}
+	a, err := readInspectAttempt(attemptPath)
+	if err != nil {
+		return err
+	}
+	if err := checkAttemptIdentity(a, inspectPlan, inspectBinding); err != nil {
+		return err
+	}
+	return json.NewEncoder(c.OutOrStdout()).
+		Encode(map[string]any{"identity_consistent": true, "attempt": a, fieldReadOnly: true, "live_identity_verified": false, "evidence_complete_verified": false})
+}
+
+func readInspectAttempt(path string) (attempt.Attempt, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return attempt.Attempt{}, err
+	}
+	var a attempt.Attempt
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return attempt.Attempt{}, err
+	}
+	var extra any
+	if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return attempt.Attempt{}, fmt.Errorf("trailing attempt data")
+	}
+	if err := attempt.Validate(a, []string{"p01", "p02"}); err != nil {
+		return attempt.Attempt{}, err
+	}
+	return a, nil
+}
+
+func checkAttemptIdentity(a attempt.Attempt, inspectPlan, inspectBinding string) error {
+	planBytes, err := os.ReadFile(inspectPlan)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(planBytes)
+	planHash := hex.EncodeToString(sum[:])
+	if a.DesignDigest != planHash || a.BlockID != "b001" {
+		return fmt.Errorf("attempt does not match design")
+	}
+	bindingBytes, err := os.ReadFile(inspectBinding)
+	if err != nil {
+		return err
+	}
+	return validateSavedBinding(&a, planHash, bindingBytes)
 }
 
 func validateSavedBinding(a *attempt.Attempt, planHash string, bindingBytes []byte) error {

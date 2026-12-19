@@ -14,44 +14,66 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/run"
 )
 
+type workflowRunOptions struct {
+	policies, sizing   string
+	simulation         bool
+	suite, plan        string
+	fixture, outputDir string
+}
+
 func registerWorkflow(experiment *cobra.Command) {
 	registerSyntheticFactorial(experiment)
-	var runSuite, runPlan, runFixture, runOut, runPolicies, runSizing string
-	var runSimulation bool
+	var options workflowRunOptions
 	runCmd := &cobra.Command{Use: "run", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
-		if runPolicies != "" || runSizing != "" {
-			if runSimulation {
-				return UsageError{fmt.Errorf("CPU freeze flags do not apply to placement simulation")}
-			}
-			if runPolicies == "" || runSizing == "" {
-				return UsageError{fmt.Errorf("both CPU freeze inputs are required")}
-			}
-			if err := checkCPUFreezeInputs(runPolicies, runSizing); err != nil {
-				return err
-			}
-		}
-		if !runSimulation {
-			return fmt.Errorf("live execution is not qualified")
-		}
-		if runSuite == "" || runPlan == "" || runFixture == "" || runOut == "" {
-			return UsageError{fmt.Errorf("--suite, --plan, --fixture and --out are required")}
-		}
-		if err := validatePlan(runPlan); err != nil {
-			return err
-		}
-		return run.Simulate(c.Context(), runSuite, runPlan, runFixture, runOut)
+		return runWorkflowCommand(c, options)
 	}}
-	runCmd.Flags().StringVar(&runPolicies, "cpu-policies", "", "CPU policy freeze")
-	runCmd.Flags().StringVar(&runSizing, "sample-size", "", "CPU sample-size freeze")
-	runCmd.Flags().BoolVar(&runSimulation, "simulate", false, "run a synthetic block")
-	runCmd.Flags().StringVar(&runSuite, "suite", "", "compiled suite path")
-	runCmd.Flags().StringVar(&runPlan, planCommand, "", "design path")
-	runCmd.Flags().StringVar(&runFixture, "fixture", "", "synthetic fixture path")
-	runCmd.Flags().StringVar(&runOut, "out", "", "output directory")
+	runCmd.Flags().StringVar(&options.policies, "cpu-policies", "", "CPU policy freeze")
+	runCmd.Flags().StringVar(&options.sizing, "sample-size", "", "CPU sample-size freeze")
+	runCmd.Flags().BoolVar(&options.simulation, "simulate", false, "run a synthetic block")
+	runCmd.Flags().StringVar(&options.suite, "suite", "", "compiled suite path")
+	runCmd.Flags().StringVar(&options.plan, planCommand, "", "design path")
+	runCmd.Flags().StringVar(&options.fixture, "fixture", "", "synthetic fixture path")
+	runCmd.Flags().StringVar(&options.outputDir, "out", "", "output directory")
 	experiment.AddCommand(runCmd)
 	registerPlot(experiment)
 	registerReport(experiment)
 	registerResume(experiment)
+}
+
+func runWorkflowCommand(c *cobra.Command, o workflowRunOptions) error {
+	if err := validateCPUFreezeFlags(o); err != nil {
+		return err
+	}
+	if !o.simulation {
+		return fmt.Errorf("live execution is not qualified")
+	}
+	if err := validateSimulationFlags(o); err != nil {
+		return err
+	}
+	if err := validatePlan(o.plan); err != nil {
+		return err
+	}
+	return run.Simulate(c.Context(), o.suite, o.plan, o.fixture, o.outputDir)
+}
+
+func validateCPUFreezeFlags(o workflowRunOptions) error {
+	if o.policies == "" && o.sizing == "" {
+		return nil
+	}
+	if o.simulation {
+		return UsageError{fmt.Errorf("CPU freeze flags do not apply to placement simulation")}
+	}
+	if o.policies == "" || o.sizing == "" {
+		return UsageError{fmt.Errorf("both CPU freeze inputs are required")}
+	}
+	return checkCPUFreezeInputs(o.policies, o.sizing)
+}
+
+func validateSimulationFlags(o workflowRunOptions) error {
+	if o.suite == "" || o.plan == "" || o.fixture == "" || o.outputDir == "" {
+		return UsageError{fmt.Errorf("--suite, --plan, --fixture and --out are required")}
+	}
+	return nil
 }
 
 func registerSyntheticFactorial(experiment *cobra.Command) {
