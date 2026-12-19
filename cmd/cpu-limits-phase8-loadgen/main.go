@@ -16,74 +16,100 @@ import (
 	"github.com/moeryomenko/k8labs/internal/phase8/loadgen"
 )
 
-func run(ctx context.Context, args []string, out, errout io.Writer) int {
+func validLoadgenFlags(f *flag.FlagSet, duration, warmup, timeout int) bool {
+	return f.NArg() == 0 && duration >= 1 && duration <= 86400 &&
+		warmup >= 0 && warmup <= 86400 &&
+		timeout >= 1 && timeout <= 300000
+}
+
+func parseLoadgenArgs(args []string, errout io.Writer) (config loadgen.Config, output string, ok bool) {
 	f := flag.NewFlagSet("cpu-limits-phase8-loadgen", flag.ContinueOnError)
 	f.SetOutput(errout)
-	var c loadgen.Config
 	var duration, warmup, timeout int
-	var output string
-	f.StringVar(&c.URL, "url", "", "target base URL")
-	f.StringVar(&c.Mode, "mode", "open", "open or closed")
-	f.StringVar(&c.Mix, "mix", "balanced", "request mix")
-	f.Float64Var(&c.Rate, "rate", 50, "offered requests per second")
-	f.IntVar(&c.Concurrency, "concurrency", 8, "closed-loop workers")
+	f.StringVar(&config.URL, "url", "", "target base URL")
+	f.StringVar(&config.Mode, "mode", "open", "open or closed")
+	f.StringVar(&config.Mix, "mix", "balanced", "request mix")
+	f.Float64Var(&config.Rate, "rate", 50, "offered requests per second")
+	f.IntVar(&config.Concurrency, "concurrency", 8, "closed-loop workers")
 	f.IntVar(&duration, "duration-secs", 60, "measurement seconds")
 	f.IntVar(&warmup, "warmup-secs", 10, "warmup seconds")
 	f.IntVar(&timeout, "timeout-ms", 5000, "request timeout")
 	f.StringVar(&output, "output", "", "optional new report file")
-	if err := f.Parse(args); err != nil || f.NArg() != 0 || duration < 1 || duration > 86400 || warmup < 0 ||
-		warmup > 86400 ||
-		timeout < 1 ||
-		timeout > 300000 {
+	if err := f.Parse(args); err != nil || !validLoadgenFlags(f, duration, warmup, timeout) {
 		_, _ = fmt.Fprintln(errout, "invalid flags or duration")
-		return 2
+		return loadgen.Config{}, "", false
 	}
-	c.Duration = time.Duration(duration) * time.Second
-	c.Warmup = time.Duration(warmup) * time.Second
-	c.Timeout = time.Duration(timeout) * time.Millisecond
-	if err := c.Validate(); err != nil {
+	config.Duration = time.Duration(duration) * time.Second
+	config.Warmup = time.Duration(warmup) * time.Second
+	config.Timeout = time.Duration(timeout) * time.Millisecond
+	if err := config.Validate(); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
-		return 2
+		return loadgen.Config{}, "", false
 	}
-	if output != "" {
-		if _, err := os.Lstat(output); err == nil || !os.IsNotExist(err) {
-			_, _ = fmt.Fprintln(errout, "report destination already exists or is inaccessible")
-			return 1
-		}
+	return config, output, true
+}
+
+func loadgenOutputAvailable(path string) bool {
+	if path == "" {
+		return true
 	}
+	_, err := os.Lstat(path)
+	return os.IsNotExist(err)
+}
+
+func collectLoadgenReport(ctx context.Context, config loadgen.Config) (data []byte, valid bool, err error) {
 	report, err := loadgen.Run(
 		ctx,
-		c,
-		&http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: max(c.Concurrency, 64)}},
+		config,
+		&http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: max(config.Concurrency, 64)}},
 	)
 	if err != nil {
+		return nil, false, err
+	}
+	data, err = json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return nil, false, err
+	}
+	return append(data, '\n'), report.Valid, nil
+}
+
+func writeLoadgenReportFile(path string, data []byte, errout io.Writer) bool {
+	dst, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
+		return false
+	}
+	_, writeErr := dst.Write(data)
+	closeErr := dst.Close()
+	if writeErr != nil || closeErr != nil {
+		_, _ = fmt.Fprintln(errout, "cannot write report:", writeErr, closeErr)
+		return false
+	}
+	return true
+}
+
+func run(ctx context.Context, args []string, out, errout io.Writer) int {
+	config, output, ok := parseLoadgenArgs(args, errout)
+	if !ok {
+		return 2
+	}
+	if !loadgenOutputAvailable(output) {
+		_, _ = fmt.Fprintln(errout, "report destination already exists or is inaccessible")
 		return 1
 	}
-	data, err := json.MarshalIndent(report, "", "  ")
+	data, valid, err := collectLoadgenReport(ctx, config)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	data = append(data, '\n')
-	if output != "" {
-		dst, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err != nil {
-			_, _ = fmt.Fprintln(errout, err)
-			return 1
-		}
-		_, writeErr := dst.Write(data)
-		closeErr := dst.Close()
-		if writeErr != nil || closeErr != nil {
-			_, _ = fmt.Fprintln(errout, "cannot write report:", writeErr, closeErr)
-			return 1
-		}
+	if output != "" && !writeLoadgenReportFile(output, data, errout) {
+		return 1
 	}
 	if _, err = out.Write(data); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	if !report.Valid {
+	if !valid {
 		return 3
 	}
 	return 0

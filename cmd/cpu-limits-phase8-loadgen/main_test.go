@@ -90,8 +90,12 @@ func TestCompiledCommand(t *testing.T) {
 }
 
 func TestCommandRejectsBadArguments(t *testing.T) {
-	var out, errout bytes.Buffer
-	if status := run(context.Background(), []string{"--url", "http://example.test", "--duration-secs", "-1"}, &out, &errout); status != 2 {
-		t.Fatal(status)
+	for _, value := range []string{"-1", "0", "86401", "18446744074"} {
+		var out, errout bytes.Buffer
+		args := []string{"--url", "http://example.test", "--duration-secs", value}
+		if status := run(context.Background(), args, &out, &errout); status != 2 ||
+			!strings.Contains(errout.String(), "invalid flags or duration") {
+			t.Fatalf("duration %s: status %d stderr %q", value, status, errout.String())
+		}
 	}
 }
