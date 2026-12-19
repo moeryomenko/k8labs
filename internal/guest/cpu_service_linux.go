@@ -102,11 +102,7 @@ func readJSON(path string, v any) error {
 }
 
 func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
-	token, err := s.token(r.Identity)
-	if err != nil {
-		return "", err
-	}
-	dir, err := s.dir(token)
+	token, dir, err := s.requestLocation(r)
 	if err != nil {
 		return "", err
 	}
@@ -119,37 +115,65 @@ func (s CPUService) Handle(ctx context.Context, r Request) (string, error) {
 		}
 		return "prepared", nil
 	}
-	var rec cpuRecord
-	if err := readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
+	rec, err := s.loadRecord(dir, r)
+	if err != nil {
 		return "", err
 	}
+	return s.dispatch(ctx, r, token, dir, &rec)
+}
+
+func (s CPUService) requestLocation(r Request) (token, dir string, err error) {
+	token, err = s.token(r.Identity)
+	if err != nil {
+		return "", "", err
+	}
+	dir, err = s.dir(token)
+	if err != nil {
+		return "", "", err
+	}
+	return token, dir, nil
+}
+
+func (s CPUService) loadRecord(dir string, r Request) (cpuRecord, error) {
+	var rec cpuRecord
+	if err := readJSON(filepath.Join(dir, "record.json"), &rec); err != nil {
+		return cpuRecord{}, err
+	}
 	if rec.Identity != r.Identity || rec.Manifest.BinarySHA256 != s.ApprovedDigest {
-		return "", errors.New("prepared identity changed")
+		return cpuRecord{}, errors.New("prepared identity changed")
 	}
 	if r.CPU != nil {
-		return "", errors.New("manifest allowed only at prepare")
+		return cpuRecord{}, errors.New("manifest allowed only at prepare")
 	}
+	return rec, nil
+}
+
+func (s CPUService) dispatch(ctx context.Context, r Request, token, dir string, rec *cpuRecord) (string, error) {
 	switch r.Method {
 	case Inspect:
-		return inspectCPUState(s, dir, &rec)
+		return inspectCPUState(s, dir, rec)
 	case Start:
-		return prepareCPUStart(s, token, dir, &rec)
+		return prepareCPUStart(s, token, dir, rec)
 	case Collect:
-		return verifyWorkerCompletion(dir, &rec)
+		return verifyWorkerCompletion(dir, rec)
 	case Stop, Restore:
-		if err := s.stop(ctx, dir); err != nil {
-			return "", err
-		}
-		if r.Method == Restore {
-			if err = createRecord(filepath.Join(dir, "restored"), true); err != nil && !errors.Is(err, os.ErrExist) {
-				return "", err
-			}
-			return "restored", nil
-		}
-		return "stopped", nil
+		return s.finish(ctx, r.Method, dir)
 	default:
 		return "", errors.New("unsupported CPU method")
 	}
+}
+
+func (s CPUService) finish(ctx context.Context, method Method, dir string) (string, error) {
+	if err := s.stop(ctx, dir); err != nil {
+		return "", err
+	}
+	if method == Restore {
+		if err := createRecord(filepath.Join(dir, "restored"), true); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+		return "restored", nil
+	}
+	return "stopped", nil
 }
 
 func validateCPUServiceRequest(s CPUService, ctx context.Context, r Request) error {
@@ -305,35 +329,58 @@ func (s CPUService) stop(ctx context.Context, dir string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		lease, err := acquireWorkers(dir)
-		if err == nil {
-			if err = os.Remove(filepath.Join(dir, "start")); err != nil && !errors.Is(err, os.ErrNotExist) {
-				_ = lease.Close()
-				return err
-			}
-			err = syncDir(dir)
-			_ = lease.Close()
+		done, err := awaitWorkers(ctx, dir)
+		if err != nil {
 			return err
 		}
-		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
-			return err
-		}
-		var id ProcessIdentity
-		if err = readJSON(filepath.Join(dir, "monitor.json"), &id); err == nil {
-			if err = Fence(id); err != nil && !errors.Is(err, unix.ESRCH) && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		timer := time.NewTimer(20 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
+		if done {
+			return nil
 		}
 	}
+}
+
+func awaitWorkers(ctx context.Context, dir string) (bool, error) {
+	lease, err := acquireWorkers(dir)
+	if err == nil {
+		return true, stopWithLease(dir, lease)
+	}
+	if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
+		return false, err
+	}
+	if err := fenceMonitor(dir); err != nil {
+		return false, err
+	}
+	timer := time.NewTimer(20 * time.Millisecond)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return false, ctx.Err()
+	case <-timer.C:
+		return false, nil
+	}
+}
+
+func stopWithLease(dir string, lease *os.File) error {
+	if err := os.Remove(filepath.Join(dir, "start")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		_ = lease.Close()
+		return err
+	}
+	err := syncDir(dir)
+	_ = lease.Close()
+	return err
+}
+
+func fenceMonitor(dir string) error {
+	var id ProcessIdentity
+	if err := readJSON(filepath.Join(dir, "monitor.json"), &id); err == nil {
+		if err := Fence(id); err != nil && !errors.Is(err, unix.ESRCH) && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // Monitor is run by a detached helper. The inherited worker lease remains held

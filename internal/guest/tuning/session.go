@@ -87,43 +87,61 @@ func valid(r Resource, v json.RawMessage) error {
 	if err := validateTuningResource(r, v); err != nil {
 		return err
 	}
-	switch r.Kind {
+	return validateTuningKind(r.Kind, v)
+}
+
+func validateTuningKind(kind Kind, v json.RawMessage) error {
+	switch kind {
 	case Mode:
-		var x string
-		if json.Unmarshal(v, &x) != nil {
-			return errors.New("invalid mode")
-		}
-		switch x {
-		case "up", "smp", "concur", "max", "tasks":
-		default:
-			return errors.New("unknown mode")
-		}
+		return validateMode(v)
 	case CPUMask, HostAffinity:
-		var x string
-		if json.Unmarshal(v, &x) != nil || !validCPUList(x) {
-			return errors.New("invalid CPU list")
-		}
+		return validateCPUMask(v)
 	case Cgroup:
-		var x string
-		if json.Unmarshal(v, &x) != nil || (x != "absent" && x != "present") {
-			return errors.New("invalid cgroup state")
-		}
+		return validateCgroupState(v)
 	case CgroupConfig:
-		parts, partsErr := validateGroupConfig(v)
-		if partsErr != nil {
-			return partsErr
-		}
-		if err := validateCPUPeriod(parts); err != nil {
-			return err
-		}
+		return validateCgroup(v)
 	case Governor:
-		if err := validateGovernorConfig(v); err != nil {
-			return err
-		}
+		return validateGovernorConfig(v)
 	default:
 		return errors.New("unknown tuning resource")
 	}
+}
+
+func validateMode(v json.RawMessage) error {
+	var x string
+	if json.Unmarshal(v, &x) != nil {
+		return errors.New("invalid mode")
+	}
+	switch x {
+	case "up", "smp", "concur", "max", "tasks":
+		return nil
+	default:
+		return errors.New("unknown mode")
+	}
+}
+
+func validateCPUMask(v json.RawMessage) error {
+	var x string
+	if json.Unmarshal(v, &x) != nil || !validCPUList(x) {
+		return errors.New("invalid CPU list")
+	}
 	return nil
+}
+
+func validateCgroupState(v json.RawMessage) error {
+	var x string
+	if json.Unmarshal(v, &x) != nil || (x != "absent" && x != "present") {
+		return errors.New("invalid cgroup state")
+	}
+	return nil
+}
+
+func validateCgroup(v json.RawMessage) error {
+	parts, err := validateGroupConfig(v)
+	if err != nil {
+		return err
+	}
+	return validateCPUPeriod(parts)
 }
 
 func validateTuningResource(r Resource, v json.RawMessage) error {
@@ -257,32 +275,60 @@ func (s Session) Apply(ctx context.Context, key string, r Resource, desired json
 	if dirty {
 		return errors.New("journal is dirty")
 	}
+	if err := applyExistingRecord(records, key, r, s.BootID, desired, &prior); err != nil {
+		return err
+	}
+	effect, err := s.tuningEffect(r, key, prior, desired, conditions)
+	if err != nil {
+		return err
+	}
+	return stepTuningEffect(ctx, effect)
+}
+
+func applyExistingRecord(
+	records []ownership.Record,
+	key string,
+	r Resource,
+	bootID string,
+	desired json.RawMessage,
+	prior *before,
+) error {
 	for i := range records {
 		record := &records[i]
 		if record.Key != key {
 			continue
 		}
-		if err := json.Unmarshal(record.Before, &prior); err != nil {
+		if err := json.Unmarshal(record.Before, prior); err != nil {
 			return err
 		}
 		var p preconditions
 		if err := json.Unmarshal(record.Preconditions, &p); err != nil {
 			return err
 		}
-		if prior.Resource != r || prior.BootID != s.BootID || p.BootID != s.BootID || !equal(p.Desired, desired) {
+		if prior.Resource != r || prior.BootID != bootID || p.BootID != bootID || !equal(p.Desired, desired) {
 			return errors.New("operation key changed")
 		}
 		break
 	}
+	return nil
+}
+
+func (s Session) tuningEffect(
+	r Resource,
+	key string,
+	prior before,
+	desired json.RawMessage,
+	conditions preconditions,
+) (reconcile.OwnedEffect, error) {
 	beforeJSON, err := json.Marshal(prior)
 	if err != nil {
-		return err
+		return reconcile.OwnedEffect{}, err
 	}
 	preJSON, err := json.Marshal(conditions)
 	if err != nil {
-		return err
+		return reconcile.OwnedEffect{}, err
 	}
-	effect := reconcile.OwnedEffect{
+	return reconcile.OwnedEffect{
 		Journal: s.Store,
 		Record: ownership.Record{
 			Key:           key,
@@ -311,11 +357,14 @@ func (s Session) Apply(ctx context.Context, key string, r Resource, desired json
 			}
 			return json.RawMessage(`{"applied":true}`), nil
 		},
-	}
+	}, nil
+}
+
+func stepTuningEffect(ctx context.Context, effect reconcile.OwnedEffect) error {
 	for range 2 {
-		done, e := effect.Step(ctx)
-		if e != nil {
-			return e
+		done, err := effect.Step(ctx)
+		if err != nil {
+			return err
 		}
 		if done {
 			return nil

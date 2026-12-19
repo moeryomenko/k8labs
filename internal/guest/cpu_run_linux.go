@@ -34,6 +34,11 @@ func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUM
 	return runCPUBlockHeld(ctx, binary, approvedDigest, dir, m, lease)
 }
 
+type cpuChild struct {
+	cmd   *exec.Cmd
+	pidfd int
+}
+
 func runCPUBlockHeld(
 	ctx context.Context,
 	binary, approvedDigest, dir string,
@@ -58,93 +63,132 @@ func runCPUBlockHeld(
 	if barrierErr != nil {
 		return barrierErr
 	}
-	type child struct {
-		cmd   *exec.Cmd
-		pidfd int
-	}
-	children := make([]child, 0, len(m.Workers))
-	signalAll := func() error {
-		var result error
-		for _, c := range children {
-			if err := unix.PidfdSendSignal(c.pidfd, unix.SIGKILL, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
-				result = errors.Join(result, err)
-			}
-		}
-		return result
-	}
-	closeAll := func() {
+	children, startErr := startCPUChildren(ctx, f, lease, dir, m, barrier)
+	defer func() {
 		for _, c := range children {
 			cleanupResult = errors.Join(cleanupResult, unix.Close(c.pidfd))
 		}
-	}
-	defer closeAll()
-	var startErr error
-	for i, w := range m.Workers {
-		if e := ctx.Err(); e != nil {
-			startErr = e
-			break
-		}
-		args := []string{
-			"--threads",
-			strconv.Itoa(w.Threads),
-			"--duration",
-			strconv.FormatFloat(float64(w.DurationMillis)/1000, byte(102), 3, 64),
-			"--wait-file",
-			barrier,
-			"--output",
-			filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i)),
-		}
-		cmd := exec.Command("/proc/self/fd/3", args...)
-		cmd.ExtraFiles = []*os.File{f, lease}
-		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-		if e := cmd.Start(); e != nil {
-			startErr = e
-			break
-		}
-		fd, e := unix.PidfdOpen(cmd.Process.Pid, 0)
-		if e != nil {
-			killErr := cmd.Process.Kill()
-			// Waiting reaps the process; a non-zero status is expected after a kill.
-			_ = cmd.Wait()
-			startErr = errors.Join(e, killErr)
-			break
-		}
-		children = append(children, child{cmd, fd})
-	}
+	}()
 	startErr = releaseCPUBarrier(ctx, barrier, startErr)
 	if startErr != nil {
-		startErr = errors.Join(startErr, signalAll())
-		for _, c := range children {
-			// Reap each killed worker; its killed exit status is expected.
-			_ = c.cmd.Wait()
-		}
-		return startErr
+		return abortCPUChildren(children, startErr)
 	}
+	return finalizeCPUBlock(ctx, barrier, waitCPUChildren(ctx, children))
+}
+
+func startCPUChildren(
+	ctx context.Context,
+	f, lease *os.File,
+	dir string,
+	m CPUManifest,
+	barrier string,
+) ([]cpuChild, error) {
+	children := make([]cpuChild, 0, len(m.Workers))
+	for i, w := range m.Workers {
+		if e := ctx.Err(); e != nil {
+			return children, e
+		}
+		child, e := startCPUWorker(f, lease, dir, m, barrier, i, w)
+		if e != nil {
+			return children, e
+		}
+		children = append(children, child)
+	}
+	return children, nil
+}
+
+func startCPUWorker(
+	f, lease *os.File,
+	dir string,
+	m CPUManifest,
+	barrier string,
+	index int,
+	w CPUWorker,
+) (cpuChild, error) {
+	args := []string{
+		"--threads",
+		strconv.Itoa(w.Threads),
+		"--duration",
+		strconv.FormatFloat(float64(w.DurationMillis)/1000, byte(102), 3, 64),
+		"--wait-file",
+		barrier,
+		"--output",
+		filepath.Join(dir, fmt.Sprintf("worker-%03d.json", index)),
+	}
+	cmd := exec.Command("/proc/self/fd/3", args...)
+	cmd.ExtraFiles = []*os.File{f, lease}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	if e := cmd.Start(); e != nil {
+		return cpuChild{}, e
+	}
+	fd, e := unix.PidfdOpen(cmd.Process.Pid, 0)
+	if e != nil {
+		killErr := cmd.Process.Kill()
+		// Waiting reaps the process; a non-zero status is expected after a kill.
+		_ = cmd.Wait()
+		return cpuChild{}, errors.Join(e, killErr)
+	}
+	return cpuChild{cmd, fd}, nil
+}
+
+func signalCPUChildren(children []cpuChild) error {
+	var result error
+	for _, c := range children {
+		if err := unix.PidfdSendSignal(c.pidfd, unix.SIGKILL, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
+}
+
+func abortCPUChildren(children []cpuChild, startErr error) error {
+	startErr = errors.Join(startErr, signalCPUChildren(children))
+	for _, c := range children {
+		// Reap each killed worker; its killed exit status is expected.
+		_ = c.cmd.Wait()
+	}
+	return startErr
+}
+
+func waitCPUChildren(ctx context.Context, children []cpuChild) error {
 	done := make(chan error, len(children))
 	for _, c := range children {
-		go func(c child) { done <- c.cmd.Wait() }(c)
+		go func(c cpuChild) { done <- c.cmd.Wait() }(c)
 	}
 	var result error
 	for range children {
 		select {
 		case e := <-done:
 			if e != nil && result == nil {
-				result = e
-				result = errors.Join(result, signalAll())
+				result = errors.Join(e, signalCPUChildren(children))
 			}
 		case <-ctx.Done():
-			if result == nil {
-				result = ctx.Err()
-			}
-			result = errors.Join(result, signalAll())
-			// The worker's exit status after cancellation is expected.
-			waitErr := <-done
-			var exitErr *exec.ExitError
-			if waitErr != nil && !errors.As(waitErr, &exitErr) {
-				result = errors.Join(result, waitErr)
-			}
+			result = cancelCPUChildren(ctx, result, children, done)
 		}
 	}
+	return result
+}
+
+func cancelCPUChildren(
+	ctx context.Context,
+	result error,
+	children []cpuChild,
+	done <-chan error,
+) error {
+	if result == nil {
+		result = ctx.Err()
+	}
+	result = errors.Join(result, signalCPUChildren(children))
+	// The worker's exit status after cancellation is expected.
+	waitErr := <-done
+	var exitErr *exec.ExitError
+	if waitErr != nil && !errors.As(waitErr, &exitErr) {
+		result = errors.Join(result, waitErr)
+	}
+	return result
+}
+
+func finalizeCPUBlock(ctx context.Context, barrier string, result error) error {
 	if e := ctx.Err(); e != nil && result == nil {
 		result = e
 	}

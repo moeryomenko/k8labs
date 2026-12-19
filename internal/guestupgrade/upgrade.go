@@ -334,6 +334,26 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 	if err != nil {
 		return err
 	}
+	selected, err := selectUpgradeStages(stages, version)
+	if err != nil {
+		return err
+	}
+	if err := validateBuildPaths(cacheRoot, repo, output); err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp(filepath.Dir(output), ".guest-upgrade-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(work) }()
+	summaries, err := buildSelectedStages(ctx, selected, digest, cacheRoot, repo, work, items, run)
+	if err != nil {
+		return err
+	}
+	return publishUpgradeWork(ctx, work, output, digest, summaries)
+}
+
+func selectUpgradeStages(stages []stage, version string) ([]stage, error) {
 	selected := []stage{}
 	for _, s := range stages {
 		if version == "" || s.Kubernetes == version {
@@ -341,12 +361,16 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 		}
 	}
 	if len(selected) == 0 {
-		return errors.New("unsupported Kubernetes version for this upgrade")
+		return nil, errors.New("unsupported Kubernetes version for this upgrade")
 	}
+	return selected, nil
+}
+
+func validateBuildPaths(cacheRoot, repo, output string) error {
 	if !filepath.IsAbs(cacheRoot) || !filepath.IsAbs(repo) || !filepath.IsAbs(output) {
 		return errors.New("absolute paths required")
 	}
-	if _, err = os.Lstat(output); !os.IsNotExist(err) {
+	if _, err := os.Lstat(output); !os.IsNotExist(err) {
 		return errors.New("refusing existing output")
 	}
 	if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
@@ -358,79 +382,153 @@ func Build(ctx context.Context, raw []byte, cacheRoot, repo, output, version str
 			return errors.New("linked or invalid build root")
 		}
 	}
-	work, err := os.MkdirTemp(filepath.Dir(output), ".guest-upgrade-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(work) }()
+	return nil
+}
+
+func buildSelectedStages(
+	ctx context.Context,
+	selected []stage,
+	digest, cacheRoot, repo, work string,
+	items map[string]artifact,
+	run Runner,
+) ([]map[string]any, error) {
 	var summaries []map[string]any
 	for _, s := range selected {
-		if err := ctx.Err(); err != nil {
-			return err
+		summary, err := buildUpgradeStage(ctx, s, digest, cacheRoot, repo, work, items, run)
+		if err != nil {
+			return nil, err
 		}
-		ids := map[string]string{kubeletName: s.Kubelet, controlPlaneName: s.Control, criOLabel: s.CRI}
-		stageDir := filepath.Join(work, s.Kubernetes)
-		if err := os.Mkdir(stageDir, 0o700); err != nil {
-			return err
-		}
-		inputs := filepath.Join(work, "inputs-"+s.Kubernetes)
-		if err := os.Mkdir(inputs, 0o700); err != nil {
-			return err
-		}
-		var verify []cache.Artifact
-		for _, name := range []string{kubeletName, controlPlaneName, criOLabel} {
-			a, ok := items[ids[name]]
-			if !ok {
-				return fmt.Errorf("unknown artifact %s", ids[name])
-			}
-			verify = append(verify, cache.Artifact{ID: a.ID, CachePath: a.Path, SHA256: a.SHA, URL: a.URL})
-		}
-		inv := cache.Inventory{Digest: digest, Artifacts: verify}
-		if problems := inv.VerifyArtifacts(cacheRoot); len(problems) > 0 {
-			return fmt.Errorf("invalid upgrade cache: %s", strings.Join(problems, "; "))
-		}
-		for _, name := range []string{kubeletName, controlPlaneName, criOLabel} {
-			a := items[ids[name]]
-			src := filepath.Join(cacheRoot, "locks", digest, a.Path)
-			if err := copyFile(ctx, src, filepath.Join(inputs, name), 0o600, a.SHA); err != nil {
-				return err
-			}
-			if err := copyTemplate(ctx, filepath.Join(repo, "sysext", name), filepath.Join(stageDir, "sources", name), name); err != nil {
-				return err
-			}
-		}
-		kubelet := filepath.Join(stageDir, "sources", kubeletName, "usr", "bin", kubeletName)
-		if err := copyFile(ctx, filepath.Join(inputs, kubeletName), kubelet, 0o755, items[s.Kubelet].SHA); err != nil {
-			return err
-		}
-		images, imagesErr := buildUpgradeImages(ctx, repo, run, stageDir, inputs)
-		if imagesErr != nil {
-			return imagesErr
-		}
-		if err := jsonFile(filepath.Join(stageDir, "manifest.json"), map[string]any{"lock_sha256": digest, "kubernetes": s.Kubernetes, "cri_o": s.CRIO, "input_artifacts": ids, "images": images}); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(filepath.Join(stageDir, "sources")); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(filepath.Join(stageDir, "builder")); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(inputs); err != nil {
-			return err
-		}
-		summaries = append(summaries, map[string]any{"kubernetes": s.Kubernetes, "cri_o": s.CRIO, "images": images})
+		summaries = append(summaries, summary)
 	}
+	return summaries, nil
+}
+
+func buildUpgradeStage(
+	ctx context.Context,
+	s stage,
+	digest, cacheRoot, repo, work string,
+	items map[string]artifact,
+	run Runner,
+) (map[string]any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ids, stageDir, inputs, err := prepareUpgradeStage(s, digest, cacheRoot, work, items)
+	if err != nil {
+		return nil, err
+	}
+	if err := stageUpgradeSources(ctx, s, ids, stageDir, inputs, digest, cacheRoot, repo, items); err != nil {
+		return nil, err
+	}
+	images, err := buildUpgradeImages(ctx, repo, run, stageDir, inputs)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeUpgradeStageManifest(stageDir, s, digest, ids, images); err != nil {
+		return nil, err
+	}
+	if err := cleanUpgradeStage(stageDir, inputs); err != nil {
+		return nil, err
+	}
+	return map[string]any{"kubernetes": s.Kubernetes, "cri_o": s.CRIO, "images": images}, nil
+}
+
+func prepareUpgradeStage(
+	s stage,
+	digest, cacheRoot, work string,
+	items map[string]artifact,
+) (ids map[string]string, stageDir, inputs string, resultErr error) {
+	ids = map[string]string{kubeletName: s.Kubelet, controlPlaneName: s.Control, criOLabel: s.CRI}
+	stageDir = filepath.Join(work, s.Kubernetes)
+	if err := os.Mkdir(stageDir, 0o700); err != nil {
+		return nil, "", "", err
+	}
+	inputs = filepath.Join(work, "inputs-"+s.Kubernetes)
+	if err := os.Mkdir(inputs, 0o700); err != nil {
+		return nil, "", "", err
+	}
+	var verify []cache.Artifact
+	for _, name := range []string{kubeletName, controlPlaneName, criOLabel} {
+		a, ok := items[ids[name]]
+		if !ok {
+			return nil, "", "", fmt.Errorf("unknown artifact %s", ids[name])
+		}
+		verify = append(verify, cache.Artifact{ID: a.ID, CachePath: a.Path, SHA256: a.SHA, URL: a.URL})
+	}
+	inv := cache.Inventory{Digest: digest, Artifacts: verify}
+	if problems := inv.VerifyArtifacts(cacheRoot); len(problems) > 0 {
+		return nil, "", "", fmt.Errorf("invalid upgrade cache: %s", strings.Join(problems, "; "))
+	}
+	return ids, stageDir, inputs, nil
+}
+
+func stageUpgradeSources(
+	ctx context.Context,
+	s stage,
+	ids map[string]string,
+	stageDir, inputs, digest, cacheRoot, repo string,
+	items map[string]artifact,
+) error {
+	for _, name := range []string{kubeletName, controlPlaneName, criOLabel} {
+		if err := stageUpgradeInput(ctx, name, ids[name], stageDir, inputs, digest, cacheRoot, repo, items); err != nil {
+			return err
+		}
+	}
+	return stageKubeletBinary(ctx, s, stageDir, inputs, items)
+}
+
+func stageUpgradeInput(
+	ctx context.Context,
+	name, id, stageDir, inputs, digest, cacheRoot, repo string,
+	items map[string]artifact,
+) error {
+	a := items[id]
+	src := filepath.Join(cacheRoot, "locks", digest, a.Path)
+	if err := copyFile(ctx, src, filepath.Join(inputs, name), 0o600, a.SHA); err != nil {
+		return err
+	}
+	return copyTemplate(ctx, filepath.Join(repo, "sysext", name), filepath.Join(stageDir, "sources", name), name)
+}
+
+func stageKubeletBinary(ctx context.Context, s stage, stageDir, inputs string, items map[string]artifact) error {
+	kubelet := filepath.Join(stageDir, "sources", kubeletName, "usr", "bin", kubeletName)
+	return copyFile(
+		ctx,
+		filepath.Join(inputs, kubeletName),
+		kubelet,
+		0o755,
+		items[s.Kubelet].SHA,
+	)
+}
+
+func writeUpgradeStageManifest(stageDir string, s stage, digest string, ids map[string]string, images []image) error {
+	return jsonFile(filepath.Join(stageDir, "manifest.json"), map[string]any{
+		"lock_sha256":     digest,
+		"kubernetes":      s.Kubernetes,
+		"cri_o":           s.CRIO,
+		"input_artifacts": ids,
+		"images":          images,
+	})
+}
+
+func cleanUpgradeStage(stageDir, inputs string) error {
+	if err := os.RemoveAll(filepath.Join(stageDir, "sources")); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(stageDir, "builder")); err != nil {
+		return err
+	}
+	return os.RemoveAll(inputs)
+}
+
+func publishUpgradeWork(ctx context.Context, work, output, digest string, summaries []map[string]any) error {
 	if err := jsonFile(filepath.Join(work, "manifest.json"), map[string]any{"lock_sha256": digest, "stages": summaries}); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := unix.Renameat2(unix.AT_FDCWD, work, unix.AT_FDCWD, output, unix.RENAME_NOREPLACE); err != nil {
-		return err
-	}
-	return nil
+	return unix.Renameat2(unix.AT_FDCWD, work, unix.AT_FDCWD, output, unix.RENAME_NOREPLACE)
 }
 
 func buildUpgradeImages(ctx context.Context, repo string, run Runner, stageDir, inputs string) ([]image, error) {

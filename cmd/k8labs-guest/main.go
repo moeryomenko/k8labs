@@ -91,22 +91,14 @@ func runConfigured(
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		data, err := release.JSON()
-		if err == nil {
-			_, err = os.Stdout.Write(data)
-		}
-		if err != nil {
+		if err := printVersion(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--monitor" {
-		s, err := loadService(configPath)
-		if err == nil {
-			err = s.Monitor(context.Background(), os.Args[2])
-		}
-		if err != nil {
+		if err := monitor(os.Args[2]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -120,4 +112,23 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func printVersion() error {
+	data, err := release.JSON()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stdout.Write(data); err != nil {
+		return err
+	}
+	return nil
+}
+
+func monitor(dest string) error {
+	s, err := loadService(configPath)
+	if err != nil {
+		return err
+	}
+	return s.Monitor(context.Background(), dest)
 }
