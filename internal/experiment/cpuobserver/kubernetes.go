@@ -76,6 +76,20 @@ func KubernetesTargets(
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	targets, err := collectKubernetesTargets(ctx, client, fd, namespace, node, runID, wanted)
+	if err != nil {
+		return nil, err
+	}
+	return targets, nil
+}
+
+func collectKubernetesTargets(
+	ctx context.Context,
+	client kubernetes.Interface,
+	fd int,
+	namespace, node, runID string,
+	wanted map[string]ExpectedPod,
+) ([]Target, error) {
 	opts := metav1.ListOptions{
 		FieldSelector: fields.OneTermEqualSelector("spec.nodeName", node).String(),
 		LabelSelector: klabels.Set{"cpu-limits.k8labs.io/run-id": runID}.AsSelector().String(),
@@ -93,110 +107,16 @@ func KubernetesTargets(
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
-		if list == nil || list.ResourceVersion == "" {
-			return nil, errors.New("pod list lacks resource version")
+		revision, e = validateKubernetesPodListPage(list, revision)
+		if e != nil {
+			return nil, e
 		}
-		if revision == "" {
-			revision = list.ResourceVersion
-		} else if revision != list.ResourceVersion {
-			return nil, errors.New("pod list resource version changed")
-		}
-		if len(list.Items) > 500 {
-			return nil, errors.New("oversized Pod list page")
-		}
-		for i := range list.Items {
-			pod := &list.Items[i]
-			id := string(pod.UID)
-			want, ok := wanted[id]
-			if !ok {
-				continue
-			}
-			if seenUID[id] {
-				return nil, errors.New("duplicate observed UID")
-			}
-			seenUID[id] = true
-			if err := validateTargetPod(namespace, node, pod, want); err != nil {
-				return nil, err
-			}
-			qosPath := "kubepods.slice"
-			prefix := "kubepods"
-			switch pod.Status.QOSClass {
-			case corev1.PodQOSGuaranteed:
-			case corev1.PodQOSBurstable:
-				qosPath = path.Join(qosPath, "kubepods-burstable.slice")
-				prefix = "kubepods-burstable"
-			case corev1.PodQOSBestEffort:
-				qosPath = path.Join(qosPath, "kubepods-besteffort.slice")
-				prefix = "kubepods-besteffort"
-			default:
-				return nil, errors.New("unknown Pod QoS")
-			}
-			podPath := path.Join(qosPath, prefix+"-pod"+strings.ReplaceAll(id, "-", "_")+".slice")
-			for _, p := range []string{qosPath, podPath} {
-				ok, e := directoryAt(fd, p)
-				if e != nil {
-					return nil, e
-				}
-				if !ok {
-					return nil, fmt.Errorf("required cgroup directory missing: %s", p)
-				}
-			}
-			base := Target{UID: id, Namespace: namespace, Pod: pod.Name, QoS: string(pod.Status.QOSClass), CellID: want.CellID}
-			qosTarget := base
-			qosTarget.Level = "qos_slice"
-			qosTarget.Path = qosPath
-			targets = append(targets, qosTarget)
-			podTarget := base
-			podTarget.Level = "pod_slice"
-			podTarget.Path = podPath
-			targets = append(targets, podTarget)
-			statuses, statusesErr := indexContainerStatuses(pod)
-			if statusesErr != nil {
-				return nil, statusesErr
-			}
-			for i := range pod.Spec.Containers {
-				container := &pod.Spec.Containers[i]
-				s, ok := statuses[container.Name]
-				if !ok {
-					return nil, errors.New("missing container status")
-				}
-				delete(statuses, container.Name)
-				scope := path.Join(podPath, "crio-"+strings.TrimPrefix(s.ContainerID, "cri-o://")+".scope")
-				exists, e := directoryAt(fd, scope)
-				if e != nil {
-					return nil, e
-				}
-				if !exists {
-					return nil, errors.New("container scope missing")
-				}
-				t := base
-				t.Container = container.Name
-				t.Level = fieldContainerScope
-				t.Path = scope
-				targets = append(targets, t)
-				leaf := path.Join(scope, "container")
-				exists, e = directoryAt(fd, leaf)
-				if e != nil {
-					return nil, e
-				}
-				if exists {
-					t.Level = "container_leaf"
-					t.Path = leaf
-					targets = append(targets, t)
-				}
-			}
-			if len(statuses) != 0 {
-				return nil, errors.New("unexpected container status")
-			}
-			if len(targets) > 1024 {
-				return nil, errors.New("too many cgroup targets")
-			}
+		if err := appendKubernetesPageTargets(fd, namespace, node, list, wanted, seenUID, &targets); err != nil {
+			return nil, err
 		}
 		if list.Continue == "" {
-			for id := range wanted {
-				if !seenUID[id] {
-					return nil, errors.New("expected Pod missing")
-				}
+			if !allWantedPodsSeen(wanted, seenUID) {
+				return nil, errors.New("expected Pod missing")
 			}
 			return targets, nil
 		}
@@ -207,6 +127,175 @@ func KubernetesTargets(
 		opts.Continue = list.Continue
 	}
 	return nil, errors.New("pod list page limit exceeded")
+}
+
+func validateKubernetesPodListPage(list *corev1.PodList, revision string) (string, error) {
+	if list == nil || list.ResourceVersion == "" {
+		return "", errors.New("pod list lacks resource version")
+	}
+	if revision == "" {
+		revision = list.ResourceVersion
+	} else if revision != list.ResourceVersion {
+		return "", errors.New("pod list resource version changed")
+	}
+	if len(list.Items) > 500 {
+		return "", errors.New("oversized Pod list page")
+	}
+	return revision, nil
+}
+
+func appendKubernetesPageTargets(
+	fd int,
+	namespace, node string,
+	list *corev1.PodList,
+	wanted map[string]ExpectedPod,
+	seenUID map[string]bool,
+	targets *[]Target,
+) error {
+	for i := range list.Items {
+		pod := &list.Items[i]
+		id := string(pod.UID)
+		want, ok := wanted[id]
+		if !ok {
+			continue
+		}
+		if seenUID[id] {
+			return errors.New("duplicate observed UID")
+		}
+		seenUID[id] = true
+		if err := appendKubernetesTargetsForPod(fd, namespace, node, pod, id, want, targets); err != nil {
+			return err
+		}
+		if len(*targets) > 1024 {
+			return errors.New("too many cgroup targets")
+		}
+	}
+	return nil
+}
+
+func allWantedPodsSeen(wanted map[string]ExpectedPod, seenUID map[string]bool) bool {
+	for id := range wanted {
+		if !seenUID[id] {
+			return false
+		}
+	}
+	return true
+}
+
+func appendKubernetesTargetsForPod(
+	fd int,
+	namespace, node string,
+	pod *corev1.Pod,
+	id string,
+	want ExpectedPod,
+	targets *[]Target,
+) error {
+	if err := validateTargetPod(namespace, node, pod, want); err != nil {
+		return err
+	}
+	qosPath, podPath, err := kubernetesPodCgroupPaths(pod, id)
+	if err != nil {
+		return err
+	}
+	if err := requireKubernetesDirectories(fd, qosPath, podPath); err != nil {
+		return err
+	}
+	base := Target{
+		UID:       id,
+		Namespace: namespace,
+		Pod:       pod.Name,
+		QoS:       string(pod.Status.QOSClass),
+		CellID:    want.CellID,
+	}
+	qosTarget := base
+	qosTarget.Level = "qos_slice"
+	qosTarget.Path = qosPath
+	*targets = append(*targets, qosTarget)
+	podTarget := base
+	podTarget.Level = "pod_slice"
+	podTarget.Path = podPath
+	*targets = append(*targets, podTarget)
+	statuses, statusesErr := indexContainerStatuses(pod)
+	if statusesErr != nil {
+		return statusesErr
+	}
+	return appendKubernetesContainerTargets(fd, pod, podPath, base, statuses, targets)
+}
+
+func kubernetesPodCgroupPaths(pod *corev1.Pod, id string) (qosPath, podPath string, err error) {
+	qosPath = "kubepods.slice"
+	prefix := "kubepods"
+	switch pod.Status.QOSClass {
+	case corev1.PodQOSGuaranteed:
+	case corev1.PodQOSBurstable:
+		qosPath = path.Join(qosPath, "kubepods-burstable.slice")
+		prefix = "kubepods-burstable"
+	case corev1.PodQOSBestEffort:
+		qosPath = path.Join(qosPath, "kubepods-besteffort.slice")
+		prefix = "kubepods-besteffort"
+	default:
+		return "", "", errors.New("unknown Pod QoS")
+	}
+	podPath = path.Join(qosPath, prefix+"-pod"+strings.ReplaceAll(id, "-", "_")+".slice")
+	return qosPath, podPath, nil
+}
+
+func requireKubernetesDirectories(fd int, paths ...string) error {
+	for _, p := range paths {
+		ok, e := directoryAt(fd, p)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			return fmt.Errorf("required cgroup directory missing: %s", p)
+		}
+	}
+	return nil
+}
+
+func appendKubernetesContainerTargets(
+	fd int,
+	pod *corev1.Pod,
+	podPath string,
+	base Target,
+	statuses map[string]*corev1.ContainerStatus,
+	targets *[]Target,
+) error {
+	for i := range pod.Spec.Containers {
+		container := &pod.Spec.Containers[i]
+		s, ok := statuses[container.Name]
+		if !ok {
+			return errors.New("missing container status")
+		}
+		delete(statuses, container.Name)
+		scope := path.Join(podPath, "crio-"+strings.TrimPrefix(s.ContainerID, "cri-o://")+".scope")
+		exists, e := directoryAt(fd, scope)
+		if e != nil {
+			return e
+		}
+		if !exists {
+			return errors.New("container scope missing")
+		}
+		t := base
+		t.Container = container.Name
+		t.Level = fieldContainerScope
+		t.Path = scope
+		*targets = append(*targets, t)
+		leaf := path.Join(scope, "container")
+		exists, e = directoryAt(fd, leaf)
+		if e != nil {
+			return e
+		}
+		if exists {
+			t.Level = "container_leaf"
+			t.Path = leaf
+			*targets = append(*targets, t)
+		}
+	}
+	if len(statuses) != 0 {
+		return errors.New("unexpected container status")
+	}
+	return nil
 }
 
 func indexExpectedPods(

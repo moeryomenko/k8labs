@@ -78,74 +78,128 @@ func ParseFixture(raw []byte) ([]Target, error) {
 	if podsErr != nil {
 		return nil, podsErr
 	}
-	var entries []fixturePod
-	if err := json.Unmarshal(pods, &entries); err != nil || bytes.Equal(bytes.TrimSpace(pods), []byte("null")) {
-		return nil, errors.New("inventory pods must be an array")
+	entries, entriesErr := parseFixturePodEntries(pods)
+	if entriesErr != nil {
+		return nil, entriesErr
 	}
 	var targets []Target
 	seen := map[string]bool{}
 	for i := range entries {
-		p := &entries[i]
-		if !uidPattern.MatchString(p.UID) {
-			return nil, errors.New("invalid pod UID")
-		}
-		if p.Containers == nil {
-			return nil, errors.New("containers must be an array")
-		}
-		pod := p.Pod
-		if pod == "" {
-			pod = p.Name
-		}
-		qos := p.QoS
-		if qos == "" {
-			qos = p.QoSClass
-		}
-		for _, c := range p.Containers {
-			name := c.Name
-			if name == "" {
-				name = c.Container
-			}
-			var groups []fixtureGroup
-			c.Cgroups = bytes.TrimSpace(c.Cgroups)
-			switch {
-			case len(c.Cgroups) > 0 && c.Cgroups[0] == '{':
-				var m map[string]string
-				if err := json.Unmarshal(c.Cgroups, &m); err != nil {
-					return nil, err
-				}
-				keys := make([]string, 0, len(m))
-				for k := range m {
-					keys = append(keys, k)
-				}
-				sort.Strings(keys)
-				for _, k := range keys {
-					groups = append(groups, fixtureGroup{k, m[k]})
-				}
-			case len(c.Cgroups) > 0 && c.Cgroups[0] == '[':
-				if err := json.Unmarshal(c.Cgroups, &groups); err != nil {
-					return nil, err
-				}
-			default:
-				return nil, errors.New("cgroups must be an object or array")
-			}
-			for _, g := range groups {
-				t := Target{p.UID, p.Namespace, pod, name, qos, g.Level, p.CellID, g.Path}
-				if err := validateTarget(&t); err != nil {
-					return nil, err
-				}
-				key := fmt.Sprintf("%s\x00%s\x00%s", t.UID, t.Container, t.Level)
-				if seen[key] {
-					return nil, errors.New("duplicate target")
-				}
-				seen[key] = true
-				targets = append(targets, t)
-				if len(targets) > 10000 {
-					return nil, errors.New("too many targets")
-				}
-			}
+		if err := appendFixturePodTargets(&entries[i], seen, &targets); err != nil {
+			return nil, err
 		}
 	}
 	return targets, nil
+}
+
+func parseFixturePodEntries(pods json.RawMessage) ([]fixturePod, error) {
+	var entries []fixturePod
+	if err := json.Unmarshal(pods, &entries); err != nil || bytes.Equal(bytes.TrimSpace(pods), []byte("null")) {
+		return nil, errors.New("inventory pods must be an array")
+	}
+	return entries, nil
+}
+
+func appendFixturePodTargets(pod *fixturePod, seen map[string]bool, targets *[]Target) error {
+	if !uidPattern.MatchString(pod.UID) {
+		return errors.New("invalid pod UID")
+	}
+	if pod.Containers == nil {
+		return errors.New("containers must be an array")
+	}
+	podName := pod.Pod
+	if podName == "" {
+		podName = pod.Name
+	}
+	qos := pod.QoS
+	if qos == "" {
+		qos = pod.QoSClass
+	}
+	for _, c := range pod.Containers {
+		if err := appendFixtureContainerTargets(pod, podName, qos, &c, seen, targets); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func appendFixtureContainerTargets(
+	pod *fixturePod,
+	podName, qos string,
+	c *fixtureContainer,
+	seen map[string]bool,
+	targets *[]Target,
+) error {
+	name := c.Name
+	if name == "" {
+		name = c.Container
+	}
+	c.Cgroups = bytes.TrimSpace(c.Cgroups)
+	groups, err := parseFixtureCgroups(c.Cgroups)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if err := appendFixtureGroupTarget(pod, podName, name, qos, g, seen, targets); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func parseFixtureCgroups(raw json.RawMessage) ([]fixtureGroup, error) {
+	var groups []fixtureGroup
+	switch {
+	case len(raw) > 0 && raw[0] == '{':
+		var m map[string]string
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return nil, err
+		}
+		groups = sortedFixtureGroups(m)
+	case len(raw) > 0 && raw[0] == '[':
+		if err := json.Unmarshal(raw, &groups); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, errors.New("cgroups must be an object or array")
+	}
+	return groups, nil
+}
+
+func sortedFixtureGroups(m map[string]string) []fixtureGroup {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	groups := make([]fixtureGroup, 0, len(keys))
+	for _, k := range keys {
+		groups = append(groups, fixtureGroup{k, m[k]})
+	}
+	return groups
+}
+
+func appendFixtureGroupTarget(
+	pod *fixturePod,
+	podName, podContainer, qos string,
+	g fixtureGroup,
+	seen map[string]bool,
+	targets *[]Target,
+) error {
+	t := Target{pod.UID, pod.Namespace, podName, podContainer, qos, g.Level, pod.CellID, g.Path}
+	if err := validateTarget(&t); err != nil {
+		return err
+	}
+	key := fmt.Sprintf("%s\x00%s\x00%s", t.UID, t.Container, t.Level)
+	if seen[key] {
+		return errors.New("duplicate target")
+	}
+	seen[key] = true
+	*targets = append(*targets, t)
+	if len(*targets) > 10000 {
+		return errors.New("too many targets")
+	}
+	return nil
 }
 
 func readFixturePods(raw []byte) (json.RawMessage, error) {
