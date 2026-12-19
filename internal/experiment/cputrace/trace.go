@@ -80,6 +80,20 @@ func ParseCSV(raw []byte) ([]Event, error) {
 		return nil, tsErr
 	}
 	r.FieldsPerRecord = len(header)
+	events, err := readTraceEvents(r, columns, index, ts)
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(events, func(i, j int) bool { return events[i].Timestamp < events[j].Timestamp })
+	return events, nil
+}
+
+func readTraceEvents(
+	r *csv.Reader,
+	columns []string,
+	index map[string]int,
+	ts string,
+) ([]Event, error) {
 	var events []Event
 	for {
 		row, e := r.Read()
@@ -89,48 +103,56 @@ func ParseCSV(raw []byte) ([]Event, error) {
 		if e != nil {
 			return nil, e
 		}
-		get := func(k string) string {
-			if i, ok := index[k]; ok {
-				return row[i]
-			}
-			return ""
-		}
-		kind := strings.TrimSpace(get("event"))
-		stamp, e := strconv.ParseUint(strings.TrimSpace(get(ts)), 10, 64)
-		if e != nil || kind == "" {
-			return nil, errors.New("invalid event identity")
-		}
-		pid, e := strconv.ParseUint(strings.TrimSpace(get("pid")), 10, 64)
+		event, e := parseTraceEventRow(row, index, ts, columns)
 		if e != nil {
-			return nil, errors.New("invalid event PID")
+			return nil, e
 		}
-		targetText := get("target_pid")
-		if targetText == "" {
-			targetText = get("next_pid")
-		}
-		target, e := optionalUint(targetText)
-		if e != nil {
-			return nil, errors.New("invalid target PID")
-		}
-		runtime, e := optionalUint(get("runtime_ns"))
-		if e != nil {
-			return nil, errors.New("invalid runtime")
-		}
-		normalized := make([]string, len(columns))
-		for i, k := range columns {
-			normalized[i] = get(k)
-		}
-		normalized[6] = strconv.FormatUint(stamp, 10)
-		if target != nil {
-			normalized[11] = strconv.FormatUint(*target, 10)
-		}
-		events = append(events, Event{kind, stamp, pid, target, runtime, normalized})
+		events = append(events, event)
 		if len(events) > 1000000 {
 			return nil, errors.New("too many trace rows")
 		}
 	}
-	sort.SliceStable(events, func(i, j int) bool { return events[i].Timestamp < events[j].Timestamp })
 	return events, nil
+}
+
+func traceRowValue(row []string, index map[string]int, name string) string {
+	if i, ok := index[name]; ok {
+		return row[i]
+	}
+	return ""
+}
+
+func parseTraceEventRow(row []string, index map[string]int, ts string, columns []string) (Event, error) {
+	kind := strings.TrimSpace(traceRowValue(row, index, "event"))
+	stamp, e := strconv.ParseUint(strings.TrimSpace(traceRowValue(row, index, ts)), 10, 64)
+	if e != nil || kind == "" {
+		return Event{}, errors.New("invalid event identity")
+	}
+	pid, e := strconv.ParseUint(strings.TrimSpace(traceRowValue(row, index, "pid")), 10, 64)
+	if e != nil {
+		return Event{}, errors.New("invalid event PID")
+	}
+	targetText := traceRowValue(row, index, "target_pid")
+	if targetText == "" {
+		targetText = traceRowValue(row, index, "next_pid")
+	}
+	target, e := optionalUint(targetText)
+	if e != nil {
+		return Event{}, errors.New("invalid target PID")
+	}
+	runtime, e := optionalUint(traceRowValue(row, index, "runtime_ns"))
+	if e != nil {
+		return Event{}, errors.New("invalid runtime")
+	}
+	normalized := make([]string, len(columns))
+	for i, k := range columns {
+		normalized[i] = traceRowValue(row, index, k)
+	}
+	normalized[6] = strconv.FormatUint(stamp, 10)
+	if target != nil {
+		normalized[11] = strconv.FormatUint(*target, 10)
+	}
+	return Event{kind, stamp, pid, target, runtime, normalized}, nil
 }
 
 func indexTraceColumns(header []string, index map[string]int) (string, error) {
@@ -199,7 +221,21 @@ func related(e Event, targets map[uint64]bool) bool {
 // Summarize pairs explicit target PIDs. It does not verify PID identity,
 // collection coverage, lost events or ownership; callers must do so.
 func Summarize(events []Event, ids []uint64) (Summary, error) {
-	s := Summary{
+	s := newTraceSummary()
+	targets, err := indexTraceTargets(&s, ids)
+	if err != nil {
+		return s, err
+	}
+	ordered := sortedTraceEvents(events)
+	if err := validateAmbiguousTargetEvents(ordered, targets); err != nil {
+		return s, err
+	}
+	processTraceEvents(&s, ordered, targets)
+	return s, nil
+}
+
+func newTraceSummary() Summary {
+	return Summary{
 		Protocol:      "cpu-limits-v1",
 		Qualification: "Unqualified trace: PID identity continuity, collection coverage, lost events and ownership are not established by this summary.",
 		TargetPIDs:    []uint64{},
@@ -210,20 +246,31 @@ func Summarize(events []Event, ids []uint64) (Summary, error) {
 		Throttle:      []TimedEvent{},
 		Runtime:       []RuntimeSample{},
 	}
+}
+
+func indexTraceTargets(s *Summary, ids []uint64) (map[uint64]bool, error) {
 	if len(ids) == 0 {
-		return s, errors.New("explicit target PIDs required")
+		return nil, errors.New("explicit target PIDs required")
 	}
 	targets := map[uint64]bool{}
 	for _, id := range ids {
 		if id == 0 || targets[id] {
-			return s, errors.New("invalid or duplicate target PID")
+			return nil, errors.New("invalid or duplicate target PID")
 		}
 		targets[id] = true
 		s.TargetPIDs = append(s.TargetPIDs, id)
 	}
 	sort.Slice(s.TargetPIDs, func(i, j int) bool { return s.TargetPIDs[i] < s.TargetPIDs[j] })
+	return targets, nil
+}
+
+func sortedTraceEvents(events []Event) []Event {
 	ordered := append([]Event(nil), events...)
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Timestamp < ordered[j].Timestamp })
+	return ordered
+}
+
+func validateAmbiguousTargetEvents(ordered []Event, targets map[uint64]bool) error {
 	var groupTs uint64
 	first := true
 	seenAt := map[uint64]bool{}
@@ -236,92 +283,140 @@ func Summarize(events []Event, ids []uint64) (Summary, error) {
 			groupTs = e.Timestamp
 			first = false
 		}
-		idsAt := []uint64{}
-		if targets[e.PID] {
-			idsAt = append(idsAt, e.PID)
-		}
-		if e.Target != nil && targets[*e.Target] && *e.Target != e.PID {
-			idsAt = append(idsAt, *e.Target)
-		}
-		for _, id := range idsAt {
+		for _, id := range targetEventIDs(e, targets) {
 			if seenAt[id] {
-				return s, errors.New("ambiguous same-timestamp target events")
+				return errors.New("ambiguous same-timestamp target events")
 			}
 			seenAt[id] = true
 		}
 	}
-	pending := map[uint64]uint64{}
-	ambiguous := map[uint64]bool{}
-	on := map[uint64]uint64{}
-	off := map[uint64]uint64{}
+	return nil
+}
+
+func targetEventIDs(e Event, targets map[uint64]bool) []uint64 {
+	ids := []uint64{}
+	if targets[e.PID] {
+		ids = append(ids, e.PID)
+	}
+	if e.Target != nil && targets[*e.Target] && *e.Target != e.PID {
+		ids = append(ids, *e.Target)
+	}
+	return ids
+}
+
+type traceProcessState struct {
+	pending   map[uint64]uint64
+	ambiguous map[uint64]bool
+	on        map[uint64]uint64
+	off       map[uint64]uint64
+}
+
+func processTraceEvents(s *Summary, ordered []Event, targets map[uint64]bool) {
+	state := traceProcessState{
+		pending:   map[uint64]uint64{},
+		ambiguous: map[uint64]bool{},
+		on:        map[uint64]uint64{},
+		off:       map[uint64]uint64{},
+	}
 	for _, e := range ordered {
 		if !related(e, targets) {
 			continue
 		}
-		switch e.Kind {
-		case schedWakeupLabel, "sched_wakeup_new":
-			id := e.PID
-			if e.Target != nil {
-				id = *e.Target
-			}
-			if targets[id] {
-				if _, ok := pending[id]; ok {
-					delete(pending, id)
-					ambiguous[id] = true
-					s.AmbiguousWakeups++
-				} else if !ambiguous[id] {
-					pending[id] = e.Timestamp
-				}
-			}
-		case "sched_switch":
-			if targets[e.PID] && (e.Target == nil || *e.Target != e.PID) {
-				if start, ok := on[e.PID]; ok {
-					s.OnCPU = append(s.OnCPU, Interval{e.PID, start, e.Timestamp, e.Timestamp - start})
-					delete(on, e.PID)
-				}
-				off[e.PID] = e.Timestamp
-			}
-			var in *uint64
-			if e.Target != nil && targets[*e.Target] {
-				in = e.Target
-			} else if e.Target == nil && targets[e.PID] {
-				id := e.PID
-				in = &id
-			}
-			if in != nil {
-				id := *in
-				if wake, ok := pending[id]; ok {
-					s.Delays = append(s.Delays, Delay{id, wake, e.Timestamp, e.Timestamp - wake})
-					delete(pending, id)
-				} else {
-					s.UnmatchedSwitches++
-				}
-				delete(ambiguous, id)
-				if start, ok := off[id]; ok {
-					s.OffCPU = append(s.OffCPU, Interval{id, start, e.Timestamp, e.Timestamp - start})
-					delete(off, id)
-				}
-				on[id] = e.Timestamp
-				s.Switches[strconv.FormatUint(id, 10)]++
-			}
-		case "sched_stat_runtime":
-			id := e.PID
-			if e.Target != nil && targets[*e.Target] {
-				id = *e.Target
-			}
-			if targets[id] && e.Runtime != nil {
-				s.Runtime = append(s.Runtime, RuntimeSample{id, e.Timestamp, *e.Runtime})
-			}
-		case "throttle_cfs_rq", "throttle_cfs_rq_work", "unthrottle_cfs_rq":
-			id := e.PID
-			if e.Target != nil && targets[*e.Target] {
-				id = *e.Target
-			}
-			if targets[id] {
-				s.Throttle = append(s.Throttle, TimedEvent{id, e.Kind, e.Timestamp})
-			}
+		state.applyEvent(s, e, targets)
+	}
+	s.PendingWakeups = uint64(len(state.pending)) + uint64(len(state.ambiguous))
+}
+
+func (st *traceProcessState) applyEvent(s *Summary, e Event, targets map[uint64]bool) {
+	switch e.Kind {
+	case schedWakeupLabel, "sched_wakeup_new":
+		st.applyWakeup(s, e, targets)
+	case "sched_switch":
+		st.applySwitch(s, e, targets)
+	case "sched_stat_runtime":
+		applyRuntimeSample(s, e, targets)
+	case "throttle_cfs_rq", "throttle_cfs_rq_work", "unthrottle_cfs_rq":
+		applyThrottleEvent(s, e, targets)
+	}
+}
+
+func (st *traceProcessState) applyWakeup(s *Summary, e Event, targets map[uint64]bool) {
+	id := e.PID
+	if e.Target != nil {
+		id = *e.Target
+	}
+	if targets[id] {
+		if _, ok := st.pending[id]; ok {
+			delete(st.pending, id)
+			st.ambiguous[id] = true
+			s.AmbiguousWakeups++
+		} else if !st.ambiguous[id] {
+			st.pending[id] = e.Timestamp
 		}
 	}
-	s.PendingWakeups = uint64(len(pending)) + uint64(len(ambiguous))
-	return s, nil
+}
+
+func (st *traceProcessState) applySwitch(s *Summary, e Event, targets map[uint64]bool) {
+	st.recordSwitchOut(s, e, targets)
+	if in := switchedInTarget(e, targets); in != nil {
+		st.applySwitchIn(s, *in, e)
+	}
+}
+
+func (st *traceProcessState) recordSwitchOut(s *Summary, e Event, targets map[uint64]bool) {
+	if !targets[e.PID] || (e.Target != nil && *e.Target == e.PID) {
+		return
+	}
+	if start, ok := st.on[e.PID]; ok {
+		s.OnCPU = append(s.OnCPU, Interval{e.PID, start, e.Timestamp, e.Timestamp - start})
+		delete(st.on, e.PID)
+	}
+	st.off[e.PID] = e.Timestamp
+}
+
+func switchedInTarget(e Event, targets map[uint64]bool) *uint64 {
+	if e.Target != nil && targets[*e.Target] {
+		return e.Target
+	}
+	if e.Target == nil && targets[e.PID] {
+		id := e.PID
+		return &id
+	}
+	return nil
+}
+
+func (st *traceProcessState) applySwitchIn(s *Summary, id uint64, e Event) {
+	if wake, ok := st.pending[id]; ok {
+		s.Delays = append(s.Delays, Delay{id, wake, e.Timestamp, e.Timestamp - wake})
+		delete(st.pending, id)
+	} else {
+		s.UnmatchedSwitches++
+	}
+	delete(st.ambiguous, id)
+	if start, ok := st.off[id]; ok {
+		s.OffCPU = append(s.OffCPU, Interval{id, start, e.Timestamp, e.Timestamp - start})
+		delete(st.off, id)
+	}
+	st.on[id] = e.Timestamp
+	s.Switches[strconv.FormatUint(id, 10)]++
+}
+
+func applyRuntimeSample(s *Summary, e Event, targets map[uint64]bool) {
+	id := e.PID
+	if e.Target != nil && targets[*e.Target] {
+		id = *e.Target
+	}
+	if targets[id] && e.Runtime != nil {
+		s.Runtime = append(s.Runtime, RuntimeSample{id, e.Timestamp, *e.Runtime})
+	}
+}
+
+func applyThrottleEvent(s *Summary, e Event, targets map[uint64]bool) {
+	id := e.PID
+	if e.Target != nil && targets[*e.Target] {
+		id = *e.Target
+	}
+	if targets[id] {
+		s.Throttle = append(s.Throttle, TimedEvent{id, e.Kind, e.Timestamp})
+	}
 }
