@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -61,7 +62,7 @@ func runVerifyCache(cmd *cobra.Command, c config.Config, cwd string) error {
 
 	inv, err := cache.ReadInventory(data)
 	if err != nil {
-		return err
+		return fmt.Errorf("cache error: %w", err)
 	}
 
 	directory := inv.Directory(cacheRoot)
@@ -103,12 +104,17 @@ func verifyCacheProblems(cacheRoot, directory string, inv cache.Inventory) ([]st
 
 	_, statErr := os.Stat(directory) // #nosec G703 -- configured cache root; inventory validates the digest.
 	switch {
-	case os.IsNotExist(statErr):
+	case os.IsNotExist(statErr) || errors.Is(statErr, syscall.ENOTDIR):
 		problems = []string{fmt.Sprintf("cache directory is missing: %s", directory)}
 	case statErr != nil:
 		return nil, statErr
 	default:
-		problems = inv.Verify(cacheRoot)
+		var err error
+
+		problems, err = inv.VerifyDetailed(cacheRoot)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if problems == nil {
@@ -272,7 +278,7 @@ func populateFromInventory(cmd *cobra.Command, mirror string, b []byte, root str
 	}
 
 	if _, err := cache.ReadInventory(b); err != nil {
-		return err
+		return fmt.Errorf("cache error: %w", err)
 	}
 
 	if dry {
@@ -353,7 +359,7 @@ func pruneCache(cmd *cobra.Command, args []string) error {
 func pruneFromInventory(cmd *cobra.Command, root string, b []byte) error {
 	inv, err := cache.ReadInventory(b)
 	if err != nil {
-		return err
+		return fmt.Errorf("cache error: %w", err)
 	}
 
 	dry, _ := cmd.Flags().GetBool("dry-run")

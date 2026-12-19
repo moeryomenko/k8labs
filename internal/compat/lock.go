@@ -4,11 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 func validateLockBytes(path string, raw []byte) error {
+	if !utf8.Valid(raw) {
+		return fmt.Errorf("lock file error: failed to read %s", path)
+	}
+
 	err := lockfile.Validate(raw)
 	if err == nil {
 		return nil

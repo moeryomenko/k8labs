@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -45,7 +45,7 @@ func inspectImage(path string) (imageFile, error) {
 	result := imageFile{Path: path}
 
 	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
+	if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
 		return result, nil
 	}
 
@@ -96,29 +96,24 @@ func imageList(cmd *cobra.Command, args []string) error {
 }
 
 func imageReadError(dir string, err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("failed to read %s\n  caused by: No such file or directory (os error 2)", dir)
-	}
-
-	if errors.Is(err, fs.ErrPermission) {
-		return fmt.Errorf("failed to read %s\n  caused by: Permission denied (os error 13)", dir)
-	}
-
-	return fmt.Errorf("failed to read %s\n  caused by: %w", dir, err)
+	return legacyIOError{path: dir, cause: err}
 }
 
-func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) error {
-	var err error
-
-	names := []string{}
-
+func imageNames(entries []os.DirEntry) []string {
+	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if filepath.Ext(e.Name()) == ".qcow2" {
-			names = append(names, e.Name())
+		if name := e.Name(); filepath.Ext(name) == ".qcow2" && name != ".qcow2" {
+			names = append(names, name)
 		}
 	}
 
 	sort.Strings(names)
+
+	return names
+}
+
+func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) error {
+	names := imageNames(entries)
 
 	images := make([]imageFile, 0, len(names))
 	for _, name := range names {
@@ -145,12 +140,12 @@ func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) err
 	}
 
 	if len(images) == 0 {
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "no images under %s\n", dir)
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "no images under %s\n", dir)
 		return err
 	}
 
 	for _, v := range images {
-		if _, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%d bytes)\n", v.Path, *v.SizeBytes); err != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s (%d bytes)\n", v.Path, *v.SizeBytes); err != nil {
 			return err
 		}
 	}
