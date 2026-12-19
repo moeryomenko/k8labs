@@ -14,7 +14,6 @@ import (
 
 	"github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/config"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 )
 
 type cacheVerifyReport struct {
@@ -46,18 +45,16 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	home, err := os.UserHomeDir()
+	return runVerifyCache(cmd, c, cwd)
+}
+
+func runVerifyCache(cmd *cobra.Command, c config.Config, cwd string) error {
+	cacheRoot, err := resolveCacheRoot(c, cwd)
 	if err != nil {
 		return err
 	}
 
-	return runVerifyCache(cmd, c, cwd, home)
-}
-
-func runVerifyCache(cmd *cobra.Command, c config.Config, cwd, home string) error {
-	lockPath := config.ExpandPath(c.Management.LockFile, cwd, home)
-
-	data, err := readCacheLock(lockPath)
+	data, err := readConfiguredCacheLock(c, cwd)
 	if err != nil {
 		return err
 	}
@@ -67,7 +64,6 @@ func runVerifyCache(cmd *cobra.Command, c config.Config, cwd, home string) error
 		return err
 	}
 
-	cacheRoot := verifyCacheRoot(c, cwd, home)
 	directory := inv.Directory(cacheRoot)
 
 	problems, err := verifyCacheProblems(cacheRoot, directory, inv)
@@ -93,13 +89,13 @@ func runVerifyCache(cmd *cobra.Command, c config.Config, cwd, home string) error
 	return writeCacheVerifyReport(cmd, report, output, wantJSON)
 }
 
-func verifyCacheRoot(c config.Config, cwd, home string) string {
+func resolveCacheRoot(c config.Config, base string) (string, error) {
 	cacheRoot := c.Global.CacheRoot
 	if c.Management.CacheRoot != "" {
 		cacheRoot = c.Management.CacheRoot
 	}
 
-	return config.ExpandPath(cacheRoot, cwd, home)
+	return resolveLegacyPath(cacheRoot, base)
 }
 
 func verifyCacheProblems(cacheRoot, directory string, inv cache.Inventory) ([]string, error) {
@@ -199,32 +195,56 @@ func populateCache(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	home, err := os.UserHomeDir()
+	root, err := isolatedRootFor(cmd, c, cwd, "local population")
 	if err != nil {
-		return err
-	}
-
-	root, _ := cmd.Flags().GetString("isolated-root")
-	if root == "" {
-		return fmt.Errorf("cache error: --isolated-root is required for local population")
-	}
-
-	root = config.ExpandPath(root, cwd, home)
-	if err := rejectActiveOverlap(c, cwd, home, root); err != nil {
 		return err
 	}
 
 	mirror, _ := cmd.Flags().GetString("source-dir")
 	if mirror != "" {
-		mirror = config.ExpandPath(mirror, cwd, home)
+		mirror, err = resolveLegacyPath(mirror, cwd)
+		if err != nil {
+			return err
+		}
 	}
 
-	b, err := readCacheLock(config.ExpandPath(c.Management.LockFile, cwd, home))
+	b, err := readConfiguredCacheLock(c, cwd)
 	if err != nil {
 		return err
 	}
 
 	return populateFromInventory(cmd, mirror, b, root)
+}
+
+func isolatedRootFor(
+	cmd *cobra.Command,
+	c config.Config,
+	cwd, reason string,
+) (root string, resultErr error) {
+	root, _ = cmd.Flags().GetString("isolated-root")
+	if root == "" {
+		return "", fmt.Errorf("cache error: --isolated-root is required for %s", reason)
+	}
+
+	root, err := resolveLegacyPath(root, cwd)
+	if err != nil {
+		return "", err
+	}
+
+	if err := rejectActiveOverlap(c, cwd, root); err != nil {
+		return "", err
+	}
+
+	return root, nil
+}
+
+func readConfiguredCacheLock(c config.Config, cwd string) ([]byte, error) {
+	lockPath, err := resolveLegacyPath(c.Management.LockFile, cwd)
+	if err != nil {
+		return nil, err
+	}
+
+	return readCacheLock(lockPath)
 }
 
 func populateFromInventory(cmd *cobra.Command, mirror string, b []byte, root string) error {
@@ -302,22 +322,12 @@ func pruneCache(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	home, err := os.UserHomeDir()
+	root, err := isolatedRootFor(cmd, c, cwd, "pruning")
 	if err != nil {
 		return err
 	}
 
-	root, _ := cmd.Flags().GetString("isolated-root")
-	if root == "" {
-		return fmt.Errorf("cache error: --isolated-root is required for pruning")
-	}
-
-	root = config.ExpandPath(root, cwd, home)
-	if err := rejectActiveOverlap(c, cwd, home, root); err != nil {
-		return err
-	}
-
-	b, err := readCacheLock(config.ExpandPath(c.Management.LockFile, cwd, home))
+	b, err := readConfiguredCacheLock(c, cwd)
 	if err != nil {
 		return err
 	}
@@ -367,15 +377,13 @@ func pruneFromInventory(cmd *cobra.Command, root string, b []byte) error {
 }
 
 // Isolated writes must never target or contain the configured active cache.
-func rejectActiveOverlap(c config.Config, cwd, home, root string) error {
-	active := c.Global.CacheRoot
-	if c.Management.CacheRoot != "" {
-		active = c.Management.CacheRoot
+func rejectActiveOverlap(c config.Config, cwd, root string) error {
+	active, err := resolveCacheRoot(c, cwd)
+	if err != nil {
+		return err
 	}
 
-	active = config.ExpandPath(active, cwd, home)
-
-	active, err := resolvePossible(active)
+	active, err = resolvePossible(active)
 	if err != nil {
 		return err
 	}
@@ -402,12 +410,8 @@ func readCacheLock(path string) ([]byte, error) {
 		return nil, fmt.Errorf("lock file error: failed to read %s", path)
 	}
 
-	if _, err = lockfile.Canonical(data); err != nil {
-		return nil, fmt.Errorf("lock file error: failed to parse %s", path)
-	}
-
-	if err = lockfile.Validate(data); err != nil {
-		return nil, fmt.Errorf("lock file error: invalid %s\n  - %w", path, err)
+	if err := validateLockBytes(path, data); err != nil {
+		return nil, err
 	}
 
 	return data, nil

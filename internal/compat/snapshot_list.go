@@ -69,14 +69,12 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	home, err := os.UserHomeDir()
+	store, err := resolveLegacyPath(c.Global.SnapshotDir, cwd)
 	if err != nil {
 		return err
 	}
 
-	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
-
-	report, err := buildSnapshotListReport(c, cwd, home, name, store)
+	report, err := buildSnapshotListReport(c, cwd, name, store)
 	if err != nil {
 		return err
 	}
@@ -86,7 +84,7 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 
 func buildSnapshotListReport(
 	c config.Config,
-	cwd, home, name, store string,
+	cwd, name, store string,
 ) (snapshotListReport, error) {
 	clusterDir := filepath.Join(store, name)
 	snapDir := filepath.Join(clusterDir, "snapshots")
@@ -101,13 +99,12 @@ func buildSnapshotListReport(
 		return snapshotListReport{}, err
 	}
 
-	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
+	scanPaths := []string{filepath.Join(clusterDir, "overlay")}
+	if host, hostErr := resolveLegacyPath(c.Global.AgentConfigDir, cwd); hostErr == nil {
+		scanPaths = append(scanPaths, filepath.Join(host, "state", "vms"))
+	}
 
-	pins := snapshot.ScanPins(
-		snapDir,
-		[]string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")},
-		ids,
-	)
+	pins := snapshot.ScanPins(snapDir, scanPaths, ids)
 	if pins.Error != nil {
 		return snapshotListReport{}, pins.Error
 	}

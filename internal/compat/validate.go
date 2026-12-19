@@ -12,11 +12,9 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
 
 	"github.com/moeryomenko/k8labs/internal/cache"
 	"github.com/moeryomenko/k8labs/internal/config"
-	"github.com/moeryomenko/k8labs/internal/lockfile"
 	"github.com/moeryomenko/k8labs/internal/validation"
 )
 
@@ -405,6 +403,40 @@ func sortedClusterNames(clusters map[string]config.Cluster) []string {
 	return names
 }
 
+const explicitEmptyCAPINameSentinel = "__k8labs_explicit_empty_capi_name__"
+
+func validationClusterCAPI(
+	cl config.Cluster,
+	key string,
+) (updated config.Cluster, expected, sentinel string) {
+	expected = cl.CAPIObjectName(key)
+	if expected != "" {
+		return cl, expected, ""
+	}
+
+	cl.CAPIName = explicitEmptyCAPINameSentinel
+
+	return cl, explicitEmptyCAPINameSentinel, explicitEmptyCAPINameSentinel
+}
+
+func normalizeCAPISentinelError(err error, sentinel string) error {
+	if err == nil || sentinel == "" || !strings.Contains(err.Error(), sentinel) {
+		return err
+	}
+
+	var issues validation.ManifestError
+	if errors.As(err, &issues) {
+		normalized := make(validation.ManifestError, len(issues))
+		for index, issue := range issues {
+			normalized[index] = strings.ReplaceAll(issue, sentinel, "")
+		}
+
+		return normalized
+	}
+
+	return errors.New(strings.ReplaceAll(err.Error(), sentinel, ""))
+}
+
 func validateConfiguredCluster(
 	cmd *cobra.Command,
 	v configuredValidationContext,
@@ -435,11 +467,7 @@ func validateConfiguredCluster(
 		return nil, "", err
 	}
 
-	expected := name
-	if cl.CAPIName != "" {
-		expected = cl.CAPIName
-	}
-
+	cl, expected, sentinel := validationClusterCAPI(cl, name)
 	paths := []string{path}
 
 	checkErr := checkConfiguredSet(
@@ -453,6 +481,8 @@ func validateConfiguredCluster(
 		v.lock,
 		deep,
 	)
+
+	checkErr = normalizeCAPISentinelError(checkErr, sentinel)
 	if isPathIOError(checkErr) {
 		return nil, legacyIOFromError(checkErr).Error(), nil
 	}
@@ -904,11 +934,7 @@ func validateConfiguredManifests(
 	}
 
 	cl := inv.config.Clusters[selection.cluster]
-
-	expected := selection.cluster
-	if cl.CAPIName != "" {
-		expected = cl.CAPIName
-	}
+	cl, expected, sentinel := validationClusterCAPI(cl, selection.cluster)
 
 	paths := selection.paths
 	checkErr = checkManifestCore(paths, addon, expected)
@@ -928,7 +954,7 @@ func validateConfiguredManifests(
 		)
 	}
 
-	return checkErr, nil
+	return normalizeCAPISentinelError(checkErr, sentinel), nil
 }
 
 func configuredManifestLockPath(
@@ -1085,21 +1111,8 @@ func loadValidationLock(path string) ([]byte, cache.Inventory, error) {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: failed to read %s", path)
 	}
 
-	if _, err := lockfile.Canonical(raw); err != nil {
-		return nil, cache.Inventory{}, fmt.Errorf("lock file error: failed to parse %s", path)
-	}
-
-	problems, schemaInvalid := validateLegacyLockDocument(raw)
-	if schemaInvalid {
-		return nil, cache.Inventory{}, fmt.Errorf("lock file error: invalid %s", path)
-	}
-
-	if len(problems) != 0 {
-		return nil, cache.Inventory{}, fmt.Errorf(
-			"lock file error: invalid %s\n  - %s",
-			path,
-			strings.Join(problems, "\n  - "),
-		)
+	if err := validateLockBytes(path, raw); err != nil {
+		return nil, cache.Inventory{}, err
 	}
 
 	inventory, err := cache.ReadInventory(raw)
@@ -1107,690 +1120,5 @@ func loadValidationLock(path string) ([]byte, cache.Inventory, error) {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: invalid %s", path)
 	}
 
-	if err := lockfile.Validate(raw); err != nil {
-		return nil, cache.Inventory{}, fmt.Errorf("lock file error: invalid %s", path)
-	}
-
 	return raw, inventory, nil
-}
-
-const lockVersionField = "version"
-
-type legacyLockFields struct {
-	schemaVersion  uint64
-	fedoraRelease  string
-	fedoraKernel   string
-	kubeVersion    string
-	kubeCRIO       string
-	kubeCrun       string
-	kubeCNI        string
-	ciliumVersion  string
-	ciliumGateway  string
-	clusterAPIVer  string
-	certVersion    string
-	certURL        string
-	certSHA        string
-	providerVer    string
-	providerCommit string
-	providerURL    string
-	providerSHA    string
-	providerImage  string
-	providerPlat   string
-	kindVersion    string
-	kindNodeImage  string
-	packerVersion  string
-	cloudVersion   string
-}
-
-func validateLegacyLockDocument(raw []byte) ([]string, bool) {
-	var value any
-	if err := yaml.Unmarshal(raw, &value); err != nil {
-		return nil, true
-	}
-
-	document, ok := value.(map[string]any)
-	if !ok {
-		return nil, true
-	}
-
-	if err := lockfile.CheckSchema(document); err != nil {
-		return nil, true
-	}
-
-	fields, ok := requiredLegacyLockFields(document)
-	if !ok {
-		return nil, true
-	}
-
-	extras, ok := decodeLegacyLockExtras(raw)
-	if !ok {
-		return nil, true
-	}
-
-	problems := validateLegacyLockProblems(fields, extras)
-
-	return problems, false
-}
-
-func requiredLegacyLockFields(document map[string]any) (legacyLockFields, bool) {
-	fields, ok := requiredLegacyLockCore(document)
-	if !ok {
-		return fields, false
-	}
-
-	if !readLockToolFields(document, &fields) {
-		return fields, false
-	}
-
-	return fields, true
-}
-
-func requiredLegacyLockCore(document map[string]any) (legacyLockFields, bool) {
-	var fields legacyLockFields
-	if !readLockUint(document, "schema_version", &fields.schemaVersion) {
-		return fields, false
-	}
-
-	if !readLockGroup(document, "fedora", map[string]*string{
-		"release": &fields.fedoraRelease,
-		"kernel":  &fields.fedoraKernel,
-	}) {
-		return fields, false
-	}
-
-	if !readLockKubernetes(document, &fields) {
-		return fields, false
-	}
-
-	if !readLockGroup(document, "cilium", map[string]*string{
-		lockVersionField: &fields.ciliumVersion,
-		"gateway_api":    &fields.ciliumGateway,
-	}) {
-		return fields, false
-	}
-
-	if !readLockGroup(document, "cluster_api", map[string]*string{
-		lockVersionField: &fields.clusterAPIVer,
-	}) {
-		return fields, false
-	}
-
-	if !readLockCertManager(document, &fields) {
-		return fields, false
-	}
-
-	if !readLockProvider(document, &fields) {
-		return fields, false
-	}
-
-	return fields, true
-}
-
-func readLockToolFields(document map[string]any, fields *legacyLockFields) bool {
-	if !readLockGroup(document, "kind", map[string]*string{
-		lockVersionField: &fields.kindVersion,
-		"node_image":     &fields.kindNodeImage,
-	}) {
-		return false
-	}
-
-	if !readLockGroup(document, "packer", map[string]*string{
-		lockVersionField: &fields.packerVersion,
-	}) {
-		return false
-	}
-
-	return readLockGroup(document, "cloud_hypervisor", map[string]*string{
-		lockVersionField: &fields.cloudVersion,
-	})
-}
-
-func readLockGroup(document map[string]any, group string, targets map[string]*string) bool {
-	mapping, ok := lockMap(document, group)
-	return ok && readLockStrings(mapping, targets)
-}
-
-func readLockKubernetes(document map[string]any, fields *legacyLockFields) bool {
-	kubernetes, ok := lockMap(document, "kubernetes")
-	if !ok {
-		return false
-	}
-
-	return readLockStrings(kubernetes, map[string]*string{
-		lockVersionField: &fields.kubeVersion,
-		"cri_o":          &fields.kubeCRIO,
-		"crun":           &fields.kubeCrun,
-		"cni_plugins":    &fields.kubeCNI,
-	})
-}
-
-func readLockCertManager(document map[string]any, fields *legacyLockFields) bool {
-	certManager, ok := lockMap(document, "cert_manager")
-	if !ok || !readLockStrings(certManager, map[string]*string{lockVersionField: &fields.certVersion}) {
-		return false
-	}
-
-	manifest, ok := lockMap(certManager, "manifest")
-
-	return ok && readLockStrings(manifest, map[string]*string{
-		"url":    &fields.certURL,
-		"sha256": &fields.certSHA,
-	})
-}
-
-func readLockProvider(document map[string]any, fields *legacyLockFields) bool {
-	provider, ok := lockMap(document, "cluster_api_hypervisor")
-	if !ok || !readLockStrings(provider, map[string]*string{
-		lockVersionField: &fields.providerVer,
-		"commit":         &fields.providerCommit,
-	}) {
-		return false
-	}
-
-	source, ok := lockMap(provider, "source")
-	if !ok || !readLockStrings(source, map[string]*string{
-		"url":    &fields.providerURL,
-		"sha256": &fields.providerSHA,
-	}) {
-		return false
-	}
-
-	image, ok := lockMap(provider, "image")
-
-	return ok && readLockStrings(image, map[string]*string{
-		"reference": &fields.providerImage,
-		"platform":  &fields.providerPlat,
-	})
-}
-
-func lockMap(document map[string]any, key string) (map[string]any, bool) {
-	value, ok := document[key].(map[string]any)
-	return value, ok
-}
-
-func readLockUint(document map[string]any, key string, target *uint64) bool {
-	value, ok := document[key]
-	if !ok {
-		return false
-	}
-
-	switch number := value.(type) {
-	case int:
-		if number < 0 {
-			return false
-		}
-
-		*target = uint64(number)
-
-		return true
-	case int64:
-		if number < 0 {
-			return false
-		}
-
-		*target = uint64(number)
-
-		return true
-	case uint64:
-		*target = number
-		return true
-	default:
-		return false
-	}
-}
-
-func readLockStrings(document map[string]any, targets map[string]*string) bool {
-	for key, target := range targets {
-		value, ok := document[key].(string)
-		if !ok {
-			return false
-		}
-
-		*target = value
-	}
-
-	return true
-}
-
-func validateLegacyLockProblems(fields legacyLockFields, extras legacyLockExtras) []string {
-	var problems []string
-	if fields.schemaVersion != 2 {
-		problems = append(problems, fmt.Sprintf(
-			"schema_version %d is not supported; this build requires 2",
-			fields.schemaVersion,
-		))
-	}
-
-	problems = appendNonEmptyLockStrings(problems, fields)
-	problems = appendLockDigestProblems(problems, fields)
-	problems = appendLockReferenceProblems(problems, fields)
-	problems = appendOCIImageProblems(problems, extras.images)
-	artifactIDs := map[string]bool{}
-	problems = appendArtifactProblems(problems, "artifacts", extras.artifacts, artifactIDs)
-	problems = appendArtifactProblems(
-		problems,
-		"guest_upgrade_artifacts",
-		extras.guestArtifacts,
-		artifactIDs,
-	)
-	problems = appendUpgradeStageProblems(problems, extras.matrix, artifactIDs)
-	problems = appendKernelComparisonProblems(problems, extras.kernel)
-
-	return problems
-}
-
-func appendNonEmptyLockStrings(problems []string, fields legacyLockFields) []string {
-	for _, entry := range []struct{ location, value string }{
-		{"fedora.release", fields.fedoraRelease},
-		{"fedora.kernel", fields.fedoraKernel},
-		{"kubernetes.version", fields.kubeVersion},
-		{"kubernetes.cri_o", fields.kubeCRIO},
-		{"kubernetes.crun", fields.kubeCrun},
-		{"kubernetes.cni_plugins", fields.kubeCNI},
-		{"cilium.version", fields.ciliumVersion},
-		{"cluster_api.version", fields.clusterAPIVer},
-		{"cert_manager.version", fields.certVersion},
-		{"kind.version", fields.kindVersion},
-		{"kind.node_image", fields.kindNodeImage},
-		{"packer.version", fields.packerVersion},
-		{"cloud_hypervisor.version", fields.cloudVersion},
-	} {
-		if strings.TrimSpace(entry.value) == "" {
-			problems = append(problems, entry.location+" must be a non-empty string")
-		}
-	}
-
-	return problems
-}
-
-func appendLockDigestProblems(problems []string, fields legacyLockFields) []string {
-	problems = appendLockDigestReference(problems, "kind.node_image", fields.kindNodeImage)
-	problems = appendLockDigestReference(
-		problems,
-		"cluster_api_hypervisor.image.reference",
-		fields.providerImage,
-	)
-
-	return problems
-}
-
-func appendLockDigestReference(problems []string, location, reference string) []string {
-	const marker = "@sha256:"
-
-	index := strings.LastIndex(reference, marker)
-	if index < 0 {
-		return append(problems, location+" must be pinned by a sha256 digest")
-	}
-
-	return appendLockSHA256(problems, location+" digest", reference[index+len(marker):])
-}
-
-func appendLockSHA256(problems []string, location, digest string) []string {
-	if len(digest) != 64 || !lowerHex(digest) {
-		return append(problems, location+" must be a lowercase hexadecimal SHA-256 digest")
-	}
-
-	return problems
-}
-
-func lowerHex(value string) bool {
-	for _, character := range value {
-		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return false
-		}
-	}
-
-	return true
-}
-
-func appendLockReferenceProblems(problems []string, fields legacyLockFields) []string {
-	if len(fields.providerCommit) != 40 || !lowerHex(fields.providerCommit) {
-		problems = append(
-			problems,
-			"cluster_api_hypervisor.commit must be a full lowercase 40-character Git commit",
-		)
-	}
-
-	if !strings.HasPrefix(fields.providerURL, "https://") || len(fields.providerURL) <= len("https://") {
-		problems = append(problems, "cluster_api_hypervisor.source.url must use HTTPS")
-	}
-
-	problems = appendLockSHA256(
-		problems,
-		"cluster_api_hypervisor.source.sha256",
-		fields.providerSHA,
-	)
-	if fields.providerPlat != "linux/amd64" {
-		problems = append(
-			problems,
-			"cluster_api_hypervisor.image.platform must be linux/amd64",
-		)
-	}
-
-	if !strings.HasPrefix(fields.certURL, "https://") || len(fields.certURL) <= len("https://") {
-		problems = append(problems, "cert_manager.manifest.url must use HTTPS")
-	}
-
-	problems = appendLockSHA256(problems, "cert_manager.manifest.sha256", fields.certSHA)
-
-	return problems
-}
-
-type legacyLockExtras struct {
-	kernel         *legacyKernelDoc
-	images         []legacyOCIDoc
-	artifacts      []legacyArtifactDoc
-	guestArtifacts []legacyArtifactDoc
-	matrix         []legacyUpgradeStageDoc
-}
-
-type legacyLockExtrasDoc struct {
-	KernelComparison        *legacyKernelDoc        `yaml:"kernel_comparison"`
-	OCIImages               []legacyOCIDoc          `yaml:"oci_images"`
-	Artifacts               []legacyArtifactDoc     `yaml:"artifacts"`
-	GuestUpgradeArtifacts   []legacyArtifactDoc     `yaml:"guest_upgrade_artifacts"`
-	KubernetesUpgradeMatrix []legacyUpgradeStageDoc `yaml:"kubernetes_upgrade_matrix"`
-}
-
-type legacyKernelDoc struct {
-	Stock  *legacyStockKernelDoc  `yaml:"stock"`
-	Custom *legacyCustomKernelDoc `yaml:"custom"`
-}
-
-type legacyStockKernelDoc struct {
-	Version *string        `yaml:"version"`
-	Source  *string        `yaml:"source"`
-	RPMs    []legacyRPMDoc `yaml:"rpms"`
-}
-
-type legacyRPMDoc struct {
-	ID     *string `yaml:"id"`
-	URL    *string `yaml:"url"`
-	SHA256 *string `yaml:"sha256"`
-}
-
-type legacyCustomKernelDoc struct {
-	Version          *string `yaml:"version"`
-	SourceCommit     *string `yaml:"source_commit"`
-	SourceDescribe   *string `yaml:"source_describe"`
-	BaseConfig       *string `yaml:"base_config"`
-	BaseConfigSHA256 *string `yaml:"base_config_sha256"`
-	ConfigFragment   *string `yaml:"config_fragment"`
-}
-
-type legacyOCIDoc struct {
-	ID        *string `yaml:"id"`
-	CachePath *string `yaml:"cache_path"`
-	Reference *string `yaml:"reference"`
-	Platform  *string `yaml:"platform"`
-}
-
-type legacyArtifactDoc struct {
-	ID        *string `yaml:"id"`
-	CachePath *string `yaml:"cache_path"`
-	SHA256    *string `yaml:"sha256"`
-	URL       *string `yaml:"url"`
-	Component *string `yaml:"component"`
-	Version   *string `yaml:"version"`
-}
-
-type legacyUpgradeStageDoc struct {
-	Kubernetes           *string `yaml:"kubernetes"`
-	KubeletArtifact      *string `yaml:"kubelet_artifact"`
-	ControlPlaneArtifact *string `yaml:"control_plane_artifact"`
-	CRIO                 *string `yaml:"cri_o"`
-	CRIOArtifact         *string `yaml:"cri_o_artifact"`
-}
-
-func decodeLegacyLockExtras(raw []byte) (legacyLockExtras, bool) {
-	var document legacyLockExtrasDoc
-	if err := yaml.Unmarshal(raw, &document); err != nil {
-		return legacyLockExtras{}, false
-	}
-
-	if !validLegacyLockExtras(&document) {
-		return legacyLockExtras{}, false
-	}
-
-	return legacyLockExtras{
-		kernel:         document.KernelComparison,
-		images:         document.OCIImages,
-		artifacts:      document.Artifacts,
-		guestArtifacts: document.GuestUpgradeArtifacts,
-		matrix:         document.KubernetesUpgradeMatrix,
-	}, true
-}
-
-func validLegacyLockExtras(document *legacyLockExtrasDoc) bool {
-	if !validKernelComparison(document.KernelComparison) {
-		return false
-	}
-
-	for index := range document.OCIImages {
-		image := &document.OCIImages[index]
-		if !allLockStringsPresent(image.ID, image.CachePath, image.Reference, image.Platform) {
-			return false
-		}
-	}
-
-	for index := range document.Artifacts {
-		if !validArtifactDoc(&document.Artifacts[index]) {
-			return false
-		}
-	}
-
-	for index := range document.GuestUpgradeArtifacts {
-		if !validArtifactDoc(&document.GuestUpgradeArtifacts[index]) {
-			return false
-		}
-	}
-
-	for index := range document.KubernetesUpgradeMatrix {
-		stage := &document.KubernetesUpgradeMatrix[index]
-		if !allLockStringsPresent(
-			stage.Kubernetes,
-			stage.KubeletArtifact,
-			stage.ControlPlaneArtifact,
-			stage.CRIO,
-			stage.CRIOArtifact,
-		) {
-			return false
-		}
-	}
-
-	return true
-}
-
-func validArtifactDoc(artifact *legacyArtifactDoc) bool {
-	return allLockStringsPresent(
-		artifact.ID,
-		artifact.CachePath,
-		artifact.SHA256,
-		artifact.URL,
-	)
-}
-
-func validKernelComparison(kernel *legacyKernelDoc) bool {
-	if kernel == nil {
-		return true
-	}
-
-	if kernel.Stock == nil || kernel.Custom == nil {
-		return false
-	}
-
-	stock := kernel.Stock
-
-	custom := kernel.Custom
-	if !allLockStringsPresent(stock.Version, stock.Source) ||
-		!allLockStringsPresent(
-			custom.Version,
-			custom.SourceCommit,
-			custom.SourceDescribe,
-			custom.BaseConfig,
-			custom.BaseConfigSHA256,
-			custom.ConfigFragment,
-		) {
-		return false
-	}
-
-	for index := range stock.RPMs {
-		rpm := &stock.RPMs[index]
-		if !allLockStringsPresent(rpm.ID, rpm.URL, rpm.SHA256) {
-			return false
-		}
-	}
-
-	return true
-}
-
-func allLockStringsPresent(values ...*string) bool {
-	for _, value := range values {
-		if value == nil {
-			return false
-		}
-	}
-
-	return true
-}
-
-func appendOCIImageProblems(problems []string, images []legacyOCIDoc) []string {
-	seen := map[string]bool{}
-
-	for index := range images {
-		image := &images[index]
-
-		id := *image.ID
-		if seen[id] {
-			problems = append(problems, "duplicate OCI image id: "+id)
-		}
-
-		seen[id] = true
-		location := fmt.Sprintf("oci_images[%d]", index)
-
-		problems = appendLockDigestReference(problems, location+".reference", *image.Reference)
-		if *image.Platform != "linux/amd64" {
-			problems = append(problems, location+".platform must be linux/amd64")
-		}
-
-		problems = appendLockRelativePath(problems, location+".cache_path", *image.CachePath)
-	}
-
-	return problems
-}
-
-func appendLockRelativePath(problems []string, location, path string) []string {
-	if strings.TrimSpace(path) == "" || filepath.IsAbs(path) || containsParentComponent(path) {
-		return append(
-			problems,
-			location+" must be a non-empty relative path that stays inside the cache",
-		)
-	}
-
-	return problems
-}
-
-func containsParentComponent(path string) bool {
-	for _, component := range strings.Split(filepath.ToSlash(path), "/") {
-		if component == ".." {
-			return true
-		}
-	}
-
-	return false
-}
-
-func appendArtifactProblems(
-	problems []string,
-	group string,
-	artifacts []legacyArtifactDoc,
-	seenIDs map[string]bool,
-) []string {
-	seenPaths := map[string]bool{}
-
-	for index := range artifacts {
-		artifact := &artifacts[index]
-		location := fmt.Sprintf("%s[%d]", group, index)
-
-		id := *artifact.ID
-		switch {
-		case strings.TrimSpace(id) == "":
-			problems = append(problems, location+".id must be a non-empty string")
-		case seenIDs[id]:
-			problems = append(problems, "duplicate artifact id: "+id)
-		default:
-			seenIDs[id] = true
-		}
-
-		cachePath := *artifact.CachePath
-		if seenPaths[cachePath] {
-			problems = append(problems, "duplicate artifact cache path: "+cachePath)
-		}
-
-		seenPaths[cachePath] = true
-		problems = appendLockRelativePath(problems, location+".cache_path", cachePath)
-		problems = appendLockSHA256(problems, location+".sha256", *artifact.SHA256)
-		problems = appendLockURL(problems, location+".url", *artifact.URL)
-	}
-
-	return problems
-}
-
-func appendLockURL(problems []string, location, value string) []string {
-	if !strings.HasPrefix(value, "https://") || len(value) <= len("https://") {
-		return append(problems, location+" must use HTTPS")
-	}
-
-	return problems
-}
-
-func appendUpgradeStageProblems(
-	problems []string,
-	stages []legacyUpgradeStageDoc,
-	artifactIDs map[string]bool,
-) []string {
-	for index := range stages {
-		stage := &stages[index]
-		location := fmt.Sprintf("kubernetes_upgrade_matrix[%d]", index)
-
-		for _, reference := range []struct {
-			field string
-			value string
-		}{
-			{"kubelet_artifact", *stage.KubeletArtifact},
-			{"control_plane_artifact", *stage.ControlPlaneArtifact},
-			{"cri_o_artifact", *stage.CRIOArtifact},
-		} {
-			if !artifactIDs[reference.value] {
-				problems = append(
-					problems,
-					location+"."+reference.field+" must reference a locked artifact",
-				)
-			}
-		}
-
-		if strings.TrimSpace(*stage.Kubernetes) == "" || strings.TrimSpace(*stage.CRIO) == "" {
-			problems = append(
-				problems,
-				location+" must name kubernetes and cri_o versions",
-			)
-		}
-	}
-
-	return problems
-}
-
-func appendKernelComparisonProblems(problems []string, kernel *legacyKernelDoc) []string {
-	if kernel == nil || kernel.Stock == nil {
-		return problems
-	}
-
-	for index := range kernel.Stock.RPMs {
-		rpm := &kernel.Stock.RPMs[index]
-		location := fmt.Sprintf("kernel_comparison.stock.rpms[%d]", index)
-		problems = appendLockURL(problems, location+".url", *rpm.URL)
-		problems = appendLockSHA256(problems, location+".sha256", *rpm.SHA256)
-	}
-
-	return problems
 }

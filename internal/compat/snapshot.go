@@ -49,12 +49,10 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	home, err := os.UserHomeDir()
+	store, err := resolveLegacyPath(c.Global.SnapshotDir, cwd)
 	if err != nil {
 		return err
 	}
-
-	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
 
 	ids, err := verifySnapshotIDs(name, store, args)
 	if err != nil {

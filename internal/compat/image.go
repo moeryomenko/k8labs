@@ -21,26 +21,24 @@ type imageFile struct {
 	SizeBytes *int64 `json:"size_bytes"`
 }
 
-func imageInputs(cmd *cobra.Command) (configuration config.Config, workingDir, homeDir string, resultErr error) {
+func imageInputs(cmd *cobra.Command) (configuration config.Config, workingDir string, resultErr error) {
 	cwd, err := os.Getwd()
 	if err != nil {
-		return config.Config{}, "", "", err
+		return config.Config{}, "", err
 	}
 
 	explicit, _ := cmd.Flags().GetString("config")
 
 	c, _, err := config.Discover(explicit, cwd)
 	if err != nil {
-		return c, "", "", err
+		return c, "", err
 	}
 
 	if _, err := selectedCluster(cmd, c); err != nil {
-		return c, "", "", err
+		return c, "", err
 	}
 
-	home, err := os.UserHomeDir()
-
-	return c, cwd, home, err
+	return c, cwd, nil
 }
 
 func inspectImage(path string) (imageFile, error) {
@@ -77,12 +75,17 @@ func imageList(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "image list", started)
 
-	c, cwd, home, err := imageInputs(cmd)
+	c, cwd, err := imageInputs(cmd)
 	if err != nil {
 		return err
 	}
 
-	dir := filepath.Dir(config.ExpandPath(c.Global.BaseImage, cwd, home))
+	base, err := resolveLegacyPath(c.Global.BaseImage, cwd)
+	if err != nil {
+		return err
+	}
+
+	dir := filepath.Dir(base)
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -159,17 +162,27 @@ func imageStatus(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "image status", started)
 
-	c, cwd, home, err := imageInputs(cmd)
+	c, cwd, err := imageInputs(cmd)
 	if err != nil {
 		return err
 	}
 
-	base, err := inspectImage(config.ExpandPath(c.Global.BaseImage, cwd, home))
+	basePath, err := resolveLegacyPath(c.Global.BaseImage, cwd)
 	if err != nil {
 		return err
 	}
 
-	firmware, err := inspectImage(config.ExpandPath(c.Global.Firmware, cwd, home))
+	firmwarePath, err := resolveLegacyPath(c.Global.Firmware, cwd)
+	if err != nil {
+		return err
+	}
+
+	base, err := inspectImage(basePath)
+	if err != nil {
+		return err
+	}
+
+	firmware, err := inspectImage(firmwarePath)
 	if err != nil {
 		return err
 	}

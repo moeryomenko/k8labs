@@ -68,11 +68,6 @@ func list(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-
 	names := make([]string, 0, len(c.Clusters))
 	for name := range c.Clusters {
 		names = append(names, name)
@@ -84,9 +79,9 @@ func list(cmd *cobra.Command, args []string) error {
 	for _, name := range names {
 		cl := c.Clusters[name]
 
-		capi := cl.CAPIName
-		if capi == "" {
-			capi = name
+		manifest, err := resolveLegacyPath(cl.Manifest, cwd)
+		if err != nil {
+			return err
 		}
 
 		var workers uint64
@@ -100,10 +95,10 @@ func list(cmd *cobra.Command, args []string) error {
 				name,
 				name == c.DefaultCluster,
 				cl.Namespace,
-				capi,
+				cl.CAPIObjectName(name),
 				cl.KubernetesVersion,
 				workers,
-				config.ExpandPath(cl.Manifest, cwd, home),
+				manifest,
 			},
 		)
 	}

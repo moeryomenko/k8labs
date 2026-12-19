@@ -773,12 +773,12 @@ func TestIsolatedCacheRejectsActiveAndAliases(t *testing.T) {
 
 	c := config.Config{Global: config.Global{CacheRoot: active}}
 	for _, p := range []string{active, filepath.Join(active, "child"), dir, alias} {
-		if err := rejectActiveOverlap(c, dir, dir, p); err == nil {
+		if err := rejectActiveOverlap(c, dir, p); err == nil {
 			t.Fatalf("active overlap accepted %s", p)
 		}
 	}
 
-	if err := rejectActiveOverlap(c, dir, dir, filepath.Join(dir, "separate")); err != nil {
+	if err := rejectActiveOverlap(c, dir, filepath.Join(dir, "separate")); err != nil {
 		t.Fatal(err)
 	}
 }

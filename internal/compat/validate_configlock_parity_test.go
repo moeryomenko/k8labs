@@ -144,6 +144,26 @@ func TestValidateLockDocumentErrorsMatchLegacy(t *testing.T) {
 			func(path string) string { return "lock file error: invalid " + path },
 		},
 		{
+			"release type error",
+			func(t *testing.T, path string) {
+				t.Helper()
+				writeValidationLock(t, path, func(raw string) string {
+					return strings.Replace(raw, `release: "44"`, "release: 5", 1)
+				})
+			},
+			func(path string) string { return "lock file error: invalid " + path },
+		},
+		{
+			"explicit bool scalar",
+			func(t *testing.T, path string) {
+				t.Helper()
+				writeValidationLock(t, path, func(raw string) string {
+					return strings.Replace(raw, `release: "44"`, "release: !!bool 5", 1)
+				})
+			},
+			func(path string) string { return "lock file error: failed to parse " + path },
+		},
+		{
 			"images schema error",
 			func(t *testing.T, path string) {
 				t.Helper()
@@ -214,6 +234,46 @@ func TestCacheVerifyLockErrorsMatchLegacy(t *testing.T) {
 				return "lock file error: invalid " + path +
 					"\n  - cluster_api_hypervisor.commit must be a full lowercase 40-character Git commit"
 			},
+		},
+		{
+			"platform schema error",
+			func(t *testing.T, path string) {
+				t.Helper()
+				writeValidationLock(t, path, func(raw string) string {
+					return strings.Replace(raw, "platform: linux/amd64", "platform: 5", 1)
+				})
+			},
+			func(path string) string { return "lock file error: invalid " + path },
+		},
+		{
+			"release type error",
+			func(t *testing.T, path string) {
+				t.Helper()
+				writeValidationLock(t, path, func(raw string) string {
+					return strings.Replace(raw, `release: "44"`, "release: 5", 1)
+				})
+			},
+			func(path string) string { return "lock file error: invalid " + path },
+		},
+		{
+			"explicit bool scalar",
+			func(t *testing.T, path string) {
+				t.Helper()
+				writeValidationLock(t, path, func(raw string) string {
+					return strings.Replace(raw, `release: "44"`, "release: !!bool 5", 1)
+				})
+			},
+			func(path string) string { return "lock file error: failed to parse " + path },
+		},
+		{
+			"images schema error",
+			func(t *testing.T, path string) {
+				t.Helper()
+				writeValidationLock(t, path, func(raw string) string {
+					return strings.Replace(raw, "  policy: digest-only", "  policy: 5", 1)
+				})
+			},
+			func(path string) string { return "lock file error: invalid " + path },
 		},
 	}
 	for _, tc := range cases {

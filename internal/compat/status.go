@@ -59,8 +59,7 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 
 	cl := c.Clusters[name]
 
-	home, err := os.UserHomeDir()
-	if err != nil {
+	if err := resolveStatusPaths(c, cl, cwd); err != nil {
 		return err
 	}
 
@@ -75,7 +74,36 @@ func clusterStatus(cmd *cobra.Command, args []string) error {
 		return errors.New("cluster status requires live observation; --offline prevents it")
 	}
 
-	return clusterStatusLive(cmd, c, cl, cwd, home, name)
+	return clusterStatusLive(cmd, c, cl, cwd, name)
+}
+
+func resolveStatusPaths(c config.Config, cl config.Cluster, cwd string) error {
+	cacheRoot := c.Global.CacheRoot
+	if c.Management.CacheRoot != "" {
+		cacheRoot = c.Management.CacheRoot
+	}
+
+	paths := []string{cl.Manifest, c.Management.KindConfig, c.Management.LockFile, cacheRoot}
+	if cl.Kubeconfig != "" {
+		paths = append(paths, cl.Kubeconfig)
+	}
+
+	paths = append(
+		paths,
+		c.Global.AgentConfigDir,
+		c.Global.SnapshotDir,
+		c.Global.LockDir,
+		c.Global.BaseImage,
+		c.Global.Firmware,
+	)
+
+	for _, path := range paths {
+		if _, err := resolveLegacyPath(path, cwd); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func printStatusDryRun(cmd *cobra.Command, name string, offline bool) error {
@@ -103,7 +131,7 @@ func clusterStatusLive(
 	cmd *cobra.Command,
 	c config.Config,
 	cl config.Cluster,
-	cwd, home, name string,
+	cwd, name string,
 ) error {
 	ctx := cmd.Context()
 	contextName := "kind-" + c.Management.Name
@@ -115,13 +143,13 @@ func clusterStatusLive(
 
 	var nodes *string
 	if facts.Kind {
-		facts, nodes, err = inspectKindStatus(ctx, cmd, c, cl, cwd, home, name, contextName, facts)
+		facts, nodes, err = inspectKindStatus(ctx, cmd, c, cl, cwd, name, contextName, facts)
 		if err != nil {
 			return err
 		}
 	}
 
-	snapshots, current, err := statusSnapshots(c, cwd, home, name)
+	snapshots, current, err := statusSnapshots(c, cwd, name)
 	if err != nil {
 		return err
 	}
@@ -159,7 +187,7 @@ func inspectKindStatus(
 	cmd *cobra.Command,
 	c config.Config,
 	cl config.Cluster,
-	cwd, home, name, contextName string,
+	cwd, name, contextName string,
 	facts statusFacts,
 ) (statusFacts, *string, error) {
 	mgmt, _ := cmd.Flags().GetString("management-kubeconfig")
@@ -167,24 +195,27 @@ func inspectKindStatus(
 		return facts, nil, fmt.Errorf("explicit --management-kubeconfig required for management inspection")
 	}
 
-	mgmt = config.ExpandPath(mgmt, cwd, home)
+	mgmt, err := resolveLegacyPath(mgmt, cwd)
+	if err != nil {
+		return facts, nil, err
+	}
 
 	workload, _ := cmd.Flags().GetString("workload-kubeconfig")
 	if workload != "" {
-		workload = config.ExpandPath(workload, cwd, home)
+		workload, err = resolveLegacyPath(workload, cwd)
+		if err != nil {
+			return facts, nil, err
+		}
 	}
 
-	clusterName := name
-	if cl.CAPIName != "" {
-		clusterName = cl.CAPIName
-	}
+	clusterName := cl.CAPIObjectName(name)
 
 	expected := 1
 	for _, w := range cl.Workers {
 		expected += int(w.Replicas)
 	}
 
-	facts, err := readPlanes(
+	facts, err = readPlanes(
 		ctx,
 		mgmt,
 		workload,
@@ -210,8 +241,12 @@ func inspectKindStatus(
 	return facts, nodes, nil
 }
 
-func statusSnapshots(c config.Config, cwd, home, name string) (paths []string, currentResult *string, resultErr error) {
-	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
+func statusSnapshots(c config.Config, cwd, name string) (paths []string, currentResult *string, resultErr error) {
+	store, err := resolveLegacyPath(c.Global.SnapshotDir, cwd)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	dir := filepath.Join(store, name, "snapshots")
 
 	entries, err := os.ReadDir(dir)
