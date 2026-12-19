@@ -120,7 +120,10 @@ func printStatusDryRun(cmd *cobra.Command, name string, offline bool) error {
 
 	output, _ := cmd.Flags().GetString("output")
 	if jsonMode || output == jsonFormat {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetEscapeHTML(false)
+
+		return encoder.Encode(struct {
 			Cluster     string `json:"cluster"`
 			Observation string `json:"observation"`
 			Reason      string `json:"reason"`
@@ -366,16 +369,11 @@ func renderClusterStatus(cmd *cobra.Command, report clusterStatusReport) error {
 }
 
 func encodeClusterStatusJSON(cmd *cobra.Command, report clusterStatusReport) error {
-	b, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return err
-	}
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
 
-	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
-		return err
-	}
-
-	return nil
+	return encoder.Encode(report)
 }
 
 func printClusterStatusText(cmd *cobra.Command, report clusterStatusReport) error {

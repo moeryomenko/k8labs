@@ -19,7 +19,6 @@ const (
 )
 
 const (
-	jsonPreviewUnavailable    = "JSON preview unavailable"
-	explicitEmptyClusterError = "validation error: explicit cluster is empty"
-	invalidOutputFormatError  = "invalid output format"
+	jsonPreviewUnavailable   = "JSON preview unavailable"
+	invalidOutputFormatError = "invalid output format"
 )

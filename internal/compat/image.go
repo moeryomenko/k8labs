@@ -132,6 +132,7 @@ func listImageEntries(cmd *cobra.Command, dir string, entries []os.DirEntry) err
 	if imageJSON(cmd) {
 		enc := json.NewEncoder(cmd.OutOrStdout())
 		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
 
 		return enc.Encode(struct {
 			Directory string      `json:"directory"`
@@ -185,6 +186,7 @@ func imageStatus(cmd *cobra.Command, args []string) error {
 	if imageJSON(cmd) {
 		enc := json.NewEncoder(cmd.OutOrStdout())
 		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
 
 		return enc.Encode(struct {
 			BaseImage imageFile `json:"base_image"`

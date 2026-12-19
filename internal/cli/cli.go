@@ -157,7 +157,7 @@ func New(out, errOut io.Writer) *cobra.Command {
 	registerAnalysis(experiment)
 	registerModes(experiment)
 	compat.Register(root)
-	labcli.Register(root)
+	labcli.RegisterWithTiming(root, compat.Timing)
 	hostcli.RegisterImageWith(root, nil, compat.Timing)
 
 	if root.PersistentFlags().Lookup("dry-run") == nil {

@@ -40,5 +40,4 @@ const (
 	contradictoryRestoreError = "contradictory restore options"
 	invalidRestoreModeError   = "invalid restore mode"
 	invalidRestorePathError   = "invalid restore path"
-	explicitEmptyClusterError = "validation error: explicit cluster is empty"
 )

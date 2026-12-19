@@ -194,8 +194,8 @@ func TestStatusRejectsEmptyClusterAndInvalidOutputBeforeObservation(t *testing.T
 		args []string
 		want string
 	}{
-		{"empty cluster", []string{clusterFlag, "", commandCluster, commandStatus}, "explicit cluster is empty"},
-		{"empty cluster dry", []string{clusterFlag, "", dryRunFlag, commandCluster, commandStatus}, "explicit cluster is empty"},
+		{"empty cluster", []string{clusterFlag, "", commandCluster, commandStatus}, `validation error: unknown cluster ""; defined clusters: k8labs`},
+		{"empty cluster dry", []string{clusterFlag, "", dryRunFlag, commandCluster, commandStatus}, `validation error: unknown cluster ""; defined clusters: k8labs`},
 		{"invalid output", []string{commandCluster, commandStatus, outputFlagName, bogusInput}, "invalid value 'bogus'"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

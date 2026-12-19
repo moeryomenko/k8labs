@@ -28,4 +28,5 @@ const (
 	invalidMonthSnapshot = "2026-13-15T12-00-00Z"
 	restoreCommand       = "restore"
 	sampleOutputPath     = "out"
+	shutdownCommand      = "shutdown"
 )

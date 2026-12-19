@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -25,8 +26,19 @@ func validSnapshot(s string) bool {
 	return err == nil && parsed.Format(layout) == s
 }
 
+// TimingFunc reports how long one legacy lifecycle command took.
+type TimingFunc func(*cobra.Command, string, time.Time)
+
+type timedCommand struct {
+	cmd       *cobra.Command
+	operation string
+}
+
 // Register attaches unqualified lifecycle operations to existing command groups.
-func Register(root *cobra.Command) {
+func Register(root *cobra.Command) { RegisterWithTiming(root, nil) }
+
+// RegisterWithTiming attaches lifecycle operations and reports their timing.
+func RegisterWithTiming(root *cobra.Command, timing TimingFunc) {
 	group := func(name string) *cobra.Command {
 		for _, c := range root.Commands() {
 			if c.Name() == name {
@@ -40,7 +52,15 @@ func Register(root *cobra.Command) {
 		return c
 	}
 	cluster, snapshot := group(commandCluster), group(commandSnapshot)
-	add := addLifecycleCommand
+
+	var timed []timedCommand
+
+	add := func(parent *cobra.Command, name string, args cobra.PositionalArgs, steps string) *cobra.Command {
+		cmd := addLifecycleCommand(parent, name, args, steps)
+		timed = append(timed, timedCommand{cmd: cmd, operation: parent.Name() + " " + name})
+
+		return cmd
+	}
 	up := add(
 		cluster,
 		"up",
@@ -97,6 +117,25 @@ func Register(root *cobra.Command) {
 	shutdown.Flags().Bool("force", false, "force deletion")
 	shutdown.Flags().BoolP("yes", "y", false, "skip confirmation")
 	registerInspectionCommands(cluster, snapshot, add)
+	instrumentLifecycleCommands(timing, timed)
+}
+
+func instrumentLifecycleCommands(timing TimingFunc, commands []timedCommand) {
+	if timing == nil {
+		return
+	}
+
+	for _, entry := range commands {
+		cmd := entry.cmd
+		original := cmd.RunE
+		operation := entry.operation
+		cmd.RunE = func(c *cobra.Command, args []string) error {
+			started := time.Now()
+			defer timing(c, operation, started)
+
+			return original(c, args)
+		}
+	}
 }
 
 func validRestoreMode(mode string) bool {
@@ -157,7 +196,7 @@ func addLifecycleCommand(parent *cobra.Command, name string, args cobra.Position
 }
 
 func runLifecycleCommand(parent *cobra.Command, name, steps string, c *cobra.Command, args []string) error {
-	if err := validatePreviewRequest(parent, name, c, args); err != nil {
+	if err := rejectPreviewJSON(c); err != nil {
 		return err
 	}
 
@@ -180,9 +219,13 @@ func runLifecycleCommand(parent *cobra.Command, name, steps string, c *cobra.Com
 		return err
 	}
 
-	clusterName, cluster, clusterNameErr := selectPreviewCluster(c, value(commandCluster), cfg)
-	if clusterNameErr != nil {
-		return clusterNameErr
+	clusterName, cluster, err := selectPreviewCluster(c, cfg)
+	if err != nil {
+		return err
+	}
+
+	if err := validatePreviewTarget(parent, name, c, args); err != nil {
+		return err
 	}
 
 	workloadName := cluster.CAPIName
@@ -254,20 +297,33 @@ func previewLockDigest(lockPath, configPath string) (string, error) {
 
 func selectPreviewCluster(
 	c *cobra.Command,
-	clusterName string,
 	cfg config.Config,
 ) (selectedName string, selected config.Cluster, resultErr error) {
-	if err := rejectExplicitEmptyCluster(c); err != nil {
-		return "", config.Cluster{}, err
+	f := c.Root().PersistentFlags().Lookup(commandCluster)
+
+	clusterName := ""
+	if f != nil {
+		clusterName = f.Value.String()
 	}
 
-	if clusterName == "" {
+	if clusterName == "" && (f == nil || !f.Changed) {
 		clusterName = cfg.DefaultCluster
 	}
 
 	cluster, ok := cfg.Clusters[clusterName]
 	if !ok {
-		return "", config.Cluster{}, fmt.Errorf("unknown cluster %q", clusterName)
+		names := make([]string, 0, len(cfg.Clusters))
+		for name := range cfg.Clusters {
+			names = append(names, name)
+		}
+
+		sort.Strings(names)
+
+		return "", config.Cluster{}, fmt.Errorf(
+			"validation error: unknown cluster %q; defined clusters: %s",
+			clusterName,
+			strings.Join(names, ", "),
+		)
 	}
 
 	return clusterName, cluster, nil
@@ -339,31 +395,22 @@ func previewRetention(c *cobra.Command, configured uint64) uint64 {
 	return configured
 }
 
-func validatePreviewRequest(parent *cobra.Command, name string, c *cobra.Command, args []string) error {
+func rejectPreviewJSON(c *cobra.Command) error {
 	f := c.Root().PersistentFlags().Lookup("json")
 	if f != nil && f.Value.String() == trueText {
 		return errors.New(jsonPreviewUnavailable)
 	}
 
-	if err := rejectExplicitEmptyCluster(c); err != nil {
-		return err
-	}
+	return nil
+}
 
+func validatePreviewTarget(parent *cobra.Command, name string, c *cobra.Command, args []string) error {
 	if parent.Name() == commandSnapshot && len(args) > 0 && !validSnapshot(args[0]) {
 		return errors.New(invalidSnapshotIDError)
 	}
 
 	if !previewDryRun(c) {
 		return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
-	}
-
-	return nil
-}
-
-func rejectExplicitEmptyCluster(c *cobra.Command) error {
-	f := c.Root().PersistentFlags().Lookup(commandCluster)
-	if f != nil && f.Changed && f.Value.String() == "" {
-		return errors.New(explicitEmptyClusterError)
 	}
 
 	return nil

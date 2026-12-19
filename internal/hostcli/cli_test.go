@@ -3,6 +3,7 @@ package hostcli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -304,7 +305,7 @@ func TestPreviewRejectsExplicitUnknownAndEmptyCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, selection := range []string{"missing", ""} {
+	for _, selection := range []string{missingClusterName, ""} {
 		for _, args := range [][]string{{commandAgent, commandStatus}, {commandAgent, healthCommand}, {commandAgent, logsCommand}, {commandAgent, installCommand}, {commandAgent, commandStart}, {networkCommand, commandStatus}, {networkCommand, setupCommand}, {networkCommand, commandTeardown}, {commandImage, commandBuild}} {
 			root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 			root.PersistentFlags().Bool("dry-run", false, "")
@@ -400,49 +401,38 @@ func TestAllDryRunPreviewsRejectJSONWithoutObservations(t *testing.T) {
 }
 
 func TestRPCPreviewRejectsEmptyAndUnknownCluster(t *testing.T) {
-	missingConfig := filepath.Join(t.TempDir(), "missing.yaml")
-	probes := &fakeProbes{}
-
-	out, err := execute(
-		t,
-		probes,
-		dryRunFlag,
-		"--config",
-		missingConfig,
-		clusterFlagName,
-		"",
-		commandAgent,
-		healthCommand,
-		rpcFlag,
-	)
-	if err == nil || err.Error() != explicitEmptyClusterError || out != "" || probes.calls != 0 {
-		t.Fatalf("empty cluster: err=%v out=%q calls=%d", err, out, probes.calls)
-	}
-
 	configPath, err := filepath.Abs("../../k8labs.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	out, err = execute(
-		t,
-		probes,
-		dryRunFlag,
-		"--config",
-		configPath,
-		clusterFlagName,
-		"missing",
-		commandAgent,
-		healthCommand,
-		rpcFlag,
-	)
-	if err == nil || !strings.Contains(err.Error(), "unknown cluster") || out != "" || probes.calls != 0 {
-		t.Fatalf("unknown cluster: err=%v out=%q calls=%d", err, out, probes.calls)
+	probes := &fakeProbes{}
+	for _, selection := range []string{"", missingClusterName} {
+		out, runErr := execute(
+			t,
+			probes,
+			dryRunFlag,
+			"--config",
+			configPath,
+			clusterFlagName,
+			selection,
+			commandAgent,
+			healthCommand,
+			rpcFlag,
+		)
+
+		want := `validation error: unknown cluster "` + selection + `"; defined clusters: k8labs`
+		if runErr == nil || runErr.Error() != want || out != "" || probes.calls != 0 {
+			t.Fatalf("cluster %q: err=%v out=%q calls=%d", selection, runErr, out, probes.calls)
+		}
 	}
 }
 
-func TestPreviewRejectsEmptyClusterBeforeConfigRead(t *testing.T) {
-	missingConfig := filepath.Join(t.TempDir(), "missing.yaml")
+func TestPreviewRejectsExplicitEmptyOrUnknownCluster(t *testing.T) {
+	configPath, err := filepath.Abs("../../k8labs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	cases := [][]string{
 		{commandAgent, commandStatus},
@@ -451,22 +441,44 @@ func TestPreviewRejectsEmptyClusterBeforeConfigRead(t *testing.T) {
 		{networkCommand, commandStatus},
 		{commandImage, commandBuild},
 	}
-	for _, command := range cases {
-		t.Run(strings.Join(command, "_"), func(t *testing.T) {
-			probes := &fakeProbes{}
-			builder := &fakeImageBuilder{}
+	for _, selection := range []string{"", missingClusterName} {
+		for _, command := range cases {
+			t.Run(strings.Join(command, "_")+"_"+selection, func(t *testing.T) {
+				probes := &fakeProbes{}
+				builder := &fakeImageBuilder{}
 
-			args := append(
-				[]string{dryRunFlag, "--config", missingConfig, clusterFlagName, ""},
-				command...,
-			)
+				args := append(
+					[]string{dryRunFlag, "--config", configPath, clusterFlagName, selection},
+					command...,
+				)
 
-			out, err := executeWithImage(t, probes, builder, args...)
-			if err == nil || err.Error() != explicitEmptyClusterError || out != "" ||
-				probes.calls != 0 || builder.calls != 0 {
-				t.Fatalf("args=%v err=%v out=%q probes=%d builder=%d", args, err, out, probes.calls, builder.calls)
-			}
-		})
+				out, runErr := executeWithImage(t, probes, builder, args...)
+
+				want := `validation error: unknown cluster "` + selection + `"; defined clusters: k8labs`
+				if runErr == nil || runErr.Error() != want || out != "" ||
+					probes.calls != 0 || builder.calls != 0 {
+					t.Fatalf("args=%v err=%v out=%q probes=%d builder=%d", args, runErr, out, probes.calls, builder.calls)
+				}
+			})
+		}
+	}
+
+	missingConfig := filepath.Join(t.TempDir(), "missing.yaml")
+
+	out, runErr := executeWithImage(
+		t,
+		&fakeProbes{},
+		&fakeImageBuilder{},
+		dryRunFlag,
+		"--config",
+		missingConfig,
+		clusterFlagName,
+		"",
+		commandAgent,
+		commandStatus,
+	)
+	if runErr == nil || !strings.Contains(runErr.Error(), "configuration error") || out != "" {
+		t.Fatalf("missing config out=%q err=%v", out, runErr)
 	}
 }
 
@@ -600,4 +612,75 @@ func TestDryRunPreviewsDoNotWriteStateOrCallAdapters(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("wrote into home: entries=%v err=%v", entries, err)
 	}
+}
+
+func TestJSONEscapingAndTextParity(t *testing.T) {
+	special := "path<one>&two-café"
+	unit := "/unit/" + special
+	probes := &fakeProbes{
+		agent: AgentReport{
+			Address:  special,
+			Unit:     &unit,
+			Problems: []string{"missing " + special},
+		},
+		network: NetworkReport{
+			Bridge:              special,
+			Present:             true,
+			Gateway:             special,
+			Attached:            []string{special},
+			K8netdUnit:          special,
+			K8netdSocket:        special,
+			K8netdSocketPresent: false,
+		},
+	}
+
+	assertLiteral := func(label, output string) {
+		t.Helper()
+
+		for _, escaped := range []string{`\u003c`, `\u003e`, `\u0026`} {
+			if strings.Contains(output, escaped) {
+				t.Fatalf("%s escaped HTML characters as %q: %q", label, escaped, output)
+			}
+		}
+
+		if !strings.Contains(output, special) {
+			t.Fatalf("%s missing literal %q: %q", label, special, output)
+		}
+	}
+
+	for _, command := range [][]string{
+		{commandAgent, commandStatus},
+		{networkCommand, commandStatus},
+	} {
+		t.Run(strings.Join(command, "_"), func(t *testing.T) {
+			text, err := execute(t, probes, command...)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertLiteral("text", text)
+
+			encoded, err := execute(t, probes, append(command, outputFlagName, jsonFormat)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !json.Valid([]byte(encoded)) {
+				t.Fatalf("JSON is not valid: %q", encoded)
+			}
+
+			assertLiteral("JSON", encoded)
+		})
+	}
+
+	var out bytes.Buffer
+	if err := writeJSON(&out, map[string]string{"path": special}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !json.Valid(out.Bytes()) {
+		t.Fatalf("writeJSON is not valid: %q", out.String())
+	}
+
+	assertLiteral("writeJSON", out.String())
 }

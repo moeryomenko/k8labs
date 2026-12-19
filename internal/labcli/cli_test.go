@@ -36,7 +36,7 @@ func TestPlansAndFailClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, args := range [][]string{{commandCluster, "up", forceFlag, restoreFlag, "fresh"}, {commandCluster, commandDown, "--management-only", keepFlag, "2"}, {commandCluster, "shutdown", forceFlag, "-y"}, {commandCluster, commandKubeconfig, stdoutFlag}, {commandSnapshot, restoreCommand, "2026-10-15T12-00-00Z", pathFlag, "etcd"}, {commandSnapshot, deleteAction, "2026-10-15T12-00-00Z", forceFlag}, {commandSnapshot, pruneCommand, keepFlag, "2"}} {
+	for _, args := range [][]string{{commandCluster, "up", forceFlag, restoreFlag, "fresh"}, {commandCluster, commandDown, "--management-only", keepFlag, "2"}, {commandCluster, shutdownCommand, forceFlag, "-y"}, {commandCluster, commandKubeconfig, stdoutFlag}, {commandSnapshot, restoreCommand, "2026-10-15T12-00-00Z", pathFlag, "etcd"}, {commandSnapshot, deleteAction, "2026-10-15T12-00-00Z", forceFlag}, {commandSnapshot, pruneCommand, keepFlag, "2"}} {
 		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.PersistentFlags().Bool("dry-run", false, "")
 		root.PersistentFlags().String("config", filepath.Join(dir, "k8labs.yaml"), "")
@@ -368,7 +368,7 @@ func TestSnapshotRestorePathAndIdentifierValidation(t *testing.T) {
 		for _, command := range []string{deleteAction, restoreCommand} {
 			args := []string{dryRunFlag, commandSnapshot, command, id}
 
-			out, err := executePreviewCLI(t, missing, args...)
+			out, err := executePreviewCLI(t, config, args...)
 			if err == nil || err.Error() != invalidSnapshotIDError || out != "" {
 				t.Fatalf("command=%s id=%q err=%v out=%q", command, id, err, out)
 			}
@@ -376,7 +376,7 @@ func TestSnapshotRestorePathAndIdentifierValidation(t *testing.T) {
 	}
 
 	for _, command := range []string{deleteAction, restoreCommand} {
-		out, err := executePreviewCLI(t, missing, commandSnapshot, command, "not-a-snapshot")
+		out, err := executePreviewCLI(t, config, commandSnapshot, command, "not-a-snapshot")
 		if err == nil || err.Error() != invalidSnapshotIDError || out != "" {
 			t.Fatalf("command=%s live validation err=%v out=%q", command, err, out)
 		}
@@ -435,12 +435,11 @@ func TestKubeconfigAndPruneOutputValidation(t *testing.T) {
 
 func TestLifecyclePreviewsRejectJSONAndInvalidClusterSelections(t *testing.T) {
 	config := copyFixtureConfig(t)
-	missing := filepath.Join(t.TempDir(), "missing.yaml")
 
 	commands := [][]string{
 		{commandCluster, "up"},
 		{commandCluster, commandDown},
-		{commandCluster, "shutdown"},
+		{commandCluster, shutdownCommand},
 		{commandCluster, commandKubeconfig},
 		{commandSnapshot, restoreCommand, sampleSnapshotID},
 		{commandSnapshot, deleteAction, sampleSnapshotID},
@@ -456,11 +455,11 @@ func TestLifecyclePreviewsRejectJSONAndInvalidClusterSelections(t *testing.T) {
 				t.Fatalf("args=%v err=%v out=%q", args, err, out)
 			}
 		})
-		t.Run(name+"_empty_cluster_before_config", func(t *testing.T) {
+		t.Run(name+"_empty_cluster", func(t *testing.T) {
 			args := append([]string{dryRunFlag, clusterFlag, ""}, command...)
 
-			out, err := executePreviewCLI(t, missing, args...)
-			if err == nil || err.Error() != explicitEmptyClusterError || out != "" {
+			out, err := executePreviewCLI(t, config, args...)
+			if err == nil || err.Error() != `validation error: unknown cluster ""; defined clusters: k8labs` || out != "" {
 				t.Fatalf("args=%v err=%v out=%q", args, err, out)
 			}
 		})
@@ -468,7 +467,7 @@ func TestLifecyclePreviewsRejectJSONAndInvalidClusterSelections(t *testing.T) {
 			args := append([]string{dryRunFlag, clusterFlag, "missing"}, command...)
 
 			out, err := executePreviewCLI(t, config, args...)
-			if err == nil || !strings.Contains(err.Error(), `unknown cluster "missing"`) || out != "" {
+			if err == nil || err.Error() != `validation error: unknown cluster "missing"; defined clusters: k8labs` || out != "" {
 				t.Fatalf("args=%v err=%v out=%q", args, err, out)
 			}
 		})

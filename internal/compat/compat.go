@@ -26,11 +26,7 @@ type listEntry struct {
 
 func selectedCluster(cmd *cobra.Command, c config.Config) (string, error) {
 	name, _ := cmd.Flags().GetString(commandCluster)
-	if name == "" && cmd.Flags().Changed(commandCluster) {
-		return "", fmt.Errorf("validation error: explicit cluster is empty")
-	}
-
-	if name == "" {
+	if name == "" && !cmd.Flags().Changed(commandCluster) {
 		name = c.DefaultCluster
 	}
 
@@ -121,16 +117,11 @@ func printImageList(cmd *cobra.Command, entries []listEntry) error {
 
 func writeCompatibilityList(cmd *cobra.Command, entries []listEntry, output string, wantJSON bool) error {
 	if output == jsonFormat || wantJSON {
-		b, err := json.MarshalIndent(entries, "", "  ")
-		if err != nil {
-			return err
-		}
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		encoder.SetEscapeHTML(false)
 
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
-			return err
-		}
-
-		return nil
+		return encoder.Encode(entries)
 	}
 
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d cluster(s) configured:\n", len(entries)); err != nil {

@@ -75,14 +75,6 @@ func rejectJSONPreview(c *cobra.Command) error {
 	return nil
 }
 
-func rejectEmptyExplicitCluster(c *cobra.Command) error {
-	if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed && f.Value.String() == "" {
-		return errors.New(explicitEmptyClusterError)
-	}
-
-	return nil
-}
-
 func validateOutputFlag(c *cobra.Command, output string) error {
 	if c.Flags().Changed("output") && output != commandTable && output != jsonFormat {
 		return errors.New(invalidOutputFormatError)
@@ -93,10 +85,6 @@ func validateOutputFlag(c *cobra.Command, output string) error {
 
 func preview(c *cobra.Command) error {
 	if err := rejectJSONPreview(c); err != nil {
-		return err
-	}
-
-	if err := rejectEmptyExplicitCluster(c); err != nil {
 		return err
 	}
 
@@ -116,12 +104,9 @@ func previewRPC(c *cobra.Command) error {
 		return err
 	}
 
-	if err := rejectEmptyExplicitCluster(c); err != nil {
-		return err
-	}
-
 	if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed {
-		if _, _, err := load(options(c)); err != nil && strings.Contains(err.Error(), "unknown cluster") {
+		if _, _, err := load(options(c)); err != nil &&
+			(f.Value.String() == "" || strings.Contains(err.Error(), "unknown cluster")) {
 			return err
 		}
 	}
@@ -143,14 +128,11 @@ func options(c *cobra.Command) Options {
 }
 
 func writeJSON(w io.Writer, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
 
-	_, err = fmt.Fprintln(w, string(b))
-
-	return err
+	return encoder.Encode(v)
 }
 
 func yes(v bool, a, b string) string {

@@ -154,12 +154,11 @@ func cacheVerifyReportError(report cacheVerifyReport) error {
 }
 
 func writeCacheVerifyJSON(cmd *cobra.Command, report cacheVerifyReport, reportErr error) error {
-	b, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return err
-	}
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
 
-	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+	if err := encoder.Encode(report); err != nil {
 		return errors.Join(reportErr, err)
 	}
 
@@ -288,7 +287,10 @@ func populateFromInventory(cmd *cobra.Command, mirror string, b []byte, root str
 		}
 
 		if jsonMode {
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
+			encoder := json.NewEncoder(cmd.OutOrStdout())
+			encoder.SetEscapeHTML(false)
+
+			return encoder.Encode(struct {
 				Directory string `json:"directory"`
 				DryRun    bool   `json:"dry_run"`
 				Reused    bool   `json:"reused"`
@@ -311,7 +313,10 @@ func populateFromInventory(cmd *cobra.Command, mirror string, b []byte, root str
 	}
 
 	if jsonMode {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetEscapeHTML(false)
+
+		return encoder.Encode(struct {
 			Directory string `json:"directory"`
 			DryRun    bool   `json:"dry_run"`
 			Ready     bool   `json:"ready"`
@@ -371,7 +376,10 @@ func pruneFromInventory(cmd *cobra.Command, root string, b []byte) error {
 	}
 
 	if jsonMode {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetEscapeHTML(false)
+
+		return encoder.Encode(struct {
 			DryRun      bool     `json:"dry_run"`
 			Generations []string `json:"generations"`
 		}{dry, ids})
