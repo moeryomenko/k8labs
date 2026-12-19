@@ -73,76 +73,143 @@ func importImages(
 		if !requested[image.ID] {
 			continue
 		}
-		reference, staging, err := normalized(image.Reference)
-		if err != nil {
+		if err := importImage(ctx, inv, root, image, kind, execute); err != nil {
 			return err
-		}
-		layout := filepath.Join(inv.Directory(root), image.CachePath)
-		if _, err = execute(ctx, "skopeo", "copy", "oci:"+layout+":"+image.ID, "containers-storage:"+reference); err != nil {
-			return err
-		}
-		out, err := execute(ctx, "podman", commandImage, "inspect", "--format", "{{json .RepoDigests}}", reference)
-		if err != nil {
-			return err
-		}
-		var digests []string
-		if err = json.Unmarshal(out, &digests); err != nil {
-			return fmt.Errorf("invalid Podman image digests: %w", err)
-		}
-		_, hash, _ := strings.Cut(reference, "@")
-		found := false
-		for _, d := range digests {
-			if strings.HasSuffix(d, "@"+hash) {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("locked image digest was not preserved by Podman import for %s", reference)
-		}
-		if kind != "" {
-			var nonce [12]byte
-			if _, err = rand.Read(nonce[:]); err != nil {
-				return err
-			}
-			staging += "-" + hex.EncodeToString(nonce[:])
-			// Never replace an unrelated existing staging tag.
-			_, existsErr := execute(ctx, "podman", commandImage, "exists", staging)
-			if existsErr == nil {
-				return fmt.Errorf("staging tag already exists: %s", staging)
-			}
-			var code interface{ ExitCode() int }
-			if !errors.As(existsErr, &code) || code.ExitCode() != 1 {
-				return fmt.Errorf("cannot check staging tag: %w", existsErr)
-			}
-			idBytes, e := execute(ctx, "podman", commandImage, "inspect", "--format", "{{.Id}}", reference)
-			if e != nil {
-				return e
-			}
-			originalID, e := normalizeImageID(string(idBytes))
-			if e != nil {
-				return e
-			}
-			if _, err = execute(ctx, "podman", "tag", reference, staging); err != nil {
-				return err
-			}
-			_, loadErr := execute(ctx, "kind", "load", "docker-image", "--name", kind, staging)
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			observed, inspectErr := execute(cleanup, "podman", commandImage, "inspect", "--format", "{{.Id}}", staging)
-			var untagErr error
-			if inspectErr != nil {
-				untagErr = fmt.Errorf("cannot verify temporary staging tag: %w", inspectErr)
-			} else if observedID, e := normalizeImageID(string(observed)); e != nil || observedID != originalID {
-				untagErr = errors.New("temporary staging tag changed; refusing removal")
-			} else {
-				_, untagErr = execute(cleanup, "podman", "untag", reference, staging)
-			}
-			cancel()
-			if loadErr != nil || untagErr != nil {
-				return errors.Join(loadErr, untagErr)
-			}
 		}
 	}
 	return nil
+}
+
+func importImage(
+	ctx context.Context,
+	inv cache.Inventory,
+	root string,
+	image cache.Image,
+	kind string,
+	execute runner,
+) error {
+	reference, staging, err := normalized(image.Reference)
+	if err != nil {
+		return err
+	}
+	if err := copyLockedImage(ctx, inv, root, image, reference, execute); err != nil {
+		return err
+	}
+	if kind == "" {
+		return nil
+	}
+	return loadImageIntoKind(ctx, reference, staging, kind, execute)
+}
+
+func copyLockedImage(
+	ctx context.Context,
+	inv cache.Inventory,
+	root string,
+	image cache.Image,
+	reference string,
+	execute runner,
+) error {
+	layout := filepath.Join(inv.Directory(root), image.CachePath)
+	if _, err := execute(ctx, "skopeo", "copy", "oci:"+layout+":"+image.ID, "containers-storage:"+reference); err != nil {
+		return err
+	}
+	out, err := execute(ctx, "podman", commandImage, "inspect", "--format", "{{json .RepoDigests}}", reference)
+	if err != nil {
+		return err
+	}
+	var digests []string
+	if err := json.Unmarshal(out, &digests); err != nil {
+		return fmt.Errorf("invalid Podman image digests: %w", err)
+	}
+	_, hash, _ := strings.Cut(reference, "@")
+	if !hasImageDigest(digests, hash) {
+		return fmt.Errorf("locked image digest was not preserved by Podman import for %s", reference)
+	}
+	return nil
+}
+
+func hasImageDigest(digests []string, hash string) bool {
+	for _, d := range digests {
+		if strings.HasSuffix(d, "@"+hash) {
+			return true
+		}
+	}
+	return false
+}
+
+func loadImageIntoKind(ctx context.Context, reference, staging, kind string, execute runner) error {
+	nonce, err := stagingNonce()
+	if err != nil {
+		return err
+	}
+	staging += "-" + nonce
+	if err := requireStagingTagAbsent(ctx, staging, execute); err != nil {
+		return err
+	}
+	originalID, err := inspectImageID(ctx, execute, reference)
+	if err != nil {
+		return err
+	}
+	if _, err := execute(ctx, "podman", "tag", reference, staging); err != nil {
+		return err
+	}
+	_, loadErr := execute(ctx, "kind", "load", "docker-image", "--name", kind, staging)
+	untagErr := untagStagingTag(ctx, reference, staging, originalID, execute)
+	if loadErr != nil || untagErr != nil {
+		return errors.Join(loadErr, untagErr)
+	}
+	return nil
+}
+
+func stagingNonce() (string, error) {
+	var nonce [12]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(nonce[:]), nil
+}
+
+func requireStagingTagAbsent(ctx context.Context, staging string, execute runner) error {
+	_, existsErr := execute(ctx, "podman", commandImage, "exists", staging)
+	if existsErr == nil {
+		return fmt.Errorf("staging tag already exists: %s", staging)
+	}
+	var code interface{ ExitCode() int }
+	if !errors.As(existsErr, &code) || code.ExitCode() != 1 {
+		return fmt.Errorf("cannot check staging tag: %w", existsErr)
+	}
+	return nil
+}
+
+func inspectImageID(ctx context.Context, execute runner, reference string) (string, error) {
+	idBytes, err := execute(ctx, "podman", commandImage, "inspect", "--format", "{{.Id}}", reference)
+	if err != nil {
+		return "", err
+	}
+	originalID, err := normalizeImageID(string(idBytes))
+	if err != nil {
+		return "", err
+	}
+	return originalID, nil
+}
+
+func untagStagingTag(
+	ctx context.Context,
+	reference, staging, originalID string,
+	execute runner,
+) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	observed, inspectErr := execute(cleanup, "podman", commandImage, "inspect", "--format", "{{.Id}}", staging)
+	var untagErr error
+	if inspectErr != nil {
+		untagErr = fmt.Errorf("cannot verify temporary staging tag: %w", inspectErr)
+	} else if observedID, e := normalizeImageID(string(observed)); e != nil || observedID != originalID {
+		untagErr = errors.New("temporary staging tag changed; refusing removal")
+	} else {
+		_, untagErr = execute(cleanup, "podman", "untag", reference, staging)
+	}
+	cancel()
+	return untagErr
 }
 
 func selectRequestedImages(inv cache.Inventory, ids []string, requested map[string]bool) error {
