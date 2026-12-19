@@ -16,6 +16,15 @@ import (
 	"github.com/moeryomenko/k8labs/internal/config"
 )
 
+type cacheVerifyReport struct {
+	OK        bool     `json:"ok"`
+	CacheDir  string   `json:"cache_dir"`
+	LockSHA   string   `json:"lock_sha256"`
+	Artifacts int      `json:"artifacts"`
+	Images    int      `json:"oci_images"`
+	Problems  []string `json:"problems"`
+}
+
 func verifyCache(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "cache verify", started)
@@ -35,6 +44,10 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	return runVerifyCache(cmd, c, cwd, home)
+}
+
+func runVerifyCache(cmd *cobra.Command, c config.Config, cwd, home string) error {
 	lockPath := config.ExpandPath(c.Management.LockFile, cwd, home)
 	data, err := os.ReadFile(lockPath)
 	if err != nil {
@@ -44,64 +57,98 @@ func verifyCache(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	cacheRoot := c.Global.CacheRoot
-	if c.Management.CacheRoot != "" {
-		cacheRoot = c.Management.CacheRoot
-	}
-	cacheRoot = config.ExpandPath(cacheRoot, cwd, home)
+	cacheRoot := verifyCacheRoot(c, cwd, home)
 	directory := inv.Directory(cacheRoot)
-	var problems []string
-	if _, err = os.Stat(directory); os.IsNotExist(
-		err,
-	) { // #nosec G703 -- cache root is explicitly configured and inventory validates the digest.
-		problems = []string{fmt.Sprintf("cache directory is missing: %s", directory)}
-	} else if err != nil {
+	problems, err := verifyCacheProblems(cacheRoot, directory, inv)
+	if err != nil {
 		return err
-	} else {
-		problems = inv.Verify(cacheRoot)
 	}
-	if problems == nil {
-		problems = []string{}
+	report := cacheVerifyReport{
+		OK:        len(problems) == 0,
+		CacheDir:  directory,
+		LockSHA:   inv.Digest,
+		Artifacts: len(inv.Artifacts),
+		Images:    len(inv.Images),
+		Problems:  problems,
 	}
-	report := struct {
-		OK        bool     `json:"ok"`
-		CacheDir  string   `json:"cache_dir"`
-		LockSHA   string   `json:"lock_sha256"`
-		Artifacts int      `json:"artifacts"`
-		Images    int      `json:"oci_images"`
-		Problems  []string `json:"problems"`
-	}{len(problems) == 0, directory, inv.Digest, len(inv.Artifacts), len(inv.Images), problems}
 	output, _ := cmd.Flags().GetString("output")
 	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
 	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
-	var reportErr error
-	if !report.OK {
-		reportErr = fmt.Errorf("cache error: cache %s is not usable: %d problem(s)", directory, len(problems))
+	return writeCacheVerifyReport(cmd, report, output, wantJSON)
+}
+
+func verifyCacheRoot(c config.Config, cwd, home string) string {
+	cacheRoot := c.Global.CacheRoot
+	if c.Management.CacheRoot != "" {
+		cacheRoot = c.Management.CacheRoot
 	}
+	return config.ExpandPath(cacheRoot, cwd, home)
+}
+
+func verifyCacheProblems(cacheRoot, directory string, inv cache.Inventory) ([]string, error) {
+	var problems []string
+	_, statErr := os.Stat(directory) // #nosec G703 -- configured cache root; inventory validates the digest.
 	switch {
-	case output == jsonFormat || wantJSON:
-		b, err := json.MarshalIndent(report, "", "  ")
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
-			return errors.Join(reportErr, err)
-		}
-	case report.OK:
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "artifact cache ready: %s\n  lock %s pins %d artifact(s) and %d OCI image(s)\n", directory, inv.Digest, len(inv.Artifacts), len(inv.Images)); err != nil {
-			return err
-		}
+	case os.IsNotExist(statErr):
+		problems = []string{fmt.Sprintf("cache directory is missing: %s", directory)}
+	case statErr != nil:
+		return nil, statErr
 	default:
-		for _, p := range problems {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", p)
-		}
+		problems = inv.Verify(cacheRoot)
 	}
-	if !report.OK {
+	if problems == nil {
+		problems = []string{}
+	}
+	return problems, nil
+}
+
+func writeCacheVerifyReport(cmd *cobra.Command, report cacheVerifyReport, output string, wantJSON bool) error {
+	reportErr := cacheVerifyReportError(report)
+	if output == jsonFormat || wantJSON {
+		if err := writeCacheVerifyJSON(cmd, report, reportErr); err != nil {
+			return err
+		}
 		return reportErr
 	}
+	if report.OK {
+		return writeCacheReadyLine(cmd, report)
+	}
+	for _, p := range report.Problems {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", p)
+	}
+	return reportErr
+}
+
+func cacheVerifyReportError(report cacheVerifyReport) error {
+	if report.OK {
+		return nil
+	}
+	return fmt.Errorf("cache error: cache %s is not usable: %d problem(s)", report.CacheDir, len(report.Problems))
+}
+
+func writeCacheVerifyJSON(cmd *cobra.Command, report cacheVerifyReport, reportErr error) error {
+	b, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+		return errors.Join(reportErr, err)
+	}
 	return nil
+}
+
+func writeCacheReadyLine(cmd *cobra.Command, report cacheVerifyReport) error {
+	_, err := fmt.Fprintf(
+		cmd.OutOrStdout(),
+		"artifact cache ready: %s\n  lock %s pins %d artifact(s) and %d OCI image(s)\n",
+		report.CacheDir,
+		report.LockSHA,
+		report.Artifacts,
+		report.Images,
+	)
+	return err
 }
 
 // populateCache admits only explicit local mirrors; network population remains

@@ -116,98 +116,174 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 func validateConfigured(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, commandValidate, started)
-	cwd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	explicit, _ := cmd.Flags().GetString("config")
-	c, configPath, err := config.Discover(explicit, cwd)
-	if err != nil {
-		return err
-	}
-	if _, err := selectedCluster(cmd, c); err != nil {
-		return err
-	}
-	configPath, err = filepath.Abs(configPath)
-	if err != nil {
-		return err
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	raw, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home))
-	if err != nil {
-		return err
-	}
-	inventory, err := cache.ReadInventory(raw)
+	v, err := loadConfiguredValidation(cmd)
 	if err != nil {
 		return err
 	}
 	override, _ := cmd.Flags().GetString("manifest")
 	addon, _ := cmd.Flags().GetString("addons-dir")
 	if addon != "" {
-		addon = config.ExpandPath(addon, cwd, home)
+		addon = config.ExpandPath(addon, v.cwd, v.home)
 	}
 	deep, _ := cmd.Flags().GetBool("deep")
-	imageRoot := filepath.Dir(config.ExpandPath(c.Global.BaseImage, cwd, home))
-	names := make([]string, 0, len(c.Clusters))
-	for name := range c.Clusters {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	reports := []manifestReport{}
-	for _, name := range names {
-		cl := c.Clusters[name]
-		path := config.ExpandPath(cl.Manifest, cwd, home)
-		if st, statErr := os.Stat(path); statErr != nil || !st.Mode().IsRegular() {
-			if override != "" {
-				continue
-			}
-			return fmt.Errorf("clusters.%s.manifest does not exist: %s", name, path)
-		}
-		paths := []string{path}
-		validationLog(cmd, "cluster manifest found", name, path)
-		selectedAddon := addon
-		if selectedAddon == "" {
-			candidate := filepath.Join(filepath.Dir(path), "addons")
-			if st, e := os.Stat(candidate); e == nil && st.IsDir() {
-				selectedAddon = candidate
-			}
-		}
-		expected := name
-		if cl.CAPIName != "" {
-			expected = cl.CAPIName
-		}
-		checkErr := checkManifestSet(paths, selectedAddon, imageRoot, expected, deep)
-		if checkErr == nil {
-			checkErr = validation.CheckTopology(paths, name, cl, raw)
-		}
-		templateErr := validation.CheckTemplates(paths, name, cl, c.Global.BaseImage, raw)
-		checkErr = mergeValidationIssues(checkErr, templateErr)
-		reports = append(reports, makeManifestReport(name, paths, checkErr))
+	imageRoot := filepath.Dir(config.ExpandPath(v.config.Global.BaseImage, v.cwd, v.home))
+	names := sortedClusterNames(v.config.Clusters)
+	reports, err := validateConfiguredClusters(cmd, v, names, override, addon, imageRoot, deep)
+	if err != nil {
+		return err
 	}
 	if override != "" {
-		paths := []string{config.ExpandPath(override, cwd, home)}
+		paths := []string{config.ExpandPath(override, v.cwd, v.home)}
 		checkErr := checkManifestSet(paths, addon, imageRoot, "", deep)
 		reports = append(reports, makeManifestReport("--manifest", paths, checkErr))
 	}
-	var problems []string
-	for _, r := range reports {
-		problems = append(problems, r.Problems...)
-	}
+	problems := manifestReportProblems(reports)
 	report := validationReport{
 		len(problems) == 0,
-		configPath,
+		v.configPath,
 		names,
-		c.DefaultCluster,
-		config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home),
-		len(inventory.Artifacts),
-		len(inventory.Images),
+		v.config.DefaultCluster,
+		config.ExpandPath(v.config.Management.LockFile, filepath.Dir(v.configPath), v.home),
+		len(v.inventory.Artifacts),
+		len(v.inventory.Images),
 		reports,
 		[]string{},
 	}
 	return reportValidation(cmd, names, reports, problems, report)
+}
+
+type configuredValidationContext struct {
+	config          config.Config
+	cwd, configPath string
+	home            string
+	lock            []byte
+	inventory       cache.Inventory
+}
+
+func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, error) {
+	var v configuredValidationContext
+	cwd, err := os.Getwd()
+	if err != nil {
+		return v, err
+	}
+	explicit, _ := cmd.Flags().GetString("config")
+	c, configPath, err := config.Discover(explicit, cwd)
+	if err != nil {
+		return v, err
+	}
+	if _, err := selectedCluster(cmd, c); err != nil {
+		return v, err
+	}
+	configPath, err = filepath.Abs(configPath)
+	if err != nil {
+		return v, err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return v, err
+	}
+	raw, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, filepath.Dir(configPath), home))
+	if err != nil {
+		return v, err
+	}
+	inventory, err := cache.ReadInventory(raw)
+	if err != nil {
+		return v, err
+	}
+	v.config = c
+	v.cwd = cwd
+	v.configPath = configPath
+	v.home = home
+	v.lock = raw
+	v.inventory = inventory
+	return v, nil
+}
+
+func sortedClusterNames(clusters map[string]config.Cluster) []string {
+	names := make([]string, 0, len(clusters))
+	for name := range clusters {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func validateConfiguredClusters(
+	cmd *cobra.Command,
+	v configuredValidationContext,
+	names []string,
+	override, addon, imageRoot string,
+	deep bool,
+) ([]manifestReport, error) {
+	reports := []manifestReport{}
+	for _, name := range names {
+		report, include, err := validateConfiguredCluster(cmd, v, name, override, addon, imageRoot, deep)
+		if err != nil {
+			return nil, err
+		}
+		if include {
+			reports = append(reports, report)
+		}
+	}
+	return reports, nil
+}
+
+func validateConfiguredCluster(
+	cmd *cobra.Command,
+	v configuredValidationContext,
+	name, override, addon, imageRoot string,
+	deep bool,
+) (report manifestReport, include bool, resultErr error) {
+	cl := v.config.Clusters[name]
+	path := config.ExpandPath(cl.Manifest, v.cwd, v.home)
+	if st, statErr := os.Stat(path); statErr != nil || !st.Mode().IsRegular() {
+		if override != "" {
+			return manifestReport{}, false, nil
+		}
+		return manifestReport{}, false, fmt.Errorf("clusters.%s.manifest does not exist: %s", name, path)
+	}
+	paths := []string{path}
+	validationLog(cmd, "cluster manifest found", name, path)
+	selectedAddon := addon
+	if selectedAddon == "" {
+		candidate := filepath.Join(filepath.Dir(path), "addons")
+		if st, e := os.Stat(candidate); e == nil && st.IsDir() {
+			selectedAddon = candidate
+		}
+	}
+	expected := name
+	if cl.CAPIName != "" {
+		expected = cl.CAPIName
+	}
+	checkErr := checkConfiguredClusterManifest(
+		name, cl, paths, selectedAddon, imageRoot, expected, v.lock, v.config.Global.BaseImage, deep,
+	)
+	return makeManifestReport(name, paths, checkErr), true, nil
+}
+
+func checkConfiguredClusterManifest(
+	name string,
+	cl config.Cluster,
+	paths []string,
+	selectedAddon, imageRoot, expected string,
+	raw []byte,
+	baseImage string,
+	deep bool,
+) error {
+	checkErr := checkManifestSet(paths, selectedAddon, imageRoot, expected, deep)
+	if checkErr == nil {
+		checkErr = validation.CheckTopology(paths, name, cl, raw)
+	}
+	templateErr := validation.CheckTemplates(paths, name, cl, baseImage, raw)
+	return mergeValidationIssues(checkErr, templateErr)
+}
+
+func manifestReportProblems(reports []manifestReport) []string {
+	var problems []string
+	for _, r := range reports {
+		problems = append(problems, r.Problems...)
+	}
+	return problems
 }
 
 func reportValidation(
@@ -313,120 +389,213 @@ func checkManifestSet(paths []string, addon, imageRoot, expected string, deep bo
 func validateManifests(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "validate manifests", started)
-	cwd, err := os.Getwd()
+	inv, err := loadManifestInvocation(cmd)
 	if err != nil {
 		return err
 	}
-	explicit, _ := cmd.Flags().GetString("config")
-	var c config.Config
-	var haveConfig bool
-	var configPath string
-	if explicit != "" {
-		c, configPath, err = config.Discover(explicit, cwd)
-		if err != nil {
-			return err
-		}
-		haveConfig = true
-	} else {
-		dir := cwd
-		for {
-			if _, e := os.Stat(filepath.Join(dir, "k8labs.yaml")); e == nil {
-				c, configPath, err = config.Discover("", cwd)
-				if err != nil {
-					return err
-				}
-				haveConfig = true
-				break
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-			dir = parent
-		}
-	}
-	home, err := os.UserHomeDir()
+	selection, err := resolveManifestSelection(cmd, inv, args)
 	if err != nil {
 		return err
 	}
-	paths := make([]string, 0, len(args))
-	for _, p := range args {
-		paths = append(paths, config.ExpandPath(p, cwd, home))
-	}
-	cluster, _ := cmd.Flags().GetString(commandCluster)
-	if haveConfig && len(paths) == 0 {
-		cluster, err = selectedCluster(cmd, c)
-		if err != nil {
-			return err
-		}
-	} else if haveConfig && cluster == "" {
-		cluster = c.DefaultCluster
-	}
-	configuredPaths := len(paths) == 0
-	if configuredPaths {
-		if !haveConfig {
-			return fmt.Errorf("no manifest paths or configuration")
-		}
-		paths = []string{config.ExpandPath(c.Clusters[cluster].Manifest, cwd, home)}
-		seen := map[string]bool{paths[0]: true}
-		names := make([]string, 0, len(c.Clusters))
-		for name := range c.Clusters {
-			if name != cluster {
-				names = append(names, name)
-			}
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			p := config.ExpandPath(c.Clusters[name].Manifest, cwd, home)
-			if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() && !seen[p] {
-				paths = append(paths, p)
-				seen[p] = true
-			}
-		}
-	}
-	addon, _ := cmd.Flags().GetString("addons-dir")
-	if addon != "" {
-		addon = config.ExpandPath(addon, cwd, home)
-	} else if haveConfig {
-		configured := config.ExpandPath(c.Clusters[cluster].Manifest, cwd, home)
-		candidate := filepath.Join(filepath.Dir(configured), "addons")
-		if st, e := os.Stat(candidate); e == nil && st.IsDir() {
-			addon = candidate
-		}
-	}
-	deep, _ := cmd.Flags().GetBool("deep")
-	root := ""
-	if haveConfig {
-		root = filepath.Dir(config.ExpandPath(c.Global.BaseImage, cwd, home))
-	}
-	expected := ""
-	if haveConfig {
-		expected = cluster
-		if c.Clusters[cluster].CAPIName != "" {
-			expected = c.Clusters[cluster].CAPIName
-		}
-	}
-	checkErr := checkManifestSet(paths, addon, root, expected, deep)
+	addon := resolveManifestAddon(cmd, inv, selection.cluster)
+	options := manifestCheckOptions(cmd, inv, selection.cluster)
+	checkErr := checkManifestSet(selection.paths, addon, options.root, options.expected, options.deep)
 	if _, ok := errors.AsType[*os.PathError](checkErr); ok {
 		return checkErr
 	}
-	if haveConfig {
-		lockRoot := cwd
-		if configuredPaths {
-			lockRoot = filepath.Dir(configPath)
+	if inv.haveConfig {
+		topology := validateManifestTopology(
+			inv.config,
+			selection.cluster,
+			inv.configPath,
+			inv.cwd,
+			selection.paths,
+			inv.home,
+			selection.configuredPaths,
+			checkErr,
+		)
+		if topology.fatal != nil {
+			return topology.fatal
 		}
-		raw, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, lockRoot, home))
-		if err != nil {
-			return err
-		}
-		if checkErr == nil {
-			checkErr = validation.CheckTopology(paths, cluster, c.Clusters[cluster], raw)
-		}
-		templateErr := validation.CheckTemplates(paths, cluster, c.Clusters[cluster], c.Global.BaseImage, raw)
-		checkErr = mergeValidationIssues(checkErr, templateErr)
+		checkErr = topology.checkErr
 	}
+	return reportManifestValidation(cmd, selection.paths, selection.cluster, checkErr)
+}
 
-	return reportManifestValidation(cmd, paths, cluster, checkErr)
+type manifestInvocation struct {
+	config     config.Config
+	haveConfig bool
+	configPath string
+	cwd, home  string
+}
+
+func loadManifestInvocation(cmd *cobra.Command) (manifestInvocation, error) {
+	var inv manifestInvocation
+	cwd, err := os.Getwd()
+	if err != nil {
+		return inv, err
+	}
+	explicit, _ := cmd.Flags().GetString("config")
+	c, haveConfig, configPath, err := discoverManifestConfig(cwd, explicit)
+	if err != nil {
+		return inv, err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return inv, err
+	}
+	inv = manifestInvocation{config: c, haveConfig: haveConfig, configPath: configPath, cwd: cwd, home: home}
+	return inv, nil
+}
+
+func discoverManifestConfig(
+	cwd, explicit string,
+) (cfg config.Config, haveConfig bool, configPath string, resultErr error) {
+	if explicit != "" {
+		c, path, err := config.Discover(explicit, cwd)
+		if err != nil {
+			return config.Config{}, false, "", err
+		}
+		return c, true, path, nil
+	}
+	dir := cwd
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "k8labs.yaml")); err == nil {
+			c, path, err := config.Discover("", cwd)
+			if err != nil {
+				return config.Config{}, false, "", err
+			}
+			return c, true, path, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return config.Config{}, false, "", nil
+}
+
+type manifestSelection struct {
+	paths           []string
+	cluster         string
+	configuredPaths bool
+}
+
+func resolveManifestSelection(
+	cmd *cobra.Command,
+	inv manifestInvocation,
+	args []string,
+) (manifestSelection, error) {
+	selection := manifestSelection{paths: make([]string, 0, len(args))}
+	for _, p := range args {
+		selection.paths = append(selection.paths, config.ExpandPath(p, inv.cwd, inv.home))
+	}
+	selection.cluster, _ = cmd.Flags().GetString(commandCluster)
+	if inv.haveConfig && len(selection.paths) == 0 {
+		cluster, err := selectedCluster(cmd, inv.config)
+		if err != nil {
+			return manifestSelection{}, err
+		}
+		selection.cluster = cluster
+	} else if inv.haveConfig && selection.cluster == "" {
+		selection.cluster = inv.config.DefaultCluster
+	}
+	selection.configuredPaths = len(selection.paths) == 0
+	if selection.configuredPaths {
+		if !inv.haveConfig {
+			return manifestSelection{}, fmt.Errorf("no manifest paths or configuration")
+		}
+		selection.paths = configuredManifestPaths(inv.config, selection.cluster, inv.cwd, inv.home)
+	}
+	return selection, nil
+}
+
+func configuredManifestPaths(c config.Config, cluster, cwd, home string) []string {
+	paths := []string{config.ExpandPath(c.Clusters[cluster].Manifest, cwd, home)}
+	seen := map[string]bool{paths[0]: true}
+	names := make([]string, 0, len(c.Clusters))
+	for name := range c.Clusters {
+		if name != cluster {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		p := config.ExpandPath(c.Clusters[name].Manifest, cwd, home)
+		if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() && !seen[p] {
+			paths = append(paths, p)
+			seen[p] = true
+		}
+	}
+	return paths
+}
+
+func resolveManifestAddon(cmd *cobra.Command, inv manifestInvocation, cluster string) string {
+	addon, _ := cmd.Flags().GetString("addons-dir")
+	if addon != "" {
+		return config.ExpandPath(addon, inv.cwd, inv.home)
+	}
+	if !inv.haveConfig {
+		return addon
+	}
+	configured := config.ExpandPath(inv.config.Clusters[cluster].Manifest, inv.cwd, inv.home)
+	candidate := filepath.Join(filepath.Dir(configured), "addons")
+	if st, e := os.Stat(candidate); e == nil && st.IsDir() {
+		return candidate
+	}
+	return addon
+}
+
+type manifestCheckSelection struct {
+	deep     bool
+	root     string
+	expected string
+}
+
+func manifestCheckOptions(
+	cmd *cobra.Command,
+	inv manifestInvocation,
+	cluster string,
+) manifestCheckSelection {
+	var options manifestCheckSelection
+	options.deep, _ = cmd.Flags().GetBool("deep")
+	if inv.haveConfig {
+		options.root = filepath.Dir(config.ExpandPath(inv.config.Global.BaseImage, inv.cwd, inv.home))
+		options.expected = cluster
+		if inv.config.Clusters[cluster].CAPIName != "" {
+			options.expected = inv.config.Clusters[cluster].CAPIName
+		}
+	}
+	return options
+}
+
+type manifestTopologyResult struct {
+	checkErr error
+	fatal    error
+}
+
+func validateManifestTopology(
+	c config.Config,
+	cluster, configPath, cwd string,
+	paths []string,
+	home string,
+	configuredPaths bool,
+	checkErr error,
+) manifestTopologyResult {
+	lockRoot := cwd
+	if configuredPaths {
+		lockRoot = filepath.Dir(configPath)
+	}
+	raw, err := os.ReadFile(config.ExpandPath(c.Management.LockFile, lockRoot, home))
+	if err != nil {
+		return manifestTopologyResult{fatal: err}
+	}
+	if checkErr == nil {
+		checkErr = validation.CheckTopology(paths, cluster, c.Clusters[cluster], raw)
+	}
+	templateErr := validation.CheckTemplates(paths, cluster, c.Clusters[cluster], c.Global.BaseImage, raw)
+	return manifestTopologyResult{checkErr: mergeValidationIssues(checkErr, templateErr)}
 }
 
 func reportManifestValidation(cmd *cobra.Command, paths []string, cluster string, checkErr error) error {

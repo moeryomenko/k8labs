@@ -37,6 +37,16 @@ type snapshotEntry struct {
 	PinnedBy        []string `json:"pinned_by"`
 }
 
+type snapshotListReport struct {
+	Cluster         string            `json:"cluster"`
+	Current         *string           `json:"current"`
+	CurrentLink     string            `json:"current_link"`
+	Snapshots       []snapshotSummary `json:"snapshots"`
+	Entries         []snapshotEntry   `json:"entries"`
+	Dangling        []string          `json:"dangling_overlays"`
+	OverlayProblems []string          `json:"overlay_problems"`
+}
+
 func listSnapshots(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "snapshot list", started)
@@ -58,23 +68,65 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
+	report, err := buildSnapshotListReport(c, cwd, home, name, store)
+	if err != nil {
+		return err
+	}
+	return writeSnapshotListReport(cmd, report, store)
+}
+
+func buildSnapshotListReport(
+	c config.Config,
+	cwd, home, name, store string,
+) (snapshotListReport, error) {
 	clusterDir := filepath.Join(store, name)
 	snapDir := filepath.Join(clusterDir, "snapshots")
+	ids, err := listPublishedSnapshotIDs(snapDir)
+	if err != nil {
+		return snapshotListReport{}, err
+	}
+	current, currentDesc, err := resolveCurrentSnapshot(clusterDir, snapDir, ids)
+	if err != nil {
+		return snapshotListReport{}, err
+	}
+	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
+	pins := snapshot.ScanPins(
+		snapDir,
+		[]string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")},
+		ids,
+	)
+	nowSeconds := time.Now().Unix()
+	entries, err := buildSnapshotEntries(name, store, ids, current, pins, nowSeconds)
+	if err != nil {
+		return snapshotListReport{}, err
+	}
+	summaries := snapshotListSummaries(entries)
+	dangling := snapshotDanglingWarnings(pins)
+	return snapshotListReport{name, current, currentDesc, summaries, entries, dangling, pins.Problems}, nil
+}
+
+func listPublishedSnapshotIDs(snapDir string) (map[string]bool, error) {
 	items, err := os.ReadDir(snapDir)
 	if err != nil && !os.IsNotExist(err) {
-		return err
+		return nil, err
 	}
 	ids := map[string]bool{}
 	for _, it := range items {
 		if _, err := time.Parse("2006-01-02T15-04-05Z", it.Name()); err == nil {
 			if !it.IsDir() || it.Type()&os.ModeSymlink != 0 {
-				return fmt.Errorf("snapshot error: snapshot %s is not a real directory", it.Name())
+				return nil, fmt.Errorf("snapshot error: snapshot %s is not a real directory", it.Name())
 			}
 			ids[it.Name()] = true
 		}
 	}
-	currentDesc := "there is no `current` link"
-	var current *string
+	return ids, nil
+}
+
+func resolveCurrentSnapshot(
+	clusterDir, snapDir string,
+	ids map[string]bool,
+) (current *string, currentDesc string, resultErr error) {
+	currentDesc = "there is no `current` link"
 	link := filepath.Join(clusterDir, "current")
 	if info, e := os.Lstat(link); e == nil {
 		if info.Mode()&os.ModeSymlink == 0 {
@@ -82,7 +134,7 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 		} else {
 			target, e := os.Readlink(link)
 			if e != nil {
-				return e
+				return nil, "", e
 			}
 			id := filepath.Base(target)
 			if ids[id] && filepath.Clean(filepath.Join(clusterDir, target)) == filepath.Join(snapDir, id) {
@@ -93,96 +145,123 @@ func listSnapshots(cmd *cobra.Command, args []string) error {
 			}
 		}
 	} else if !os.IsNotExist(e) {
-		return e
+		return nil, "", e
 	}
-	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
-	pins := snapshot.ScanPins(
-		snapDir,
-		[]string{filepath.Join(clusterDir, "overlay"), filepath.Join(host, "state", "vms")},
-		ids,
-	)
-	entries := make([]snapshotEntry, 0, len(ids))
-	summaries := make([]snapshotSummary, 0, len(ids))
-	nowSeconds := time.Now().Unix()
+	return current, currentDesc, nil
+}
+
+func buildSnapshotEntries(
+	name, store string,
+	ids map[string]bool,
+	current *string,
+	pins snapshot.PinScan,
+	nowSeconds int64,
+) ([]snapshotEntry, error) {
 	if nowSeconds < 0 {
-		return fmt.Errorf("system time precedes Unix epoch")
+		return nil, fmt.Errorf("system time precedes Unix epoch")
 	}
 	now := uint64(nowSeconds)
+	entries := make([]snapshotEntry, 0, len(ids))
 	for id := range ids {
-		entry := snapshotEntry{ID: id, Current: current != nil && *current == id, Problems: []string{}, PinnedBy: []string{}}
-		for _, pin := range pins.Pins {
-			if pin.Snapshot == id {
-				entry.PinnedBy = append(entry.PinnedBy, pin.Overlay)
-			}
-		}
+		entry := newSnapshotEntry(id, current, pins)
 		t, _ := time.Parse("2006-01-02T15-04-05Z", id)
 		created := t.Unix()
 		if created < 0 {
-			return fmt.Errorf("snapshot %s predates Unix epoch", id)
+			return nil, fmt.Errorf("snapshot %s predates Unix epoch", id)
 		}
 		entry.Created = uint64(created)
 		entry = inspectPublishedSnapshot(name, store, now, id, entry)
 		entries = append(entries, entry)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Created > entries[j].Created })
+	return entries, nil
+}
+
+func newSnapshotEntry(id string, current *string, pins snapshot.PinScan) snapshotEntry {
+	entry := snapshotEntry{ID: id, Current: current != nil && *current == id, Problems: []string{}, PinnedBy: []string{}}
+	for _, pin := range pins.Pins {
+		if pin.Snapshot == id {
+			entry.PinnedBy = append(entry.PinnedBy, pin.Overlay)
+		}
+	}
+	return entry
+}
+
+func snapshotListSummaries(entries []snapshotEntry) []snapshotSummary {
+	summaries := make([]snapshotSummary, 0, len(entries))
 	for _, e := range entries {
 		summaries = append(summaries, snapshotSummary{e.ID, e.Created, e.Current, e.Size, e.Status, e.Problems})
 	}
+	return summaries
+}
+
+func snapshotDanglingWarnings(pins snapshot.PinScan) []string {
 	dangling := make([]string, 0, len(pins.Dangling))
 	for _, p := range pins.Dangling {
 		dangling = append(dangling, fmt.Sprintf("%s -> %s (no published snapshot)", p.Overlay, p.Backing))
 	}
-	report := struct {
-		Cluster         string            `json:"cluster"`
-		Current         *string           `json:"current"`
-		CurrentLink     string            `json:"current_link"`
-		Snapshots       []snapshotSummary `json:"snapshots"`
-		Entries         []snapshotEntry   `json:"entries"`
-		Dangling        []string          `json:"dangling_overlays"`
-		OverlayProblems []string          `json:"overlay_problems"`
-	}{name, current, currentDesc, summaries, entries, dangling, pins.Problems}
+	return dangling
+}
+
+func writeSnapshotListReport(cmd *cobra.Command, report snapshotListReport, store string) error {
 	output, _ := cmd.Flags().GetString("output")
 	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
 	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
 	if output == jsonFormat || wantJSON {
-		encoder := json.NewEncoder(cmd.OutOrStdout())
-		encoder.SetIndent("", "  ")
-		encoder.SetEscapeHTML(false)
-		return encoder.Encode(report)
+		return encodeSnapshotListReport(cmd, report)
 	}
-	if len(entries) == 0 {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "no snapshots for %s under %s\n", name, store); err != nil {
-			return err
-		}
-		if current != nil || currentDesc != "there is no `current` link" {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: %s\n", currentDesc); err != nil {
-				return err
-			}
-		}
-		return nil
+	return printSnapshotListReport(cmd, report, store)
+}
+
+func encodeSnapshotListReport(cmd *cobra.Command, report snapshotListReport) error {
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
+	return encoder.Encode(report)
+}
+
+func printSnapshotListReport(cmd *cobra.Command, report snapshotListReport, store string) error {
+	if len(report.Entries) == 0 {
+		return printEmptySnapshotList(cmd, report, store)
 	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d snapshot(s) for %s under %s\n", len(entries), name, store); err != nil {
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d snapshot(s) for %s under %s\n", len(report.Entries), report.Cluster, store); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "    %-21s  %-18s  %10s  %10s  NOTES\n", "SNAPSHOT", "STATUS", "SIZE", "AGE"); err != nil {
 		return err
 	}
-	for _, e := range entries {
+	for _, e := range report.Entries {
 		status := "unreadable"
 		status = snapshotEntryStatus(e, status)
 		if err := printSnapshotEntry(cmd, e, status); err != nil {
 			return err
 		}
 	}
+	return printSnapshotListFooter(cmd, report)
+}
+
+func printEmptySnapshotList(cmd *cobra.Command, report snapshotListReport, store string) error {
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "no snapshots for %s under %s\n", report.Cluster, store); err != nil {
+		return err
+	}
+	if report.Current != nil || report.CurrentLink != "there is no `current` link" {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: %s\n", report.CurrentLink); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func printSnapshotListFooter(cmd *cobra.Command, report snapshotListReport) error {
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "* marks the restore point `current` names"); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", currentDesc); err != nil {
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", report.CurrentLink); err != nil {
 		return err
 	}
-	for _, p := range append(dangling, pins.Problems...) {
+	for _, p := range append(report.Dangling, report.OverlayProblems...) {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: overlay %s\n", p); err != nil {
 			return err
 		}

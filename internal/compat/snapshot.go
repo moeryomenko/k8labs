@@ -43,29 +43,48 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
+	ids, err := verifySnapshotIDs(name, store, args)
+	if err != nil {
+		return err
+	}
+	lines, damaged := verifySnapshotLinesResult(store, name, ids)
+	damageErr := snapshotDamageError(damaged)
+	if err := printSnapshotVerification(cmd, lines, damageErr); err != nil {
+		return err
+	}
+	if len(damaged) == 0 {
+		snapshotInfo(cmd, len(lines))
+	}
+	return damageErr
+}
+
+func verifySnapshotIDs(name, store string, args []string) ([]string, error) {
 	var ids []string
 	if len(args) == 1 {
 		id := args[0]
 		if err := validateSnapshotSelection(name, store, id); err != nil {
-			return err
+			return nil, err
 		}
 		ids = []string{id}
 	} else {
 		entries, err := os.ReadDir(filepath.Join(store, name, "snapshots"))
 		if err != nil && !os.IsNotExist(err) {
-			return err
+			return nil, err
 		}
 		for _, entry := range entries {
 			if _, err := time.Parse("2006-01-02T15-04-05Z", entry.Name()); err == nil {
 				if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
-					return fmt.Errorf("snapshot error: snapshot %s is not a real directory", entry.Name())
+					return nil, fmt.Errorf("snapshot error: snapshot %s is not a real directory", entry.Name())
 				}
 				ids = append(ids, entry.Name())
 			}
 		}
 	}
-	lines := make([]verifyLine, 0, len(ids))
-	var damaged []string
+	return ids, nil
+}
+
+func verifySnapshotLinesResult(store, name string, ids []string) (lines []verifyLine, damaged []string) {
+	lines = make([]verifyLine, 0, len(ids))
 	for _, id := range ids {
 		err := snapshot.VerifySnapshot(store, name, id)
 		line := verifyLine{Snapshot: id, OK: err == nil, Verified: err == nil, Problems: []string{}}
@@ -75,42 +94,55 @@ func verifySnapshots(cmd *cobra.Command, args []string) error {
 		}
 		lines = append(lines, line)
 	}
-	var damageErr error
-	if len(damaged) > 0 {
-		damageErr = fmt.Errorf("snapshot error: %d damaged snapshot(s): %s", len(damaged), strings.Join(damaged, ", "))
+	return lines, damaged
+}
+
+func snapshotDamageError(damaged []string) error {
+	if len(damaged) == 0 {
+		return nil
 	}
+	return fmt.Errorf("snapshot error: %d damaged snapshot(s): %s", len(damaged), strings.Join(damaged, ", "))
+}
+
+func printSnapshotVerification(cmd *cobra.Command, lines []verifyLine, damageErr error) error {
 	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
 	if jsonMode {
-		b, err := json.MarshalIndent(lines, "", "  ")
-		if err != nil {
-			return errors.Join(damageErr, err)
-		}
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
-			return errors.Join(damageErr, err)
-		}
-	} else {
-		for _, line := range lines {
-			status := "verified"
-			if !line.OK {
-				status = "DAMAGED"
-			}
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", line.Snapshot, status); err != nil {
-				return errors.Join(damageErr, err)
-			}
-			for _, problem := range line.Problems {
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem); err != nil {
-					return errors.Join(damageErr, err)
-				}
-			}
-		}
+		return printSnapshotVerificationJSON(cmd, lines, damageErr)
 	}
-	if len(damaged) == 0 {
-		snapshotInfo(cmd, len(lines))
+	return printSnapshotVerificationText(cmd, lines, damageErr)
+}
+
+func printSnapshotVerificationJSON(cmd *cobra.Command, lines []verifyLine, damageErr error) error {
+	b, err := json.MarshalIndent(lines, "", "  ")
+	if err != nil {
+		return errors.Join(damageErr, err)
 	}
-	if len(damaged) > 0 {
-		return damageErr
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
+		return errors.Join(damageErr, err)
 	}
 	return nil
+}
+
+func printSnapshotVerificationText(cmd *cobra.Command, lines []verifyLine, damageErr error) error {
+	for _, line := range lines {
+		status := snapshotVerificationStatus(line.OK)
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", line.Snapshot, status); err != nil {
+			return errors.Join(damageErr, err)
+		}
+		for _, problem := range line.Problems {
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem); err != nil {
+				return errors.Join(damageErr, err)
+			}
+		}
+	}
+	return nil
+}
+
+func snapshotVerificationStatus(ok bool) string {
+	if ok {
+		return "verified"
+	}
+	return "DAMAGED"
 }
 
 func validateSnapshotSelection(name, store, id string) error {
