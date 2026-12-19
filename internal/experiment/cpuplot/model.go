@@ -76,98 +76,203 @@ func parse(raw []byte) (Summary, error) {
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return s, err
 	}
-	if s.Phase != "" && s.Phase != "pilot" && s.Phase != "confirmatory" {
-		return s, errors.New("unsupported phase")
+	if err := validateSummaryBasics(&s); err != nil {
+		return s, err
 	}
-	if len(s.Cells) > 10000 || len(s.TraceRows) > 1000000 || len(s.Traces) > 1000000 {
-		return s, errors.New("too many observations")
+	if err := validateSummaryCells(&s); err != nil {
+		return s, err
 	}
-	if len(s.TraceRows) > 0 && len(s.Traces) > 0 {
-		return s, errors.New("ambiguous trace inputs")
+	if err := validateSummaryTraceGroups(&s); err != nil {
+		return s, err
 	}
-	seen := map[string]bool{}
-	workloads, policies := map[string]bool{}, map[string]bool{}
-	totalLatency, totalParams := 0, 0
-	for i := range s.Cells {
-		c := &s.Cells[i]
-		if c.CellID == "" || c.Workload == "" || c.Policy == "" || c.Condition == "" || c.BlockID == "" {
-			return s, errors.New("missing cell identity")
-		}
-		for _, v := range []string{c.RunID, c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition} {
-			if len(v) > 1024 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
-				return s, errors.New("invalid cell identity")
-			}
-		}
-		workloads[c.Workload] = true
-		policies[c.Policy+"\x00"+c.Condition] = true
-		totalLatency += len(c.LatencySamples)
-		totalParams += len(c.Params)
-		if len(workloads) > 4 || len(policies) > 20 || len(c.Params) > 64 || totalParams > 10000 ||
-			len(c.LatencySamples) > 100000 ||
-			totalLatency > 1000000 {
-			return s, errors.New("plot dimensions exceed limits")
-		}
-		for k, v := range c.Params {
-			if k == "" || len(k) > 1024 || strings.IndexFunc(k, unicode.IsControl) >= 0 {
-				return s, errors.New("invalid parameter name")
-			}
-			switch x := v.(type) {
-			case string:
-				if len(x) > 1024 || strings.IndexFunc(x, unicode.IsControl) >= 0 {
-					return s, errors.New("invalid parameter value")
-				}
-			case float64, bool, nil:
-			default:
-				return s, errors.New("unsupported parameter value")
-			}
-		}
-		key := c.RunID + "\x00" + c.BlockID + "\x00" + c.CellID
-		if seen[key] {
-			return s, errors.New("duplicate cell identity")
-		}
-		seen[key] = true
-		for _, v := range []*float64{c.Throughput, c.CPUUsage, c.ThrottleSeconds} {
-			if v != nil && (*v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
-				return s, errors.New("invalid measurement")
-			}
-		}
-		if c.ThrottleRatio != nil && (*c.ThrottleRatio < 0 || *c.ThrottleRatio > 1 || math.IsNaN(*c.ThrottleRatio)) {
-			return s, errors.New("invalid throttled ratio")
-		}
-		for _, v := range c.LatencySamples {
-			if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
-				return s, errors.New("invalid latency sample")
-			}
-		}
-	}
-	for _, group := range [][]Trace{s.TraceRows, s.Traces} {
-		for _, r := range group {
-			for _, v := range []string{r.RunID, r.BlockID, r.BlockIDAlt, r.CellID, r.Event} {
-				if len(v) > 1024 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
-					return s, errors.New("invalid trace identity")
-				}
-			}
-			if r.BlockID != "" && r.BlockIDAlt != "" && r.BlockID != r.BlockIDAlt {
-				return s, errors.New("ambiguous trace block")
-			}
-		}
-	}
-	for _, group := range [][]OptionalRow{s.CgroupMode, s.BaseSlice, s.SchedExt} {
-		if len(group) > 10000 {
-			return s, errors.New("too many optional rows")
-		}
-		for _, r := range group {
-			for _, v := range []string{r.Label, r.Mode, r.Scheduler} {
-				if len(v) > 1024 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
-					return s, errors.New("invalid optional label")
-				}
-			}
-			if r.Value != nil && (*r.Value < 0 || math.IsNaN(*r.Value) || math.IsInf(*r.Value, 0)) {
-				return s, errors.New("invalid optional value")
-			}
-		}
+	if err := validateSummaryOptionalGroups(&s); err != nil {
+		return s, err
 	}
 	return s, nil
+}
+
+func validateSummaryBasics(s *Summary) error {
+	if s.Phase != "" && s.Phase != "pilot" && s.Phase != "confirmatory" {
+		return errors.New("unsupported phase")
+	}
+	if len(s.Cells) > 10000 || len(s.TraceRows) > 1000000 || len(s.Traces) > 1000000 {
+		return errors.New("too many observations")
+	}
+	if len(s.TraceRows) > 0 && len(s.Traces) > 0 {
+		return errors.New("ambiguous trace inputs")
+	}
+	return nil
+}
+
+type summaryCellValidator struct {
+	workloads, policies       map[string]bool
+	seen                      map[string]bool
+	totalLatency, totalParams int
+}
+
+func validateSummaryCells(s *Summary) error {
+	v := &summaryCellValidator{
+		workloads: map[string]bool{},
+		policies:  map[string]bool{},
+		seen:      map[string]bool{},
+	}
+	for i := range s.Cells {
+		if err := v.validateCell(&s.Cells[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *summaryCellValidator) validateCell(c *Cell) error {
+	if err := validateCellIdentityPresent(c); err != nil {
+		return err
+	}
+	if !validCellIdentityFields(c) {
+		return errors.New("invalid cell identity")
+	}
+	v.workloads[c.Workload] = true
+	v.policies[c.Policy+"\x00"+c.Condition] = true
+	v.totalLatency += len(c.LatencySamples)
+	v.totalParams += len(c.Params)
+	if !v.withinSummaryLimits(c) {
+		return errors.New("plot dimensions exceed limits")
+	}
+	if err := validateCellParams(c); err != nil {
+		return err
+	}
+	if err := v.recordCellIdentity(c); err != nil {
+		return err
+	}
+	if err := validateCellMeasurements(c); err != nil {
+		return err
+	}
+	return validateCellLatencySamples(c)
+}
+
+func validateCellIdentityPresent(c *Cell) error {
+	if c.CellID == "" || c.Workload == "" || c.Policy == "" || c.Condition == "" || c.BlockID == "" {
+		return errors.New("missing cell identity")
+	}
+	return nil
+}
+
+func validCellIdentityFields(c *Cell) bool {
+	for _, v := range []string{c.RunID, c.BlockID, c.CellID, c.Workload, c.Policy, c.Condition} {
+		if len(v) > 1024 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (v *summaryCellValidator) withinSummaryLimits(c *Cell) bool {
+	return len(v.workloads) <= 4 && len(v.policies) <= 20 && len(c.Params) <= 64 &&
+		v.totalParams <= 10000 && len(c.LatencySamples) <= 100000 && v.totalLatency <= 1000000
+}
+
+func validateCellParams(c *Cell) error {
+	for k, v := range c.Params {
+		if err := validateCellParam(k, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateCellParam(key string, value any) error {
+	if key == "" || len(key) > 1024 || strings.IndexFunc(key, unicode.IsControl) >= 0 {
+		return errors.New("invalid parameter name")
+	}
+	switch x := value.(type) {
+	case string:
+		if len(x) > 1024 || strings.IndexFunc(x, unicode.IsControl) >= 0 {
+			return errors.New("invalid parameter value")
+		}
+	case float64, bool, nil:
+	default:
+		return errors.New("unsupported parameter value")
+	}
+	return nil
+}
+
+func (v *summaryCellValidator) recordCellIdentity(c *Cell) error {
+	key := c.RunID + "\x00" + c.BlockID + "\x00" + c.CellID
+	if v.seen[key] {
+		return errors.New("duplicate cell identity")
+	}
+	v.seen[key] = true
+	return nil
+}
+
+func validateCellMeasurements(c *Cell) error {
+	for _, v := range []*float64{c.Throughput, c.CPUUsage, c.ThrottleSeconds} {
+		if v != nil && (*v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
+			return errors.New("invalid measurement")
+		}
+	}
+	if c.ThrottleRatio != nil && (*c.ThrottleRatio < 0 || *c.ThrottleRatio > 1 || math.IsNaN(*c.ThrottleRatio)) {
+		return errors.New("invalid throttled ratio")
+	}
+	return nil
+}
+
+func validateCellLatencySamples(c *Cell) error {
+	for _, v := range c.LatencySamples {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return errors.New("invalid latency sample")
+		}
+	}
+	return nil
+}
+
+func validateSummaryTraceGroups(s *Summary) error {
+	for _, group := range [][]Trace{s.TraceRows, s.Traces} {
+		for _, r := range group {
+			if err := validateSummaryTrace(r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateSummaryTrace(r Trace) error {
+	for _, v := range []string{r.RunID, r.BlockID, r.BlockIDAlt, r.CellID, r.Event} {
+		if len(v) > 1024 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
+			return errors.New("invalid trace identity")
+		}
+	}
+	if r.BlockID != "" && r.BlockIDAlt != "" && r.BlockID != r.BlockIDAlt {
+		return errors.New("ambiguous trace block")
+	}
+	return nil
+}
+
+func validateSummaryOptionalGroups(s *Summary) error {
+	for _, group := range [][]OptionalRow{s.CgroupMode, s.BaseSlice, s.SchedExt} {
+		if len(group) > 10000 {
+			return errors.New("too many optional rows")
+		}
+		for _, r := range group {
+			if err := validateSummaryOptionalRow(r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateSummaryOptionalRow(r OptionalRow) error {
+	for _, v := range []string{r.Label, r.Mode, r.Scheduler} {
+		if len(v) > 1024 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
+			return errors.New("invalid optional label")
+		}
+	}
+	if r.Value != nil && (*r.Value < 0 || math.IsNaN(*r.Value) || math.IsInf(*r.Value, 0)) {
+		return errors.New("invalid optional value")
+	}
+	return nil
 }
 
 func note(s Summary) string {

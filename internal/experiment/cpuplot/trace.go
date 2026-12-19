@@ -119,14 +119,39 @@ func isRunqueueLatency(r Trace) bool {
 	return r.Event == "runqueue_delay" && r.Latency != nil
 }
 
+type timelineItem struct {
+	key, event string
+	ts         uint64
+}
+
 func timeline(s Summary) []byte {
 	title := "Trace event timeline"
-	type item struct {
-		key, event string
-		ts         uint64
+	rows, keysMap := collectTimelineItems(s)
+	names := keys(keysMap)
+	if len(names) == 0 {
+		return empty(title, note(s))
 	}
-	var rows []item
-	keysMap := map[string]bool{}
+	if len(names) > 2 {
+		names = names[:2]
+	}
+	selected := timelineSelector(names)
+	minimum, maximum := timelineBounds(rows, selected)
+	span := float64(maximum - minimum)
+	if span == 0 {
+		span = 1
+	}
+	var b strings.Builder
+	b.WriteString(
+		`<text x="25" y="80" font-size="11">Up to two identities shown. Blue: recorded event; red: throttle event. Relative nanosecond positions.</text>`,
+	)
+	for i, name := range names {
+		renderTimelineIdentity(&b, name, i, rows, minimum, span)
+	}
+	return svg(title, note(s), 160+len(names)*110, b.String())
+}
+
+func collectTimelineItems(s Summary) (rows []timelineItem, keysMap map[string]bool) {
+	keysMap = map[string]bool{}
 	for _, r := range traces(s) {
 		block := r.BlockID
 		if block == "" {
@@ -137,20 +162,20 @@ func timeline(s Summary) []byte {
 		}
 		key := r.RunID + " / " + block + " / " + r.CellID
 		keysMap[key] = true
-		rows = append(rows, item{key, r.Event, *r.Timestamp})
+		rows = append(rows, timelineItem{key, r.Event, *r.Timestamp})
 	}
-	names := keys(keysMap)
-	if len(names) == 0 {
-		return empty(title, note(s))
-	}
-	if len(names) > 2 {
-		names = names[:2]
-	}
+	return rows, keysMap
+}
+
+func timelineSelector(names []string) map[string]bool {
 	selected := map[string]bool{}
 	for _, n := range names {
 		selected[n] = true
 	}
-	var minimum, maximum uint64
+	return selected
+}
+
+func timelineBounds(rows []timelineItem, selected map[string]bool) (minimum, maximum uint64) {
 	first := true
 	for _, r := range rows {
 		if !selected[r.key] {
@@ -164,40 +189,40 @@ func timeline(s Summary) []byte {
 		}
 		first = false
 	}
-	span := float64(maximum - minimum)
-	if span == 0 {
-		span = 1
-	}
-	var b strings.Builder
-	b.WriteString(
-		`<text x="25" y="80" font-size="11">Up to two identities shown. Blue: recorded event; red: throttle event. Relative nanosecond positions.</text>`,
-	)
-	for i, name := range names {
-		y := 150 + i*110
-		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text>`, y, esc(name), esc(short(name)))
-		for _, r := range rows {
-			if r.key != name {
-				continue
-			}
-			x := 380 + 500*float64(r.ts-minimum)/span
-			color := "#287da1"
-			if strings.Contains(strings.ToLower(r.event), "throttle") {
-				color = "#d62728"
-			}
-			fmt.Fprintf(
-				&b,
-				`<line x1="%.2f" y1="%d" x2="%.2f" y2="%d" stroke="%s" stroke-width="3"><title>%s at %d ns</title></line>`,
-				x,
-				y-25,
-				x,
-				y+25,
-				color,
-				esc(r.event),
-				r.ts,
-			)
+	return minimum, maximum
+}
+
+func renderTimelineIdentity(
+	b *strings.Builder,
+	name string,
+	index int,
+	rows []timelineItem,
+	minimum uint64,
+	span float64,
+) {
+	y := 150 + index*110
+	fmt.Fprintf(b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text>`, y, esc(name), esc(short(name)))
+	for _, r := range rows {
+		if r.key != name {
+			continue
 		}
+		x := 380 + 500*float64(r.ts-minimum)/span
+		color := "#287da1"
+		if strings.Contains(strings.ToLower(r.event), "throttle") {
+			color = "#d62728"
+		}
+		fmt.Fprintf(
+			b,
+			`<line x1="%.2f" y1="%d" x2="%.2f" y2="%d" stroke="%s" stroke-width="3"><title>%s at %d ns</title></line>`,
+			x,
+			y-25,
+			x,
+			y+25,
+			color,
+			esc(r.event),
+			r.ts,
+		)
 	}
-	return svg(title, note(s), 160+len(names)*110, b.String())
 }
 
 func parameterMap(s Summary) []byte {
