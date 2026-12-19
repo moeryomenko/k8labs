@@ -146,6 +146,49 @@ func TestExpandPathUsesLegacyJoiningWithoutCleaning(t *testing.T) {
 	}
 }
 
+func TestClusterCAPIObjectNamePreservesExplicitEmpty(t *testing.T) {
+	tests := []struct {
+		name    string
+		insert  bool
+		value   string
+		want    string
+		present bool
+	}{
+		{name: "absent", want: legacyClusterName},
+		{name: "quoted empty", insert: true, value: `""`, want: "", present: true},
+		{name: "single quoted empty", insert: true, value: "''", want: "", present: true},
+		{name: "named", insert: true, value: `"other"`, want: "other", present: true},
+		{name: "null", insert: true, value: legacyNullScalar, want: legacyClusterName},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body := legacyMinimalConfig
+			if tc.insert {
+				body = strings.Replace(
+					body,
+					"  "+legacyClusterName+":\n",
+					"  "+legacyClusterName+":\n    capi_name: "+tc.value+"\n",
+					1,
+				)
+			}
+
+			config, err := Parse([]byte(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			cluster := config.Clusters[legacyClusterName]
+			if got := cluster.CAPIObjectName(legacyClusterName); got != tc.want {
+				t.Fatalf("CAPIObjectName = %q, want %q", got, tc.want)
+			}
+
+			if cluster.capiNamePresent != tc.present {
+				t.Fatalf("capiNamePresent = %v, want %v", cluster.capiNamePresent, tc.present)
+			}
+		})
+	}
+}
+
 func TestJoinAndParentPath(t *testing.T) {
 	for _, tc := range []struct {
 		base, path, want string

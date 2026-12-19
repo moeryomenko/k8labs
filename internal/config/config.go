@@ -94,7 +94,19 @@ type Cluster struct {
 	ControlPlane      Machine   `yaml:"control_plane"`
 	Workers           []Worker  `yaml:"workers"`
 	Retention         Retention `yaml:"retention"`
+	capiNamePresent   bool
 }
+
+// CAPIObjectName returns the configured capi_name, falling back to the map key
+// only when capi_name was absent. An explicitly empty capi_name stays empty.
+func (c Cluster) CAPIObjectName(key string) string {
+	if c.capiNamePresent || c.CAPIName != "" {
+		return c.CAPIName
+	}
+
+	return key
+}
+
 type Network struct {
 	BridgeName   string `yaml:"bridge_name"`
 	CIDR         string `yaml:"cidr"`
@@ -829,6 +841,22 @@ func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 	}
 
 	*c = Cluster(v)
+	c.capiNamePresent = clusterHasCAPIName(resolved)
 
 	return nil
+}
+
+func clusterHasCAPIName(node *yaml.Node) bool {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return false
+	}
+
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key, value := node.Content[index], node.Content[index+1]
+		if key.Value == "capi_name" {
+			return value.Tag != yamlNullTag
+		}
+	}
+
+	return false
 }
