@@ -1,6 +1,7 @@
 package lockfile
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -25,11 +26,26 @@ func Validate(raw []byte) error {
 		return err
 	}
 
+	decoder := json.NewDecoder(bytes.NewReader(canonical))
+	decoder.UseNumber()
+
 	var m map[string]any
-	if err = json.Unmarshal(canonical, &m); err != nil || m == nil {
+	if err = decoder.Decode(&m); err != nil || m == nil {
 		return fmt.Errorf("lock must contain a mapping")
 	}
 
+	if err := CheckSchema(m); err != nil {
+		return err
+	}
+
+	if problems := legacyProblems(m); len(problems) != 0 {
+		return fmt.Errorf("%s", strings.Join(problems, "\n  - "))
+	}
+
+	return validateOperational(m)
+}
+
+func validateOperational(m map[string]any) error {
 	if err := validateLockVersions(m); err != nil {
 		return err
 	}
@@ -102,7 +118,7 @@ func validateArtifacts(m map[string]any) (map[string]map[string]any, error) {
 	artifacts := map[string]map[string]any{}
 
 	paths := map[string]bool{}
-	for _, group := range []string{"artifacts", "guest_upgrade_artifacts"} {
+	for _, group := range []string{artifactsGroup, guestArtifactsGroup} {
 		if err := validateArtifactGroup(m, group, artifacts, paths); err != nil {
 			return nil, err
 		}
@@ -118,7 +134,7 @@ func validateArtifactGroup(
 	paths map[string]bool,
 ) error {
 	v, exists := m[group]
-	if !exists && group == "guest_upgrade_artifacts" {
+	if !exists && group == guestArtifactsGroup {
 		return nil
 	}
 
@@ -206,7 +222,7 @@ func validateUpgradeMatrix(m map[string]any, artifacts map[string]map[string]any
 	last := stages[len(stages)-1].(map[string]any)
 
 	kube := m[kubernetesLabel].(map[string]any)
-	if last[kubernetesLabel] != kube[versionKey] || last["cri_o"] != kube["cri_o"] {
+	if last[kubernetesLabel] != kube[versionKey] || last[criOKey] != kube[criOKey] {
 		return fmt.Errorf("last upgrade stage must match target")
 	}
 
@@ -223,7 +239,7 @@ func validateUpgradeStages(artifacts map[string]map[string]any, stages []any) er
 		}
 
 		k, kok := stage[kubernetesLabel].(string)
-		c, cok := stage["cri_o"].(string)
+		c, cok := stage[criOKey].(string)
 
 		n, nErr := validateUpgradeVersions(previous, k, kok, c, cok)
 		if nErr != nil {
@@ -232,12 +248,16 @@ func validateUpgradeStages(artifacts map[string]map[string]any, stages []any) er
 
 		previous = n
 
-		for field, component := range map[string]string{"kubelet_artifact": "kubelet", "control_plane_artifact": "kubernetes-control-plane", "cri_o_artifact": "cri-o"} {
+		for field, component := range map[string]string{
+			kubeletArtifactField:      "kubelet",
+			controlPlaneArtifactField: "kubernetes-control-plane",
+			criOArtifactField:         "cri-o",
+		} {
 			id, _ := stage[field].(string)
 			a := artifacts[id]
 
 			expected := k
-			if field == "cri_o_artifact" {
+			if field == criOArtifactField {
 				expected = c
 			}
 
@@ -284,7 +304,7 @@ func validateLockedImages(ok bool, images []any) error {
 		}
 
 		ref, ok := item["reference"].(string)
-		if !ok || !pinned.MatchString(ref) || item["platform"] != "linux/amd64" {
+		if !ok || !pinned.MatchString(ref) || item["platform"] != lockedPlatform {
 			return fmt.Errorf("invalid pinned oci image")
 		}
 	}
@@ -314,14 +334,14 @@ func validateLockVersions(m map[string]any) error {
 	required := [][]string{
 		{"fedora", "kernel"},
 		{kubernetesLabel, versionKey},
-		{kubernetesLabel, "cri_o"},
+		{kubernetesLabel, criOKey},
 		{kubernetesLabel, "crun"},
 		{"cilium", versionKey},
 		{"cluster_api", versionKey},
-		{"kind", versionKey},
-		{"kind", "node_image"},
+		{kindKey, versionKey},
+		{kindKey, "node_image"},
 		{"packer", versionKey},
-		{"cloud_hypervisor", versionKey},
+		{cloudHypervisorKey, versionKey},
 	}
 	for _, path := range required {
 		v := any(m)
@@ -344,11 +364,11 @@ func validateLockVersions(m map[string]any) error {
 		return err
 	}
 
-	if m["schema_version"] != float64(2) {
+	if schemaVersion, ok := lockUint(m["schema_version"]); !ok || schemaVersion != 2 {
 		return fmt.Errorf("lock.schema_version 2 is required")
 	}
 
-	kind := m["kind"].(map[string]any)
+	kind := m[kindKey].(map[string]any)
 	if !pinned.MatchString(kind["node_image"].(string)) {
 		return fmt.Errorf("kind.node_image must be pinned by a sha256 digest")
 	}
