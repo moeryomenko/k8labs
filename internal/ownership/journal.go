@@ -76,52 +76,84 @@ func (s Store) read() (journal, error) {
 	if e := json.Unmarshal(b, &j); e != nil {
 		return j, e
 	}
-	if j.Version != 1 {
-		return j, errors.New("unsupported journal version")
-	}
-	seen := map[string]bool{}
-	for i := range j.Records {
-		r := &j.Records[i]
-		if r.Key == "" || seen[r.Key] || r.Action == "" || r.Owner.Validate() != nil || !json.Valid(r.Before) ||
-			!json.Valid(r.Preconditions) {
-			return j, errors.New("invalid journal record")
-		}
-		seen[r.Key] = true
-		switch r.Cleanup {
-		case "":
-			if len(r.CleanupObserved) != 0 {
-				return j, errors.New("invalid cleanup")
-			}
-		case "intent":
-			if !j.Dirty || len(r.CleanupObserved) != 0 {
-				return j, errors.New("invalid cleanup intent")
-			}
-		case statusVerified:
-			if !json.Valid(r.CleanupObserved) {
-				return j, errors.New("invalid cleanup verification")
-			}
-		default:
-			return j, errors.New("unknown cleanup state")
-		}
-		switch r.State {
-		case Intent:
-			if len(r.Acknowledgment) != 0 || len(r.Observed) != 0 {
-				return j, errors.New("invalid intent")
-			}
-		case Acknowledged:
-			if !json.Valid(r.Acknowledgment) || len(r.Observed) != 0 {
-				return j, errors.New("invalid acknowledgment")
-			}
-		case Verified:
-			if !json.Valid(r.Acknowledgment) || !json.Valid(r.Observed) {
-				return j, errors.New("invalid verification")
-			}
-		default:
-			return j, errors.New("invalid journal state")
-		}
+	if e := validateJournal(&j); e != nil {
+		return j, e
 	}
 	return j, nil
 }
+
+func validateJournal(j *journal) error {
+	if j.Version != 1 {
+		return errors.New("unsupported journal version")
+	}
+	seen := map[string]bool{}
+	for i := range j.Records {
+		if err := validateJournalRecord(&j.Records[i], seen, j.Dirty); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateJournalRecord(r *Record, seen map[string]bool, dirty bool) error {
+	if err := validateRecordHeader(r, seen); err != nil {
+		return err
+	}
+	seen[r.Key] = true
+	if err := validateRecordCleanup(r, dirty); err != nil {
+		return err
+	}
+	return validateRecordState(r)
+}
+
+func validateRecordHeader(r *Record, seen map[string]bool) error {
+	if r.Key == "" || seen[r.Key] || r.Action == "" || r.Owner.Validate() != nil || !json.Valid(r.Before) ||
+		!json.Valid(r.Preconditions) {
+		return errors.New("invalid journal record")
+	}
+	return nil
+}
+
+func validateRecordCleanup(r *Record, dirty bool) error {
+	switch r.Cleanup {
+	case "":
+		if len(r.CleanupObserved) != 0 {
+			return errors.New("invalid cleanup")
+		}
+	case "intent":
+		if !dirty || len(r.CleanupObserved) != 0 {
+			return errors.New("invalid cleanup intent")
+		}
+	case statusVerified:
+		if !json.Valid(r.CleanupObserved) {
+			return errors.New("invalid cleanup verification")
+		}
+	default:
+		return errors.New("unknown cleanup state")
+	}
+	return nil
+}
+
+func validateRecordState(r *Record) error {
+	switch r.State {
+	case Intent:
+		if len(r.Acknowledgment) != 0 || len(r.Observed) != 0 {
+			return errors.New("invalid intent")
+		}
+	case Acknowledged:
+		if !json.Valid(r.Acknowledgment) || len(r.Observed) != 0 {
+			return errors.New("invalid acknowledgment")
+		}
+	case Verified:
+		if !json.Valid(r.Acknowledgment) || !json.Valid(r.Observed) {
+			return errors.New("invalid verification")
+		}
+	default:
+		return errors.New("invalid journal state")
+	}
+	return nil
+}
+
 func (s Store) Read() ([]Record, bool, error) { j, e := s.read(); return j.Records, j.Dirty, e }
 func (s Store) Begin(r Record) error {
 	j, e := s.read()

@@ -63,47 +63,63 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 	}
 	lease := &Lease{}
 	var previous Scope
-	for i, s := range scopes {
-		if s.Level < Host || s.Level > Run || s.Name == "" ||
-			i > 0 && (previous.Level > s.Level || previous.Level == s.Level && previous.Name >= s.Name) {
+	for i, scope := range scopes {
+		if err := validateLeaseScope(scope, previous, i); err != nil {
 			lease.Release()
-			return nil, fmt.Errorf("invalid lock order")
+			return nil, err
 		}
-		previous = s
-		hash := sha256.Sum256([]byte(s.Name))
-		path := filepath.Join(dir, fmt.Sprintf("%d-%x.lock", s.Level, hash))
-		fd, e := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0o600)
-		if e != nil {
+		previous = scope
+		f, err := acquireLeaseFile(ctx, dir, scope)
+		if err != nil {
 			lease.Release()
-			return nil, e
-		}
-		f := os.NewFile(uintptr(fd), path)
-		for {
-			if e = ctx.Err(); e != nil {
-				_ = f.Close()
-				lease.Release()
-				return nil, e
-			}
-			e = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
-			if e == nil {
-				break
-			}
-			if !errors.Is(e, syscall.EWOULDBLOCK) && !errors.Is(e, syscall.EAGAIN) {
-				_ = f.Close()
-				lease.Release()
-				return nil, e
-			}
-			timer := time.NewTimer(20 * time.Millisecond)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				_ = f.Close()
-				lease.Release()
-				return nil, ctx.Err()
-			case <-timer.C:
-			}
+			return nil, err
 		}
 		lease.files = append(lease.files, f)
 	}
 	return lease, nil
+}
+
+func validateLeaseScope(s, previous Scope, index int) error {
+	if s.Level < Host || s.Level > Run || s.Name == "" ||
+		index > 0 && (previous.Level > s.Level || previous.Level == s.Level && previous.Name >= s.Name) {
+		return fmt.Errorf("invalid lock order")
+	}
+	return nil
+}
+
+func acquireLeaseFile(ctx context.Context, dir string, scope Scope) (*os.File, error) {
+	hash := sha256.Sum256([]byte(scope.Name))
+	path := filepath.Join(dir, fmt.Sprintf("%d-%x.lock", scope.Level, hash))
+	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	if err := waitLeaseLock(ctx, fd); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+func waitLeaseLock(ctx context.Context, fd int) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+			return err
+		}
+		timer := time.NewTimer(20 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
