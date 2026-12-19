@@ -52,20 +52,105 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
+	marker, err := validateBurstInputs(in)
+	if err != nil {
+		return result, err
+	}
+	if err := verifyBurstBinding(ctx, adapter, in.Binding); err != nil {
+		return result, err
+	}
+	// Recovery is registered before preparation so partial setup is also fenced.
+	defer func() { err = joinBurstCleanup(err, recoverBurstCleanup(in.Journal, adapter)) }()
+	if err := adapter.Prepare(ctx, in.Journal); err != nil {
+		return result, err
+	}
+	if err := validateBurstProfile(ctx, adapter, in.Profile); err != nil {
+		return result, err
+	}
+	watch, err := adapter.OpenWatch(ctx)
+	if err != nil {
+		return result, err
+	}
+	defer func() { err = closeBurstWatch(watch, err) }()
+	result, err = dispatchBurstStage(ctx, adapter, watch, marker, in)
+	if err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+func recoverBurstCleanup(journal ownership.Store, adapter Adapter) error {
+	cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if e := journal.Recover(cleanup, adapter); e != nil {
+		return fmt.Errorf("cleanup unverified: %w", e)
+	}
+	return nil
+}
+
+func joinBurstCleanup(err, cleanupErr error) error {
+	if cleanupErr == nil {
+		return err
+	}
+	return errors.Join(err, cleanupErr)
+}
+
+func closeBurstWatch(watch Watch, err error) error {
+	if e := watch.Close(); e != nil {
+		return errors.Join(err, e)
+	}
+	return err
+}
+
+func validateBurstInputs(in Input) (string, error) {
+	if err := validateBurstPaths(in); err != nil {
+		return "", err
+	}
+	if err := validateBurstAttemptState(in); err != nil {
+		return "", err
+	}
+	if err := validateBurstWorkers(in); err != nil {
+		return "", err
+	}
+	if err := validateBurstLeasePlan(in); err != nil {
+		return "", err
+	}
+	if err := validateBurstBinding(in); err != nil {
+		return "", err
+	}
+	if err := validateBurstJournal(in.Journal); err != nil {
+		return "", err
+	}
+	marker := filepath.Join(in.AttemptDir, in.CellID+".started")
+	if err := validateMarkerAbsent(marker); err != nil {
+		return "", err
+	}
+	return marker, nil
+}
+
+func validateBurstPaths(in Input) error {
 	if in.Lease == nil || !filepath.IsAbs(in.AttemptDir) || !filepath.IsAbs(in.Journal.Path) || in.Profile == "" ||
 		in.CellID == "" ||
 		filepath.Base(in.CellID) != in.CellID ||
 		!json.Valid(in.MarkerDescriptor) {
-		return result, errors.New("invalid run paths or profile")
+		return errors.New("invalid run paths or profile")
 	}
+	return nil
+}
+
+func validateBurstAttemptState(in Input) error {
 	if err := attempt.Validate(in.Attempt, in.PlannedCells); err != nil {
-		return result, err
+		return err
 	}
 	if in.Attempt.State != "started" || len(in.Attempt.Cells) != 0 {
-		return result, errors.New("attempt is not fresh")
+		return errors.New("attempt is not fresh")
 	}
+	return nil
+}
+
+func validateBurstWorkers(in Input) error {
 	if len(in.Workers) != 3 || len(in.Binding.Workers) != 3 {
-		return result, errors.New("three frozen workers required")
+		return errors.New("three frozen workers required")
 	}
 	names := map[string]bool{}
 	for _, w := range in.Binding.Workers {
@@ -73,12 +158,16 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 	}
 	for _, name := range in.Workers {
 		if !names[name] {
-			return result, errors.New("worker binding mismatch")
+			return errors.New("worker binding mismatch")
 		}
 		delete(names, name)
 	}
-	if _, err = in.Lease.Stat(); err != nil {
-		return result, fmt.Errorf("inherited lease: %w", err)
+	return nil
+}
+
+func validateBurstLeasePlan(in Input) error {
+	if _, err := in.Lease.Stat(); err != nil {
+		return fmt.Errorf("inherited lease: %w", err)
 	}
 	planned := false
 	for _, id := range in.PlannedCells {
@@ -87,82 +176,85 @@ func Run(ctx context.Context, in Input, adapter Adapter) (result placement.Resul
 		}
 	}
 	if !planned {
-		return result, errors.New("unplanned cell")
+		return errors.New("unplanned cell")
 	}
-	_, hash, e := binding.Freeze(in.Binding)
-	if e != nil {
-		return result, e
+	return nil
+}
+
+func validateBurstBinding(in Input) error {
+	_, hash, err := binding.Freeze(in.Binding)
+	if err != nil {
+		return err
 	}
 	if hash != in.Attempt.BindingDigest || in.Binding.DesignDigest != in.Attempt.DesignDigest {
-		return result, errors.New("binding digest mismatch")
+		return errors.New("binding digest mismatch")
 	}
-	records, dirty, e := in.Journal.Read()
-	if e != nil {
-		return result, e
+	return nil
+}
+
+func validateBurstJournal(journal ownership.Store) error {
+	records, dirty, err := journal.Read()
+	if err != nil {
+		return err
 	}
 	if dirty {
-		return result, errors.New("journal is dirty")
+		return errors.New("journal is dirty")
 	}
 	for recordIndex := range records {
 		r := &records[recordIndex]
 		if r.Cleanup != "verified" {
-			return result, errors.New("journal has unrestored operations")
+			return errors.New("journal has unrestored operations")
 		}
 	}
-	marker := filepath.Join(in.AttemptDir, in.CellID+".started")
+	return nil
+}
+
+func validateMarkerAbsent(marker string) error {
 	if _, statErr := os.Lstat(marker); statErr == nil {
-		return result, errors.New("attempt was already dispatched")
+		return errors.New("attempt was already dispatched")
 	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return result, statErr
+		return statErr
 	}
-	observed, e := adapter.ObservedBinding(ctx)
-	if e != nil {
-		return result, e
+	return nil
+}
+
+func verifyBurstBinding(ctx context.Context, adapter Adapter, expected binding.Binding) error {
+	observed, err := adapter.ObservedBinding(ctx)
+	if err != nil {
+		return err
 	}
-	if e := binding.Check(in.Binding, observed); e != nil {
-		return result, e
+	return binding.Check(expected, observed)
+}
+
+func validateBurstProfile(ctx context.Context, adapter Adapter, expected string) error {
+	profile, err := adapter.Profile(ctx)
+	if err != nil {
+		return err
 	}
-	// Recovery is registered before preparation so partial setup is also fenced.
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if e := in.Journal.Recover(cleanup, adapter); e != nil {
-			err = errors.Join(err, fmt.Errorf("cleanup unverified: %w", e))
-		}
-	}()
-	if err := adapter.Prepare(ctx, in.Journal); err != nil {
+	return placement.ValidateProfile(expected, profile)
+}
+
+func dispatchBurstStage(
+	ctx context.Context,
+	adapter Adapter,
+	watch Watch,
+	marker string,
+	in Input,
+) (result placement.Result, err error) {
+	if err := ownership.StartMeasurement(marker, in.MarkerDescriptor); err != nil {
 		return result, err
 	}
-	profile, e := adapter.Profile(ctx)
-	if e != nil {
-		return result, e
+	created, err := adapter.CreateOnce(ctx)
+	if err != nil {
+		return result, err
 	}
-	if e := placement.ValidateProfile(in.Profile, profile); e != nil {
-		return result, e
+	snapshots, full, err := watch.Observe(ctx, created)
+	if err != nil {
+		return result, err
 	}
-	watch, e := adapter.OpenWatch(ctx)
-	if e != nil {
-		return result, e
-	}
-	defer func() {
-		if e := watch.Close(); e != nil {
-			err = errors.Join(err, e)
-		}
-	}()
-	if e := ownership.StartMeasurement(marker, in.MarkerDescriptor); e != nil {
-		return result, e
-	}
-	created, e := adapter.CreateOnce(ctx)
-	if e != nil {
-		return result, e
-	}
-	snapshots, full, e := watch.Observe(ctx, created)
-	if e != nil {
-		return result, e
-	}
-	result, e = placement.Watch(created, in.Workers, snapshots, full)
-	if e != nil {
-		return result, e
+	result, err = placement.Watch(created, in.Workers, snapshots, full)
+	if err != nil {
+		return result, err
 	}
 	if result.Bound != 12 || result.Rejected != 3 || len(result.Latencies) != 12 {
 		return result, errors.New("unexpected capacity outcome")
