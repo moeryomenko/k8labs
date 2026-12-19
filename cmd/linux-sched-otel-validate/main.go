@@ -14,7 +14,6 @@ import (
 func check(root string) error {
 	base := filepath.Join(root, "research", "linux-sched")
 	otel := filepath.Join(base, "otel")
-	read := func(path string) (string, error) { b, err := evidencefile.Read(path, 4<<20); return string(b), err }
 	paths := []string{
 		"k8s/alloy-daemonset.yaml",
 		"k8s/alloy-config.alloy.tmpl",
@@ -24,15 +23,11 @@ func check(root string) error {
 		"k8s/alloy-configmap.yaml",
 		"host/provision-volume.sh",
 	}
-	data := map[string]string{}
-	for _, p := range paths {
-		s, err := read(filepath.Join(otel, p))
-		if err != nil {
-			return fmt.Errorf("%s: %w", p, err)
-		}
-		data[p] = s
+	data, err := loadOtelFiles(otel, paths)
+	if err != nil {
+		return err
 	}
-	task, err := read(filepath.Join(base, "Taskfile.yml"))
+	task, err := readOtelText(filepath.Join(base, "Taskfile.yml"))
 	if err != nil {
 		return err
 	}
@@ -40,45 +35,76 @@ func check(root string) error {
 	if err := validateDaemonset(ds); err != nil {
 		return err
 	}
+	active := stripCommentLines(ds)
+	if err := checkProfilerManifest(active); err != nil {
+		return err
+	}
+	if err := requireMarker(data[paths[5]], "kind: ConfigMap"); err != nil {
+		return err
+	}
+	if err := checkOtelConfiguration(paths, data, requireMarker); err != nil {
+		return err
+	}
+	if err := checkRequiredMarkers(data[paths[4]], []string{"-/healthy", "All Alloy components are healthy.", "pyroscope_ebpf_pprofs_total", "pyroscope_ebpf_profiling_sessions_failing_total", "df -B1", "-retention-period=", "STOP_BYTES", "profilecli"}); err != nil {
+		return err
+	}
+	return checkRequiredMarkers(task, []string{"linux-sched-otel-check:", "check.sh"})
+}
+
+func readOtelText(path string) (string, error) {
+	b, err := evidencefile.Read(path, 4<<20)
+	return string(b), err
+}
+
+func loadOtelFiles(otel string, paths []string) (map[string]string, error) {
+	data := map[string]string{}
+	for _, p := range paths {
+		s, err := readOtelText(filepath.Join(otel, p))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		data[p] = s
+	}
+	return data, nil
+}
+
+func stripCommentLines(text string) string {
 	var lines []string
-	for _, line := range strings.Split(ds, "\n") {
+	for _, line := range strings.Split(text, "\n") {
 		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
 			lines = append(lines, line)
 		}
 	}
-	active := strings.Join(lines, "\n")
+	return strings.Join(lines, "\n")
+}
+
+func requireMarker(text, needle string) error {
+	if !strings.Contains(text, needle) {
+		return fmt.Errorf("missing required artifact marker %q", needle)
+	}
+	return nil
+}
+
+func checkRequiredMarkers(text string, needles []string) error {
+	for _, needle := range needles {
+		if err := requireMarker(text, needle); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkProfilerManifest(active string) error {
 	if strings.Contains(active, "privileged: true") || strings.Contains(active, "privileged:true") {
 		return fmt.Errorf("privileged profiler")
 	}
-	require := func(text, needle string) error {
-		if !strings.Contains(text, needle) {
-			return fmt.Errorf("missing required artifact marker %q", needle)
-		}
-		return nil
-	}
 	for _, v := range []string{"- BPF", "- PERFMON", "- SYS_PTRACE", "- CHECKPOINT_RESTORE", "- SYS_RESOURCE", "- DAC_READ_SEARCH", "- SYSLOG", "hostPID: true", "mountPath: /sys/kernel/tracing", "kubernetes.io/hostname: __TARGET_NODE__", "grafana/alloy:v1.20.1@sha256:5133c159d34c7acf37a1b6d91682abcb6b28b2a29bae152ff5cf4753296f956c"} {
-		if err := require(active, v); err != nil {
+		if err := requireMarker(active, v); err != nil {
 			return err
 		}
 	}
 	if strings.Contains(active, "kind: ConfigMap") {
 		return fmt.Errorf("daemonset must not contain a ConfigMap")
-	}
-	if err := require(data[paths[5]], "kind: ConfigMap"); err != nil {
-		return err
-	}
-	if err := checkOtelConfiguration(paths, data, require); err != nil {
-		return err
-	}
-	for _, v := range []string{"-/healthy", "All Alloy components are healthy.", "pyroscope_ebpf_pprofs_total", "pyroscope_ebpf_profiling_sessions_failing_total", "df -B1", "-retention-period=", "STOP_BYTES", "profilecli"} {
-		if err := require(data[paths[4]], v); err != nil {
-			return err
-		}
-	}
-	for _, v := range []string{"linux-sched-otel-check:", "check.sh"} {
-		if err := require(task, v); err != nil {
-			return err
-		}
 	}
 	return nil
 }

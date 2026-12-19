@@ -38,21 +38,36 @@ func next(current string, observed, target, step float64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if math.IsNaN(observed) || math.IsNaN(target) || math.IsNaN(step) || observed < 0 || observed > 1 || target < 0 ||
-		target > 1 ||
-		step <= 0 ||
-		step >= 1 {
+	if !validCalibrationSettings(observed, target, step) {
 		return "", fmt.Errorf("invalid calibration settings")
 	}
-	if observed < target {
-		v = math.Max(1, v*step)
-	} else if observed > 0.9 {
-		v /= step
-	}
+	v = adjustLimit(v, observed, target, step)
 	if math.IsInf(v, 0) {
 		return "", fmt.Errorf("limit overflow")
 	}
 	return format(v), nil
+}
+
+func validCalibrationSettings(observed, target, step float64) bool {
+	return validCalibrationRatio(observed) && validCalibrationRatio(target) && validCalibrationStep(step)
+}
+
+func validCalibrationRatio(v float64) bool {
+	return !math.IsNaN(v) && v >= 0 && v <= 1
+}
+
+func validCalibrationStep(step float64) bool {
+	return !math.IsNaN(step) && step > 0 && step < 1
+}
+
+func adjustLimit(v, observed, target, step float64) float64 {
+	if observed < target {
+		return math.Max(1, v*step)
+	}
+	if observed > 0.9 {
+		return v / step
+	}
+	return v
 }
 
 func run(args []string, out io.Writer) error {

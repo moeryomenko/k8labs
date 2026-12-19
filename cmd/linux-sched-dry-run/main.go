@@ -39,9 +39,20 @@ func check() error {
 	if len(null.Verdicts) == 0 {
 		return fmt.Errorf("null data produced no verdicts")
 	}
+	if err := checkNullResults(null); err != nil {
+		return err
+	}
+	injected, err := analyze(true)
+	if err != nil {
+		return err
+	}
+	return checkInjectedResults(injected, workloads)
+}
+
+func checkNullResults(null analysis.FactorialResult) error {
 	for i := range null.Verdicts {
 		v := &null.Verdicts[i]
-		if v.Decision == regressionLabel || v.Decision == "improvement" {
+		if hasEffect(v.Decision) {
 			return fmt.Errorf("null data produced an effect")
 		}
 	}
@@ -50,31 +61,49 @@ func check() error {
 			return fmt.Errorf("unexpected skipped contrast: %s", s.Reason)
 		}
 	}
-	injected, err := analyze(true)
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+func hasEffect(decision string) bool {
+	return decision == regressionLabel || decision == "improvement"
+}
+
+func checkInjectedResults(injected analysis.FactorialResult, workloads []string) error {
 	seen := map[string]bool{}
 	for i := range injected.Verdicts {
 		v := &injected.Verdicts[i]
-		if v.Decision != regressionLabel && v.Decision != "improvement" {
+		if !hasEffect(v.Decision) {
 			continue
 		}
-		if v.Decision != regressionLabel || v.Scheduler != "scx_mavd" ||
-			(v.Contrast != "performance_interaction" && v.Contrast != "throttling") {
+		if !validInjectedVerdict(v) {
 			return fmt.Errorf("unexpected injected result")
 		}
 		seen[v.Workload+"/"+v.Contrast] = true
 	}
+	if err := checkMissingWorkloads(seen, workloads); err != nil {
+		return err
+	}
+	if len(seen) != 2*len(workloads) {
+		return fmt.Errorf("unexpected workload result")
+	}
+	return nil
+}
+
+func validInjectedVerdict(v *analysis.FactorialVerdict) bool {
+	return v.Decision == regressionLabel && v.Scheduler == "scx_mavd" && isInteractionContrast(v.Contrast)
+}
+
+func isInteractionContrast(contrast string) bool {
+	return contrast == "performance_interaction" || contrast == "throttling"
+}
+
+func checkMissingWorkloads(seen map[string]bool, workloads []string) error {
 	for _, w := range workloads {
 		for _, family := range []string{"performance_interaction", "throttling"} {
 			if !seen[w+"/"+family] {
 				return fmt.Errorf("missing %s result for %s", family, w)
 			}
 		}
-	}
-	if len(seen) != 2*len(workloads) {
-		return fmt.Errorf("unexpected workload result")
 	}
 	return nil
 }

@@ -39,57 +39,19 @@ func build(data []byte) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	columns := map[string]int{}
-	for i, k := range header {
-		if _, exists := columns[k]; exists {
-			return nil, fmt.Errorf("duplicate column %s", k)
-		}
-		columns[k] = i
+	columns, err := calibrationColumns(header)
+	if err != nil {
+		return nil, err
 	}
-	for _, k := range []string{"workload", "cpu_limit", "throttled_period_ratio", "healthy"} {
-		if _, ok := columns[k]; !ok {
-			return nil, fmt.Errorf("missing column %s", k)
-		}
-	}
-	rows := map[string]freeze.Quota{}
-	for {
-		row, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		name := strings.TrimSpace(row[columns["workload"]])
-		if _, ok := rows[name]; ok {
-			return nil, fmt.Errorf("duplicate calibration row %s", name)
-		}
-		healthy := strings.ToLower(strings.TrimSpace(row[columns["healthy"]]))
-		if healthy != "true" && healthy != "yes" && healthy != "y" && healthy != "1" {
-			return nil, fmt.Errorf("unhealthy or invalid health: %s", name)
-		}
-		ratio, err := strconv.ParseFloat(strings.TrimSpace(row[columns["throttled_period_ratio"]]), 64)
-		if err != nil || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
-			return nil, fmt.Errorf("invalid ratio: %s", name)
-		}
-		rows[name] = freeze.Quota{
-			Workload:      name,
-			CPULimit:      strings.TrimSpace(row[columns["cpu_limit"]]),
-			ObservedRatio: ratio,
-		}
+	rows, err := parseCalibrationRows(r, columns)
+	if err != nil {
+		return nil, err
 	}
 	if len(rows) != len(workloads) {
 		return nil, fmt.Errorf("incomplete or unknown workload set")
 	}
-	q := freeze.Quotas{SchemaVersion: 1, Kind: "frozen-cpu-quotas", ControlScheduler: "eevdf"}
-	for _, name := range workloads {
-		v, ok := rows[name]
-		if !ok {
-			return nil, fmt.Errorf("missing workload %s", name)
-		}
-		q.Quotas = append(q.Quotas, v)
-	}
-	if err := freeze.ValidateQuota(q); err != nil {
+	q, err := freezeCalibrationQuotas(rows, workloads)
+	if err != nil {
 		return nil, err
 	}
 	quotas := make([]map[string]any, 0, len(q.Quotas))
@@ -111,6 +73,76 @@ func build(data []byte) (map[string]any, error) {
 		"maximum_throttled_period_ratio": canonicalFloat(0.9),
 		"quotas":                         quotas,
 	}, nil
+}
+
+func calibrationColumns(header []string) (map[string]int, error) {
+	columns := map[string]int{}
+	for i, k := range header {
+		if _, exists := columns[k]; exists {
+			return nil, fmt.Errorf("duplicate column %s", k)
+		}
+		columns[k] = i
+	}
+	for _, k := range []string{"workload", "cpu_limit", "throttled_period_ratio", "healthy"} {
+		if _, ok := columns[k]; !ok {
+			return nil, fmt.Errorf("missing column %s", k)
+		}
+	}
+	return columns, nil
+}
+
+func parseCalibrationRows(r *csv.Reader, columns map[string]int) (map[string]freeze.Quota, error) {
+	rows := map[string]freeze.Quota{}
+	for {
+		row, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		name := strings.TrimSpace(row[columns["workload"]])
+		if _, ok := rows[name]; ok {
+			return nil, fmt.Errorf("duplicate calibration row %s", name)
+		}
+		quota, err := parseCalibrationQuota(columns, row, name)
+		if err != nil {
+			return nil, err
+		}
+		rows[name] = quota
+	}
+	return rows, nil
+}
+
+func parseCalibrationQuota(columns map[string]int, row []string, name string) (freeze.Quota, error) {
+	healthy := strings.ToLower(strings.TrimSpace(row[columns["healthy"]]))
+	if healthy != "true" && healthy != "yes" && healthy != "y" && healthy != "1" {
+		return freeze.Quota{}, fmt.Errorf("unhealthy or invalid health: %s", name)
+	}
+	ratio, err := strconv.ParseFloat(strings.TrimSpace(row[columns["throttled_period_ratio"]]), 64)
+	if err != nil || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
+		return freeze.Quota{}, fmt.Errorf("invalid ratio: %s", name)
+	}
+	return freeze.Quota{
+		Workload:      name,
+		CPULimit:      strings.TrimSpace(row[columns["cpu_limit"]]),
+		ObservedRatio: ratio,
+	}, nil
+}
+
+func freezeCalibrationQuotas(rows map[string]freeze.Quota, workloads []string) (freeze.Quotas, error) {
+	q := freeze.Quotas{SchemaVersion: 1, Kind: "frozen-cpu-quotas", ControlScheduler: "eevdf"}
+	for _, name := range workloads {
+		v, ok := rows[name]
+		if !ok {
+			return freeze.Quotas{}, fmt.Errorf("missing workload %s", name)
+		}
+		q.Quotas = append(q.Quotas, v)
+	}
+	if err := freeze.ValidateQuota(q); err != nil {
+		return freeze.Quotas{}, err
+	}
+	return q, nil
 }
 
 func run(args []string, out io.Writer) error {

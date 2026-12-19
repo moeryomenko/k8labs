@@ -67,87 +67,121 @@ func planPrune(root *os.Root, keep int) (plan, error) {
 	if keep < 0 {
 		return p, fmt.Errorf("keep-blocks must be nonnegative")
 	}
-	top, err := dirs(root, ".")
-	if err != nil {
+	if err := discoverScenarios(root, &p); err != nil {
 		return p, err
 	}
-	sort.Slice(top, func(i, j int) bool { return top[i].Name() < top[j].Name() })
+	for _, scenario := range p.scenarios {
+		if err := scanPruneScenario(root, &p, scenario, keep); err != nil {
+			return p, err
+		}
+	}
+	return p, nil
+}
+
+func sortEntryNames(entries []fs.DirEntry) {
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+}
+
+func discoverScenarios(root *os.Root, p *plan) error {
+	top, err := dirs(root, ".")
+	if err != nil {
+		return err
+	}
+	sortEntryNames(top)
 	for _, e := range top {
 		if !e.IsDir() || e.Name() == analysisLabel {
 			continue
 		}
-		path := e.Name()
-		b, err := blocks(root, path)
+		next, err := appendScenariosIn(root, e.Name(), p.scenarios)
+		p.scenarios = next
 		if err != nil {
-			return p, err
+			return err
 		}
-		if len(b) > 0 {
-			p.scenarios = append(p.scenarios, path)
+	}
+	return nil
+}
+
+func appendScenariosIn(root *os.Root, path string, scenarios []string) ([]string, error) {
+	b, err := blocks(root, path)
+	if err != nil {
+		return scenarios, err
+	}
+	if len(b) > 0 {
+		return append(scenarios, path), nil
+	}
+	children, err := dirs(root, path)
+	if err != nil {
+		return scenarios, err
+	}
+	sortEntryNames(children)
+	for _, c := range children {
+		if !c.IsDir() || c.Name() == analysisLabel {
 			continue
 		}
-		children, err := dirs(root, path)
+		child := filepath.Join(path, c.Name())
+		b, err := blocks(root, child)
 		if err != nil {
-			return p, err
+			return scenarios, err
 		}
-		sort.Slice(children, func(i, j int) bool { return children[i].Name() < children[j].Name() })
-		for _, c := range children {
-			if !c.IsDir() || c.Name() == analysisLabel {
-				continue
-			}
-			child := filepath.Join(path, c.Name())
-			b, err := blocks(root, child)
-			if err != nil {
-				return p, err
-			}
-			if len(b) > 0 {
-				p.scenarios = append(p.scenarios, child)
-			}
+		if len(b) > 0 {
+			scenarios = append(scenarios, child)
 		}
 	}
-	for _, scenario := range p.scenarios {
-		all, err := blocks(root, scenario)
-		if err != nil {
-			return p, err
-		}
-		cut := max(0, len(all)-keep)
-		for i, block := range all {
-			err = fs.WalkDir(root.FS(), block, func(path string, d fs.DirEntry, err error) error {
-				if err != nil {
-					return err
-				}
-				if d.IsDir() {
-					if path != block && d.Name() == analysisLabel {
-						return fs.SkipDir
-					}
-					return nil
-				}
-				if !d.Type().IsRegular() {
-					return nil
-				}
-				info, err := root.Lstat(path)
-				if err != nil {
-					return err
-				}
-				if !info.Mode().IsRegular() {
-					return fmt.Errorf("file changed during scan")
-				}
-				name := d.Name()
-				bulk := strings.HasPrefix(name, "perf.data") || name == "sched-trace.csv.gz" ||
-					strings.HasPrefix(name, "sched-trace.txt")
-				if i < cut && bulk {
-					p.files = append(p.files, candidate{path, info})
-					p.removable += info.Size()
-				} else {
-					p.kept += info.Size()
-				}
-				return nil
-			})
-			if err != nil {
-				return p, err
-			}
+	return scenarios, nil
+}
+
+func scanPruneScenario(root *os.Root, p *plan, scenario string, keep int) error {
+	all, err := blocks(root, scenario)
+	if err != nil {
+		return err
+	}
+	cut := max(0, len(all)-keep)
+	for i, block := range all {
+		if err := scanPruneBlock(root, p, block, i < cut); err != nil {
+			return err
 		}
 	}
-	return p, nil
+	return nil
+}
+
+func scanPruneBlock(root *os.Root, p *plan, block string, remove bool) error {
+	return fs.WalkDir(root.FS(), block, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != block && d.Name() == analysisLabel {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		return accountPruneFile(root, p, path, d.Name(), remove)
+	})
+}
+
+func accountPruneFile(root *os.Root, p *plan, path, name string, remove bool) error {
+	info, err := root.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("file changed during scan")
+	}
+	if remove && isBulkFile(name) {
+		p.files = append(p.files, candidate{path, info})
+		p.removable += info.Size()
+	} else {
+		p.kept += info.Size()
+	}
+	return nil
+}
+
+func isBulkFile(name string) bool {
+	return strings.HasPrefix(name, "perf.data") || name == "sched-trace.csv.gz" ||
+		strings.HasPrefix(name, "sched-trace.txt")
 }
 
 // removeCandidate pins the parent directory and refuses files whose identity

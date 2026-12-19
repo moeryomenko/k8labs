@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -145,6 +146,37 @@ type row struct {
 
 func readRows(data []byte) ([]row, error) {
 	r := csv.NewReader(bytes.NewReader(data))
+	idx, err := parsePlotHeader(r)
+	if err != nil {
+		return nil, err
+	}
+	rows := []row{}
+	seen := map[string]bool{}
+	for {
+		a, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		record, id, err := parsePlotRow(idx, a)
+		if err != nil {
+			return nil, err
+		}
+		if seen[id] {
+			return nil, fmt.Errorf("duplicate plot row")
+		}
+		seen[id] = true
+		rows = append(rows, record)
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("empty blocks CSV")
+	}
+	return rows, nil
+}
+
+func parsePlotHeader(r *csv.Reader) (map[string]int, error) {
 	head, err := r.Read()
 	if err != nil {
 		return nil, err
@@ -161,42 +193,50 @@ func readRows(data []byte) ([]row, error) {
 			return nil, fmt.Errorf("missing column %s", k)
 		}
 	}
-	rows := []row{}
-	seen := map[string]bool{}
-	for {
-		a, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		get := func(k string) string {
-			if i, ok := idx[k]; ok {
-				return a[i]
-			}
-			return ""
-		}
-		arm, workload, metric := get("scheduler"), get("workload"), get("metric")
-		block, e := strconv.Atoi(get("block_id"))
-		value, err := strconv.ParseFloat(get("value"), 64)
-		if e != nil || block < 1 || err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 ||
-			!safe.MatchString(arm) ||
-			!safe.MatchString(workload) ||
-			!safe.MatchString(metric) {
-			return nil, fmt.Errorf("invalid plot row")
-		}
-		id := fmt.Sprintf("%s/%s/%s/%d", workload, metric, arm, block)
-		if seen[id] {
-			return nil, fmt.Errorf("duplicate plot row")
-		}
-		seen[id] = true
-		rows = append(rows, row{block, arm, workload, metric, get("direction"), value})
+	return idx, nil
+}
+
+func plotField(idx map[string]int, values []string, key string) string {
+	if i, ok := idx[key]; ok {
+		return values[i]
 	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("empty blocks CSV")
+	return ""
+}
+
+func parsePlotRow(idx map[string]int, values []string) (row, string, error) {
+	arm, workload, metric := plotField(
+		idx,
+		values,
+		"scheduler",
+	), plotField(
+		idx,
+		values,
+		"workload",
+	), plotField(
+		idx,
+		values,
+		"metric",
+	)
+	block, blockErr := strconv.Atoi(plotField(idx, values, "block_id"))
+	value, valueErr := strconv.ParseFloat(plotField(idx, values, "value"), 64)
+	if !validPlotBlock(block, blockErr) || valueErr != nil || !validPlotValue(value) ||
+		!validPlotLabels(arm, workload, metric) {
+		return row{}, "", fmt.Errorf("invalid plot row")
 	}
-	return rows, nil
+	id := fmt.Sprintf("%s/%s/%s/%d", workload, metric, arm, block)
+	return row{block, arm, workload, metric, plotField(idx, values, "direction"), value}, id, nil
+}
+
+func validPlotBlock(block int, err error) bool {
+	return err == nil && block >= 1
+}
+
+func validPlotValue(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0
+}
+
+func validPlotLabels(arm, workload, metric string) bool {
+	return safe.MatchString(arm) && safe.MatchString(workload) && safe.MatchString(metric)
 }
 
 func publish(dir, name string, data []byte) error {
@@ -206,14 +246,15 @@ func publish(dir, name string, data []byte) error {
 	return evidencefile.Publish(filepath.Join(dir, name), data, "")
 }
 
+type primaryGroup struct{ workload, metric string }
+
 func primary(rows []row, out string) ([]string, error) {
-	type group struct{ workload, metric string }
-	groups := map[group][]row{}
+	groups := map[primaryGroup][]row{}
 	for _, r := range rows {
-		k := group{r.workload, r.metric}
+		k := primaryGroup{r.workload, r.metric}
 		groups[k] = append(groups[k], r)
 	}
-	keys := make([]group, 0, len(groups))
+	keys := make([]primaryGroup, 0, len(groups))
 	for k := range groups {
 		keys = append(keys, k)
 	}
@@ -225,32 +266,9 @@ func primary(rows []row, out string) ([]string, error) {
 	})
 	written := []string{}
 	for _, k := range keys {
-		arms := map[string]bool{}
-		blocks := map[int]map[string]float64{}
-		for _, r := range groups[k] {
-			arms[r.arm] = true
-			if blocks[r.block] == nil {
-				blocks[r.block] = map[string]float64{}
-			}
-			blocks[r.block][r.arm] = r.value
-		}
-		ids := []int{}
-		for id, values := range blocks {
-			if len(values) == len(arms) {
-				ids = append(ids, id)
-			}
-		}
-		sort.Ints(ids)
-		if len(ids) == 0 {
+		cats, series, ok := primaryChart(groups[k])
+		if !ok {
 			continue
-		}
-		cats := make([]string, 0, len(ids))
-		series := map[string][]float64{}
-		for _, id := range ids {
-			cats = append(cats, fmt.Sprintf("block %d", id))
-			for arm := range arms {
-				series[arm] = append(series[arm], blocks[id][arm])
-			}
 		}
 		img, err := svg(k.workload+": "+k.metric, "per paired block; only blocks with every arm", k.metric, cats, series)
 		if err != nil {
@@ -265,6 +283,82 @@ func primary(rows []row, out string) ([]string, error) {
 	return written, nil
 }
 
+func primaryChart(rows []row) (chartCategories []string, chartSeries map[string][]float64, found bool) {
+	arms := map[string]bool{}
+	blocks := map[int]map[string]float64{}
+	for _, r := range rows {
+		arms[r.arm] = true
+		if blocks[r.block] == nil {
+			blocks[r.block] = map[string]float64{}
+		}
+		blocks[r.block][r.arm] = r.value
+	}
+	ids := []int{}
+	for id, values := range blocks {
+		if len(values) == len(arms) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Ints(ids)
+	if len(ids) == 0 {
+		return nil, nil, false
+	}
+	cats := make([]string, 0, len(ids))
+	series := map[string][]float64{}
+	for _, id := range ids {
+		cats = append(cats, fmt.Sprintf("block %d", id))
+		for arm := range arms {
+			series[arm] = append(series[arm], blocks[id][arm])
+		}
+	}
+	return cats, series, true
+}
+
+type queueSeries struct {
+	cats   []string
+	series map[string][]float64
+}
+
+func (q *queueSeries) load(arm, path string) error {
+	raw, err := evidencefile.Read(path, 16<<20)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b, err := histogram(string(raw))
+	if err != nil {
+		return err
+	}
+	if len(b) == 0 {
+		return nil
+	}
+	if q.cats == nil {
+		for _, v := range b {
+			q.cats = append(q.cats, v.name)
+		}
+	} else if err := checkHistogramBuckets(q.cats, b); err != nil {
+		return err
+	}
+	for _, v := range b {
+		q.series[arm] = append(q.series[arm], v.count)
+	}
+	return nil
+}
+
+func checkHistogramBuckets(cats []string, buckets []bucket) error {
+	if len(cats) != len(buckets) {
+		return fmt.Errorf("histogram bucket mismatch")
+	}
+	for i, v := range buckets {
+		if cats[i] != v.name {
+			return fmt.Errorf("histogram bucket mismatch")
+		}
+	}
+	return nil
+}
+
 func runq(root, out string) ([]string, error) {
 	scenarios, err := os.ReadDir(root)
 	if err != nil {
@@ -275,84 +369,99 @@ func runq(root, out string) ([]string, error) {
 		if !sc.IsDir() || !safe.MatchString(sc.Name()) {
 			continue
 		}
-		blocks, err := os.ReadDir(filepath.Join(root, sc.Name()))
+		files, err := runqScenario(root, out, sc.Name())
 		if err != nil {
 			return nil, err
 		}
-		for _, block := range blocks {
-			if !block.IsDir() || !strings.HasPrefix(block.Name(), "block-") || !safe.MatchString(block.Name()) {
-				continue
-			}
-			dir := filepath.Join(root, sc.Name(), block.Name())
-			entries, err := os.ReadDir(dir)
-			if err != nil {
-				return nil, err
-			}
-			for _, queue := range []string{"runqlat", "runqlen"} {
-				series := map[string][]float64{}
-				var cats []string
-				load := func(arm, path string) error {
-					raw, err := evidencefile.Read(path, 16<<20)
-					if os.IsNotExist(err) {
-						return nil
-					}
-					if err != nil {
-						return err
-					}
-					b, err := histogram(string(raw))
-					if err != nil {
-						return err
-					}
-					if len(b) == 0 {
-						return nil
-					}
-					if cats == nil {
-						for _, v := range b {
-							cats = append(cats, v.name)
-						}
-					} else {
-						if len(cats) != len(b) {
-							return fmt.Errorf("histogram bucket mismatch")
-						}
-						for i, v := range b {
-							if cats[i] != v.name {
-								return fmt.Errorf("histogram bucket mismatch")
-							}
-						}
-					}
-					for _, v := range b {
-						series[arm] = append(series[arm], v.count)
-					}
-					return nil
-				}
-				for _, e := range entries {
-					if e.IsDir() && strings.HasPrefix(e.Name(), "observer-") {
-						if err := load(strings.TrimPrefix(e.Name(), "observer-"), filepath.Join(dir, e.Name(), queue+".txt")); err != nil {
-							return nil, err
-						}
-					}
-				}
-				if len(series) == 0 {
-					if err := load("(arm not recorded)", filepath.Join(dir, queue+".txt")); err != nil {
-						return nil, err
-					}
-				}
-				if len(series) == 0 {
-					continue
-				}
-				img, err := svg(sc.Name()+": "+queue, block.Name()+", counts per bucket, per scheduler arm", "events", cats, series)
-				if err != nil {
-					return nil, err
-				}
-				name := queue + "-" + sc.Name() + "-" + block.Name() + ".svg"
-				if err := publish(out, name, img); err != nil {
-					return nil, err
-				}
-				written = append(written, filepath.Join(out, name))
-			}
+		written = append(written, files...)
+	}
+	return written, nil
+}
+
+func runqScenario(root, out, scName string) ([]string, error) {
+	blocks, err := os.ReadDir(filepath.Join(root, scName))
+	if err != nil {
+		return nil, err
+	}
+	written := []string{}
+	for _, block := range blocks {
+		if !validBlockEntry(block) {
+			continue
+		}
+		dir := filepath.Join(root, scName, block.Name())
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		files, err := runqBlock(scName, block.Name(), dir, out, entries)
+		if err != nil {
+			return nil, err
+		}
+		written = append(written, files...)
+	}
+	return written, nil
+}
+
+func validBlockEntry(entry fs.DirEntry) bool {
+	return entry.IsDir() && strings.HasPrefix(entry.Name(), "block-") && safe.MatchString(entry.Name())
+}
+
+func runqBlock(scName, blockName, dir, out string, entries []fs.DirEntry) ([]string, error) {
+	written := []string{}
+	for _, queue := range []string{"runqlat", "runqlen"} {
+		path, ok, err := runqQueue(dir, out, scName, blockName, queue, entries)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			written = append(written, path)
 		}
 	}
 	return written, nil
+}
+
+func runqQueue(
+	dir, out, scName, blockName, queue string,
+	entries []fs.DirEntry,
+) (writtenPath string, wrote bool, resultErr error) {
+	state := &queueSeries{series: map[string][]float64{}}
+	if err := loadObserverSeries(dir, queue, entries, state); err != nil {
+		return "", false, err
+	}
+	if len(state.series) == 0 {
+		return "", false, nil
+	}
+	img, err := svg(
+		scName+": "+queue,
+		blockName+", counts per bucket, per scheduler arm",
+		"events",
+		state.cats,
+		state.series,
+	)
+	if err != nil {
+		return "", false, err
+	}
+	name := queue + "-" + scName + "-" + blockName + ".svg"
+	if err := publish(out, name, img); err != nil {
+		return "", false, err
+	}
+	return filepath.Join(out, name), true, nil
+}
+
+func loadObserverSeries(dir, queue string, entries []fs.DirEntry, state *queueSeries) error {
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "observer-") {
+			continue
+		}
+		arm := strings.TrimPrefix(e.Name(), "observer-")
+		if err := state.load(arm, filepath.Join(dir, e.Name(), queue+".txt")); err != nil {
+			return err
+		}
+	}
+	if len(state.series) > 0 {
+		return nil
+	}
+	return state.load("(arm not recorded)", filepath.Join(dir, queue+".txt"))
 }
 
 func run(args []string, out io.Writer) error {

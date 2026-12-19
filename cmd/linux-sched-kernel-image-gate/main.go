@@ -39,6 +39,22 @@ func variable(text, name string) (string, error) {
 }
 
 func check(root string) error {
+	if err := checkPackerVariables(root); err != nil {
+		return err
+	}
+	if err := checkLockKernel(root); err != nil {
+		return err
+	}
+	if err := checkManifestKernel(root); err != nil {
+		return err
+	}
+	if err := checkProvisioner(root); err != nil {
+		return err
+	}
+	return checkKernelDocs(root)
+}
+
+func checkPackerVariables(root string) error {
 	packer, err := read(root, "packer/variables.pkr.hcl")
 	if err != nil {
 		return err
@@ -49,6 +65,10 @@ func check(root string) error {
 			return fmt.Errorf("packer %s mismatch", name)
 		}
 	}
+	return nil
+}
+
+func checkLockKernel(root string) error {
 	lock, err := read(root, "versions.lock.yaml")
 	if err != nil {
 		return err
@@ -61,6 +81,10 @@ func check(root string) error {
 	if err = yaml.Unmarshal([]byte(lock), &l); err != nil || l.Fedora.Kernel != stock {
 		return fmt.Errorf("versions.lock.yaml kernel mismatch")
 	}
+	return nil
+}
+
+func checkManifestKernel(root string) error {
 	manifest, err := read(root, "extensions/manifest.yaml")
 	if err != nil {
 		return err
@@ -73,6 +97,10 @@ func check(root string) error {
 	if err = yaml.Unmarshal([]byte(manifest), &m); err != nil || m.Settings.Kernel != stock {
 		return fmt.Errorf("extensions manifest kernel mismatch")
 	}
+	return nil
+}
+
+func checkProvisioner(root string) error {
 	p, err := read(root, "packer/scripts/01-configure-system.sh")
 	if err != nil {
 		return err
@@ -85,6 +113,10 @@ func check(root string) error {
 			return fmt.Errorf("provisioner missing %s", s)
 		}
 	}
+	return nil
+}
+
+func checkKernelDocs(root string) error {
 	for _, path := range []string{"research/linux-sched/GATES.md", "research/linux-sched/README.md"} {
 		doc, err := read(root, path)
 		if err != nil {

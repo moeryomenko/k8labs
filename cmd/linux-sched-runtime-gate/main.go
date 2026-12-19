@@ -79,34 +79,42 @@ func walkJSONValue(d *json.Decoder) error {
 	}
 	switch delim {
 	case '{':
-		seen := map[string]bool{}
-		for d.More() {
-			key, err := d.Token()
-			if err != nil {
-				return err
-			}
-			s, ok := key.(string)
-			if !ok || seen[s] {
-				return fmt.Errorf("duplicate or invalid JSON key")
-			}
-			seen[s] = true
-			if err := walkJSONValue(d); err != nil {
-				return err
-			}
-		}
-		_, err = d.Token()
-		return err
+		return walkJSONObject(d)
 	case '[':
-		for d.More() {
-			if err := walkJSONValue(d); err != nil {
-				return err
-			}
-		}
-		_, err = d.Token()
-		return err
+		return walkJSONArray(d)
 	default:
 		return fmt.Errorf("unexpected JSON delimiter")
 	}
+}
+
+func walkJSONObject(d *json.Decoder) error {
+	seen := map[string]bool{}
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return err
+		}
+		s, ok := key.(string)
+		if !ok || seen[s] {
+			return fmt.Errorf("duplicate or invalid JSON key")
+		}
+		seen[s] = true
+		if err := walkJSONValue(d); err != nil {
+			return err
+		}
+	}
+	_, err := d.Token()
+	return err
+}
+
+func walkJSONArray(d *json.Decoder) error {
+	for d.More() {
+		if err := walkJSONValue(d); err != nil {
+			return err
+		}
+	}
+	_, err := d.Token()
+	return err
 }
 
 func evaluate(data []byte, want identity) (result, error) {
@@ -170,30 +178,41 @@ func verifyFiles(data []byte, dir string, r *result) error {
 		return err
 	}
 	for name, obs := range rec.Checks {
-		if dir == "" {
-			r.Checks[name] = statusUnverified
-			continue
-		}
-		data, err := evidencefile.Read(filepath.Join(dir, name), 4<<20)
-		if os.IsNotExist(err) {
-			r.Checks[name] = statusUnverified
-			continue
-		}
-		if err != nil {
+		if err := verifyCheckFile(r, dir, name, obs); err != nil {
 			return err
 		}
-		digest := sha256.Sum256(data)
-		if len(data) == 0 || fmt.Sprintf("%x", digest) != obs.EvidenceSHA256 {
-			return fmt.Errorf("evidence mismatch for %s", name)
-		}
 	}
+	markObservationsComplete(r)
+	return nil
+}
+
+func verifyCheckFile(r *result, dir, name string, obs observation) error {
+	if dir == "" {
+		r.Checks[name] = statusUnverified
+		return nil
+	}
+	data, err := evidencefile.Read(filepath.Join(dir, name), 4<<20)
+	if os.IsNotExist(err) {
+		r.Checks[name] = statusUnverified
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(data)
+	if len(data) == 0 || fmt.Sprintf("%x", digest) != obs.EvidenceSHA256 {
+		return fmt.Errorf("evidence mismatch for %s", name)
+	}
+	return nil
+}
+
+func markObservationsComplete(r *result) {
 	r.ObservationsComplete = true
 	for _, name := range runtimeChecks() {
 		if r.Checks[name] != passLabel {
 			r.ObservationsComplete = false
 		}
 	}
-	return nil
 }
 
 func run(args []string, out io.Writer) error {

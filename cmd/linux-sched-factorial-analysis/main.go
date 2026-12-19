@@ -80,30 +80,11 @@ func run(args []string, out io.Writer) error {
 	if *blocks == "" || *output == "" || f.NArg() != 0 {
 		return fmt.Errorf("blocks and output-dir required")
 	}
-	data, err := evidencefile.Read(*blocks, 16<<20)
-	if err != nil {
-		return err
-	}
-	input, err := rows(data)
-	if err != nil {
-		return err
-	}
-	if *sample == "" {
-		candidate := filepath.Join(filepath.Dir(filepath.Dir(*blocks)), "sample-size.json")
-		if _, e := os.Lstat(candidate); e == nil {
-			*sample = candidate
-		} else if !os.IsNotExist(e) {
-			return e
-		}
-	}
-	var sampleData []byte
-	if *sample != "" {
-		sampleData, err = evidencefile.Read(*sample, 4<<20)
-		if err != nil {
-			return err
-		}
-	}
-	required, err := sizing.ParseCounts(sampleData)
+	return executeFactorial(*blocks, *output, *sample, out)
+}
+
+func executeFactorial(blocks, output, sample string, out io.Writer) error {
+	input, required, samplePath, err := loadFactorialInputs(blocks, sample)
 	if err != nil {
 		return err
 	}
@@ -114,91 +95,8 @@ func run(args []string, out io.Writer) error {
 	if len(result.Verdicts) == 0 {
 		return fmt.Errorf("no comparable paired blocks")
 	}
-	values := []map[string]any{}
-	var csvout bytes.Buffer
-	w := csv.NewWriter(&csvout)
-	_ = w.Write(
-		[]string{
-			"scope",
-			workloadLabel,
-			fieldMetric,
-			schedulerLabel,
-			"blocks",
-			"geometric_mean_ratio",
-			"ci_low",
-			"ci_high",
-			"bootstrap_low",
-			"bootstrap_high",
-			"decision",
-			"effect",
-			"descriptive",
-			"contrast",
-			"policy",
-			"family",
-		},
-	)
-	for i := range result.Verdicts {
-		v := &result.Verdicts[i]
-		var policy any
-		if v.Policy != "" {
-			policy = v.Policy
-		}
-		m := map[string]any{
-			workloadLabel:          v.Workload,
-			fieldMetric:            v.Metric,
-			schedulerLabel:         v.Scheduler,
-			"blocks":               v.Blocks,
-			"geometric_mean_ratio": r6(v.Ratio),
-			"ci_low":               nil,
-			"ci_high":              nil,
-			"bootstrap_low":        nil,
-			"bootstrap_high":       nil,
-			"decision":             v.Decision,
-			"effect":               v.Effect,
-			"descriptive":          v.Descriptive,
-			"contrast":             v.Contrast,
-			"policy":               policy,
-			"family":               v.Family,
-		}
-		lo, hi, bl, bh := nanText, nanText, nanText, nanText
-		if v.Decision != "incomplete" {
-			m["ci_low"] = r6(v.CILow)
-			m["ci_high"] = r6(v.CIHigh)
-			m["bootstrap_low"] = r6(v.BootstrapLow)
-			m["bootstrap_high"] = r6(v.BootstrapHigh)
-			lo = fmt.Sprintf("%.6f", v.CILow)
-			hi = fmt.Sprintf("%.6f", v.CIHigh)
-			bl = fmt.Sprintf("%.6f", v.BootstrapLow)
-			bh = fmt.Sprintf("%.6f", v.BootstrapHigh)
-		}
-		values = append(values, m)
-		desc := "no"
-		if v.Descriptive {
-			desc = "yes"
-		}
-		_ = w.Write(
-			[]string{
-				"historical-unverified",
-				v.Workload,
-				v.Metric,
-				v.Scheduler,
-				strconv.Itoa(v.Blocks),
-				fmt.Sprintf("%.6f", v.Ratio),
-				lo,
-				hi,
-				bl,
-				bh,
-				v.Decision,
-				fmt.Sprintf("%.2f", v.Effect),
-				desc,
-				v.Contrast,
-				v.Policy,
-				v.Family,
-			},
-		)
-	}
-	w.Flush()
-	if err := w.Error(); err != nil {
+	values, csvData, err := buildFactorialReport(result)
+	if err != nil {
 		return err
 	}
 	summary := map[string]any{
@@ -227,32 +125,184 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	raw = append(raw, '\n')
-	if err := os.MkdirAll(*output, 0o755); err != nil {
+	if err := publishFactorial(output, blocks, csvData, raw, samplePath); err != nil {
 		return err
 	}
-	if *sample != "" {
-		source, e := os.Stat(*sample)
-		if e != nil {
+	_, err = fmt.Fprintf(out, "wrote %d historical-unverified verdicts to %s\n", len(values), output)
+	return err
+}
+
+func loadFactorialInputs(
+	blocks, sample string,
+) (resultInput []analysis.FactorialRow, resultRequired map[[2]string]int, resultSamplePath string, resultErr error) {
+	data, err := evidencefile.Read(blocks, 16<<20)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	input, err := rows(data)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	samplePath, err := resolveFactorialSamplePath(blocks, sample)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	var sampleData []byte
+	if samplePath != "" {
+		sampleData, err = evidencefile.Read(samplePath, 4<<20)
+		if err != nil {
+			return nil, nil, "", err
+		}
+	}
+	required, err := sizing.ParseCounts(sampleData)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return input, required, samplePath, nil
+}
+
+func resolveFactorialSamplePath(blocks, sample string) (string, error) {
+	if sample != "" {
+		return sample, nil
+	}
+	candidate := filepath.Join(filepath.Dir(filepath.Dir(blocks)), "sample-size.json")
+	if _, e := os.Lstat(candidate); e == nil {
+		return candidate, nil
+	} else if !os.IsNotExist(e) {
+		return "", e
+	}
+	return "", nil
+}
+
+func buildFactorialReport(
+	result analysis.FactorialResult,
+) (reportValues []map[string]any, reportCSV []byte, resultErr error) {
+	values := make([]map[string]any, 0, len(result.Verdicts))
+	var csvout bytes.Buffer
+	w := csv.NewWriter(&csvout)
+	_ = w.Write(
+		[]string{
+			"scope",
+			workloadLabel,
+			fieldMetric,
+			schedulerLabel,
+			"blocks",
+			"geometric_mean_ratio",
+			"ci_low",
+			"ci_high",
+			"bootstrap_low",
+			"bootstrap_high",
+			"decision",
+			"effect",
+			"descriptive",
+			"contrast",
+			"policy",
+			"family",
+		},
+	)
+	for i := range result.Verdicts {
+		m, row := factorialVerdictRecord(&result.Verdicts[i])
+		values = append(values, m)
+		_ = w.Write(row)
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, nil, err
+	}
+	return values, csvout.Bytes(), nil
+}
+
+func factorialVerdictRecord(
+	v *analysis.FactorialVerdict,
+) (fieldMap map[string]any, csvFields []string) {
+	var policy any
+	if v.Policy != "" {
+		policy = v.Policy
+	}
+	m := map[string]any{
+		workloadLabel:          v.Workload,
+		fieldMetric:            v.Metric,
+		schedulerLabel:         v.Scheduler,
+		"blocks":               v.Blocks,
+		"geometric_mean_ratio": r6(v.Ratio),
+		"ci_low":               nil,
+		"ci_high":              nil,
+		"bootstrap_low":        nil,
+		"bootstrap_high":       nil,
+		"decision":             v.Decision,
+		"effect":               v.Effect,
+		"descriptive":          v.Descriptive,
+		"contrast":             v.Contrast,
+		"policy":               policy,
+		"family":               v.Family,
+	}
+	lo, hi, bl, bh := nanText, nanText, nanText, nanText
+	if v.Decision != "incomplete" {
+		m["ci_low"] = r6(v.CILow)
+		m["ci_high"] = r6(v.CIHigh)
+		m["bootstrap_low"] = r6(v.BootstrapLow)
+		m["bootstrap_high"] = r6(v.BootstrapHigh)
+		lo = fmt.Sprintf("%.6f", v.CILow)
+		hi = fmt.Sprintf("%.6f", v.CIHigh)
+		bl = fmt.Sprintf("%.6f", v.BootstrapLow)
+		bh = fmt.Sprintf("%.6f", v.BootstrapHigh)
+	}
+	desc := "no"
+	if v.Descriptive {
+		desc = "yes"
+	}
+	row := []string{
+		"historical-unverified",
+		v.Workload,
+		v.Metric,
+		v.Scheduler,
+		strconv.Itoa(v.Blocks),
+		fmt.Sprintf("%.6f", v.Ratio),
+		lo,
+		hi,
+		bl,
+		bh,
+		v.Decision,
+		fmt.Sprintf("%.2f", v.Effect),
+		desc,
+		v.Contrast,
+		v.Policy,
+		v.Family,
+	}
+	return m, row
+}
+
+func publishFactorial(output, blocks string, csvData, raw []byte, samplePath string) error {
+	if err := os.MkdirAll(output, 0o755); err != nil {
+		return err
+	}
+	if err := rejectFactorialSampleOutput(output, samplePath); err != nil {
+		return err
+	}
+	if err := evidencefile.Publish(filepath.Join(output, "summary.csv"), csvData, blocks); err != nil {
+		return err
+	}
+	return evidencefile.Publish(filepath.Join(output, "summary.json"), raw, blocks)
+}
+
+func rejectFactorialSampleOutput(output, samplePath string) error {
+	if samplePath == "" {
+		return nil
+	}
+	source, e := os.Stat(samplePath)
+	if e != nil {
+		return e
+	}
+	for _, name := range []string{"summary.csv", "summary.json"} {
+		target, e := os.Lstat(filepath.Join(output, name))
+		if e == nil && os.SameFile(source, target) {
+			return fmt.Errorf("output is the sample-size input")
+		}
+		if e != nil && !os.IsNotExist(e) {
 			return e
 		}
-		for _, name := range []string{"summary.csv", "summary.json"} {
-			target, e := os.Lstat(filepath.Join(*output, name))
-			if e == nil && os.SameFile(source, target) {
-				return fmt.Errorf("output is the sample-size input")
-			}
-			if e != nil && !os.IsNotExist(e) {
-				return e
-			}
-		}
 	}
-	if err := evidencefile.Publish(filepath.Join(*output, "summary.csv"), csvout.Bytes(), *blocks); err != nil {
-		return err
-	}
-	if err := evidencefile.Publish(filepath.Join(*output, "summary.json"), raw, *blocks); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(out, "wrote %d historical-unverified verdicts to %s\n", len(values), *output)
-	return err
+	return nil
 }
 
 func main() {

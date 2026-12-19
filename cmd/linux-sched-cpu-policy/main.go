@@ -17,96 +17,15 @@ import (
 )
 
 func render(src, policy, limit string) (string, error) {
-	if policy != modeLimited && policy != "unlimited" {
-		return "", fmt.Errorf("unknown policy %q", policy)
-	}
-	if policy == modeLimited {
-		q, err := resource.ParseQuantity(limit)
-		if err != nil || q.Sign() <= 0 {
-			return "", fmt.Errorf("invalid CPU limit %q", limit)
-		}
+	if err := validateRenderArgs(policy, limit); err != nil {
+		return "", err
 	}
 	dec := yaml.NewDecoder(strings.NewReader(src))
 	var output bytes.Buffer
 	enc := yaml.NewEncoder(&output)
-	containers := 0
-	for {
-		var doc yaml.Node
-		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return "", err
-		}
-		if len(doc.Content) != 1 {
-			return "", fmt.Errorf("invalid document")
-		}
-		root := doc.Content[0]
-		kind, err := member(root, "kind")
-		if err != nil || kind.Kind != yaml.ScalarNode {
-			return "", fmt.Errorf("missing kind")
-		}
-		switch kind.Value {
-		case "Pod":
-			spec, e := member(root, "spec")
-			if e != nil {
-				return "", e
-			}
-			list, e := member(spec, "containers")
-			if e != nil || list.Kind != yaml.SequenceNode || len(list.Content) == 0 {
-				return "", fmt.Errorf("missing containers")
-			}
-			for _, c := range list.Content {
-				resources, e := member(c, "resources")
-				if e != nil {
-					return "", e
-				}
-				requests, e := member(resources, "requests")
-				if e != nil {
-					return "", e
-				}
-				if _, e = member(requests, "cpu"); e != nil {
-					return "", e
-				}
-				limits, e := member(resources, "limits")
-				if e != nil || limits.Kind != yaml.MappingNode {
-					return "", fmt.Errorf("missing limits mapping")
-				}
-				cpuIndex := -1
-				for i := 0; i < len(limits.Content); i += 2 {
-					if limits.Content[i].Value == "cpu" {
-						if cpuIndex >= 0 {
-							return "", fmt.Errorf("duplicate cpu limit")
-						}
-						cpuIndex = i
-					}
-				}
-				if cpuIndex >= 0 &&
-					(limits.Content[cpuIndex+1].Kind != yaml.ScalarNode || limits.Content[cpuIndex+1].Value != "__CPU_LIMIT__") {
-					return "", fmt.Errorf("unexpected CPU limit template")
-				}
-				if policy == "unlimited" && cpuIndex >= 0 {
-					limits.Content = append(limits.Content[:cpuIndex], limits.Content[cpuIndex+2:]...)
-				}
-				if policy == modeLimited {
-					if cpuIndex < 0 {
-						limits.Content = append(
-							limits.Content,
-							&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cpu"},
-							&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: limit},
-						)
-					} else {
-						limits.Content[cpuIndex+1].Value = limit
-					}
-				}
-				containers++
-			}
-		case "Service":
-		default:
-			return "", fmt.Errorf("unsupported kind %q", kind.Value)
-		}
-		if err := enc.Encode(&doc); err != nil {
-			return "", err
-		}
+	containers, err := encodeDocuments(dec, enc, policy, limit)
+	if err != nil {
+		return "", err
 	}
 	if containers == 0 {
 		return "", fmt.Errorf("no containers")
@@ -118,6 +37,144 @@ func render(src, policy, limit string) (string, error) {
 		return "", fmt.Errorf("unresolved CPU limit placeholder")
 	}
 	return output.String(), nil
+}
+
+func validateRenderArgs(policy, limit string) error {
+	if policy != modeLimited && policy != "unlimited" {
+		return fmt.Errorf("unknown policy %q", policy)
+	}
+	if policy == modeLimited {
+		q, err := resource.ParseQuantity(limit)
+		if err != nil || q.Sign() <= 0 {
+			return fmt.Errorf("invalid CPU limit %q", limit)
+		}
+	}
+	return nil
+}
+
+func encodeDocuments(dec *yaml.Decoder, enc *yaml.Encoder, policy, limit string) (int, error) {
+	containers := 0
+	for {
+		var doc yaml.Node
+		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return 0, err
+		}
+		n, err := renderDocument(&doc, policy, limit)
+		if err != nil {
+			return 0, err
+		}
+		containers += n
+		if err := enc.Encode(&doc); err != nil {
+			return 0, err
+		}
+	}
+	return containers, nil
+}
+
+func renderDocument(doc *yaml.Node, policy, limit string) (int, error) {
+	if len(doc.Content) != 1 {
+		return 0, fmt.Errorf("invalid document")
+	}
+	root := doc.Content[0]
+	kind, err := member(root, "kind")
+	if err != nil || kind.Kind != yaml.ScalarNode {
+		return 0, fmt.Errorf("missing kind")
+	}
+	switch kind.Value {
+	case "Pod":
+		return renderPod(root, policy, limit)
+	case "Service":
+		return 0, nil
+	default:
+		return 0, fmt.Errorf("unsupported kind %q", kind.Value)
+	}
+}
+
+func renderPod(root *yaml.Node, policy, limit string) (int, error) {
+	spec, e := member(root, "spec")
+	if e != nil {
+		return 0, e
+	}
+	list, e := member(spec, "containers")
+	if e != nil || list.Kind != yaml.SequenceNode || len(list.Content) == 0 {
+		return 0, fmt.Errorf("missing containers")
+	}
+	for _, c := range list.Content {
+		if e := renderContainer(c, policy, limit); e != nil {
+			return 0, e
+		}
+	}
+	return len(list.Content), nil
+}
+
+func renderContainer(c *yaml.Node, policy, limit string) error {
+	resources, e := member(c, "resources")
+	if e != nil {
+		return e
+	}
+	requests, e := member(resources, "requests")
+	if e != nil {
+		return e
+	}
+	if _, e = member(requests, "cpu"); e != nil {
+		return e
+	}
+	limits, e := member(resources, "limits")
+	if e != nil || limits.Kind != yaml.MappingNode {
+		return fmt.Errorf("missing limits mapping")
+	}
+	cpuIndex, err := findCPULimit(limits)
+	if err != nil {
+		return err
+	}
+	if err := checkCPUTemplate(limits, cpuIndex); err != nil {
+		return err
+	}
+	applyCPUPolicy(limits, cpuIndex, policy, limit)
+	return nil
+}
+
+func findCPULimit(limits *yaml.Node) (int, error) {
+	cpuIndex := -1
+	for i := 0; i < len(limits.Content); i += 2 {
+		if limits.Content[i].Value == "cpu" {
+			if cpuIndex >= 0 {
+				return 0, fmt.Errorf("duplicate cpu limit")
+			}
+			cpuIndex = i
+		}
+	}
+	return cpuIndex, nil
+}
+
+func checkCPUTemplate(limits *yaml.Node, cpuIndex int) error {
+	if cpuIndex < 0 {
+		return nil
+	}
+	value := limits.Content[cpuIndex+1]
+	if value.Kind != yaml.ScalarNode || value.Value != "__CPU_LIMIT__" {
+		return fmt.Errorf("unexpected CPU limit template")
+	}
+	return nil
+}
+
+func applyCPUPolicy(limits *yaml.Node, cpuIndex int, policy, limit string) {
+	if policy == "unlimited" && cpuIndex >= 0 {
+		limits.Content = append(limits.Content[:cpuIndex], limits.Content[cpuIndex+2:]...)
+	}
+	if policy == modeLimited {
+		if cpuIndex < 0 {
+			limits.Content = append(
+				limits.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cpu"},
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: limit},
+			)
+		} else {
+			limits.Content[cpuIndex+1].Value = limit
+		}
+	}
 }
 
 func member(n *yaml.Node, key string) (*yaml.Node, error) {

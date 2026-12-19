@@ -48,21 +48,9 @@ func run(args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	capSet := false
-	f.Visit(func(v *flag.Flag) {
-		if v.Name == "cap-s" {
-			capSet = true
-		}
-	})
+	capSet := flagProvided(f, "cap-s")
 	r.Requested = r.Last - r.First + 1
-	if *out == "" || r.Protocol == "" || r.Phase == "" || r.Scenario == "" || r.First < 1 || r.Last < r.First ||
-		r.Completed < 0 ||
-		r.Completed > r.Requested ||
-		!capSet ||
-		r.Elapsed < 0 ||
-		r.Duration <= 0 ||
-		r.Warmup < 0 ||
-		f.NArg() != 0 {
+	if !validSummaryArgs(*out, &r) || !validSummaryCounts(&r) || !validSummaryTiming(&r, capSet) || f.NArg() != 0 {
 		return fmt.Errorf("invalid run summary")
 	}
 	if err := parseBlockDurations(&r, *seconds); err != nil {
@@ -77,6 +65,28 @@ func run(args []string) error {
 		return err
 	}
 	return evidencefile.Publish(*out, data, "")
+}
+
+func flagProvided(f *flag.FlagSet, name string) bool {
+	set := false
+	f.Visit(func(v *flag.Flag) {
+		if v.Name == name {
+			set = true
+		}
+	})
+	return set
+}
+
+func validSummaryArgs(out string, r *record) bool {
+	return out != "" && r.Protocol != "" && r.Phase != "" && r.Scenario != ""
+}
+
+func validSummaryCounts(r *record) bool {
+	return r.First >= 1 && r.Last >= r.First && r.Completed >= 0 && r.Completed <= r.Requested
+}
+
+func validSummaryTiming(r *record, capSet bool) bool {
+	return capSet && r.Elapsed >= 0 && r.Duration > 0 && r.Warmup >= 0
 }
 
 func parseBlockDurations(r *record, seconds string) error {

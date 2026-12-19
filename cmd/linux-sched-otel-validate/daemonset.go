@@ -54,28 +54,43 @@ func validateProfilerContainer(
 		return fmt.Errorf("privileged container %s", name)
 	}
 	if main {
-		caps := map[corev1.Capability]bool{}
-		if sec != nil && sec.Capabilities != nil {
-			for _, c := range sec.Capabilities.Add {
-				caps[c] = true
-			}
-		}
-		for _, c := range []corev1.Capability{"BPF", "PERFMON", "SYS_PTRACE", "CHECKPOINT_RESTORE", "SYS_RESOURCE", "DAC_READ_SEARCH", "SYSLOG"} {
-			if !caps[c] {
-				return fmt.Errorf("missing capability %s", c)
-			}
-		}
-		hasTrace := false
-		for _, m := range mounts {
-			if m.MountPath == "/sys/kernel/tracing" {
-				hasTrace = true
-			}
-		}
-		if !hasTrace {
-			return fmt.Errorf("missing trace mount")
-		}
+		return validateProfilerMain(sec, mounts)
 	}
 	return nil
+}
+
+func validateProfilerMain(sec *corev1.SecurityContext, mounts []corev1.VolumeMount) error {
+	if capability, missing := missingProfilerCapability(sec); missing {
+		return fmt.Errorf("missing capability %s", capability)
+	}
+	if !hasTraceMount(mounts) {
+		return fmt.Errorf("missing trace mount")
+	}
+	return nil
+}
+
+func missingProfilerCapability(sec *corev1.SecurityContext) (string, bool) {
+	caps := map[corev1.Capability]bool{}
+	if sec != nil && sec.Capabilities != nil {
+		for _, c := range sec.Capabilities.Add {
+			caps[c] = true
+		}
+	}
+	for _, c := range []corev1.Capability{"BPF", "PERFMON", "SYS_PTRACE", "CHECKPOINT_RESTORE", "SYS_RESOURCE", "DAC_READ_SEARCH", "SYSLOG"} {
+		if !caps[c] {
+			return string(c), true
+		}
+	}
+	return "", false
+}
+
+func hasTraceMount(mounts []corev1.VolumeMount) bool {
+	for _, m := range mounts {
+		if m.MountPath == "/sys/kernel/tracing" {
+			return true
+		}
+	}
+	return false
 }
 
 func decodeProfilingDaemonset(text string) (corev1.PodSpec, error) {
