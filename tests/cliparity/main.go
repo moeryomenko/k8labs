@@ -25,30 +25,48 @@ func check(args []string) error {
 	if len(args) < 4 {
 		return errors.New("check requires fixture, case, work, status")
 	}
+	expected, index, status, err := loadExpectedGolden(args)
+	if err != nil {
+		return err
+	}
+	got, err := loadActualGolden(args, status)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(got, expected) {
+		return fmt.Errorf("case %d mismatch\nexpected: %+v\nactual: %+v", index, expected, got)
+	}
+	return nil
+}
+
+func loadExpectedGolden(args []string) (expected golden, index, status int, err error) {
 	// #nosec G703 -- The fixture path is selected directly by the caller.
 	content, err := os.ReadFile(args[0])
 	if err != nil {
-		return err
+		return golden{}, 0, 0, err
 	}
 	lines := strings.Split(strings.TrimSpace(string(content)), "\n")
 	if len(lines) != 63 {
-		return errors.New("fixture must contain exactly 63 cases")
+		return golden{}, 0, 0, errors.New("fixture must contain exactly 63 cases")
 	}
-	index, err := strconv.Atoi(args[1])
+	index, err = strconv.Atoi(args[1])
 	if err != nil || index < 1 || index > len(lines) {
-		return errors.New("invalid case number")
+		return golden{}, 0, 0, errors.New("invalid case number")
 	}
-	status, err := strconv.Atoi(args[3])
+	status, err = strconv.Atoi(args[3])
 	if err != nil {
-		return err
+		return golden{}, 0, 0, err
 	}
-	var expected golden
 	if err := json.Unmarshal([]byte(lines[index-1]), &expected); err != nil {
-		return err
+		return golden{}, 0, 0, err
 	}
+	return expected, index, status, nil
+}
+
+func loadActualGolden(args []string, status int) (golden, error) {
 	work, err := os.OpenRoot(args[2])
 	if err != nil {
-		return err
+		return golden{}, err
 	}
 	defer func() { _ = work.Close() }()
 	read := func(name string) (string, error) {
@@ -57,21 +75,17 @@ func check(args []string) error {
 	}
 	out, err := read("go.norm.out")
 	if err != nil {
-		return err
+		return golden{}, err
 	}
 	stderr, err := read("go.norm.err")
 	if err != nil {
-		return err
+		return golden{}, err
 	}
 	argv := make([]string, 0, len(args)-4)
 	for _, v := range args[4:] {
 		argv = append(argv, strings.ReplaceAll(v, args[2], "<WORK>"))
 	}
-	got := golden{argv, status, out, stderr}
-	if !reflect.DeepEqual(got, expected) {
-		return fmt.Errorf("case %d mismatch\nexpected: %+v\nactual: %+v", index, expected, got)
-	}
-	return nil
+	return golden{argv, status, out, stderr}, nil
 }
 
 func image(args []string) error {
