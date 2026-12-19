@@ -39,55 +39,26 @@ func set(v ...string) map[string]bool {
 	return m
 }
 
+type fractionalPlan struct {
+	BudgetCap  int               `json:"budget_cap"`
+	Fractional fractionalSummary `json:"fractional"`
+}
+
+type fractionalSummary struct {
+	Cells        []map[string]int `json:"cells"`
+	FullCells    int              `json:"full_cells"`
+	PlannedCells int              `json:"planned_cells"`
+	Repetitions  int              `json:"repetitions"`
+	Total        int              `json:"total_trials"`
+}
+
 // Read preserves the exact saved order for audit; imported previews cannot run.
 func Read(family string, data []byte) (Import, error) {
 	if !json.Valid(data) {
 		return Import{}, errors.New("invalid saved JSON")
 	}
-	switch family {
-	case "kube-sched", "linux-sched":
-		if err := validateHistoricalBlockOrder(family, data); err != nil {
-			return Import{}, err
-		}
-	case "sched-core-modes", "sched-core-delta", "sched-core-delta-steal":
-		if err := validateRepetitionPlan(family, data); err != nil {
-			return Import{}, err
-		}
-	case "cpu-limits-phase8":
-		var x struct {
-			BudgetCap  int `json:"budget_cap"`
-			Fractional struct {
-				Cells        []map[string]int `json:"cells"`
-				FullCells    int              `json:"full_cells"`
-				PlannedCells int              `json:"planned_cells"`
-				Repetitions  int              `json:"repetitions"`
-				Total        int              `json:"total_trials"`
-			} `json:"fractional"`
-		}
-		if err := json.Unmarshal(data, &x); err != nil {
-			return Import{}, err
-		}
-		f := x.Fractional
-		if f.FullCells < 2 || f.PlannedCells < 2 || f.PlannedCells != len(f.Cells) || f.Repetitions < 1 ||
-			f.Total != f.PlannedCells*f.Repetitions ||
-			f.Total > x.BudgetCap {
-			return Import{}, errors.New("invalid fractional plan")
-		}
-		seen := map[string]bool{}
-		for _, c := range f.Cells {
-			b, _ := json.Marshal(c)
-			k := string(b)
-			if len(c) != 3 || seen[k] {
-				return Import{}, errors.New("invalid fractional cell")
-			}
-			seen[k] = true
-		}
-	case "cpu-limits":
-		if err := validateHistoricalCellBlocks(data); err != nil {
-			return Import{}, err
-		}
-	default:
-		return Import{}, fmt.Errorf("unsupported historical family %q", family)
+	if err := validateHistoricalFamily(family, data); err != nil {
+		return Import{}, err
 	}
 	h := sha256.Sum256(data)
 	return Import{
@@ -97,6 +68,55 @@ func Read(family string, data []byte) (Import, error) {
 		Executable: false,
 		Original:   append(json.RawMessage(nil), data...),
 	}, nil
+}
+
+func validateHistoricalFamily(family string, data []byte) error {
+	switch family {
+	case "kube-sched", "linux-sched":
+		return validateHistoricalBlockOrder(family, data)
+	case "sched-core-modes", "sched-core-delta", "sched-core-delta-steal":
+		return validateRepetitionPlan(family, data)
+	case "cpu-limits-phase8":
+		return validatePhase8Fractional(data)
+	case "cpu-limits":
+		return validateHistoricalCellBlocks(data)
+	default:
+		return fmt.Errorf("unsupported historical family %q", family)
+	}
+}
+
+func validatePhase8Fractional(data []byte) error {
+	var x fractionalPlan
+	if err := json.Unmarshal(data, &x); err != nil {
+		return err
+	}
+	f := x.Fractional
+	if err := validateFractionalTotals(f, x.BudgetCap); err != nil {
+		return err
+	}
+	return validateFractionalCells(f.Cells)
+}
+
+func validateFractionalTotals(f fractionalSummary, budgetCap int) error {
+	if f.FullCells < 2 || f.PlannedCells < 2 || f.PlannedCells != len(f.Cells) || f.Repetitions < 1 ||
+		f.Total != f.PlannedCells*f.Repetitions ||
+		f.Total > budgetCap {
+		return errors.New("invalid fractional plan")
+	}
+	return nil
+}
+
+func validateFractionalCells(cells []map[string]int) error {
+	seen := map[string]bool{}
+	for _, c := range cells {
+		b, _ := json.Marshal(c)
+		k := string(b)
+		if len(c) != 3 || seen[k] {
+			return errors.New("invalid fractional cell")
+		}
+		seen[k] = true
+	}
+	return nil
 }
 
 func validateHistoricalBlockOrder(family string, data []byte) error {

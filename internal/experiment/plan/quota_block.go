@@ -19,26 +19,42 @@ func ValidateQuotaBlock(design FactorialPreview, blockID string, statuses []Quot
 	if design.Protocol == nil || len(design.Protocol.Observers) == 0 {
 		return errors.New("missing observer requirements")
 	}
-	var block *FactorialBlock
-	for i := range design.Blocks {
-		if design.Blocks[i].ID == blockID {
-			if block != nil {
-				return errors.New("duplicate block")
-			}
-			block = &design.Blocks[i]
-		}
+	block, err := findQuotaBlock(design.Blocks, blockID)
+	if err != nil {
+		return err
 	}
 	if block == nil || len(block.OrderedCells) != 12 || len(statuses) != 12 {
 		return errors.New("quota block must have 12 cells and statuses")
 	}
+	byID, err := indexQuotaStatuses(statuses)
+	if err != nil {
+		return err
+	}
+	return validateQuotaCellStatuses(design, block, byID)
+}
+
+func findQuotaBlock(blocks []FactorialBlock, blockID string) (*FactorialBlock, error) {
+	var block *FactorialBlock
+	for i := range blocks {
+		if blocks[i].ID == blockID {
+			if block != nil {
+				return nil, errors.New("duplicate block")
+			}
+			block = &blocks[i]
+		}
+	}
+	return block, nil
+}
+
+func indexQuotaStatuses(statuses []QuotaCellStatus) (map[string]QuotaCellStatus, error) {
 	byID := make(map[string]QuotaCellStatus)
 	for _, status := range statuses {
 		if _, ok := byID[status.CellID]; ok {
-			return errors.New("duplicate cell status")
+			return nil, errors.New("duplicate cell status")
 		}
 		byID[status.CellID] = status
 	}
-	return validateQuotaCellStatuses(design, block, byID)
+	return byID, nil
 }
 
 func validateQuotaCellStatuses(design FactorialPreview, block *FactorialBlock, byID map[string]QuotaCellStatus) error {
