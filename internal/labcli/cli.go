@@ -46,13 +46,13 @@ func Register(root *cobra.Command) {
 	up.Flags().Bool("force-fresh", false, "recreate instead of restoring")
 	up.Flags().Bool("force", false, "reapply manifests")
 	up.Flags().String("from-snapshot", "", "snapshot to restore")
-	up.Flags().String("restore", "prompt", "prompt, restore, or fresh")
+	up.Flags().String("restore", restorePrompt, "prompt, restore, or fresh")
 	up.Flags().BoolP("yes", "y", false, "skip confirmation")
 	original := up.RunE
 	up.RunE = func(c *cobra.Command, args []string) error {
 		mode, _ := c.Flags().GetString("restore")
-		if mode != "prompt" && mode != "restore" && mode != "fresh" {
-			return errors.New("invalid restore mode")
+		if !validRestoreMode(mode) {
+			return errors.New(invalidRestoreModeError)
 		}
 		if err := validateRestoreFlags(c, mode); err != nil {
 			return err
@@ -75,6 +75,9 @@ func Register(root *cobra.Command) {
 		if noSnap && c.Flags().Changed("keep") {
 			return errors.New("retention cannot be set when snapshots are disabled")
 		}
+		if err := validateKeepOverride(c); err != nil {
+			return err
+		}
 		return originalDown(c, args)
 	}
 	shutdown := add(
@@ -88,14 +91,39 @@ func Register(root *cobra.Command) {
 	registerInspectionCommands(cluster, snapshot, add)
 }
 
+func validRestoreMode(mode string) bool {
+	return mode == restorePrompt || mode == restoreRestore || mode == restoreFresh
+}
+
 func validateRestoreFlags(c *cobra.Command, mode string) error {
 	fresh, _ := c.Flags().GetBool("force-fresh")
 	snap, _ := c.Flags().GetString("from-snapshot")
-	if fresh && (snap != "" || mode == "restore") || snap != "" && mode == "fresh" {
-		return errors.New("contradictory restore options")
+	snapSet := c.Flags().Changed("from-snapshot") || snap != ""
+	restoreSet := c.Flags().Changed("restore")
+	if contradictoryRestoreFlags(fresh, snapSet, mode, restoreSet) {
+		return errors.New(contradictoryRestoreError)
 	}
-	if snap != "" && !validSnapshot(snap) {
-		return errors.New("invalid snapshot ID")
+	if snapSet && !validSnapshot(snap) {
+		return errors.New(invalidSnapshotIDError)
+	}
+	return nil
+}
+
+func contradictoryRestoreFlags(fresh, snapSet bool, mode string, restoreSet bool) bool {
+	promptConflict := restoreSet && mode == restorePrompt
+	if fresh && (snapSet || mode == restoreRestore || promptConflict) {
+		return true
+	}
+	return snapSet && (mode == restoreFresh || promptConflict)
+}
+
+func validateKeepOverride(c *cobra.Command) error {
+	if !c.Flags().Changed("keep") {
+		return nil
+	}
+	keep, _ := c.Flags().GetUint("keep")
+	if keep == 0 {
+		return errors.New(zeroKeepError)
 	}
 	return nil
 }
@@ -196,8 +224,8 @@ func selectPreviewCluster(
 	clusterName string,
 	cfg config.Config,
 ) (selectedName string, selected config.Cluster, resultErr error) {
-	if f := c.Root().PersistentFlags().Lookup(commandCluster); f != nil && f.Changed && clusterName == "" {
-		return "", config.Cluster{}, errors.New("validation error: explicit cluster is empty")
+	if err := rejectExplicitEmptyCluster(c); err != nil {
+		return "", config.Cluster{}, err
 	}
 	if clusterName == "" {
 		clusterName = cfg.DefaultCluster
@@ -259,18 +287,35 @@ func previewRetention(c *cobra.Command, configured uint64) uint64 {
 }
 
 func validatePreviewRequest(parent *cobra.Command, name string, c *cobra.Command, args []string) error {
-	if f := c.Root().PersistentFlags().Lookup("json"); f != nil && f.Value.String() == trueText {
-		return errors.New("JSON preview unavailable")
+	f := c.Root().PersistentFlags().Lookup("json")
+	if f != nil && f.Value.String() == trueText {
+		return errors.New(jsonPreviewUnavailable)
 	}
-	local := c.Flags().Lookup("dry-run")
-	global := c.Root().PersistentFlags().Lookup("dry-run")
-	if (local == nil || local.Value.String() != trueText) && (global == nil || global.Value.String() != trueText) {
-		return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
+	if err := rejectExplicitEmptyCluster(c); err != nil {
+		return err
 	}
 	if parent.Name() == commandSnapshot && len(args) > 0 && !validSnapshot(args[0]) {
-		return errors.New("invalid snapshot ID")
+		return errors.New(invalidSnapshotIDError)
+	}
+	if !previewDryRun(c) {
+		return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
 	}
 	return nil
+}
+
+func rejectExplicitEmptyCluster(c *cobra.Command) error {
+	f := c.Root().PersistentFlags().Lookup(commandCluster)
+	if f != nil && f.Changed && f.Value.String() == "" {
+		return errors.New(explicitEmptyClusterError)
+	}
+	return nil
+}
+
+func previewDryRun(c *cobra.Command) bool {
+	local := c.Flags().Lookup("dry-run")
+	global := c.Root().PersistentFlags().Lookup("dry-run")
+	return (local != nil && local.Value.String() == trueText) ||
+		(global != nil && global.Value.String() == trueText)
 }
 
 func registerInspectionCommands(
@@ -299,13 +344,13 @@ func registerInspectionCommands(
 		cobra.MaximumNArgs(1),
 		"Select and verify snapshot metadata and checksums; inspect management identity; restore using the selected strategy and verify readiness.",
 	)
-	restore.Flags().String("path", "kind-recreate", "etcd, check, or kind-recreate")
+	restore.Flags().String("path", restorePathKindRecreate, "etcd, check, or kind-recreate")
 	restore.Flags().BoolP("yes", "y", false, "skip confirmation")
 	originalRestore := restore.RunE
 	restore.RunE = func(c *cobra.Command, args []string) error {
 		path, _ := c.Flags().GetString("path")
-		if path != "etcd" && path != "check" && path != "kind-recreate" {
-			return errors.New("invalid restore path")
+		if path != restorePathEtcd && path != restorePathCheck && path != restorePathKindRecreate {
+			return errors.New(invalidRestorePathError)
 		}
 		return originalRestore(c, args)
 	}
@@ -327,13 +372,20 @@ func registerInspectionCommands(
 	prune.Flags().String("output", "", "table or json")
 	originalPrune := prune.RunE
 	prune.RunE = func(c *cobra.Command, args []string) error {
-		output, _ := c.Flags().GetString("output")
-		if output != "" && output != "table" && output != "json" {
-			return errors.New("invalid output format")
-		}
-		if output == "json" {
-			return errors.New("JSON preview unavailable")
+		if err := validatePruneRequest(c); err != nil {
+			return err
 		}
 		return originalPrune(c, args)
 	}
+}
+
+func validatePruneRequest(c *cobra.Command) error {
+	output, _ := c.Flags().GetString("output")
+	if c.Flags().Changed("output") && output != outputTable && output != outputJSON {
+		return errors.New(invalidOutputFormatError)
+	}
+	if output == outputJSON {
+		return errors.New(jsonPreviewUnavailable)
+	}
+	return validateKeepOverride(c)
 }
