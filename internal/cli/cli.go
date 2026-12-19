@@ -27,8 +27,19 @@ type UsageError struct{ Err error }
 
 func (e UsageError) Error() string { return e.Err.Error() }
 func (e UsageError) Unwrap() error { return e.Err }
+
+// usageMarker lets packages below internal/cli report usage failures without
+// importing this package.
+type usageMarker interface{ Usage() }
+
+func hasUsageMarker(err error) bool {
+	var marker usageMarker
+
+	return errors.As(err, &marker)
+}
+
 func ExitCode(err error) int {
-	if _, ok := errors.AsType[UsageError](err); ok {
+	if _, ok := errors.AsType[UsageError](err); ok || hasUsageMarker(err) {
 		return 2
 	}
 
@@ -55,15 +66,34 @@ func Execute(ctx context.Context, root *cobra.Command, argv []string) error {
 		return UsageError{fmt.Errorf("no command given")}
 	}
 
+	if err := validateArgvFlags(root, argv); err != nil {
+		return UsageError{err}
+	}
+
 	if _, _, err := root.Find(argv); err != nil {
 		return UsageError{err}
 	}
 
 	root.SetArgs(argv)
 
-	err := root.ExecuteContext(ctx)
-	if err != nil && hasVerbosityConflict(root) {
+	return classifyExecuteError(root, root.ExecuteContext(ctx))
+}
+
+func classifyExecuteError(root *cobra.Command, err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if hasVerbosityConflict(root) {
 		return UsageError{fmt.Errorf("the argument '--quiet' cannot be used with '--verbose'")}
+	}
+
+	if _, ok := errors.AsType[UsageError](err); ok {
+		return err
+	}
+
+	if hasUsageMarker(err) {
+		return UsageError{err}
 	}
 
 	return err

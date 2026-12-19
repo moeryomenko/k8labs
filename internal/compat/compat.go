@@ -162,7 +162,7 @@ func Register(root *cobra.Command) {
 	installValidationPathErrors(root)
 
 	if root.PersistentFlags().Lookup("config") == nil {
-		root.PersistentFlags().String("config", "", "path to configuration")
+		validationPathFlag(root.PersistentFlags(), "config", pathValueName, "path to configuration")
 	}
 
 	registerCompatibilityCommands(root)
@@ -214,7 +214,7 @@ func Register(root *cobra.Command) {
 	validationPathFlag(validator.PersistentFlags(), addonsDirFlag, pathValueName, "addon manifests")
 	outputFlag(validator.PersistentFlags())
 	validationPathFlag(validator.Flags(), manifestFlag, pathValueName, "manifest path")
-	validator.AddCommand(&cobra.Command{Use: "manifests [paths...]", Args: cobra.ArbitraryArgs, RunE: validateManifests})
+	validator.AddCommand(&cobra.Command{Use: "manifests [paths...]", Args: validateManifestArgs, RunE: validateManifests})
 	root.AddCommand(validator)
 }
 

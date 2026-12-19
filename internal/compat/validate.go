@@ -81,11 +81,30 @@ func installValidationPathErrors(root *cobra.Command) {
 
 func validationPathRequired(flag string) (legacyPathError, bool) {
 	switch flag {
-	case addonsDirFlag, manifestFlag:
+	case "config", addonsDirFlag, manifestFlag:
 		return legacyPathError{flag: flag, valueName: pathValueName}, true
 	default:
 		return legacyPathError{}, false
 	}
+}
+
+type legacyUsageError struct{ message string }
+
+func (e legacyUsageError) Error() string { return e.message }
+
+// Usage marks the failure as a CLI usage error.
+func (legacyUsageError) Usage() {}
+
+func validateManifestArgs(_ *cobra.Command, args []string) error {
+	for _, arg := range args {
+		if arg == "" {
+			return legacyUsageError{
+				message: "error: a value is required for '[PATH]...' but none was supplied\n\nFor more information, try '--help'.",
+			}
+		}
+	}
+
+	return nil
 }
 
 type manifestReport struct {
