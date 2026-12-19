@@ -73,18 +73,15 @@ func lfs(root string) error {
 	return nil
 }
 
-func check(root string) error {
-	b, err := os.ReadFile(filepath.Join(root, "configs", "fedora-44-kernel.config-fragment"))
-	if err != nil {
-		return err
+func validateProvisioner(text string) error {
+	if !strings.Contains(text, "kernel-modules-extra-") ||
+		strings.Contains(text, "Exact kernel") && strings.Contains(text, "is unavailable") {
+		return fmt.Errorf("RPM install path is not fail-closed on exact package hashes")
 	}
-	if err := checkRequiredConfig(b); err != nil {
-		return err
-	}
-	actualConfigDigest := configDigest(b)
-	if _, err = nvr(source, b); err != nil {
-		return err
-	}
+	return nil
+}
+
+func validateKernelBuildRepository(root string) error {
 	attrs, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
 	if err != nil {
 		return err
@@ -96,82 +93,125 @@ func check(root string) error {
 	if err != nil {
 		return err
 	}
-	p := string(provisioner)
-	if !strings.Contains(p, "kernel-modules-extra-") ||
-		strings.Contains(p, "Exact kernel") && strings.Contains(p, "is unavailable") {
-		return fmt.Errorf("RPM install path is not fail-closed on exact package hashes")
+	return validateProvisioner(string(provisioner))
+}
+
+func validateBuildLockHeader(root string, b []byte) error {
+	var v struct {
+		Source string `yaml:"source_commit"`
+		Image  string `yaml:"fedora_image"`
 	}
-	lockPath := filepath.Join(root, "kernel_build_lock.yaml")
-	b, err = os.ReadFile(lockPath)
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	if v.Source != "" && v.Source != source {
+		return fmt.Errorf("kernel build lock source commit mismatch")
+	}
+	if v.Image != "" && v.Image != image {
+		return fmt.Errorf("kernel build lock Fedora image mismatch")
+	}
+	return verifyArtifactHashes(root, b)
+}
+
+type kernelSafetyLock struct {
+	NVR        string   `yaml:"nvr"`
+	ConfigHash string   `yaml:"config_fragment_sha256"`
+	Options    []string `yaml:"rpmbuild_opts"`
+	Builds     int      `yaml:"clean_builds_required"`
+	HSM        bool     `yaml:"hsm_signature_required"`
+	Approval   bool     `yaml:"operator_approval_required"`
+	Recipe     struct {
+		Timestamp string `yaml:"kbuild_build_timestamp"`
+		User      string `yaml:"kbuild_build_user"`
+		Host      string `yaml:"kbuild_build_host"`
+		Tar       string `yaml:"tar_options"`
+		Macro     string `yaml:"rpm_macro"`
+	} `yaml:"reproducible_build"`
+}
+
+func validateKernelReleasePolicy(s *kernelSafetyLock) error {
+	if err := validateBuildOptions(s.Options); err != nil {
+		return err
+	}
+	if s.Builds != 2 || !s.HSM || !s.Approval {
+		return fmt.Errorf("kernel release policy is not pinned")
+	}
+	return nil
+}
+
+func validateKernelReleaseDigest(s *kernelSafetyLock, actualConfigDigest string) error {
+	if len(s.ConfigHash) != 64 {
+		return fmt.Errorf("invalid recorded config hash")
+	}
+	if _, err := hex.DecodeString(s.ConfigHash); err != nil {
+		return err
+	}
+	if s.ConfigHash != actualConfigDigest {
+		return fmt.Errorf(
+			"kernel config fragment digest differs from historical lock: actual %s recorded %s",
+			actualConfigDigest,
+			s.ConfigHash,
+		)
+	}
+	recorded := "kernel-7.3.0-0.0.next.20261016.64.k8." + s.ConfigHash[:7] + ".fc44"
+	if s.NVR != recorded {
+		return fmt.Errorf("recorded kernel NVR does not match config hash")
+	}
+	return nil
+}
+
+func validatePinnedKernelRelease(b []byte, actualConfigDigest string) error {
+	var safety kernelSafetyLock
+	if err := yaml.Unmarshal(b, &safety); err != nil {
+		return err
+	}
+	if err := validateKernelReleasePolicy(&safety); err != nil {
+		return err
+	}
+	if err := validateRecipe(
+		map[string]string{
+			tarOptionsEnv:            safety.Recipe.Tar,
+			"KBUILD_BUILD_TIMESTAMP": safety.Recipe.Timestamp,
+			"KBUILD_BUILD_USER":      safety.Recipe.User,
+			"KBUILD_BUILD_HOST":      safety.Recipe.Host,
+		},
+		safety.Recipe.Macro,
+	); err != nil {
+		return err
+	}
+	return validateKernelReleaseDigest(&safety, actualConfigDigest)
+}
+
+func validateKernelBuildLock(root, actualConfigDigest string) error {
+	b, err := os.ReadFile(filepath.Join(root, "kernel_build_lock.yaml"))
 	if err != nil {
 		return err
 	}
 	if len(b) == 0 {
 		return fmt.Errorf("kernel build lock is empty")
 	}
-	if len(b) > 0 {
-		var v struct {
-			Source string `yaml:"source_commit"`
-			Image  string `yaml:"fedora_image"`
-		}
-		if err := yaml.Unmarshal(b, &v); err != nil {
-			return err
-		}
-		if v.Source != "" && v.Source != source {
-			return fmt.Errorf("kernel build lock source commit mismatch")
-		}
-		if v.Image != "" && v.Image != image {
-			return fmt.Errorf("kernel build lock Fedora image mismatch")
-		}
-		if err := verifyArtifactHashes(root, b); err != nil {
-			return err
-		}
-		var safety struct {
-			NVR        string   `yaml:"nvr"`
-			ConfigHash string   `yaml:"config_fragment_sha256"`
-			Options    []string `yaml:"rpmbuild_opts"`
-			Builds     int      `yaml:"clean_builds_required"`
-			HSM        bool     `yaml:"hsm_signature_required"`
-			Approval   bool     `yaml:"operator_approval_required"`
-			Recipe     struct {
-				Timestamp string `yaml:"kbuild_build_timestamp"`
-				User      string `yaml:"kbuild_build_user"`
-				Host      string `yaml:"kbuild_build_host"`
-				Tar       string `yaml:"tar_options"`
-				Macro     string `yaml:"rpm_macro"`
-			} `yaml:"reproducible_build"`
-		}
-		if err := yaml.Unmarshal(b, &safety); err != nil {
-			return err
-		}
-		if err := validateBuildOptions(safety.Options); err != nil {
-			return err
-		}
-		if safety.Builds != 2 || !safety.HSM || !safety.Approval {
-			return fmt.Errorf("kernel release policy is not pinned")
-		}
-		if err := validateRecipe(map[string]string{tarOptionsEnv: safety.Recipe.Tar, "KBUILD_BUILD_TIMESTAMP": safety.Recipe.Timestamp, "KBUILD_BUILD_USER": safety.Recipe.User, "KBUILD_BUILD_HOST": safety.Recipe.Host}, safety.Recipe.Macro); err != nil {
-			return err
-		}
-		if len(safety.ConfigHash) != 64 {
-			return fmt.Errorf("invalid recorded config hash")
-		}
-		if _, err := hex.DecodeString(safety.ConfigHash); err != nil {
-			return err
-		}
-		if safety.ConfigHash != actualConfigDigest {
-			return fmt.Errorf(
-				"kernel config fragment digest differs from historical lock: actual %s recorded %s",
-				actualConfigDigest,
-				safety.ConfigHash,
-			)
-		}
-		recorded := "kernel-7.3.0-0.0.next.20261016.64.k8." + safety.ConfigHash[:7] + ".fc44"
-		if safety.NVR != recorded {
-			return fmt.Errorf("recorded kernel NVR does not match config hash")
-		}
+	if err := validateBuildLockHeader(root, b); err != nil {
+		return err
 	}
-	return nil
+	return validatePinnedKernelRelease(b, actualConfigDigest)
+}
+
+func check(root string) error {
+	b, err := os.ReadFile(filepath.Join(root, "configs", "fedora-44-kernel.config-fragment"))
+	if err != nil {
+		return err
+	}
+	if err := checkRequiredConfig(b); err != nil {
+		return err
+	}
+	actualConfigDigest := configDigest(b)
+	if _, err := nvr(source, b); err != nil {
+		return err
+	}
+	if err := validateKernelBuildRepository(root); err != nil {
+		return err
+	}
+	return validateKernelBuildLock(root, actualConfigDigest)
 }
 
 func checkRequiredConfig(b []byte) error {
@@ -208,6 +248,129 @@ func checkRPMTracking(root string, attrs []byte) error {
 	return nil
 }
 
+func readGitAttributes(repo *os.Root, path string) (info os.FileInfo, text string, err error) {
+	info, err = repo.Lstat(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, "", err
+	}
+	if err == nil && (!info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
+		return nil, "", fmt.Errorf("gitattributes is not a regular file")
+	}
+	existing, err := repo.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, "", err
+	}
+	return info, string(existing), nil
+}
+
+func buildGitAttributesAdditions(text string) (string, error) {
+	var additions strings.Builder
+	for _, name := range requiredRPMs() {
+		pattern := name + "-*.rpm"
+		found := false
+		for _, line := range strings.Split(text, "\n") {
+			fields := strings.Fields(line)
+			if len(fields) > 0 && fields[0] == pattern {
+				if line != pattern+" filter=lfs diff=lfs merge=lfs -text" {
+					return "", fmt.Errorf("conflicting LFS rule %s", pattern)
+				}
+				found = true
+			}
+		}
+		if !found {
+			fmt.Fprintf(&additions, "%s filter=lfs diff=lfs merge=lfs -text\n", pattern)
+		}
+	}
+	return additions.String(), nil
+}
+
+func appendGitAttributesText(text, additions string) string {
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text + additions
+}
+
+func gitAttributesMode(info os.FileInfo) os.FileMode {
+	mode := os.FileMode(0o644)
+	if info != nil {
+		mode = info.Mode().Perm()
+	}
+	return mode
+}
+
+func writeGitAttributes(root string, out io.Writer) error {
+	repo, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = repo.Close() }()
+	const path = ".gitattributes"
+	info, text, err := readGitAttributes(repo, path)
+	if err != nil {
+		return err
+	}
+	additions, err := buildGitAttributesAdditions(text)
+	if err != nil {
+		return err
+	}
+	if additions != "" {
+		text = appendGitAttributesText(text, additions)
+		if err := repo.WriteFile(path, []byte(text), gitAttributesMode(info)); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprintln(out, "wrote .gitattributes")
+	return err
+}
+
+func ensureLFS(root string, out io.Writer) error {
+	if err := lfs(root); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(out, "Git LFS storage available")
+	return err
+}
+
+func deriveNVR(commit, fragment string, out io.Writer) error {
+	b, err := os.ReadFile(fragment)
+	if err != nil {
+		return err
+	}
+	value, err := nvr(commit, b)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, value)
+	return err
+}
+
+func runCheck(root string, out io.Writer) error {
+	if err := check(root); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(out, "kernel build harness OK")
+	return err
+}
+
+func runConfigMutations(root string, out io.Writer, write, ensure bool) error {
+	if write {
+		if err := writeGitAttributes(root, out); err != nil {
+			return err
+		}
+	}
+	if ensure {
+		if err := ensureLFS(root, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func noHarnessOperation(ensure, write bool) bool {
+	return !ensure && !write
+}
+
 func run(args []string, root string, out io.Writer) error {
 	fs := flag.NewFlagSet("kernel-build-harness", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -223,87 +386,18 @@ func run(args []string, root string, out io.Writer) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments")
 	}
-	if *write {
-		repo, err := os.OpenRoot(root)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = repo.Close() }()
-		const path = ".gitattributes"
-		info, err := repo.Lstat(path)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		if err == nil && (!info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
-			return fmt.Errorf("gitattributes is not a regular file")
-		}
-		existing, err := repo.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		text := string(existing)
-		var additions strings.Builder
-		for _, name := range requiredRPMs() {
-			pattern := name + "-*.rpm"
-			found := false
-			for _, line := range strings.Split(text, "\n") {
-				fields := strings.Fields(line)
-				if len(fields) > 0 && fields[0] == pattern {
-					if line != pattern+" filter=lfs diff=lfs merge=lfs -text" {
-						return fmt.Errorf("conflicting LFS rule %s", pattern)
-					}
-					found = true
-				}
-			}
-			if !found {
-				fmt.Fprintf(&additions, "%s filter=lfs diff=lfs merge=lfs -text\n", pattern)
-			}
-		}
-		if additions.Len() > 0 {
-			if text != "" && !strings.HasSuffix(text, "\n") {
-				text += "\n"
-			}
-			text += additions.String()
-			mode := os.FileMode(0o644)
-			if info != nil {
-				mode = info.Mode().Perm()
-			}
-			if err := repo.WriteFile(path, []byte(text), mode); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprintln(out, "wrote .gitattributes"); err != nil {
-			return err
-		}
-	}
-	if *ensure {
-		if err := lfs(root); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(out, "Git LFS storage available"); err != nil {
+	if *write || *ensure {
+		if err := runConfigMutations(root, out, *write, *ensure); err != nil {
 			return err
 		}
 	}
 	if *derive {
-		b, err := os.ReadFile(*fragment)
-		if err != nil {
-			return err
-		}
-		value, err := nvr(*commit, b)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(out, value)
-		return err
+		return deriveNVR(*commit, *fragment, out)
 	}
 	if *checkFlag {
-		if err := check(root); err != nil {
-			return err
-		}
-		_, err := fmt.Fprintln(out, "kernel build harness OK")
-		return err
+		return runCheck(root, out)
 	}
-	if !*ensure && !*write {
+	if noHarnessOperation(*ensure, *write) {
 		return fmt.Errorf("operation required")
 	}
 	return nil
@@ -350,6 +444,114 @@ func validateBuildOptions(opts []string) error {
 	return nil
 }
 
+func appendArtifactList(entries []map[string]any, v any) []map[string]any {
+	if list, ok := v.([]any); ok {
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				entries = append(entries, m)
+			}
+		}
+	}
+	return entries
+}
+
+func collectArtifactEntries(doc map[string]any) []map[string]any {
+	var entries []map[string]any
+	if groups, ok := doc["artifacts"].(map[string]any); ok {
+		for _, v := range groups {
+			entries = appendArtifactList(entries, v)
+		}
+	} else {
+		entries = appendArtifactList(entries, doc["artifacts"])
+	}
+	for _, key := range []string{"non_lfs_artifacts", "out_of_lfs", "locked_artifacts", "non_lfs", "runtime_rpms"} {
+		entries = appendArtifactList(entries, doc[key])
+	}
+	return entries
+}
+
+func artifactDigest(entry map[string]any) (digest string, ok bool, err error) {
+	rawDigest, exists := entry["sha256"]
+	if !exists || rawDigest == nil {
+		return "", false, nil
+	}
+	digest, ok = rawDigest.(string)
+	if !ok || digest == "" {
+		return "", false, fmt.Errorf("invalid artifact digest")
+	}
+	if len(digest) != 64 {
+		return "", false, fmt.Errorf("invalid artifact digest")
+	}
+	if _, err := hex.DecodeString(digest); err != nil {
+		return "", false, fmt.Errorf("invalid artifact digest")
+	}
+	return digest, true, nil
+}
+
+func artifactEntryName(entry map[string]any) string {
+	name := ""
+	for _, key := range []string{"cache_path", "path", "file"} {
+		if v, ok := entry[key].(string); ok && v != "" {
+			name = v
+			break
+		}
+	}
+	return name
+}
+
+func unsafeArtifactPath(name string) bool {
+	return filepath.IsAbs(name) || filepath.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../")
+}
+
+func artifactFileDigest(path string) (string, error) {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return "", err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		_ = f.Close()
+		return "", fmt.Errorf("artifact is not regular")
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	closeErr := f.Close()
+	if err != nil {
+		return "", err
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func verifyArtifactFile(root, name, digest string) error {
+	path := filepath.Join(root, name)
+	resolved, err := filepath.EvalSymlinks(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if resolved != path {
+		return fmt.Errorf("artifact contains a symlink")
+	}
+	actual, err := artifactFileDigest(path)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(actual, digest) {
+		return fmt.Errorf("hash mismatch: %s", name)
+	}
+	return nil
+}
+
 // verifyArtifactHashes checks present, hash-pinned local artifacts; absent or
 // unbuilt artifacts remain unverified. It never follows a linked artifact.
 func verifyArtifactHashes(root string, data []byte) error {
@@ -357,90 +559,24 @@ func verifyArtifactHashes(root string, data []byte) error {
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return err
 	}
-	var entries []map[string]any
-	add := func(v any) {
-		if list, ok := v.([]any); ok {
-			for _, item := range list {
-				if m, ok := item.(map[string]any); ok {
-					entries = append(entries, m)
-				}
-			}
-		}
-	}
-	if groups, ok := doc["artifacts"].(map[string]any); ok {
-		for _, v := range groups {
-			add(v)
-		}
-	} else {
-		add(doc["artifacts"])
-	}
-	for _, key := range []string{"non_lfs_artifacts", "out_of_lfs", "locked_artifacts", "non_lfs", "runtime_rpms"} {
-		add(doc[key])
-	}
+	entries := collectArtifactEntries(doc)
 	for _, entry := range entries {
-		rawDigest, exists := entry["sha256"]
-		if !exists || rawDigest == nil {
+		digest, ok, err := artifactDigest(entry)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			continue
 		}
-		digest, ok := rawDigest.(string)
-		if !ok || digest == "" {
-			return fmt.Errorf("invalid artifact digest")
-		}
-		if len(digest) != 64 {
-			return fmt.Errorf("invalid artifact digest")
-		}
-		if _, err := hex.DecodeString(digest); err != nil {
-			return fmt.Errorf("invalid artifact digest")
-		}
-		name := ""
-		for _, key := range []string{"cache_path", "path", "file"} {
-			if v, ok := entry[key].(string); ok && v != "" {
-				name = v
-				break
-			}
-		}
+		name := artifactEntryName(entry)
 		if name == "" {
 			continue
 		}
-		if filepath.IsAbs(name) || filepath.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../") {
+		if unsafeArtifactPath(name) {
 			return fmt.Errorf("unsafe artifact path")
 		}
-		path := filepath.Join(root, name)
-		resolved, err := filepath.EvalSymlinks(path)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
+		if err := verifyArtifactFile(root, name, digest); err != nil {
 			return err
-		}
-		if resolved != path {
-			return fmt.Errorf("artifact contains a symlink")
-		}
-		fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-		if err != nil {
-			return err
-		}
-		f := os.NewFile(uintptr(fd), path)
-		info, err := f.Stat()
-		if err != nil {
-			_ = f.Close()
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			_ = f.Close()
-			return fmt.Errorf("artifact is not regular")
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		if fmt.Sprintf("%x", h.Sum(nil)) != strings.ToLower(digest) {
-			return fmt.Errorf("hash mismatch: %s", name)
 		}
 	}
 	return nil
