@@ -22,6 +22,14 @@ func extract(archive, dest string) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, gz.Close()) }()
+	found, err := readArchiveMembers(gz)
+	if err != nil {
+		return err
+	}
+	return writeArchiveMembers(dest, found)
+}
+
+func readArchiveMembers(gz io.Reader) (map[string][]byte, error) {
 	limited := &io.LimitedReader{R: gz, N: (256 << 20) + 1}
 	tr := tar.NewReader(limited)
 	names := map[string]string{
@@ -35,39 +43,55 @@ func extract(archive, dest string) (result error) {
 			break
 		}
 		if e != nil {
-			return e
+			return nil, e
 		}
-		name, ok := names[h.Name]
-		if !ok {
-			continue
+		if e := readArchiveMember(tr, h, names, found); e != nil {
+			return nil, e
 		}
-		if _, exists := found[name]; exists {
-			return fmt.Errorf("duplicate archive member %s", h.Name)
-		}
-		if h.Typeflag != tar.TypeReg {
-			return fmt.Errorf("nonregular archive member %s", h.Name)
-		}
-		if h.Size < 0 || h.Size > 100000 {
-			return fmt.Errorf("invalid archive member size %s", h.Name)
-		}
-		b, e := io.ReadAll(io.LimitReader(tr, h.Size+1))
-		if e != nil {
-			return e
-		}
-		if int64(len(b)) != h.Size {
-			return io.ErrUnexpectedEOF
-		}
-		found[name] = b
 	}
 	if _, err := io.Copy(io.Discard, limited); err != nil {
-		return err
+		return nil, err
 	}
 	if limited.N == 0 {
-		return errors.New("expanded archive exceeds limit")
+		return nil, errors.New("expanded archive exceeds limit")
 	}
 	if len(found) != len(names) {
-		return errors.New("required archive members missing")
+		return nil, errors.New("required archive members missing")
 	}
+	return found, nil
+}
+
+func readArchiveMember(
+	tr *tar.Reader,
+	h *tar.Header,
+	names map[string]string,
+	found map[string][]byte,
+) error {
+	name, ok := names[h.Name]
+	if !ok {
+		return nil
+	}
+	if _, exists := found[name]; exists {
+		return fmt.Errorf("duplicate archive member %s", h.Name)
+	}
+	if h.Typeflag != tar.TypeReg {
+		return fmt.Errorf("nonregular archive member %s", h.Name)
+	}
+	if h.Size < 0 || h.Size > 100000 {
+		return fmt.Errorf("invalid archive member size %s", h.Name)
+	}
+	b, e := io.ReadAll(io.LimitReader(tr, h.Size+1))
+	if e != nil {
+		return e
+	}
+	if int64(len(b)) != h.Size {
+		return io.ErrUnexpectedEOF
+	}
+	found[name] = b
+	return nil
+}
+
+func writeArchiveMembers(dest string, found map[string][]byte) (result error) {
 	root, err := os.OpenRoot(dest)
 	if err != nil {
 		return err
