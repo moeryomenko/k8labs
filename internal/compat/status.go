@@ -188,10 +188,11 @@ func statusSnapshots(c config.Config, cwd, home, name string) (paths []string, c
 	}
 	snapshots := []string{}
 	for _, e := range entries {
-		if e.IsDir() {
-			if _, err := time.Parse("2006-01-02T15-04-05Z", e.Name()); err == nil {
-				snapshots = append(snapshots, e.Name())
+		if _, err := time.Parse("2006-01-02T15-04-05Z", e.Name()); err == nil {
+			if !e.IsDir() || e.Type()&os.ModeSymlink != 0 {
+				return nil, nil, fmt.Errorf("snapshot error: snapshot %s is not a real directory", e.Name())
 			}
+			snapshots = append(snapshots, e.Name())
 		}
 	}
 	current, err := readStatusCurrent(store, name, dir, snapshots)
@@ -202,11 +203,19 @@ func statusSnapshots(c config.Config, cwd, home, name string) (paths []string, c
 }
 
 func readStatusCurrent(store, name, dir string, snapshots []string) (*string, error) {
-	target, err := os.Readlink(filepath.Join(store, name, "current"))
+	link := filepath.Join(store, name, "current")
+	info, err := os.Lstat(link)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return nil, nil
+	}
+	target, err := os.Readlink(link)
+	if err != nil {
 		return nil, err
 	}
 	var current *string

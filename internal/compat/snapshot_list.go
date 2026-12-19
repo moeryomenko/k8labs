@@ -173,7 +173,12 @@ func buildSnapshotEntries(
 		entry = inspectPublishedSnapshot(name, store, now, id, entry)
 		entries = append(entries, entry)
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Created > entries[j].Created })
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].Created != entries[j].Created {
+			return entries[i].Created > entries[j].Created
+		}
+		return entries[i].ID > entries[j].ID
+	})
 	return entries, nil
 }
 
