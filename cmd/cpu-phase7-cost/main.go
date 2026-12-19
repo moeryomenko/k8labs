@@ -51,14 +51,91 @@ type model struct {
 	Scenarios          []scenario `json:"scenarios"`
 }
 
-func calculate(dir, reference string, nodes int, hourly float64) (model, error) {
-	var out model
+func validateCostInput(reference string, nodes int, hourly float64) (float64, error) {
 	if reference == "" || nodes < 1 || math.IsNaN(hourly) || math.IsInf(hourly, 0) || hourly <= 0 {
-		return out, errors.New("explicit reference, positive node count and hourly cost required")
+		return 0, errors.New("explicit reference, positive node count and hourly cost required")
 	}
 	monthly := float64(nodes) * hourly * 730
 	if math.IsInf(monthly, 0) {
-		return out, errors.New("cost overflow")
+		return 0, errors.New("cost overflow")
+	}
+	return monthly, nil
+}
+
+func parseCostRow(path string) (evidence, error) {
+	raw, err := evidencefile.ReadJSON(path, 8<<20)
+	if err != nil {
+		return evidence{}, err
+	}
+	var r evidence
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return evidence{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Exit == nil || *r.Exit != 0 ||
+		r.Performance == nil ||
+		r.Performance.Rate == nil {
+		return evidence{}, fmt.Errorf("%s: incomplete run", path)
+	}
+	return r, nil
+}
+
+func costPeriodDeltas(r evidence) (map[string]uint64, error) {
+	d := map[string]uint64{}
+	for _, key := range []string{"nr_periods", "nr_throttled"} {
+		a, aok := r.Before[key]
+		b, bok := r.After[key]
+		if !aok || !bok || b < a {
+			return nil, fmt.Errorf("%s: missing or reset %s", r.ID, key)
+		}
+		d[key] = b - a
+	}
+	if d["nr_periods"] == 0 || d["nr_throttled"] > d["nr_periods"] {
+		return nil, errors.New("invalid period counts")
+	}
+	return d, nil
+}
+
+func costScenarioFromRow(r evidence, seen map[string]bool, monthly float64) (scenario, float64, error) {
+	if seen[r.ID] {
+		return scenario{}, 0, errors.New("duplicate run identity")
+	}
+	seen[r.ID] = true
+	rate := *r.Performance.Rate
+	if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
+		return scenario{}, 0, errors.New("invalid throughput")
+	}
+	d, err := costPeriodDeltas(r)
+	if err != nil {
+		return scenario{}, 0, err
+	}
+	ratio := float64(d["nr_throttled"]) / float64(d["nr_periods"])
+	return scenario{
+		ID:              r.ID,
+		Config:          r.Config.Name,
+		ConfiguredLimit: r.Config.Limit,
+		Periods:         d["nr_periods"],
+		Throttled:       d["nr_throttled"],
+		Rate:            rate,
+		ThrottleRatio:   ratio,
+		Exposure:        monthly * ratio,
+	}, rate, nil
+}
+
+func applyCostPerformanceChanges(rows []scenario, base float64) error {
+	for i := range rows {
+		rows[i].PerformanceChange = (rows[i].Rate - base) / base
+		if math.IsInf(rows[i].PerformanceChange, 0) || math.IsNaN(rows[i].PerformanceChange) {
+			return errors.New("performance comparison overflow")
+		}
+	}
+	return nil
+}
+
+func calculate(dir, reference string, nodes int, hourly float64) (model, error) {
+	var out model
+	monthly, err := validateCostInput(reference, nodes, hourly)
+	if err != nil {
+		return out, err
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, "cpu-bound-*-throttle-*.json"))
 	if err != nil {
@@ -71,53 +148,15 @@ func calculate(dir, reference string, nodes int, hourly float64) (model, error) 
 	rates := map[string]float64{}
 	rows := []scenario{}
 	for _, path := range paths {
-		raw, e := evidencefile.ReadJSON(path, 8<<20)
-		if e != nil {
-			return out, e
+		r, err := parseCostRow(path)
+		if err != nil {
+			return out, err
 		}
-		var r evidence
-		if e = json.Unmarshal(raw, &r); e != nil {
-			return out, fmt.Errorf("%s: %w", path, e)
+		row, rate, err := costScenarioFromRow(r, seen, monthly)
+		if err != nil {
+			return out, err
 		}
-		if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Exit == nil || *r.Exit != 0 ||
-			r.Performance == nil ||
-			r.Performance.Rate == nil {
-			return out, fmt.Errorf("%s: incomplete run", path)
-		}
-		if seen[r.ID] {
-			return out, errors.New("duplicate run identity")
-		}
-		seen[r.ID] = true
-		rate := *r.Performance.Rate
-		if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
-			return out, errors.New("invalid throughput")
-		}
-		d := map[string]uint64{}
-		for _, key := range []string{"nr_periods", "nr_throttled"} {
-			a, aok := r.Before[key]
-			b, bok := r.After[key]
-			if !aok || !bok || b < a {
-				return out, fmt.Errorf("%s: missing or reset %s", r.ID, key)
-			}
-			d[key] = b - a
-		}
-		if d["nr_periods"] == 0 || d["nr_throttled"] > d["nr_periods"] {
-			return out, errors.New("invalid period counts")
-		}
-		ratio := float64(d["nr_throttled"]) / float64(d["nr_periods"])
-		rows = append(
-			rows,
-			scenario{
-				ID:              r.ID,
-				Config:          r.Config.Name,
-				ConfiguredLimit: r.Config.Limit,
-				Periods:         d["nr_periods"],
-				Throttled:       d["nr_throttled"],
-				Rate:            rate,
-				ThrottleRatio:   ratio,
-				Exposure:        monthly * ratio,
-			},
-		)
+		rows = append(rows, row)
 		rates[r.ID] = rate
 	}
 	base, ok := rates[reference]
@@ -125,11 +164,8 @@ func calculate(dir, reference string, nodes int, hourly float64) (model, error) 
 		return out, errors.New("reference run not present")
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-	for i := range rows {
-		rows[i].PerformanceChange = (rows[i].Rate - base) / base
-		if math.IsInf(rows[i].PerformanceChange, 0) || math.IsNaN(rows[i].PerformanceChange) {
-			return out, errors.New("performance comparison overflow")
-		}
+	if err := applyCostPerformanceChanges(rows, base); err != nil {
+		return out, err
 	}
 	return model{
 		Reference:          reference,
@@ -139,6 +175,29 @@ func calculate(dir, reference string, nodes int, hourly float64) (model, error) 
 		Note:               "The illustrative index multiplies throttled-period fraction by supplied cluster cost; it is not measured waste, a bound on waste, or savings. Revenue scenarios assume throughput scales with request revenue. A zero throttled count does not prove an unlimited quota. Runs are not necessarily comparable.",
 		Scenarios:          rows,
 	}, nil
+}
+
+func validCostEconomics(rps, revenue float64) bool {
+	return rps > 0 && revenue > 0 && !math.IsNaN(rps) && !math.IsNaN(revenue) && !math.IsInf(rps, 0) &&
+		!math.IsInf(revenue, 0)
+}
+
+func applyCostEconomics(m *model, rps, revenue float64) error {
+	if rps == 0 && revenue == 0 {
+		return nil
+	}
+	if !validCostEconomics(rps, revenue) {
+		return errors.New("both economics inputs must be positive finite values")
+	}
+	m.BaselineRPS, m.RevenuePerRequest = &rps, &revenue
+	for i := range m.Scenarios {
+		value := m.Scenarios[i].PerformanceChange * rps * revenue * 3600 * 730
+		if math.IsInf(value, 0) || math.IsNaN(value) {
+			return errors.New("revenue scenario overflow")
+		}
+		m.Scenarios[i].RevenueChange = &value
+	}
+	return nil
 }
 
 func run(args []string, out io.Writer) error {
@@ -160,19 +219,8 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *rps != 0 || *revenue != 0 {
-		if *rps <= 0 || *revenue <= 0 || math.IsNaN(*rps) || math.IsNaN(*revenue) || math.IsInf(*rps, 0) ||
-			math.IsInf(*revenue, 0) {
-			return errors.New("both economics inputs must be positive finite values")
-		}
-		m.BaselineRPS, m.RevenuePerRequest = rps, revenue
-		for i := range m.Scenarios {
-			value := m.Scenarios[i].PerformanceChange * *rps * *revenue * 3600 * 730
-			if math.IsInf(value, 0) || math.IsNaN(value) {
-				return errors.New("revenue scenario overflow")
-			}
-			m.Scenarios[i].RevenueChange = &value
-		}
+	if err := applyCostEconomics(&m, *rps, *revenue); err != nil {
+		return err
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")

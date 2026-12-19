@@ -132,53 +132,39 @@ func readAt(dir int, name string) (value string, err error) {
 
 func inspect(root, group string) (map[string]any, error) { return inspectWithHook(root, group, nil) }
 
-func inspectWithHook(root, group string, hook func() error) (result map[string]any, err error) {
+func validateGroupRoot(root, group string) error {
 	if !filepath.IsAbs(root) || filepath.Clean(root) != root || !filepath.IsLocal(group) ||
 		filepath.Clean(group) != group ||
 		group == "." {
-		return nil, errors.New("provide --root /absolute/cgroup-root and --group relative/group")
+		return errors.New("provide --root /absolute/cgroup-root and --group relative/group")
 	}
-	rootFD, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	return nil
+}
+
+func openGroupAt(rootFD int, group string) (int, error) {
+	return unix.Openat2(
+		rootFD,
+		group,
+		&unix.OpenHow{
+			Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+		},
+	)
+}
+
+func readRootControls(rootFD int) (controllers, subtree string, err error) {
+	controllers, err = readAt(rootFD, "cgroup.controllers")
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
-	defer func() { err = errors.Join(err, unix.Close(rootFD)) }()
-	var rootBefore unix.Stat_t
-	if err := unix.Fstat(rootFD, &rootBefore); err != nil {
-		return nil, err
-	}
-	openGroup := func() (int, error) {
-		return unix.Openat2(
-			rootFD,
-			group,
-			&unix.OpenHow{
-				Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
-				Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
-			},
-		)
-	}
-	groupFD, err := openGroup()
+	subtree, err = readAt(rootFD, "cgroup.subtree_control")
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
-	defer func() { err = errors.Join(err, unix.Close(groupFD)) }()
-	var before unix.Stat_t
-	if err := unix.Fstat(groupFD, &before); err != nil {
-		return nil, err
-	}
-	if hook != nil {
-		if err := hook(); err != nil {
-			return nil, err
-		}
-	}
-	controllers, e := readAt(rootFD, "cgroup.controllers")
-	if e != nil {
-		return nil, e
-	}
-	subtree, e := readAt(rootFD, "cgroup.subtree_control")
-	if e != nil {
-		return nil, e
-	}
+	return controllers, subtree, nil
+}
+
+func readGroupObservations(groupFD int) (map[string]observation, error) {
 	out := map[string]observation{}
 	for _, name := range []string{"cpu.max", "cpu.max.burst", "cpu.weight", "cpu.weight.nice", "cpu.stat", "cpu.pressure", "cpu.idle", "cpu.uclamp.min", "cpu.uclamp.max"} {
 		value, e := readAt(groupFD, name)
@@ -195,31 +181,72 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 		}
 		out[name] = observation{true, value, parsed}
 	}
-	checkFD, err := openGroup()
+	return out, nil
+}
+
+func statOpenedFD(open func() (int, error)) (unix.Stat_t, error) {
+	fd, err := open()
 	if err != nil {
-		return nil, err
+		return unix.Stat_t{}, err
 	}
-	var after unix.Stat_t
-	statErr := unix.Fstat(checkFD, &after)
-	closeErr := unix.Close(checkFD)
+	var st unix.Stat_t
+	statErr := unix.Fstat(fd, &st)
+	closeErr := unix.Close(fd)
 	if statErr != nil || closeErr != nil {
-		return nil, errors.Join(statErr, closeErr)
+		return unix.Stat_t{}, errors.Join(statErr, closeErr)
+	}
+	return st, nil
+}
+
+func validateGroupUnchanged(rootFD int, group string, before unix.Stat_t) error {
+	after, err := statOpenedFD(func() (int, error) { return openGroupAt(rootFD, group) })
+	if err != nil {
+		return err
 	}
 	if before.Dev != after.Dev || before.Ino != after.Ino {
-		return nil, errors.New("group changed while reading")
+		return errors.New("group changed while reading")
 	}
-	checkRoot, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	return nil
+}
+
+func validateRootUnchanged(root string, rootBefore unix.Stat_t) error {
+	rootAfter, err := statOpenedFD(func() (int, error) {
+		return unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	})
+	if err != nil {
+		return err
+	}
+	if rootBefore.Dev != rootAfter.Dev || rootBefore.Ino != rootAfter.Ino {
+		return errors.New("root changed while reading")
+	}
+	return nil
+}
+
+func inspectOpenedCgroup(
+	root string,
+	rootFD, groupFD int,
+	group string,
+	before, rootBefore unix.Stat_t,
+	hook func() error,
+) (map[string]any, error) {
+	if hook != nil {
+		if err := hook(); err != nil {
+			return nil, err
+		}
+	}
+	controllers, subtree, err := readRootControls(rootFD)
 	if err != nil {
 		return nil, err
 	}
-	var rootAfter unix.Stat_t
-	statErr = unix.Fstat(checkRoot, &rootAfter)
-	closeErr = unix.Close(checkRoot)
-	if statErr != nil || closeErr != nil {
-		return nil, errors.Join(statErr, closeErr)
+	out, err := readGroupObservations(groupFD)
+	if err != nil {
+		return nil, err
 	}
-	if rootBefore.Dev != rootAfter.Dev || rootBefore.Ino != rootAfter.Ino {
-		return nil, errors.New("root changed while reading")
+	if err := validateGroupUnchanged(rootFD, group, before); err != nil {
+		return nil, err
+	}
+	if err := validateRootUnchanged(root, rootBefore); err != nil {
+		return nil, err
 	}
 	return map[string]any{
 		"scope":                           "explicit rooted observation; ownership and continuity unverified",
@@ -228,6 +255,31 @@ func inspectWithHook(root, group string, hook func() error) (result map[string]a
 		"controllers_enabled_in_children": strings.Fields(subtree),
 		"cpu_files":                       out,
 	}, nil
+}
+
+func inspectWithHook(root, group string, hook func() error) (result map[string]any, err error) {
+	if err := validateGroupRoot(root, group); err != nil {
+		return nil, err
+	}
+	rootFD, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, unix.Close(rootFD)) }()
+	var rootBefore unix.Stat_t
+	if err := unix.Fstat(rootFD, &rootBefore); err != nil {
+		return nil, err
+	}
+	groupFD, err := openGroupAt(rootFD, group)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, unix.Close(groupFD)) }()
+	var before unix.Stat_t
+	if err := unix.Fstat(groupFD, &before); err != nil {
+		return nil, err
+	}
+	return inspectOpenedCgroup(root, rootFD, groupFD, group, before, rootBefore, hook)
 }
 
 func run(args []string, out io.Writer) error {

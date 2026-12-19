@@ -15,7 +15,12 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
 
-func run(args []string, out io.Writer) error {
+type incidentOptions struct {
+	names, simulate, replay string
+	pdb                     bool
+}
+
+func parseIncidentArgs(args []string) (incidentOptions, error) {
 	f := flag.NewFlagSet("cpu-phase7-incidents", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	planFlag := f.Bool("plan", false, "print offline plan")
@@ -24,10 +29,10 @@ func run(args []string, out io.Writer) error {
 	simulate := f.String("simulate", "", "JSON assumptions for synthetic simulation")
 	replay := f.String("replay", "", "historical incident JSON")
 	if err := f.Parse(args); err != nil {
-		return err
+		return incidentOptions{}, err
 	}
 	if f.NArg() != 0 {
-		return errors.New("unexpected arguments")
+		return incidentOptions{}, errors.New("unexpected arguments")
 	}
 	choices := 0
 	if *planFlag {
@@ -40,43 +45,68 @@ func run(args []string, out io.Writer) error {
 		choices++
 	}
 	if choices != 1 {
-		return errors.New("select exactly one of --plan, --simulate or --replay; live dispatch is unavailable")
+		return incidentOptions{}, errors.New(
+			"select exactly one of --plan, --simulate or --replay; live dispatch is unavailable",
+		)
+	}
+	return incidentOptions{
+		names:    *names,
+		simulate: *simulate,
+		replay:   *replay,
+		pdb:      *pdb,
+	}, nil
+}
+
+func replayIncident(opts incidentOptions) (any, error) {
+	if opts.pdb || opts.names != "spike,ramp,eviction,drain" {
+		return nil, errors.New("scenario flags cannot modify replay evidence")
+	}
+	raw, err := evidencefile.ReadJSON(opts.replay, 16<<20)
+	if err != nil {
+		return nil, err
+	}
+	return cpuincidents.Replay(raw)
+}
+
+func buildIncidentResult(opts incidentOptions) (any, error) {
+	plan, err := cpuincidents.BuildPlan(strings.Split(opts.names, ","), opts.pdb)
+	if err != nil {
+		return nil, err
+	}
+	var result any = plan
+	if opts.simulate == "" {
+		return result, nil
+	}
+	raw, err := evidencefile.ReadJSON(opts.simulate, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	var assumptions cpuincidents.Assumptions
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&assumptions); err != nil {
+		return nil, err
+	}
+	result, err = cpuincidents.Simulate(plan, assumptions)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func run(args []string, out io.Writer) error {
+	opts, err := parseIncidentArgs(args)
+	if err != nil {
+		return err
 	}
 	var result any
-	if *replay != "" {
-		if *pdb || *names != "spike,ramp,eviction,drain" {
-			return errors.New("scenario flags cannot modify replay evidence")
-		}
-		raw, err := evidencefile.ReadJSON(*replay, 16<<20)
-		if err != nil {
-			return err
-		}
-		result, err = cpuincidents.Replay(raw)
-		if err != nil {
-			return err
-		}
+	if opts.replay != "" {
+		result, err = replayIncident(opts)
 	} else {
-		plan, err := cpuincidents.BuildPlan(strings.Split(*names, ","), *pdb)
-		if err != nil {
-			return err
-		}
-		result = plan
-		if *simulate != "" {
-			raw, err := evidencefile.ReadJSON(*simulate, 1<<20)
-			if err != nil {
-				return err
-			}
-			var assumptions cpuincidents.Assumptions
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&assumptions); err != nil {
-				return err
-			}
-			result, err = cpuincidents.Simulate(plan, assumptions)
-			if err != nil {
-				return err
-			}
-		}
+		result, err = buildIncidentResult(opts)
+	}
+	if err != nil {
+		return err
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")

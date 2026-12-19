@@ -78,6 +78,93 @@ func validateLoadBounds(c config) error {
 	return nil
 }
 func round(v, n float64) float64 { return math.RoundToEven(v*n) / n }
+func performLoadRequest(ctx context.Context, c config, client *http.Client) sample {
+	start := time.Now()
+	reqCtx, cancelReq := context.WithTimeout(ctx, c.Timeout)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, c.URL, http.NoBody)
+	if err != nil {
+		cancelReq()
+		return sample{err: "request"}
+	}
+	req.Close = !c.Keepalive
+	resp, err := client.Do(req)
+	if err != nil {
+		cancelReq()
+		return sample{err: "transport"}
+	}
+	n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, (1<<20)+1))
+	closeErr := resp.Body.Close()
+	cancelReq()
+	if readErr != nil || closeErr != nil || n > 1<<20 {
+		return sample{err: "response"}
+	}
+	return sample{latency: time.Since(start).Seconds() * 1000, status: resp.StatusCode}
+}
+
+func loadWorker(
+	ctx context.Context,
+	c config,
+	client *http.Client,
+	jobs <-chan struct{},
+	results chan<- sample,
+	wg *sync.WaitGroup,
+) {
+	defer wg.Done()
+	for range jobs {
+		results <- performLoadRequest(ctx, c, client)
+	}
+}
+
+func waitForLoadDeadline(ctx context.Context, due time.Time) bool {
+	delay := time.Until(due)
+	if delay <= 0 {
+		return true
+	}
+	timer := time.NewTimer(delay)
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		timer.Stop()
+		return false
+	}
+}
+
+func dispatchLoadJobs(
+	ctx context.Context,
+	c config,
+	r *report,
+	jobs chan struct{},
+	start time.Time,
+	wg *sync.WaitGroup,
+) error {
+	total := c.Rate * c.Duration
+	for i := 0; i < total; i++ {
+		due := start.Add(time.Duration(i) * time.Second / time.Duration(c.Rate))
+		if !waitForLoadDeadline(ctx, due) {
+			close(jobs)
+			wg.Wait()
+			return ctx.Err()
+		}
+		select {
+		case <-ctx.Done():
+			close(jobs)
+			wg.Wait()
+			return ctx.Err()
+		case jobs <- struct{}{}:
+			r.Dispatched++
+		default:
+			r.Dropped++
+		}
+	}
+	if !waitForLoadDeadline(ctx, start.Add(time.Duration(c.Duration)*time.Second)) {
+		close(jobs)
+		wg.Wait()
+		return ctx.Err()
+	}
+	return nil
+}
+
 func measure(ctx context.Context, c config, client *http.Client) (report, error) {
 	var r report
 	if err := validate(c); err != nil {
@@ -105,71 +192,11 @@ func measure(ctx context.Context, c config, client *http.Client) (report, error)
 	var wg sync.WaitGroup
 	for i := 0; i < c.Connections; i++ {
 		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for range jobs {
-				start := time.Now()
-				reqCtx, cancelReq := context.WithTimeout(ctx, c.Timeout)
-				req, e := http.NewRequestWithContext(reqCtx, http.MethodGet, c.URL, http.NoBody)
-				if e != nil {
-					cancelReq()
-					results <- sample{err: "request"}
-					continue
-				}
-				req.Close = !c.Keepalive
-				resp, e := client.Do(req)
-				if e != nil {
-					cancelReq()
-					results <- sample{err: "transport"}
-					continue
-				}
-				n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, (1<<20)+1))
-				closeErr := resp.Body.Close()
-				cancelReq()
-				if readErr != nil || closeErr != nil || n > 1<<20 {
-					results <- sample{err: "response"}
-					continue
-				}
-				results <- sample{latency: time.Since(start).Seconds() * 1000, status: resp.StatusCode}
-			}
-		}()
+		go loadWorker(ctx, c, client, jobs, results, &wg)
 	}
 	start := time.Now()
-	total := c.Rate * c.Duration
-	for i := 0; i < total; i++ {
-		due := start.Add(time.Duration(i) * time.Second / time.Duration(c.Rate))
-		if delay := time.Until(due); delay > 0 {
-			timer := time.NewTimer(delay)
-			select {
-			case <-timer.C:
-			case <-ctx.Done():
-				timer.Stop()
-				close(jobs)
-				wg.Wait()
-				return report{}, ctx.Err()
-			}
-		}
-		select {
-		case <-ctx.Done():
-			close(jobs)
-			wg.Wait()
-			return report{}, ctx.Err()
-		case jobs <- struct{}{}:
-			r.Dispatched++
-		default:
-			r.Dropped++
-		}
-	}
-	if delay := time.Until(start.Add(time.Duration(c.Duration) * time.Second)); delay > 0 {
-		timer := time.NewTimer(delay)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			timer.Stop()
-			close(jobs)
-			wg.Wait()
-			return report{}, ctx.Err()
-		}
+	if err := dispatchLoadJobs(ctx, c, &r, jobs, start, &wg); err != nil {
+		return report{}, err
 	}
 	close(jobs)
 	wg.Wait()
@@ -219,7 +246,12 @@ func summarizeLoadSamples(ctx context.Context, r report, results <-chan sample) 
 	return r, nil
 }
 
-func run(ctx context.Context, args []string, out io.Writer, client *http.Client) (result error) {
+type loadgen7Options struct {
+	config config
+	output string
+}
+
+func parseLoadgen7Args(args []string) (loadgen7Options, error) {
 	f := flag.NewFlagSet("cpu-phase7-loadgen", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	var c config
@@ -233,14 +265,73 @@ func run(ctx context.Context, args []string, out io.Writer, client *http.Client)
 	f.Float64Var(&timeout, "timeout", 5, "")
 	f.StringVar(&output, "out", "", "")
 	if err := f.Parse(args); err != nil {
-		return err
+		return loadgen7Options{}, err
 	}
 	if f.NArg() != 0 || math.IsNaN(timeout) || math.IsInf(timeout, 0) || timeout <= 0 || timeout > 10 {
-		return errors.New("invalid arguments")
+		return loadgen7Options{}, errors.New("invalid arguments")
 	}
 	c.Timeout = time.Duration(timeout * float64(time.Second))
 	c.Keepalive = !*noKeep
 	if err := validate(c); err != nil {
+		return loadgen7Options{}, err
+	}
+	return loadgen7Options{config: c, output: output}, nil
+}
+
+func openLoadgenOutput(path string) (*os.File, os.FileInfo, error) {
+	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, nil, err
+	}
+	opened, err := dst.Stat()
+	if err != nil {
+		return nil, nil, errors.Join(err, dst.Close())
+	}
+	return dst, opened, nil
+}
+
+func cleanupLoadgenOutput(dst *os.File, opened os.FileInfo, closed *bool, result error) error {
+	if !*closed {
+		result = errors.Join(result, dst.Close())
+	}
+	if result != nil {
+		output := dst.Name()
+		current, err := os.Lstat(output)
+		if opened != nil && err == nil && os.SameFile(opened, current) {
+			result = errors.Join(result, os.Remove(output))
+		}
+	}
+	return result
+}
+
+func writeLoadgenOutput(dst *os.File, closed *bool, data []byte) error {
+	if _, err := dst.Write(data); err != nil {
+		return err
+	}
+	if err := dst.Sync(); err != nil {
+		return err
+	}
+	if err := dst.Close(); err != nil {
+		*closed = true
+		return err
+	}
+	*closed = true
+	return nil
+}
+
+func writeLoadgenReport(out io.Writer, dst *os.File, closed *bool, data []byte) error {
+	if dst != nil {
+		if err := writeLoadgenOutput(dst, closed, data); err != nil {
+			return err
+		}
+	}
+	_, err := out.Write(data)
+	return err
+}
+
+func run(ctx context.Context, args []string, out io.Writer, client *http.Client) (result error) {
+	opts, err := parseLoadgen7Args(args)
+	if err != nil {
 		return err
 	}
 	if client == nil {
@@ -252,29 +343,14 @@ func run(ctx context.Context, args []string, out io.Writer, client *http.Client)
 	var dst *os.File
 	var opened os.FileInfo
 	closed := false
-	if output != "" {
-		var err error
-		dst, err = os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if opts.output != "" {
+		dst, opened, err = openLoadgenOutput(opts.output)
 		if err != nil {
 			return err
 		}
-		defer func() {
-			if !closed {
-				result = errors.Join(result, dst.Close())
-			}
-			if result != nil {
-				current, err2 := os.Lstat(output)
-				if opened != nil && err2 == nil && os.SameFile(opened, current) {
-					result = errors.Join(result, os.Remove(output))
-				}
-			}
-		}()
-		opened, err = dst.Stat()
-		if err != nil {
-			return err
-		}
+		defer func() { result = cleanupLoadgenOutput(dst, opened, &closed, result) }()
 	}
-	r, err := measure(ctx, c, client)
+	r, err := measure(ctx, opts.config, client)
 	if err != nil {
 		return err
 	}
@@ -283,21 +359,7 @@ func run(ctx context.Context, args []string, out io.Writer, client *http.Client)
 		return err
 	}
 	data = append(data, '\n')
-	if dst != nil {
-		if _, err = dst.Write(data); err != nil {
-			return err
-		}
-		if err := dst.Sync(); err != nil {
-			return err
-		}
-		if err = dst.Close(); err != nil {
-			closed = true
-			return err
-		}
-		closed = true
-	}
-	_, err = out.Write(data)
-	return err
+	return writeLoadgenReport(out, dst, &closed, data)
 }
 func main() { os.Exit(mainExit()) }
 

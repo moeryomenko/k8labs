@@ -32,9 +32,24 @@ func (p *pids) Set(s string) error {
 	return nil
 }
 
-func run(args []string, out io.Writer) error {
+type phase7TraceOptions struct {
+	mode, input string
+	ids         pids
+}
+
+func validPhase7TraceArgs(mode, input string, narg int, ids pids) bool {
+	if narg != 0 || input == "" {
+		return false
+	}
+	if mode == eventsLabel {
+		return len(ids) != 0
+	}
+	return len(ids) == 0
+}
+
+func parsePhase7TraceArgs(args []string) (phase7TraceOptions, error) {
 	if len(args) == 0 || (args[0] != aggregateLabel && args[0] != eventsLabel) {
-		return errors.New("choose aggregate or events with --input; events also requires --pid")
+		return phase7TraceOptions{}, errors.New("choose aggregate or events with --input; events also requires --pid")
 	}
 	mode := args[0]
 	f := flag.NewFlagSet(mode, flag.ContinueOnError)
@@ -43,35 +58,44 @@ func run(args []string, out io.Writer) error {
 	var ids pids
 	f.Var(&ids, "pid", "explicit target PID, repeatable")
 	if err := f.Parse(args[1:]); err != nil {
-		return err
+		return phase7TraceOptions{}, err
 	}
-	if f.NArg() != 0 || *input == "" || (mode == eventsLabel && len(ids) == 0) ||
-		(mode == aggregateLabel && len(ids) != 0) {
-		return errors.New("aggregate and events require --input; events also requires --pid")
+	if !validPhase7TraceArgs(mode, *input, f.NArg(), ids) {
+		return phase7TraceOptions{}, errors.New("aggregate and events require --input; events also requires --pid")
 	}
-	limit := int64(4 << 20)
-	if mode == eventsLabel {
-		limit = 64 << 20
+	return phase7TraceOptions{mode: mode, input: *input, ids: ids}, nil
+}
+
+func evaluatePhase7Trace(opts phase7TraceOptions, raw []byte) (any, error) {
+	if opts.mode == aggregateLabel {
+		return phase7trace.ParseAggregate(raw)
 	}
-	raw, err := evidencefile.Read(*input, limit)
+	events, err := cputrace.ParseCSV(raw)
+	if err != nil {
+		return nil, err
+	}
+	return cputrace.Summarize(events, opts.ids)
+}
+
+func run(args []string, out io.Writer) error {
+	opts, err := parsePhase7TraceArgs(args)
 	if err != nil {
 		return err
 	}
-	var value any
-	if mode == aggregateLabel {
-		value, err = phase7trace.ParseAggregate(raw)
-	} else {
-		var events []cputrace.Event
-		events, err = cputrace.ParseCSV(raw)
-		if err == nil {
-			value, err = cputrace.Summarize(events, ids)
-		}
+	limit := int64(4 << 20)
+	if opts.mode == eventsLabel {
+		limit = 64 << 20
 	}
+	raw, err := evidencefile.Read(opts.input, limit)
+	if err != nil {
+		return err
+	}
+	value, err := evaluatePhase7Trace(opts, raw)
 	if err != nil {
 		return err
 	}
 	return json.NewEncoder(out).
-		Encode(map[string]any{"qualification": "UNQUALIFIED: input does not establish process identity, coverage or event loss", "mode": mode, "result": value})
+		Encode(map[string]any{"qualification": "UNQUALIFIED: input does not establish process identity, coverage or event loss", "mode": opts.mode, "result": value})
 }
 
 func main() {

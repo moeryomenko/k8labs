@@ -193,6 +193,162 @@ func percent(base, next *float64) *float64 {
 	return &v
 }
 
+func observationName(topic string, r *record) string {
+	name := r.Config
+	if topic == version72 {
+		name = r.Class
+	}
+	if topic == version73 {
+		name = r.Scenario
+	}
+	return name
+}
+
+func prepareObservationIdentity(topic string, controlLen int, seen map[string]bool, i int, r *record) (string, error) {
+	name := observationName(topic, r)
+	if name == "" {
+		return "", errors.New("missing observation name")
+	}
+	if err := validateObservationIdentity(topic, controlLen, seen, i, r, name); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func addObservationMessages(r *record, row map[string]any) error {
+	if len(r.Error) > 4096 || len(r.LoadError) > 4096 {
+		return errors.New("failure reason too long")
+	}
+	if r.Error != "" {
+		row["error"] = r.Error
+	}
+	if r.LoadError != "" {
+		row["load_error"] = r.LoadError
+	}
+	return nil
+}
+
+func applyObservationSection(topic string, i, controlLen int, contentionStatus string, r *record, row map[string]any) {
+	if topic == version72 && i >= controlLen {
+		row["status"] = contentionStatus
+		row["section"] = "contention"
+		return
+	}
+	if topic == version72 {
+		row["section"] = "control"
+		row["reported_qos"] = r.ReportedQoS
+		row["derived_qos"] = r.DerivedQoS
+	}
+}
+
+func addVictimCPU(r *record, row map[string]any) error {
+	if !validFloat(r.VictimCPU) {
+		return errors.New("invalid CPU usage")
+	}
+	if r.VictimCPU != nil {
+		row["victim_cpu_seconds"] = *r.VictimCPU
+	}
+	return nil
+}
+
+func attachObservationLoad(
+	topic, name string,
+	r *record,
+	row map[string]any,
+	arms map[string]*load,
+	conditions map[string]*record,
+) error {
+	l := r.Load
+	if r.Contention != nil {
+		l = r.Contention
+	}
+	if l == nil {
+		return nil
+	}
+	if !validLoad(l) {
+		return errors.New("invalid load observation")
+	}
+	row["load"] = l
+	if topic == version73 && r.Status == "ok" {
+		arms[name] = l
+		conditions[name] = r
+	}
+	return nil
+}
+
+func buildObservationRow(
+	topic string,
+	controlLen int,
+	contentionStatus string,
+	i int,
+	r *record,
+	seen map[string]bool,
+	arms map[string]*load,
+	conditions map[string]*record,
+) (map[string]any, error) {
+	name, err := prepareObservationIdentity(topic, controlLen, seen, i, r)
+	if err != nil {
+		return nil, err
+	}
+	row := map[string]any{"name": name, "status": r.Status}
+	if err := addObservationMessages(r, row); err != nil {
+		return nil, err
+	}
+	applyObservationSection(topic, i, controlLen, contentionStatus, r, row)
+	if err := addCPUControls(r, row); err != nil {
+		return nil, err
+	}
+	if err := addVictimCPU(r, row); err != nil {
+		return nil, err
+	}
+	if err := addBurnerCPU(topic, r, row); err != nil {
+		return nil, err
+	}
+	if err := addResourceSettings(r, row); err != nil {
+		return nil, err
+	}
+	if err := addLoadMeasurements(r, row); err != nil {
+		return nil, err
+	}
+	if err := addCgroupDeltas(r, row); err != nil {
+		return nil, err
+	}
+	if err := attachObservationLoad(topic, name, r, row, arms, conditions); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func topicRecords(d *document) []record {
+	switch d.Topic {
+	case version71:
+		return d.Results
+	case version72:
+		return append(append([]record(nil), d.Control...), d.Contention.Records...)
+	case version73:
+		return d.Scenarios
+	default:
+		return nil
+	}
+}
+
+func addLimitedComparison(result map[string]any, arms map[string]*load, conditions map[string]*record) {
+	a, b := arms["unlimited"], arms["limited"]
+	if a == nil || b == nil {
+		return
+	}
+	if !matched(conditions["unlimited"].Rate, conditions["limited"].Rate) ||
+		!matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
+		return
+	}
+	result["limited_vs_unlimited"] = map[string]any{
+		"p50_change_pct":        percent(a.Latency.P50, b.Latency.P50),
+		"p99_change_pct":        percent(a.Latency.P99, b.Latency.P99),
+		"p999_change_pct":       percent(a.Latency.P999, b.Latency.P999),
+		"throughput_change_pct": percent(a.Achieved, b.Achieved),
+	}
+}
+
 func replay(raw []byte) (map[string]any, error) {
 	if err := evidencefile.ValidateJSON(raw, 8<<20); err != nil {
 		return nil, err
@@ -204,15 +360,7 @@ func replay(raw []byte) (map[string]any, error) {
 	if _, err := plan(d.Topic); err != nil {
 		return nil, err
 	}
-	var records []record
-	switch d.Topic {
-	case version71:
-		records = d.Results
-	case version72:
-		records = append(append([]record(nil), d.Control...), d.Contention.Records...)
-	case version73:
-		records = d.Scenarios
-	}
+	records := topicRecords(&d)
 	if len(records) == 0 || len(records) > 64 {
 		return nil, errors.New("missing or excessive observations")
 	}
@@ -221,74 +369,9 @@ func replay(raw []byte) (map[string]any, error) {
 	arms := map[string]*load{}
 	conditions := map[string]*record{}
 	for i := range records {
-		r := &records[i]
-		name := r.Config
-		if d.Topic == version72 {
-			name = r.Class
-		}
-		if d.Topic == version73 {
-			name = r.Scenario
-		}
-		if name == "" {
-			return nil, errors.New("missing observation name")
-		}
-		if err := validateObservationIdentity(d.Topic, len(d.Control), seen, i, r, name); err != nil {
+		row, err := buildObservationRow(d.Topic, len(d.Control), d.Contention.Status, i, &records[i], seen, arms, conditions)
+		if err != nil {
 			return nil, err
-		}
-		row := map[string]any{"name": name, "status": r.Status}
-		if len(r.Error) > 4096 || len(r.LoadError) > 4096 {
-			return nil, errors.New("failure reason too long")
-		}
-		if r.Error != "" {
-			row["error"] = r.Error
-		}
-		if r.LoadError != "" {
-			row["load_error"] = r.LoadError
-		}
-		if d.Topic == version72 && i >= len(d.Control) {
-			row["status"] = d.Contention.Status
-			row["section"] = "contention"
-		} else if d.Topic == version72 {
-			row["section"] = "control"
-			row["reported_qos"] = r.ReportedQoS
-			row["derived_qos"] = r.DerivedQoS
-		}
-		if err := addCPUControls(r, row); err != nil {
-			return nil, err
-		}
-		for name, value := range map[string]*float64{"victim_cpu_seconds": r.VictimCPU} {
-			if !validFloat(value) {
-				return nil, errors.New("invalid CPU usage")
-			}
-			if value != nil {
-				row[name] = *value
-			}
-		}
-		if err := addBurnerCPU(d.Topic, r, row); err != nil {
-			return nil, err
-		}
-		if err := addResourceSettings(r, row); err != nil {
-			return nil, err
-		}
-		if err := addLoadMeasurements(r, row); err != nil {
-			return nil, err
-		}
-		if err := addCgroupDeltas(r, row); err != nil {
-			return nil, err
-		}
-		l := r.Load
-		if r.Contention != nil {
-			l = r.Contention
-		}
-		if l != nil {
-			if !validLoad(l) {
-				return nil, errors.New("invalid load observation")
-			}
-			row["load"] = l
-			if d.Topic == version73 && r.Status == "ok" {
-				arms[name] = l
-				conditions[name] = r
-			}
 		}
 		observed = append(observed, row)
 	}
@@ -299,16 +382,7 @@ func replay(raw []byte) (map[string]any, error) {
 		"observations":     observed,
 	}
 	if d.Topic == version73 {
-		a, b := arms["unlimited"], arms["limited"]
-		if a != nil && b != nil && matched(conditions["unlimited"].Rate, conditions["limited"].Rate) &&
-			matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
-			result["limited_vs_unlimited"] = map[string]any{
-				"p50_change_pct":        percent(a.Latency.P50, b.Latency.P50),
-				"p99_change_pct":        percent(a.Latency.P99, b.Latency.P99),
-				"p999_change_pct":       percent(a.Latency.P999, b.Latency.P999),
-				"throughput_change_pct": percent(a.Achieved, b.Achieved),
-			}
-		}
+		addLimitedComparison(result, arms, conditions)
 	}
 	return result, nil
 }
@@ -399,6 +473,17 @@ func addLoadMeasurements(r *record, row map[string]any) error {
 	return nil
 }
 
+func addBurnerCount(row map[string]any, burners *int) error {
+	if burners == nil {
+		return nil
+	}
+	if *burners < 0 || *burners > 128 {
+		return errors.New("invalid burner count")
+	}
+	row["burners"] = *burners
+	return nil
+}
+
 func addResourceSettings(r *record, row map[string]any) error {
 	if r.Requests != nil {
 		row["requests"] = r.Requests
@@ -421,13 +506,7 @@ func addResourceSettings(r *record, row map[string]any) error {
 	if r.LimitCPU != nil {
 		row["limit_cpu"] = *r.LimitCPU
 	}
-	if r.Burners != nil {
-		if *r.Burners < 0 || *r.Burners > 128 {
-			return errors.New("invalid burner count")
-		}
-		row["burners"] = *r.Burners
-	}
-	return nil
+	return addBurnerCount(row, r.Burners)
 }
 
 func addCgroupDeltas(r *record, row map[string]any) error {
