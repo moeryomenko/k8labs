@@ -175,6 +175,24 @@ func decision(lo, hi, point float64) string {
 func rounded(v float64) float64 { return math.RoundToEven(v*1e6) / 1e6 }
 func compare(ms []metric) (summary, error) {
 	r := summary{1, control, .05, 3, []string{latency}, []comparison{}, []skip{}}
+	m, err := collectMetrics(ms)
+	if err != nil {
+		return r, err
+	}
+	names := make([]string, 0, len(m))
+	for k := range m {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if err := compareMetric(&r, name, m[name]); err != nil {
+			return r, err
+		}
+	}
+	return r, nil
+}
+
+func collectMetrics(ms []metric) (map[string]map[string]map[string]float64, error) {
 	m := map[string]map[string]map[string]float64{}
 	for _, x := range ms {
 		if m[x.name] == nil {
@@ -185,86 +203,105 @@ func compare(ms []metric) (summary, error) {
 		}
 		p := m[x.name][x.profile]
 		if _, ok := p[x.block]; ok {
-			return r, errors.New("duplicate placement metric")
+			return nil, errors.New("duplicate placement metric")
 		}
 		p[x.block] = x.value
 	}
-	names := make([]string, 0, len(m))
-	for k := range m {
-		names = append(names, k)
+	return m, nil
+}
+
+func compareMetric(r *summary, name string, profiles map[string]map[string]float64) error {
+	c := profiles[control]
+	if len(c) == 0 {
+		r.Skipped = append(r.Skipped, skip{Metric: name, Reason: "no control profile"})
+		return nil
 	}
-	sort.Strings(names)
-	for _, name := range names {
-		profiles := m[name]
-		c := profiles[control]
-		if len(c) == 0 {
-			r.Skipped = append(r.Skipped, skip{Metric: name, Reason: "no control profile"})
-			continue
-		}
-		arms := make([]string, 0, len(profiles))
-		for p := range profiles {
-			if p != control {
-				arms = append(arms, p)
-			}
-		}
-		sort.Strings(arms)
-		for _, arm := range arms {
-			var shared []string
-			for b := range c {
-				if _, ok := profiles[arm][b]; ok {
-					shared = append(shared, b)
-				}
-			}
-			sort.Strings(shared)
-			n := len(shared)
-			if n < 3 {
-				r.Skipped = append(r.Skipped, skip{Metric: name, Profile: arm, Reason: "fewer than 3 paired blocks", Shared: &n})
-				continue
-			}
-			logs := make([]float64, 0, n)
-			for _, b := range shared {
-				a, base := profiles[arm][b], c[b]
-				if a <= 0 || base <= 0 {
-					return r, errors.New("metric values must be strictly positive")
-				}
-				v := math.Log(a / base)
-				if name == latency {
-					v = -v
-				}
-				logs = append(logs, v)
-			}
-			mean := 0.0
-			for _, v := range logs {
-				mean += v
-			}
-			mean /= float64(n)
-			variance := 0.0
-			for _, v := range logs {
-				variance += (v - mean) * (v - mean)
-			}
-			z := math.Sqrt2 * math.Erfinv(.95)
-			z2 := z * z
-			z3 := z2 * z
-			z5 := z3 * z2
-			z7 := z5 * z2
-			d := float64(n - 1)
-			t := z + (z3+z)/(4*d) + (5*z5+16*z3+3*z)/(96*d*d) + (3*z7+19*z5+17*z3-15*z)/(384*d*d*d)
-			half := t * math.Sqrt(variance/d/float64(n))
-			r.Comparisons = append(
-				r.Comparisons,
-				comparison{
-					name,
-					arm,
-					n,
-					rounded(math.Exp(mean)),
-					rounded(math.Exp(mean - half)),
-					rounded(math.Exp(mean + half)),
-					decision(mean-half, mean+half, mean),
-				},
-			)
+	arms := make([]string, 0, len(profiles))
+	for p := range profiles {
+		if p != control {
+			arms = append(arms, p)
 		}
 	}
-	return r, nil
+	sort.Strings(arms)
+	for _, arm := range arms {
+		if err := compareArm(r, name, arm, profiles, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func compareArm(r *summary, name, arm string, profiles map[string]map[string]float64, c map[string]float64) error {
+	shared := sharedBlocks(c, profiles[arm])
+	n := len(shared)
+	if n < 3 {
+		r.Skipped = append(r.Skipped, skip{Metric: name, Profile: arm, Reason: "fewer than 3 paired blocks", Shared: &n})
+		return nil
+	}
+	logs, err := logRatios(shared, profiles[arm], c, name == latency)
+	if err != nil {
+		return err
+	}
+	mean, half := logStats(logs)
+	r.Comparisons = append(
+		r.Comparisons,
+		comparison{
+			name,
+			arm,
+			n,
+			rounded(math.Exp(mean)),
+			rounded(math.Exp(mean - half)),
+			rounded(math.Exp(mean + half)),
+			decision(mean-half, mean+half, mean),
+		},
+	)
+	return nil
+}
+
+func sharedBlocks(c, arm map[string]float64) []string {
+	shared := make([]string, 0, len(c))
+	for b := range c {
+		if _, ok := arm[b]; ok {
+			shared = append(shared, b)
+		}
+	}
+	sort.Strings(shared)
+	return shared
+}
+
+func logRatios(shared []string, arm, c map[string]float64, lower bool) ([]float64, error) {
+	logs := make([]float64, 0, len(shared))
+	for _, b := range shared {
+		a, base := arm[b], c[b]
+		if a <= 0 || base <= 0 {
+			return nil, errors.New("metric values must be strictly positive")
+		}
+		v := math.Log(a / base)
+		if lower {
+			v = -v
+		}
+		logs = append(logs, v)
+	}
+	return logs, nil
+}
+
+func logStats(logs []float64) (mean, half float64) {
+	for _, v := range logs {
+		mean += v
+	}
+	mean /= float64(len(logs))
+	variance := 0.0
+	for _, v := range logs {
+		variance += (v - mean) * (v - mean)
+	}
+	z := math.Sqrt2 * math.Erfinv(.95)
+	z2 := z * z
+	z3 := z2 * z
+	z5 := z3 * z2
+	z7 := z5 * z2
+	d := float64(len(logs) - 1)
+	t := z + (z3+z)/(4*d) + (5*z5+16*z3+3*z)/(96*d*d) + (3*z7+19*z5+17*z3-15*z)/(384*d*d*d)
+	return mean, t * math.Sqrt(variance/d/float64(len(logs)))
 }
 
 func run(input, dir string) error {
@@ -284,13 +321,20 @@ func run(input, dir string) error {
 	if e := os.MkdirAll(dir, 0o755); e != nil {
 		return e
 	}
-	out, e := os.Create(filepath.Join(dir, "summary.csv"))
+	if e := writeComparisonCSV(filepath.Join(dir, "summary.csv"), r.Comparisons); e != nil {
+		return e
+	}
+	return writeAnalysisSummary(dir, r)
+}
+
+func writeComparisonCSV(path string, comparisons []comparison) error {
+	out, e := os.Create(path)
 	if e != nil {
 		return e
 	}
 	w := csv.NewWriter(out)
 	e = w.Write([]string{"metric", "profile", "blocks", "geometric_mean_ratio", "ci_low", "ci_high", "decision"})
-	for _, v := range r.Comparisons {
+	for _, v := range comparisons {
 		if e == nil {
 			e = w.Write(
 				[]string{
@@ -312,10 +356,7 @@ func run(input, dir string) error {
 	if ce := out.Close(); e == nil {
 		e = ce
 	}
-	if e != nil {
-		return e
-	}
-	return writeAnalysisSummary(dir, r)
+	return e
 }
 
 func writeAnalysisSummary(dir string, r summary) error {

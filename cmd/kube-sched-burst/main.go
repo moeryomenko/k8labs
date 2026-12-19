@@ -303,15 +303,42 @@ func candidate(
 // run is retained for isolated fake-client tests only. Live dispatch remains
 // disabled until a namespace owner, cleanup and fencing protocol are wired.
 func run(ctx context.Context, c cluster, o options, stdout io.Writer) error {
+	if err := validateRunOptions(o); err != nil {
+		return err
+	}
+	workers, err := readWorkers(ctx, c)
+	if err != nil {
+		return err
+	}
+	count, total, zones, err := prepareRun(ctx, c, workers, o)
+	if err != nil {
+		return err
+	}
+	workerNames := make([]string, 0, len(workers))
+	for _, w := range workers {
+		workerNames = append(workerNames, w.Metadata.Name)
+	}
+	created, names, err := createProbes(ctx, c, total, zones, o)
+	if err != nil {
+		return err
+	}
+	return waitForResult(ctx, c, o, stdout, created, names, workerNames, zones, count)
+}
+
+func validateRunOptions(o options) error {
 	if o.matrix != "least-allocated" && o.matrix != "most-allocated" && o.matrix != "topology-spread" {
 		return errors.New("unsupported placement profile")
 	}
 	if o.block <= 0 || o.timeout <= 10 {
 		return errors.New("invalid block or observation deadline")
 	}
+	return nil
+}
+
+func readWorkers(ctx context.Context, c cluster) ([]node, error) {
 	nodes, err := readList[node](c, ctx, "get", "nodes", "-o", "json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var workers []node
 	controls := 0
@@ -323,120 +350,150 @@ func run(ctx context.Context, c cluster, o options, stdout io.Writer) error {
 		}
 	}
 	if len(workers) != 3 || controls != 1 {
-		return errors.New("expected three workers and one control plane")
+		return nil, errors.New("expected three workers and one control plane")
 	}
-	var zones map[string]string
-	count, total := o.burst, o.burst
+	return workers, nil
+}
+
+func prepareRun(
+	ctx context.Context,
+	c cluster,
+	workers []node,
+	o options,
+) (count, total int, zones map[string]string, resultErr error) {
 	if o.matrix == "topology-spread" {
-		if o.topology == "" || o.skew < 1 || o.burst < 1 {
-			return errors.New("invalid topology settings")
-		}
-		zones = map[string]string{}
-		for _, w := range workers {
-			if w.Metadata.Labels[o.topology] == "" {
-				return errors.New("missing pre-existing topology label")
-			}
-			zones[w.Metadata.Name] = w.Metadata.Labels[o.topology]
-		}
-		domains := map[string]bool{}
-		for _, zone := range zones {
-			domains[zone] = true
-		}
-		if len(domains) < 2 {
-			return errors.New("insufficient topology domains")
-		}
-	} else {
-		pods, err := readList[pod](c, ctx, "get", "pods", "-A", "--field-selector=status.phase!=Succeeded,status.phase!=Failed", "-o", "json")
+		zones, err := topologyZones(workers, o)
 		if err != nil {
-			return err
+			return 0, 0, nil, err
 		}
-		count, err = fit(workers, pods)
-		if err != nil {
-			return err
-		}
-		total = count + 3
+		return o.burst, o.burst, zones, nil
 	}
-	created := map[string]string{}
-	names := make([]string, 0, total)
-	var workerNames []string
+	pods, err := readList[pod](
+		c,
+		ctx,
+		"get",
+		"pods",
+		"-A",
+		"--field-selector=status.phase!=Succeeded,status.phase!=Failed",
+		"-o",
+		"json",
+	)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	count, err = fit(workers, pods)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	return count, count + 3, nil, nil
+}
+
+func topologyZones(workers []node, o options) (map[string]string, error) {
+	if o.topology == "" || o.skew < 1 || o.burst < 1 {
+		return nil, errors.New("invalid topology settings")
+	}
+	zones := map[string]string{}
 	for _, w := range workers {
-		workerNames = append(workerNames, w.Metadata.Name)
+		if w.Metadata.Labels[o.topology] == "" {
+			return nil, errors.New("missing pre-existing topology label")
+		}
+		zones[w.Metadata.Name] = w.Metadata.Labels[o.topology]
 	}
+	domains := map[string]bool{}
+	for _, zone := range zones {
+		domains[zone] = true
+	}
+	if len(domains) < 2 {
+		return nil, errors.New("insufficient topology domains")
+	}
+	return zones, nil
+}
+
+func createProbes(
+	ctx context.Context,
+	c cluster,
+	total int,
+	zones map[string]string,
+	o options,
+) (created map[string]string, names []string, resultErr error) {
+	created = map[string]string{}
+	names = make([]string, 0, total)
 	for i := 0; i < total; i++ {
-		topology := ""
-		if zones != nil {
-			topology = o.topology
-		}
-		p := manifest(o.block, i, o.skew, topology)
-		name := p["metadata"].(map[string]any)["name"].(string)
-		data, err := json.Marshal(p)
+		name, uid, err := createProbe(ctx, c, i, zones, o)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
-		raw, err := c.call(ctx, data, "create", "-f", "-", "-o", "json")
-		if err != nil {
-			return err
+		if hasUID(created, uid) {
+			return nil, nil, errors.New("duplicate create UID")
 		}
-		var response placement.Pod
-		if err := json.Unmarshal(raw, &response); err != nil {
-			return err
-		}
-		if response.Metadata.Name != name || response.Metadata.UID == "" {
-			return errors.New("create response missing identity")
-		}
-		for _, uid := range created {
-			if uid == response.Metadata.UID {
-				return errors.New("duplicate create UID")
-			}
-		}
-		created[name] = response.Metadata.UID
+		created[name] = uid
 		names = append(names, name)
 	}
+	return created, names, nil
+}
+
+func createProbe(
+	ctx context.Context,
+	c cluster,
+	index int,
+	zones map[string]string,
+	o options,
+) (name, uid string, resultErr error) {
+	topology := ""
+	if zones != nil {
+		topology = o.topology
+	}
+	p := manifest(o.block, index, o.skew, topology)
+	name = p["metadata"].(map[string]any)["name"].(string)
+	data, err := json.Marshal(p)
+	if err != nil {
+		return "", "", err
+	}
+	raw, err := c.call(ctx, data, "create", "-f", "-", "-o", "json")
+	if err != nil {
+		return "", "", err
+	}
+	var response placement.Pod
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return "", "", err
+	}
+	if response.Metadata.Name != name || response.Metadata.UID == "" {
+		return "", "", errors.New("create response missing identity")
+	}
+	return name, response.Metadata.UID, nil
+}
+
+func hasUID(created map[string]string, uid string) bool {
+	for _, existing := range created {
+		if existing == uid {
+			return true
+		}
+	}
+	return false
+}
+
+func waitForResult(
+	ctx context.Context,
+	c cluster,
+	o options,
+	stdout io.Writer,
+	created map[string]string,
+	names, workerNames []string,
+	zones map[string]string,
+	count int,
+) error {
 	deadline := time.Now().Add(time.Duration(o.timeout) * time.Second)
 	var events []placement.Observation
 	var started time.Time
 	for {
-		observed, err := readList[placement.Pod](c, ctx, "get", "pods", "-l", "app=kube-sched-probe", "-o", "json")
+		observed, now, ready, err := sampleReadyPods(ctx, c, created, workerNames, zones, count, o.skew)
 		if err != nil {
 			return err
 		}
-		now := time.Now()
-		ready, err := candidate(created, workerNames, zones, observed, count, o.skew)
-		if err != nil {
-			return err
-		}
-		if !ready {
-			started = time.Time{}
-			events = nil
-		} else {
-			if started.IsZero() {
-				started = now
-			}
-			events = append(events, placement.Observation{At: now.Sub(started), Pods: observed})
-		}
+		updateWindow(ready, now, observed, &started, &events)
 		if ready && now.Sub(started) >= 10*time.Second {
-			var result placement.Result
-			var err error
-			if zones == nil {
-				result, err = observe(created, workerNames, events, count)
-			} else {
-				result, err = observeTopology(created, zones, events, o.skew)
-			}
-			if err == nil {
-				byUID := map[string]placement.Latency{}
-				for _, l := range result.Latencies {
-					byUID[l.UID] = l
-				}
-				var b bytes.Buffer
-				for i, name := range names {
-					l, ok := byUID[created[name]]
-					if ok {
-						fmt.Fprintf(&b, "%d,%s,%s,%.3f,0,%d\n", o.block, o.matrix, name, float64(l.Milliseconds), boolInt(i < count))
-					} else {
-						fmt.Fprintf(&b, "%d,%s,%s,0.000,1,%d\n", o.block, o.matrix, name, boolInt(i >= count))
-					}
-				}
-				_, err = stdout.Write(b.Bytes())
+			done, err := emitBurstResult(ctx, c, o, stdout, created, names, workerNames, zones, count, events)
+			if done {
 				return err
 			}
 			started = time.Time{}
@@ -451,6 +508,82 @@ func run(ctx context.Context, c cluster, o options, stdout io.Writer) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+func sampleReadyPods(
+	ctx context.Context,
+	c cluster,
+	created map[string]string,
+	workerNames []string,
+	zones map[string]string,
+	count, skew int,
+) ([]placement.Pod, time.Time, bool, error) {
+	observed, err := readList[placement.Pod](c, ctx, "get", "pods", "-l", "app=kube-sched-probe", "-o", "json")
+	if err != nil {
+		return nil, time.Time{}, false, err
+	}
+	now := time.Now()
+	ready, err := candidate(created, workerNames, zones, observed, count, skew)
+	if err != nil {
+		return nil, time.Time{}, false, err
+	}
+	return observed, now, ready, nil
+}
+
+func updateWindow(
+	ready bool,
+	now time.Time,
+	observed []placement.Pod,
+	started *time.Time,
+	events *[]placement.Observation,
+) {
+	if !ready {
+		*started = time.Time{}
+		*events = nil
+		return
+	}
+	if started.IsZero() {
+		*started = now
+	}
+	*events = append(*events, placement.Observation{At: now.Sub(*started), Pods: observed})
+}
+
+func emitBurstResult(
+	ctx context.Context,
+	c cluster,
+	o options,
+	stdout io.Writer,
+	created map[string]string,
+	names, workerNames []string,
+	zones map[string]string,
+	count int,
+	events []placement.Observation,
+) (bool, error) {
+	var result placement.Result
+	var err error
+	if zones == nil {
+		result, err = observe(created, workerNames, events, count)
+	} else {
+		result, err = observeTopology(created, zones, events, o.skew)
+	}
+	if err != nil {
+		return false, nil
+	}
+	byUID := map[string]placement.Latency{}
+	for _, l := range result.Latencies {
+		byUID[l.UID] = l
+	}
+	var b bytes.Buffer
+	for i, name := range names {
+		l, ok := byUID[created[name]]
+		if ok {
+			fmt.Fprintf(&b, "%d,%s,%s,%.3f,0,%d\n", o.block, o.matrix, name, float64(l.Milliseconds), boolInt(i < count))
+		} else {
+			fmt.Fprintf(&b, "%d,%s,%s,0.000,1,%d\n", o.block, o.matrix, name, boolInt(i >= count))
+		}
+	}
+	_, err = stdout.Write(b.Bytes())
+	return true, err
 }
 
 func boolInt(v bool) int {
@@ -506,21 +639,28 @@ func main() {
 	kube := flag.String("kubeconfig", "", "")
 	flag.Parse()
 	if *replayPath != "" {
-		f, err := os.Open(*replayPath)
-		if err == nil {
-			err = errors.Join(replay(f, os.Stdout), f.Close())
-		}
-		if err != nil {
+		if err := replayFile(*replayPath); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return
 	}
-	if *matrix == "" || *block <= 0 || *burst <= 0 || *timeout <= 0 || *topology == "" || *skew <= 0 ||
-		!filepath.IsAbs(*kube) {
+	if !validLiveArgs(*matrix, *block, *burst, *timeout, *topology, *skew, *kube) {
 		fmt.Fprintln(os.Stderr, "invalid burst arguments: explicit absolute kubeconfig required")
 		os.Exit(2)
 	}
 	fmt.Fprintln(os.Stderr, "live burst dispatch unavailable: ownership and cleanup are not qualified")
 	os.Exit(1)
+}
+
+func replayFile(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(replay(f, os.Stdout), f.Close())
+}
+
+func validLiveArgs(matrix string, block, burst, timeout int, topology string, skew int, kube string) bool {
+	return matrix != "" && block > 0 && burst > 0 && timeout > 0 && topology != "" && skew > 0 && filepath.IsAbs(kube)
 }
