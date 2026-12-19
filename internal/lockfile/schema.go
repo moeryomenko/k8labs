@@ -53,11 +53,11 @@ func checkRequiredGroups(document map[string]any) error {
 		key    string
 		fields []string
 	}{
-		{"fedora", []string{"release", "kernel"}}, {kubernetesLabel, []string{versionKey, criOKey, "crun", "cni_plugins"}},
-		{"cilium", []string{versionKey, "gateway_api"}},
-		{"cluster_api", []string{versionKey}},
-		{kindKey, []string{versionKey, "node_image"}},
-		{"packer", []string{versionKey}},
+		{fedoraKey, []string{releaseKey, kernelKey}}, {kubernetesLabel, []string{versionKey, criOKey, crunKey, cniPluginsKey}},
+		{ciliumKey, []string{versionKey, gatewayAPIKey}},
+		{clusterAPIKey, []string{versionKey}},
+		{kindKey, []string{versionKey, nodeImageKey}},
+		{packerKey, []string{versionKey}},
 		{cloudHypervisorKey, []string{versionKey}},
 	}
 	for _, group := range groups {
@@ -70,7 +70,7 @@ func checkRequiredGroups(document map[string]any) error {
 }
 
 func checkNestedRequiredGroups(document map[string]any) error {
-	cert, ok := document["cert_manager"].(map[string]any)
+	cert, ok := document[certManagerKey].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid cert_manager")
 	}
@@ -79,24 +79,24 @@ func checkNestedRequiredGroups(document map[string]any) error {
 		return err
 	}
 
-	if err := checkNestedStrings(cert, "manifest", "url", "sha256"); err != nil {
+	if err := checkNestedStrings(cert, manifestKey, urlKey, sha256Key); err != nil {
 		return err
 	}
 
-	provider, ok := document["cluster_api_hypervisor"].(map[string]any)
+	provider, ok := document[providerKey].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid cluster_api_hypervisor")
 	}
 
-	if err := checkStringFields(provider, true, versionKey, "commit"); err != nil {
+	if err := checkStringFields(provider, true, versionKey, commitKey); err != nil {
 		return err
 	}
 
-	if err := checkNestedStrings(provider, "source", "url", "sha256"); err != nil {
+	if err := checkNestedStrings(provider, sourceKey, urlKey, sha256Key); err != nil {
 		return err
 	}
 
-	return checkNestedStrings(provider, "image", "reference", "platform")
+	return checkNestedStrings(provider, imageKey, referenceKey, platformKey)
 }
 
 func checkRequiredStrings(parent map[string]any, key string, fields ...string) error {
@@ -137,7 +137,7 @@ func checkStringFields(mapping map[string]any, required bool, fields ...string) 
 }
 
 func checkOptionalPlatform(document map[string]any) error {
-	return checkStringFields(document, false, "platform")
+	return checkStringFields(document, false, platformKey)
 }
 
 func checkKernelSchema(document map[string]any) error {
@@ -151,12 +151,12 @@ func checkKernelSchema(document map[string]any) error {
 		return fmt.Errorf("invalid kernel_comparison")
 	}
 
-	stock, ok := kernel["stock"].(map[string]any)
+	stock, ok := kernel[stockKey].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid kernel stock")
 	}
 
-	if err := checkStringFields(stock, true, versionKey, "source"); err != nil {
+	if err := checkStringFields(stock, true, versionKey, sourceKey); err != nil {
 		return err
 	}
 
@@ -164,7 +164,7 @@ func checkKernelSchema(document map[string]any) error {
 		return err
 	}
 
-	custom, ok := kernel["custom"].(map[string]any)
+	custom, ok := kernel[customKey].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid kernel custom")
 	}
@@ -175,7 +175,7 @@ func checkKernelSchema(document map[string]any) error {
 }
 
 func checkRPMSchema(stock map[string]any) error {
-	raw, exists := stock["rpms"]
+	raw, exists := stock[rpmsKey]
 	if !exists || raw == nil {
 		return nil
 	}
@@ -185,16 +185,16 @@ func checkRPMSchema(stock map[string]any) error {
 		return fmt.Errorf("invalid kernel rpms")
 	}
 
-	return checkListMapFields(items, []string{"id", "url", "sha256"}, nil)
+	return checkListMapFields(items, []string{idKey, urlKey, sha256Key}, nil)
 }
 
 func checkOCIImagesSchema(document map[string]any) error {
-	return checkNullableList(document, "oci_images", []string{"id", "cache_path", "reference", "platform"}, nil)
+	return checkNullableList(document, ociImagesKey, []string{idKey, cachePathKey, referenceKey, platformKey}, nil)
 }
 
 func checkArtifactsSchema(document map[string]any) error {
 	for _, key := range []string{artifactsGroup, guestArtifactsGroup} {
-		if err := checkNullableList(document, key, []string{"id", "cache_path", "sha256", "url"}, []string{"component", "version"}); err != nil {
+		if err := checkNullableList(document, key, []string{idKey, cachePathKey, sha256Key, urlKey}, []string{componentKey, versionKey}); err != nil {
 			return err
 		}
 	}
@@ -203,8 +203,8 @@ func checkArtifactsSchema(document map[string]any) error {
 }
 
 func checkMatrixSchema(document map[string]any) error {
-	return checkNullableList(document, "kubernetes_upgrade_matrix",
-		[]string{"kubernetes", kubeletArtifactField, controlPlaneArtifactField, criOKey, criOArtifactField}, nil)
+	return checkNullableList(document, upgradeMatrixKey,
+		[]string{kubernetesLabel, kubeletArtifactField, controlPlaneArtifactField, criOKey, criOArtifactField}, nil)
 }
 
 func checkNullableList(document map[string]any, key string, required, optional []string) error {
@@ -256,7 +256,7 @@ func checkListMapFields(items []any, required, optional []string) error {
 }
 
 func checkPluginsSchema(document map[string]any) error {
-	raw, exists := document["plugins"]
+	raw, exists := document[pluginsKey]
 	if !exists || raw == nil {
 		return nil
 	}
@@ -266,7 +266,7 @@ func checkPluginsSchema(document map[string]any) error {
 		return fmt.Errorf("invalid plugins")
 	}
 
-	for _, key := range []string{"cloud_hypervisor", "systemd_ext"} {
+	for _, key := range []string{cloudHypervisorKey, systemdExtKey} {
 		if err := checkPlugin(plugins, key); err != nil {
 			return err
 		}
@@ -286,15 +286,15 @@ func checkPlugin(plugins map[string]any, key string) error {
 		return fmt.Errorf("invalid plugin %s", key)
 	}
 
-	if err := checkStringFields(plugin, true, "repository"); err != nil {
+	if err := checkStringFields(plugin, true, repositoryKey); err != nil {
 		return err
 	}
 
-	return checkStringFields(plugin, false, "commit", "status")
+	return checkStringFields(plugin, false, commitKey, statusKey)
 }
 
 func checkImagesSchema(document map[string]any) error {
-	raw, exists := document["images"]
+	raw, exists := document[imagesKey]
 	if !exists || raw == nil {
 		return nil
 	}
@@ -304,11 +304,11 @@ func checkImagesSchema(document map[string]any) error {
 		return fmt.Errorf("invalid images")
 	}
 
-	if err := checkStringFields(images, true, "policy"); err != nil {
+	if err := checkStringFields(images, true, policyKey); err != nil {
 		return err
 	}
 
-	return checkStringFields(images, false, "offline_mode")
+	return checkStringFields(images, false, offlineModeKey)
 }
 
 func lockUint(value any) (uint64, bool) {

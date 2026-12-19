@@ -33,19 +33,19 @@ func appendLegacyNonEmpty(problems []string, m map[string]any) []string {
 		location string
 		value    string
 	}{
-		{"fedora.release", legacyString(m, "fedora", "release")},
-		{"fedora.kernel", legacyString(m, "fedora", "kernel")},
-		{"kubernetes.version", legacyString(m, "kubernetes", "version")},
-		{"kubernetes.cri_o", legacyString(m, "kubernetes", "cri_o")},
-		{"kubernetes.crun", legacyString(m, "kubernetes", "crun")},
-		{"kubernetes.cni_plugins", legacyString(m, "kubernetes", "cni_plugins")},
-		{"cilium.version", legacyString(m, "cilium", "version")},
-		{"cluster_api.version", legacyString(m, "cluster_api", "version")},
-		{"cert_manager.version", legacyString(m, "cert_manager", "version")},
-		{"kind.version", legacyString(m, "kind", "version")},
-		{"kind.node_image", legacyString(m, "kind", "node_image")},
-		{"packer.version", legacyString(m, "packer", "version")},
-		{"cloud_hypervisor.version", legacyString(m, "cloud_hypervisor", "version")},
+		{"fedora.release", legacyString(m, fedoraKey, releaseKey)},
+		{"fedora.kernel", legacyString(m, fedoraKey, kernelKey)},
+		{"kubernetes.version", legacyString(m, kubernetesLabel, versionKey)},
+		{"kubernetes.cri_o", legacyString(m, kubernetesLabel, criOKey)},
+		{"kubernetes.crun", legacyString(m, kubernetesLabel, crunKey)},
+		{"kubernetes.cni_plugins", legacyString(m, kubernetesLabel, cniPluginsKey)},
+		{"cilium.version", legacyString(m, ciliumKey, versionKey)},
+		{"cluster_api.version", legacyString(m, clusterAPIKey, versionKey)},
+		{"cert_manager.version", legacyString(m, certManagerKey, versionKey)},
+		{"kind.version", legacyString(m, kindKey, versionKey)},
+		{"kind.node_image", legacyString(m, kindKey, nodeImageKey)},
+		{"packer.version", legacyString(m, packerKey, versionKey)},
+		{"cloud_hypervisor.version", legacyString(m, cloudHypervisorKey, versionKey)},
 	} {
 		if strings.TrimSpace(field.value) == "" {
 			problems = append(problems, field.location+" must be a non-empty string")
@@ -59,13 +59,13 @@ func appendLegacyDigests(problems []string, m map[string]any) []string {
 	problems = appendLegacyDigest(
 		problems,
 		"kind.node_image",
-		legacyString(m, "kind", "node_image"),
+		legacyString(m, kindKey, nodeImageKey),
 	)
 
 	return appendLegacyDigest(
 		problems,
 		"cluster_api_hypervisor.image.reference",
-		legacyString(m, "cluster_api_hypervisor", "image", "reference"),
+		legacyString(m, providerKey, imageKey, referenceKey),
 	)
 }
 
@@ -99,7 +99,7 @@ func legacyLowerHex(value string) bool {
 }
 
 func appendLegacyProvider(problems []string, m map[string]any) []string {
-	commit := legacyString(m, "cluster_api_hypervisor", "commit")
+	commit := legacyString(m, providerKey, commitKey)
 	if len(commit) != 40 || !legacyLowerHex(commit) {
 		problems = append(problems,
 			"cluster_api_hypervisor.commit must be a full lowercase 40-character Git commit")
@@ -107,23 +107,23 @@ func appendLegacyProvider(problems []string, m map[string]any) []string {
 
 	problems = appendLegacyURL(problems,
 		"cluster_api_hypervisor.source.url",
-		legacyString(m, "cluster_api_hypervisor", "source", "url"))
+		legacyString(m, providerKey, sourceKey, urlKey))
 
 	problems = appendLegacySHA256(problems,
 		"cluster_api_hypervisor.source.sha256",
-		legacyString(m, "cluster_api_hypervisor", "source", "sha256"))
-	if legacyString(m, "cluster_api_hypervisor", "image", "platform") != lockedPlatform {
+		legacyString(m, providerKey, sourceKey, sha256Key))
+	if legacyString(m, providerKey, imageKey, platformKey) != lockedPlatform {
 		problems = append(problems,
 			"cluster_api_hypervisor.image.platform must be linux/amd64")
 	}
 
 	problems = appendLegacyURL(problems,
 		"cert_manager.manifest.url",
-		legacyString(m, "cert_manager", "manifest", "url"))
+		legacyString(m, certManagerKey, manifestKey, urlKey))
 
 	return appendLegacySHA256(problems,
 		"cert_manager.manifest.sha256",
-		legacyString(m, "cert_manager", "manifest", "sha256"))
+		legacyString(m, certManagerKey, manifestKey, sha256Key))
 }
 
 func appendLegacyURL(problems []string, location, value string) []string {
@@ -137,22 +137,22 @@ func appendLegacyURL(problems []string, location, value string) []string {
 func appendLegacyOCI(problems []string, m map[string]any) []string {
 	seen := map[string]bool{}
 
-	for index, item := range legacyList(m, "oci_images") {
+	for index, item := range legacyList(m, ociImagesKey) {
 		location := fmt.Sprintf("oci_images[%d]", index)
 
-		id := stringField(item, "id")
+		id := stringField(item, idKey)
 		if seen[id] {
 			problems = append(problems, "duplicate OCI image id: "+id)
 		}
 
 		seen[id] = true
 
-		problems = appendLegacyDigest(problems, location+".reference", stringField(item, "reference"))
-		if stringField(item, "platform") != lockedPlatform {
+		problems = appendLegacyDigest(problems, location+".reference", stringField(item, referenceKey))
+		if stringField(item, platformKey) != lockedPlatform {
 			problems = append(problems, location+".platform must be linux/amd64")
 		}
 
-		problems = appendLegacyRelativePath(problems, location+".cache_path", stringField(item, "cache_path"))
+		problems = appendLegacyRelativePath(problems, location+".cache_path", stringField(item, cachePathKey))
 	}
 
 	return problems
@@ -173,7 +173,7 @@ func appendLegacyArtifacts(problems []string, m map[string]any, ids map[string]b
 		for index, item := range legacyList(m, group) {
 			location := fmt.Sprintf("%s[%d]", group, index)
 
-			id := stringField(item, "id")
+			id := stringField(item, idKey)
 			switch {
 			case strings.TrimSpace(id) == "":
 				problems = append(problems, location+".id must be a non-empty string")
@@ -183,15 +183,15 @@ func appendLegacyArtifacts(problems []string, m map[string]any, ids map[string]b
 				ids[id] = true
 			}
 
-			path := stringField(item, "cache_path")
+			path := stringField(item, cachePathKey)
 			if seenPaths[path] {
 				problems = append(problems, "duplicate artifact cache path: "+path)
 			}
 
 			seenPaths[path] = true
 			problems = appendLegacyRelativePath(problems, location+".cache_path", path)
-			problems = appendLegacySHA256(problems, location+".sha256", stringField(item, "sha256"))
-			problems = appendLegacyURL(problems, location+".url", stringField(item, "url"))
+			problems = appendLegacySHA256(problems, location+".sha256", stringField(item, sha256Key))
+			problems = appendLegacyURL(problems, location+".url", stringField(item, urlKey))
 		}
 	}
 
@@ -199,7 +199,7 @@ func appendLegacyArtifacts(problems []string, m map[string]any, ids map[string]b
 }
 
 func appendLegacyMatrix(problems []string, m map[string]any, ids map[string]bool) []string {
-	for index, stage := range legacyList(m, "kubernetes_upgrade_matrix") {
+	for index, stage := range legacyList(m, upgradeMatrixKey) {
 		location := fmt.Sprintf("kubernetes_upgrade_matrix[%d]", index)
 
 		for _, field := range []string{kubeletArtifactField, controlPlaneArtifactField, criOArtifactField} {
@@ -209,7 +209,7 @@ func appendLegacyMatrix(problems []string, m map[string]any, ids map[string]bool
 			}
 		}
 
-		if strings.TrimSpace(stringField(stage, "kubernetes")) == "" ||
+		if strings.TrimSpace(stringField(stage, kubernetesLabel)) == "" ||
 			strings.TrimSpace(stringField(stage, criOKey)) == "" {
 			problems = append(problems, location+" must name kubernetes and cri_o versions")
 		}
@@ -224,15 +224,15 @@ func appendLegacyKernel(problems []string, m map[string]any) []string {
 		return problems
 	}
 
-	stock, _ := raw["stock"].(map[string]any)
+	stock, _ := raw[stockKey].(map[string]any)
 	if stock == nil {
 		return problems
 	}
 
-	for index, rpm := range legacyList(stock, "rpms") {
+	for index, rpm := range legacyList(stock, rpmsKey) {
 		location := fmt.Sprintf("kernel_comparison.stock.rpms[%d]", index)
-		problems = appendLegacyURL(problems, location+".url", stringField(rpm, "url"))
-		problems = appendLegacySHA256(problems, location+".sha256", stringField(rpm, "sha256"))
+		problems = appendLegacyURL(problems, location+".url", stringField(rpm, urlKey))
+		problems = appendLegacySHA256(problems, location+".sha256", stringField(rpm, sha256Key))
 	}
 
 	return problems

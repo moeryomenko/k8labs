@@ -9,11 +9,20 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
 
 func canonicalYAML(raw []byte) ([]byte, error) {
+	if bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}) {
+		return nil, fmt.Errorf("invalid UTF-8 byte order mark")
+	}
+
+	if !utf8.Valid(raw) {
+		return nil, fmt.Errorf("invalid UTF-8")
+	}
+
 	document, err := decodeSingleYAMLDocument(raw)
 	if err != nil {
 		return nil, err
@@ -124,16 +133,21 @@ func convertYAMLMapping(node *yaml.Node, stack map[*yaml.Node]bool) (map[string]
 			return nil, err
 		}
 
-		key, err := canonicalMappingKey(keyValue)
+		identity, err := canonicalMappingIdentity(keyValue)
 		if err != nil {
 			return nil, err
 		}
 
-		if seen[key] {
-			return nil, fmt.Errorf("duplicate YAML mapping key %q", key)
+		if seen[identity] {
+			return nil, fmt.Errorf("duplicate YAML mapping key")
 		}
 
-		seen[key] = true
+		seen[identity] = true
+
+		key, err := canonicalMappingKey(keyNode, keyValue)
+		if err != nil {
+			return nil, err
+		}
 
 		value, err := convertYAMLNode(valueNode, stack)
 		if err != nil {
@@ -146,12 +160,30 @@ func convertYAMLMapping(node *yaml.Node, stack map[*yaml.Node]bool) (map[string]
 	return result, nil
 }
 
-func canonicalMappingKey(value any) (string, error) {
+func canonicalMappingIdentity(value any) (string, error) {
+	var rendered strings.Builder
+	if err := writeCanonicalValue(&rendered, value); err != nil {
+		return "", err
+	}
+
+	return rendered.String(), nil
+}
+
+func canonicalMappingKey(node *yaml.Node, value any) (string, error) {
+	resolved := resolveKeyNode(node)
+	if resolved == nil {
+		return yamlNullText, nil
+	}
+
+	if isCustomYAMLTag(resolved) || isComplexKeyValue(value) {
+		return renderYAMLKey(resolved)
+	}
+
 	switch key := value.(type) {
 	case string:
 		return key, nil
 	case nil:
-		return "null", nil
+		return yamlNullText, nil
 	case bool:
 		return strconv.FormatBool(key), nil
 	case int64:
@@ -161,8 +193,65 @@ func canonicalMappingKey(value any) (string, error) {
 	case float64:
 		return formatCanonicalFloat(key), nil
 	default:
-		return "", fmt.Errorf("unsupported YAML mapping key")
+		return renderYAMLKey(resolved)
 	}
+}
+
+func resolveKeyNode(node *yaml.Node) *yaml.Node {
+	for node != nil && node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+
+	return node
+}
+
+func isComplexKeyValue(value any) bool {
+	switch value.(type) {
+	case []any, map[string]any:
+		return true
+	default:
+		return false
+	}
+}
+
+func renderYAMLKey(node *yaml.Node) (string, error) {
+	cleaned := cleanYAMLKeyNode(node, map[*yaml.Node]bool{})
+
+	rendered, err := yaml.Marshal(cleaned)
+	if err != nil {
+		return "", err
+	}
+
+	return strings.TrimSpace(string(rendered)), nil
+}
+
+func cleanYAMLKeyNode(node *yaml.Node, stack map[*yaml.Node]bool) *yaml.Node {
+	if node == nil {
+		return nil
+	}
+
+	if node.Kind == yaml.AliasNode {
+		if node.Alias == nil || stack[node] {
+			return nil
+		}
+
+		stack[node] = true
+		defer delete(stack, node)
+
+		return cleanYAMLKeyNode(node.Alias, stack)
+	}
+
+	copied := *node
+	copied.Anchor = ""
+	copied.Alias = nil
+	copied.Style = 0
+
+	copied.Content = make([]*yaml.Node, len(node.Content))
+	for index, child := range node.Content {
+		copied.Content[index] = cleanYAMLKeyNode(child, stack)
+	}
+
+	return &copied
 }
 
 func convertYAMLScalar(node *yaml.Node) (any, error) {
@@ -175,7 +264,7 @@ func convertYAMLScalar(node *yaml.Node) (any, error) {
 		return convertYAMLIntScalar(node)
 	case "!!float":
 		return convertYAMLScalarFloat(node)
-	case "!!merge":
+	case yamlMergeTag:
 		return "<<", nil
 	default:
 		return convertYAMLScalarDefault(node)
@@ -192,7 +281,7 @@ func convertYAMLNull(node *yaml.Node) (any, error) {
 
 func isExplicitYAMLNull(value string) bool {
 	switch value {
-	case "~", "null", "Null", "NULL":
+	case "~", yamlNullText, "Null", "NULL":
 		return true
 	default:
 		return false
@@ -542,7 +631,7 @@ func normalizeExponent(text string) string {
 func writeCanonicalValue(builder *strings.Builder, value any) error {
 	switch item := value.(type) {
 	case nil:
-		builder.WriteString("null")
+		builder.WriteString(yamlNullText)
 	case bool:
 		builder.WriteString(strconv.FormatBool(item))
 	case string:
