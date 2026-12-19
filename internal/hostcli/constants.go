@@ -6,6 +6,7 @@ const (
 	commandImage    = "image"
 	jsonFormat      = "json"
 	commandStart    = "start"
+	commandTable    = "table"
 	commandTeardown = "teardown"
 )
 
@@ -13,4 +14,10 @@ const (
 	healthCommand  = "health"
 	networkCommand = "network"
 	commandStatus  = "status"
+)
+
+const (
+	jsonPreviewUnavailable    = "JSON preview unavailable"
+	explicitEmptyClusterError = "validation error: explicit cluster is empty"
+	invalidOutputFormatError  = "invalid output format"
 )

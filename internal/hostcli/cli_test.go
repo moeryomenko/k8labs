@@ -72,7 +72,7 @@ func TestAgentTextJSONAndHealth(t *testing.T) {
 	if err != nil || out != want {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
-	out, err = execute(t, p, commandAgent, commandStatus, "--output", jsonFormat)
+	out, err = execute(t, p, commandAgent, commandStatus, outputFlagName, jsonFormat)
 	if err != nil || !strings.Contains(out, `"healthy": true`) || !strings.Contains(out, `"problems": []`) {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
@@ -102,25 +102,25 @@ func TestNetworkTextAndDryRun(t *testing.T) {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 	before := p.calls
-	out, err = execute(t, p, dryRunFlag, networkCommand, "setup")
+	out, err = execute(t, p, dryRunFlag, networkCommand, setupCommand)
 	if err != nil || !strings.Contains(out, "dry-run") || p.calls != before {
 		t.Fatalf("out=%q calls=%d err=%v", out, p.calls, err)
 	}
-	if _, err = execute(t, p, networkCommand, "setup"); err == nil {
+	if _, err = execute(t, p, networkCommand, setupCommand); err == nil {
 		t.Fatal("unsupported mutation accepted")
 	}
-	out, err = execute(t, p, commandAgent, "logs", "-n", "12")
+	out, err = execute(t, p, commandAgent, logsCommand, "-n", "12")
 	if err != nil || out != "line\n" {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
-	if _, err = execute(t, p, commandAgent, "logs", "--follow"); err == nil {
+	if _, err = execute(t, p, commandAgent, logsCommand, "--follow"); err == nil {
 		t.Fatal("unsupported streaming silently accepted")
 	}
 }
 
 func TestDryRunDoesNotCallAnyProbe(t *testing.T) {
 	p := &fakeProbes{}
-	for _, args := range [][]string{{dryRunFlag, commandAgent, commandStatus}, {dryRunFlag, commandAgent, healthCommand, "--timeout", "1"}, {dryRunFlag, commandAgent, "logs", "-f"}, {dryRunFlag, networkCommand, commandStatus}, {dryRunFlag, commandAgent, "install"}} {
+	for _, args := range [][]string{{dryRunFlag, commandAgent, commandStatus}, {dryRunFlag, commandAgent, healthCommand, "--timeout", "1"}, {dryRunFlag, commandAgent, logsCommand, "-f"}, {dryRunFlag, networkCommand, commandStatus}, {dryRunFlag, commandAgent, installCommand}} {
 		if _, err := execute(t, p, args...); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
@@ -181,10 +181,10 @@ func TestHealthTimeoutAndTableFlag(t *testing.T) {
 	if _, err := execute(t, p, commandAgent, healthCommand, "--timeout", "1"); err != nil || !p.seen {
 		t.Fatalf("deadline=%v err=%v", p.seen, err)
 	}
-	if _, err := execute(t, p, commandAgent, commandStatus, "--output", "table"); err != nil {
+	if _, err := execute(t, p, commandAgent, commandStatus, outputFlagName, "table"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := execute(t, p, commandAgent, commandStatus, "--output", "text"); err == nil {
+	if _, err := execute(t, p, commandAgent, commandStatus, outputFlagName, "text"); err == nil {
 		t.Fatal("unsupported output accepted")
 	}
 }
@@ -210,7 +210,7 @@ func TestPreviewRejectsExplicitUnknownAndEmptyCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, selection := range []string{"missing", ""} {
-		for _, args := range [][]string{{commandAgent, commandStatus}, {commandAgent, healthCommand}, {commandAgent, "logs"}, {commandAgent, "install"}, {commandAgent, commandStart}, {networkCommand, commandStatus}, {networkCommand, "setup"}, {networkCommand, commandTeardown}, {commandImage, commandBuild}} {
+		for _, args := range [][]string{{commandAgent, commandStatus}, {commandAgent, healthCommand}, {commandAgent, logsCommand}, {commandAgent, installCommand}, {commandAgent, commandStart}, {networkCommand, commandStatus}, {networkCommand, setupCommand}, {networkCommand, commandTeardown}, {commandImage, commandBuild}} {
 			root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 			root.PersistentFlags().Bool("dry-run", false, "")
 			root.PersistentFlags().String("config", configPath, "")
@@ -232,7 +232,7 @@ func TestPreviewRejectsExplicitUnknownAndEmptyCluster(t *testing.T) {
 }
 
 func TestJSONPreviewIsRejectedWithoutObservations(t *testing.T) {
-	for _, args := range [][]string{{commandAgent, commandStatus}, {commandAgent, commandStart}, {networkCommand, commandStatus}, {networkCommand, commandStatus, "--output", jsonFormat}, {commandAgent, commandStatus, "--output", jsonFormat}, {networkCommand, commandTeardown}, {commandImage, commandBuild}} {
+	for _, args := range [][]string{{commandAgent, commandStatus}, {commandAgent, commandStart}, {networkCommand, commandStatus}, {networkCommand, commandStatus, outputFlagName, jsonFormat}, {commandAgent, commandStatus, outputFlagName, jsonFormat}, {networkCommand, commandTeardown}, {commandImage, commandBuild}} {
 		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 		root.PersistentFlags().Bool("dry-run", false, "")
 		root.PersistentFlags().Bool(jsonFormat, false, "")
@@ -246,5 +246,234 @@ func TestJSONPreviewIsRejectedWithoutObservations(t *testing.T) {
 		if err == nil || err.Error() != "JSON preview unavailable" || p.calls != 0 || out.Len() != 0 {
 			t.Fatalf("args=%v err=%v calls=%d output=%q", args, err, p.calls, out.String())
 		}
+	}
+}
+
+func executeWithImage(t *testing.T, p Probes, b ImageBuilder, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.PersistentFlags().Bool("dry-run", false, "")
+	root.PersistentFlags().Bool(jsonFormat, false, "")
+	root.PersistentFlags().String("config", "", "")
+	root.PersistentFlags().String("cluster", "", "")
+	RegisterWith(root, p)
+	RegisterImageWith(root, b, nil)
+	root.SetArgs(args)
+	err := root.Execute()
+	return out.String(), err
+}
+
+func TestAllDryRunPreviewsRejectJSONWithoutObservations(t *testing.T) {
+	cases := [][]string{
+		{commandAgent, commandStatus},
+		{commandAgent, healthCommand},
+		{commandAgent, healthCommand, rpcFlag},
+		{commandAgent, logsCommand},
+		{commandAgent, installCommand},
+		{commandAgent, commandStart},
+		{networkCommand, commandStatus},
+		{networkCommand, setupCommand},
+		{networkCommand, commandTeardown},
+		{commandImage, commandBuild},
+	}
+	for _, command := range cases {
+		t.Run(strings.Join(command, "_"), func(t *testing.T) {
+			probes := &fakeProbes{}
+			builder := &fakeImageBuilder{}
+			args := append([]string{"--json", dryRunFlag}, command...)
+			out, err := executeWithImage(t, probes, builder, args...)
+			if err == nil || err.Error() != jsonPreviewUnavailable || out != "" || probes.calls != 0 || builder.calls != 0 {
+				t.Fatalf("args=%v err=%v out=%q probes=%d builder=%d", args, err, out, probes.calls, builder.calls)
+			}
+		})
+	}
+}
+
+func TestRPCPreviewRejectsEmptyAndUnknownCluster(t *testing.T) {
+	missingConfig := filepath.Join(t.TempDir(), "missing.yaml")
+	probes := &fakeProbes{}
+	out, err := execute(
+		t,
+		probes,
+		dryRunFlag,
+		"--config",
+		missingConfig,
+		"--cluster",
+		"",
+		commandAgent,
+		healthCommand,
+		rpcFlag,
+	)
+	if err == nil || err.Error() != explicitEmptyClusterError || out != "" || probes.calls != 0 {
+		t.Fatalf("empty cluster: err=%v out=%q calls=%d", err, out, probes.calls)
+	}
+	configPath, err := filepath.Abs("../../k8labs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err = execute(
+		t,
+		probes,
+		dryRunFlag,
+		"--config",
+		configPath,
+		"--cluster",
+		"missing",
+		commandAgent,
+		healthCommand,
+		rpcFlag,
+	)
+	if err == nil || !strings.Contains(err.Error(), "unknown cluster") || out != "" || probes.calls != 0 {
+		t.Fatalf("unknown cluster: err=%v out=%q calls=%d", err, out, probes.calls)
+	}
+}
+
+func TestPreviewRejectsEmptyClusterBeforeConfigRead(t *testing.T) {
+	missingConfig := filepath.Join(t.TempDir(), "missing.yaml")
+	cases := [][]string{
+		{commandAgent, commandStatus},
+		{commandAgent, healthCommand},
+		{commandAgent, logsCommand},
+		{networkCommand, commandStatus},
+		{commandImage, commandBuild},
+	}
+	for _, command := range cases {
+		t.Run(strings.Join(command, "_"), func(t *testing.T) {
+			probes := &fakeProbes{}
+			builder := &fakeImageBuilder{}
+			args := append(
+				[]string{dryRunFlag, "--config", missingConfig, "--cluster", ""},
+				command...,
+			)
+			out, err := executeWithImage(t, probes, builder, args...)
+			if err == nil || err.Error() != explicitEmptyClusterError || out != "" ||
+				probes.calls != 0 || builder.calls != 0 {
+				t.Fatalf("args=%v err=%v out=%q probes=%d builder=%d", args, err, out, probes.calls, builder.calls)
+			}
+		})
+	}
+}
+
+func TestHostCLIOutputAndFlagValidation(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			"agent status invalid output dry run",
+			[]string{dryRunFlag, commandAgent, commandStatus, outputFlagName, "text"},
+			invalidOutputFormatError,
+		},
+		{
+			"agent status explicit empty output",
+			[]string{dryRunFlag, commandAgent, commandStatus, outputFlagName, ""},
+			invalidOutputFormatError,
+		},
+		{
+			"network status invalid output dry run",
+			[]string{dryRunFlag, networkCommand, commandStatus, outputFlagName, "bogus"},
+			invalidOutputFormatError,
+		},
+		{
+			"network status explicit empty output",
+			[]string{dryRunFlag, networkCommand, commandStatus, outputFlagName, ""},
+			invalidOutputFormatError,
+		},
+		{
+			"agent logs negative lines dry run",
+			[]string{dryRunFlag, commandAgent, logsCommand, "--lines", "-1"},
+			"lines must be non-negative",
+		},
+		{
+			"agent logs negative lines live",
+			[]string{commandAgent, logsCommand, "-n", "-1"},
+			"lines must be non-negative",
+		},
+		{
+			"agent health oversized timeout dry run",
+			[]string{dryRunFlag, commandAgent, healthCommand, "--timeout", "18446744073709551615"},
+			"timeout too large",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probes := &fakeProbes{}
+			out, err := execute(t, probes, tc.args...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || out != "" || probes.calls != 0 {
+				t.Fatalf("args=%v err=%v out=%q calls=%d", tc.args, err, out, probes.calls)
+			}
+		})
+	}
+	for _, command := range [][]string{
+		{dryRunFlag, commandAgent, commandStatus, outputFlagName, commandTable},
+		{dryRunFlag, networkCommand, commandStatus, outputFlagName, commandTable},
+	} {
+		probes := &fakeProbes{}
+		out, err := execute(t, probes, command...)
+		if err != nil || !strings.Contains(out, "dry-run") || probes.calls != 0 {
+			t.Fatalf("args=%v err=%v out=%q calls=%d", command, err, out, probes.calls)
+		}
+	}
+}
+
+type logsRecorder struct {
+	fakeProbes
+	lines int
+}
+
+func (p *logsRecorder) Logs(_ context.Context, _ Options, lines int) ([]byte, error) {
+	p.calls++
+	p.lines = lines
+	return []byte("ok\n"), nil
+}
+
+func TestAgentLogsDefaultAndExplicitLineCounts(t *testing.T) {
+	probes := &logsRecorder{}
+	out, err := execute(t, probes, commandAgent, logsCommand)
+	if err != nil || out != "ok\n" || probes.lines != 200 {
+		t.Fatalf("default logs: err=%v out=%q lines=%d", err, out, probes.lines)
+	}
+	probes = &logsRecorder{}
+	out, err = execute(t, probes, commandAgent, logsCommand, "--lines", "7")
+	if err != nil || out != "ok\n" || probes.lines != 7 {
+		t.Fatalf("explicit logs: err=%v out=%q lines=%d", err, out, probes.lines)
+	}
+}
+
+func TestDryRunPreviewsDoNotWriteStateOrCallAdapters(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_STATE_HOME", home)
+	cases := [][]string{
+		{commandAgent, commandStatus},
+		{commandAgent, healthCommand},
+		{commandAgent, healthCommand, rpcFlag},
+		{commandAgent, logsCommand},
+		{commandAgent, installCommand},
+		{commandAgent, commandStart},
+		{networkCommand, commandStatus},
+		{networkCommand, setupCommand},
+		{networkCommand, commandTeardown},
+		{commandImage, commandBuild},
+	}
+	for _, command := range cases {
+		t.Run(strings.Join(command, "_"), func(t *testing.T) {
+			probes := &fakeProbes{}
+			builder := &fakeImageBuilder{}
+			args := append([]string{dryRunFlag}, command...)
+			out, err := executeWithImage(t, probes, builder, args...)
+			if err != nil || out == "" || probes.calls != 0 || builder.calls != 0 {
+				t.Fatalf("args=%v err=%v out=%q probes=%d builder=%d", args, err, out, probes.calls, builder.calls)
+			}
+		})
+	}
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("wrote into home: entries=%v err=%v", entries, err)
 	}
 }

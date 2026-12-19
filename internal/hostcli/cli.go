@@ -53,22 +53,60 @@ func flagString(c *cobra.Command, name string) string {
 	return f.Value.String()
 }
 func flagBool(c *cobra.Command, name string) bool { return flagString(c, name) == "true" }
-func preview(c *cobra.Command) error {
+
+func rejectJSONPreview(c *cobra.Command) error {
 	if flagBool(c, jsonFormat) {
-		return errors.New("JSON preview unavailable")
+		return errors.New(jsonPreviewUnavailable)
 	}
 	if f := c.Flags().Lookup("output"); f != nil && f.Value.String() == jsonFormat {
-		return errors.New("JSON preview unavailable")
+		return errors.New(jsonPreviewUnavailable)
+	}
+	return nil
+}
+
+func rejectEmptyExplicitCluster(c *cobra.Command) error {
+	if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed && f.Value.String() == "" {
+		return errors.New(explicitEmptyClusterError)
+	}
+	return nil
+}
+
+func validateOutputFlag(c *cobra.Command, output string) error {
+	if c.Flags().Changed("output") && output != commandTable && output != jsonFormat {
+		return errors.New(invalidOutputFormatError)
+	}
+	return nil
+}
+
+func preview(c *cobra.Command) error {
+	if err := rejectJSONPreview(c); err != nil {
+		return err
+	}
+	if err := rejectEmptyExplicitCluster(c); err != nil {
+		return err
 	}
 	if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed {
-		if f.Value.String() == "" {
-			return errors.New("validation error: explicit cluster is empty")
-		}
 		if _, _, err := load(options(c)); err != nil {
 			return err
 		}
 	}
 	_, err := fmt.Fprintf(c.OutOrStdout(), "dry-run: %s %s (no changes)\n", c.Parent().Name(), c.Name())
+	return err
+}
+
+func previewRPC(c *cobra.Command) error {
+	if err := rejectJSONPreview(c); err != nil {
+		return err
+	}
+	if err := rejectEmptyExplicitCluster(c); err != nil {
+		return err
+	}
+	if f := c.Root().PersistentFlags().Lookup("cluster"); f != nil && f.Changed {
+		if _, _, err := load(options(c)); err != nil && strings.Contains(err.Error(), "unknown cluster") {
+			return err
+		}
+	}
+	_, err := fmt.Fprintln(c.OutOrStdout(), "dry-run: agent health --rpc (no observations)")
 	return err
 }
 
@@ -168,8 +206,8 @@ func newAgentStatusCommand(p Probes, output *string) *cobra.Command {
 		Use:  commandStatus,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			if *output != "" && *output != "table" && *output != jsonFormat {
-				return errors.New("invalid output format")
+			if err := validateOutputFlag(c, *output); err != nil {
+				return err
 			}
 			if flagBool(c, "dry-run") {
 				return preview(c)
@@ -207,8 +245,7 @@ func runHealthCommand(c *cobra.Command, p Probes, timeout uint64, rpc bool) erro
 	}
 	if flagBool(c, "dry-run") {
 		if rpc {
-			_, err := fmt.Fprintln(c.OutOrStdout(), "dry-run: agent health --rpc (no observations)")
-			return err
+			return previewRPC(c)
 		}
 		return preview(c)
 	}
@@ -264,8 +301,8 @@ func newNetworkStatusCommand(p Probes, output *string) *cobra.Command {
 		Use:  commandStatus,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			if *output != "" && *output != "table" && *output != jsonFormat {
-				return errors.New("invalid output format")
+			if err := validateOutputFlag(c, *output); err != nil {
+				return err
 			}
 			if flagBool(c, "dry-run") {
 				return preview(c)
