@@ -62,43 +62,9 @@ func AnalyzeTrace(raw []byte, before, after map[string]uint64) (TraceSummary, er
 	if rErr != nil {
 		return out, rErr
 	}
-	var first, last uint64
-	counts := map[string]uint64{}
-	var count uint64
-	for {
-		row, e := r.Read()
-		if errors.Is(e, io.EOF) {
-			break
-		}
-		if e != nil {
-			return out, e
-		}
-		stamp, e := strconv.ParseUint(strings.TrimSpace(row[index["timestamp_ns"]]), 10, 64)
-		if e != nil {
-			return out, errors.New("invalid timestamp")
-		}
-		if _, e = strconv.ParseUint(strings.TrimSpace(row[index["pid"]]), 10, 64); e != nil {
-			return out, errors.New("invalid PID")
-		}
-		event := strings.TrimSpace(row[index["event"]])
-		if event == "" {
-			return out, errors.New("empty event")
-		}
-		if count > 0 && stamp < last {
-			return out, errors.New("trace timestamps decrease")
-		}
-		if count == 0 {
-			first = stamp
-		}
-		last = stamp
-		count++
-		if count > 1_000_000 {
-			return out, errors.New("too many trace rows")
-		}
-		counts[event]++
-	}
-	if count < 2 || last == first {
-		return out, errors.New("trace has no measurable duration")
+	counts, count, first, last, eventsErr := readHistoricalTraceEvents(r, index)
+	if eventsErr != nil {
+		return out, eventsErr
 	}
 	delta := map[string]uint64{}
 	if err := calculateCgroupDeltas(before, after, delta); err != nil {
@@ -119,6 +85,62 @@ func AnalyzeTrace(raw []byte, before, after map[string]uint64) (TraceSummary, er
 		out.ThrottledShare = &v
 	}
 	return out, nil
+}
+
+func readHistoricalTraceEvents(
+	r *csv.Reader,
+	index map[string]int,
+) (counts map[string]uint64, count, first, last uint64, err error) {
+	counts = map[string]uint64{}
+	for {
+		row, e := r.Read()
+		if errors.Is(e, io.EOF) {
+			break
+		}
+		if e != nil {
+			return nil, 0, 0, 0, e
+		}
+		stamp, event, e := parseHistoricalTraceRow(row, index, last, count)
+		if e != nil {
+			return nil, 0, 0, 0, e
+		}
+		if count == 0 {
+			first = stamp
+		}
+		last = stamp
+		count++
+		if count > 1_000_000 {
+			return nil, 0, 0, 0, errors.New("too many trace rows")
+		}
+		counts[event]++
+	}
+	if count < 2 || last == first {
+		return nil, 0, 0, 0, errors.New("trace has no measurable duration")
+	}
+	return counts, count, first, last, nil
+}
+
+func parseHistoricalTraceRow(
+	row []string,
+	index map[string]int,
+	last, count uint64,
+) (stamp uint64, event string, err error) {
+	var e error
+	stamp, e = strconv.ParseUint(strings.TrimSpace(row[index["timestamp_ns"]]), 10, 64)
+	if e != nil {
+		return 0, "", errors.New("invalid timestamp")
+	}
+	if _, e = strconv.ParseUint(strings.TrimSpace(row[index["pid"]]), 10, 64); e != nil {
+		return 0, "", errors.New("invalid PID")
+	}
+	event = strings.TrimSpace(row[index["event"]])
+	if event == "" {
+		return 0, "", errors.New("empty event")
+	}
+	if count > 0 && stamp < last {
+		return 0, "", errors.New("trace timestamps decrease")
+	}
+	return stamp, event, nil
 }
 
 func calculateCgroupDeltas(before, after, delta map[string]uint64) error {
