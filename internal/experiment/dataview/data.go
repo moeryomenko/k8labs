@@ -94,32 +94,43 @@ func Preview(root string) ([]Candidate, error) {
 func collectPreviewCandidates(root string, entries []os.DirEntry) ([]Candidate, error) {
 	var candidates []Candidate
 	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "attempt-") {
-			continue
+		if candidate, ok := previewCandidate(root, entry); ok {
+			candidates = append(candidates, candidate)
 		}
-		path := filepath.Join(root, entry.Name())
-		unsafe := false
-		walkErr := filepath.WalkDir(path, func(_ string, item fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if item.Type()&os.ModeSymlink != 0 {
-				unsafe = true
-			}
-			return nil
-		})
-		if walkErr != nil || unsafe {
-			continue
-		}
-		status, err := run.Inspect(path)
-		if err != nil || !status.CompleteVerified {
-			continue
-		}
-		candidates = append(candidates, Candidate{Path: path, State: status.State, RequiresRevalidation: true})
 	}
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].Path < candidates[j].Path })
 	if candidates == nil {
 		candidates = []Candidate{}
 	}
 	return candidates, nil
+}
+
+func previewCandidate(root string, entry os.DirEntry) (Candidate, bool) {
+	if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "attempt-") {
+		return Candidate{}, false
+	}
+	path := filepath.Join(root, entry.Name())
+	unsafe, walkErr := treeContainsSymlink(path)
+	if walkErr != nil || unsafe {
+		return Candidate{}, false
+	}
+	status, err := run.Inspect(path)
+	if err != nil || !status.CompleteVerified {
+		return Candidate{}, false
+	}
+	return Candidate{Path: path, State: status.State, RequiresRevalidation: true}, true
+}
+
+func treeContainsSymlink(path string) (bool, error) {
+	unsafe := false
+	err := filepath.WalkDir(path, func(_ string, item fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if item.Type()&os.ModeSymlink != 0 {
+			unsafe = true
+		}
+		return nil
+	})
+	return unsafe, err
 }
