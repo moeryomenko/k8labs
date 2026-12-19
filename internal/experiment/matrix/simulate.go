@@ -287,6 +287,30 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	if sel.Reps < 1 || sel.Reps > 10 || sel.Seed > math.MaxInt64-int64(sel.Reps) {
 		return nil, errors.New("invalid simulation repetitions or seed")
 	}
+	available, err := configureSelectionFamily(&sel)
+	if err != nil {
+		return nil, err
+	}
+	if len(sel.Scenarios) == 0 {
+		sel.Scenarios = available
+	}
+	if err := validateSelectedScenarios(sel, available); err != nil {
+		return nil, err
+	}
+	var result []map[string]any
+	index := 0
+	for rep := 1; rep <= sel.Reps; rep++ {
+		rows, nextIndex, err := simulateSelectionRep(ctx, sel, rep, index)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, rows...)
+		index = nextIndex
+	}
+	return result, nil
+}
+
+func configureSelectionFamily(sel *Selection) ([]string, error) {
 	var available []string
 	switch sel.Family {
 	case modesLabel:
@@ -314,63 +338,88 @@ func SimulateSelected(ctx context.Context, sel Selection) ([]map[string]any, err
 	default:
 		return nil, errors.New("unknown family")
 	}
-	if len(sel.Scenarios) == 0 {
-		sel.Scenarios = available
-	}
-	if err := validateSelectedScenarios(sel, available); err != nil {
-		return nil, err
-	}
-	var result []map[string]any
-	index := 0
-	for rep := 1; rep <= sel.Reps; rep++ {
-		order := append([]string(nil), sel.Scenarios...)
-		if sel.Family == modesLabel {
-			order = append([]string(nil), sel.Modes...)
+	return available, nil
+}
+
+func simulateSelectionRep(
+	ctx context.Context,
+	sel Selection,
+	rep, index int,
+) (result []map[string]any, finalIndex int, err error) {
+	order := selectionOrder(sel)
+	seed := sel.Seed + int64(rep)
+	u := legacyrand.SeedMagnitude(seed)
+	rng := legacyrand.New(u)
+	rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+	pairs := selectionPairs(sel, order)
+	next := index
+	for _, pair := range pairs {
+		if err := ctx.Err(); err != nil {
+			return nil, next, err
 		}
-		seed := sel.Seed + int64(rep)
-		u := legacyrand.SeedMagnitude(seed)
-		rng := legacyrand.New(u)
-		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
-		pairs := [][2]string{}
-		if sel.Family == modesLabel {
-			for _, mode := range order {
-				for _, scenario := range sel.Scenarios {
-					pairs = append(pairs, [2]string{scenario, mode})
-				}
+		rows, nextIndex, pairErr := simulateSelectionPair(ctx, sel, pair, order, next, rep)
+		if pairErr != nil {
+			return nil, next, pairErr
+		}
+		result = append(result, rows...)
+		next = nextIndex
+	}
+	return result, next, nil
+}
+
+func selectionOrder(sel Selection) []string {
+	order := append([]string(nil), sel.Scenarios...)
+	if sel.Family == modesLabel {
+		order = append([]string(nil), sel.Modes...)
+	}
+	return order
+}
+
+func selectionPairs(sel Selection, order []string) [][2]string {
+	pairs := [][2]string{}
+	if sel.Family == modesLabel {
+		for _, mode := range order {
+			for _, scenario := range sel.Scenarios {
+				pairs = append(pairs, [2]string{scenario, mode})
 			}
+		}
+		return pairs
+	}
+	for _, scenario := range order {
+		pairs = append(pairs, [2]string{scenario, tasksLabel})
+	}
+	return pairs
+}
+
+func simulateSelectionPair(
+	ctx context.Context,
+	sel Selection,
+	pair [2]string,
+	order []string,
+	index, rep int,
+) (rows []map[string]any, nextIndex int, err error) {
+	dir, err := os.MkdirTemp("", "k8labs-matrix-sim-")
+	if err != nil {
+		return nil, index, err
+	}
+	var runErr error
+	rows, runErr = simulateCell(ctx, sel.Family, pair[0], pair[1], sel.Arm, sel.Block, dir, index, rep)
+	removeErr := os.RemoveAll(dir)
+	if runErr != nil {
+		return nil, index, runErr
+	}
+	if removeErr != nil {
+		return nil, index, removeErr
+	}
+	joined := strings.Join(order, ",")
+	for _, row := range rows {
+		if sel.Family == modesLabel {
+			row["mode_order"] = joined
 		} else {
-			for _, scenario := range order {
-				pairs = append(pairs, [2]string{scenario, tasksLabel})
-			}
-		}
-		for _, pair := range pairs {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			dir, err := os.MkdirTemp("", "k8labs-matrix-sim-")
-			if err != nil {
-				return nil, err
-			}
-			rows, runErr := simulateCell(ctx, sel.Family, pair[0], pair[1], sel.Arm, sel.Block, dir, index, rep)
-			removeErr := os.RemoveAll(dir)
-			if runErr != nil {
-				return nil, runErr
-			}
-			if removeErr != nil {
-				return nil, removeErr
-			}
-			for _, row := range rows {
-				if sel.Family == modesLabel {
-					row["mode_order"] = strings.Join(order, ",")
-				} else {
-					row["scenario_order"] = strings.Join(order, ",")
-				}
-			}
-			result = append(result, rows...)
-			index++
+			row["scenario_order"] = joined
 		}
 	}
-	return result, nil
+	return rows, index + 1, nil
 }
 
 func validateSelectedScenarios(sel Selection, available []string) error {

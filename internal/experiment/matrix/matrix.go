@@ -275,13 +275,7 @@ type Plan struct {
 // Build validates the entire cell before any fixture effect.
 func Build(r Request) (Plan, error) {
 	var p Plan
-	if r.Family != modesLabel && r.Family != deltaLabel {
-		return p, errors.New("unknown matrix family")
-	}
-	if invalidMatrixIdentity(&r) || invalidMatrixDuration(&r) {
-		return p, errors.New("invalid matrix request")
-	}
-	if _, err := scenarios.ModeMultiplier(r.Mode, 1, r.CPUs); err != nil {
+	if err := validateMatrixRequest(r); err != nil {
 		return p, err
 	}
 	p = Plan{
@@ -292,23 +286,41 @@ func Build(r Request) (Plan, error) {
 		Workloads: []worker.Workload{},
 	}
 	add := initializeGroupBuilder(&r, &p)
-	switch r.Family {
-	case modesLabel:
-		if err := addModeGroups(r, add); err != nil {
-			return Plan{}, err
-		}
-	case deltaLabel:
-		if err := validateDeltaArm(r); err != nil {
-			return Plan{}, err
-		}
-		if err := configureDeltaGroups(&r, &p, add); err != nil {
-			return Plan{}, err
-		}
+	if err := populateMatrixPlan(r, &p, add); err != nil {
+		return Plan{}, err
 	}
 	if err := validatePlanConfiguration(&p); err != nil {
 		return Plan{}, err
 	}
 	return p, nil
+}
+
+func validateMatrixRequest(r Request) error {
+	if r.Family != modesLabel && r.Family != deltaLabel {
+		return errors.New("unknown matrix family")
+	}
+	if invalidMatrixIdentity(&r) || invalidMatrixDuration(&r) {
+		return errors.New("invalid matrix request")
+	}
+	_, err := scenarios.ModeMultiplier(r.Mode, 1, r.CPUs)
+	return err
+}
+
+func populateMatrixPlan(
+	r Request,
+	p *Plan,
+	add func(g Group, kind string, w scenarios.DeltaWorkload) error,
+) error {
+	switch r.Family {
+	case modesLabel:
+		return addModeGroups(r, add)
+	case deltaLabel:
+		if err := validateDeltaArm(r); err != nil {
+			return err
+		}
+		return configureDeltaGroups(&r, p, add)
+	}
+	return nil
 }
 
 func invalidMatrixIdentity(r *Request) bool {
