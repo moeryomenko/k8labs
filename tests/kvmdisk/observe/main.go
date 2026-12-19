@@ -63,6 +63,17 @@ func (a *adapter) Observe(_ context.Context, goal lab.Goal) (lab.Observation, er
 	}, nil
 }
 
+func prepareExecutorState(base *os.Root, stateName string) (string, error) {
+	if err := base.Mkdir(stateName, 0o700); err != nil {
+		return "", err
+	}
+	link := filepath.Join(stateName, "current")
+	if err := base.Symlink("previous", link); err != nil {
+		return "", err
+	}
+	return link, nil
+}
+
 func exerciseMissingDown(root string, m snapshot.Metadata) error {
 	base, err := os.OpenRoot(root)
 	if err != nil {
@@ -71,11 +82,8 @@ func exerciseMissingDown(root string, m snapshot.Metadata) error {
 	defer func() { _ = base.Close() }()
 	const stateName = "executor-down-missing"
 	state := filepath.Join(root, stateName)
-	if err := base.Mkdir(stateName, 0o700); err != nil {
-		return err
-	}
-	link := filepath.Join(stateName, "current")
-	if err := base.Symlink("previous", link); err != nil {
+	link, err := prepareExecutorState(base, stateName)
+	if err != nil {
 		return err
 	}
 	a := &adapter{dir: root, metadata: m}
@@ -96,6 +104,10 @@ func exerciseMissingDown(root string, m snapshot.Metadata) error {
 	if len(a.calls) != 0 {
 		return errors.New("missing disk invoked effects")
 	}
+	return verifyMissingDownState(base, stateName, link)
+}
+
+func verifyMissingDownState(base *os.Root, stateName, link string) error {
 	if _, err := base.Stat(filepath.Join(stateName, "journal")); !os.IsNotExist(err) {
 		return errors.New("missing disk created journal")
 	}
@@ -138,11 +150,8 @@ func exerciseExecutor(root string, m snapshot.Metadata, label string, wantValid 
 	defer func() { _ = base.Close() }()
 	stateName := "executor-" + label
 	state := filepath.Join(root, stateName)
-	if err := base.Mkdir(stateName, 0o700); err != nil {
-		return err
-	}
-	link := filepath.Join(stateName, "current")
-	if err := base.Symlink("previous", link); err != nil {
+	link, err := prepareExecutorState(base, stateName)
+	if err != nil {
 		return err
 	}
 	a := &adapter{dir: root, metadata: m}
@@ -160,19 +169,30 @@ func exerciseExecutor(root string, m snapshot.Metadata, label string, wantValid 
 	if err == nil {
 		return errors.New("restore unexpectedly succeeded")
 	}
-	if wantValid {
-		if len(a.calls) != 1 || a.calls[0] != lab.Recover || !strings.Contains(err.Error(), "fixture restore disabled") {
-			return fmt.Errorf("verified case did not select guarded restore: %v %w", a.calls, err)
-		}
-	} else if len(a.calls) != 0 {
-		return fmt.Errorf("unverified snapshot invoked effect: %v", a.calls)
+	if err := checkRestoreCalls(a.calls, wantValid, err); err != nil {
+		return err
 	}
+	return verifyExecutorCleanup(base, stateName, link)
+}
+
+func checkRestoreCalls(calls []lab.Decision, wantValid bool, runErr error) error {
+	if wantValid {
+		if len(calls) != 1 || calls[0] != lab.Recover || !strings.Contains(runErr.Error(), "fixture restore disabled") {
+			return fmt.Errorf("verified case did not select guarded restore: %v %w", calls, runErr)
+		}
+	} else if len(calls) != 0 {
+		return fmt.Errorf("unverified snapshot invoked effect: %v", calls)
+	}
+	return nil
+}
+
+func verifyExecutorCleanup(base *os.Root, stateName, link string) error {
 	target, err := base.Readlink(link)
 	if err != nil || target != "previous" {
 		return errors.New("current link changed")
 	}
 	for _, name := range []string{"published", "deleted", "created"} {
-		if _, err = base.Stat(filepath.Join(stateName, name)); !os.IsNotExist(err) {
+		if _, err := base.Stat(filepath.Join(stateName, name)); !os.IsNotExist(err) {
 			return fmt.Errorf("unexpected %s effect", name)
 		}
 	}
@@ -180,14 +200,7 @@ func exerciseExecutor(root string, m snapshot.Metadata, label string, wantValid 
 }
 
 func run(path string) (result error) {
-	if !filepath.IsAbs(path) {
-		return errors.New("absolute image required")
-	}
-	dir, err := os.MkdirTemp(filepath.Dir(path), "observation-")
-	if err != nil {
-		return err
-	}
-	cleanup, err := tempfile.New(dir, true)
+	dir, cleanup, err := prepareObservationDir(path)
 	if err != nil {
 		return err
 	}
@@ -207,25 +220,48 @@ func run(path string) (result error) {
 			result = errors.Join(result, e)
 		}
 	}()
+	m, err := writeObservationDisk(root, dir, f)
+	if err != nil {
+		return err
+	}
+	return verifyObservationStates(dir, root, m)
+}
+
+func prepareObservationDir(path string) (string, *tempfile.Cleanup, error) {
+	if !filepath.IsAbs(path) {
+		return "", nil, errors.New("absolute image required")
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(path), "observation-")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup, err := tempfile.New(dir, true)
+	if err != nil {
+		return "", nil, err
+	}
+	return dir, cleanup, nil
+}
+
+func writeObservationDisk(root *os.Root, dir string, source io.Reader) (snapshot.Metadata, error) {
 	out, err := root.OpenFile("vm-disk.qcow2", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return err
+		return snapshot.Metadata{}, err
 	}
 	hash := sha256.New()
-	size, err := io.Copy(io.MultiWriter(out, hash), f)
+	size, err := io.Copy(io.MultiWriter(out, hash), source)
 	closeErr := out.Close()
 	if err != nil {
-		return err
+		return snapshot.Metadata{}, err
 	}
 	if closeErr != nil {
-		return closeErr
+		return snapshot.Metadata{}, closeErr
 	}
 	if size < 0 {
-		return errors.New("negative copied disk size")
+		return snapshot.Metadata{}, errors.New("negative copied disk size")
 	}
 	marker := []byte("fixture metadata\n")
 	if err := root.WriteFile(metadataLabel, marker, 0o600); err != nil {
-		return err
+		return snapshot.Metadata{}, err
 	}
 	markerHash := sha256.Sum256(marker)
 	m := snapshot.Metadata{
@@ -241,16 +277,20 @@ func run(path string) (result error) {
 		},
 		VMDisks: json.RawMessage(`[{"file":"vm-disk.qcow2"}]`),
 	}
-	if err = snapshot.VerifyFiles(dir, m); err != nil {
-		return fmt.Errorf("valid disk rejected: %w", err)
+	if err := snapshot.VerifyFiles(dir, m); err != nil {
+		return snapshot.Metadata{}, fmt.Errorf("valid disk rejected: %w", err)
 	}
+	return m, nil
+}
+
+func verifyObservationStates(dir string, root *os.Root, m snapshot.Metadata) error {
 	if err := exerciseExecutor(dir, m, "verified", true); err != nil {
 		return err
 	}
 	if err := root.Remove("vm-disk.qcow2"); err != nil {
 		return err
 	}
-	if err = snapshot.VerifyFiles(dir, m); err == nil {
+	if err := snapshot.VerifyFiles(dir, m); err == nil {
 		return errors.New("missing disk accepted")
 	}
 	if err := exerciseExecutor(dir, m, "missing", false); err != nil {
@@ -262,13 +302,10 @@ func run(path string) (result error) {
 	if err := root.WriteFile("vm-disk.qcow2", []byte("corrupt"), 0o600); err != nil {
 		return err
 	}
-	if err = snapshot.VerifyFiles(dir, m); err == nil {
+	if err := snapshot.VerifyFiles(dir, m); err == nil {
 		return errors.New("corrupt disk accepted")
 	}
-	if err := exerciseExecutor(dir, m, "corrupt", false); err != nil {
-		return err
-	}
-	return nil
+	return exerciseExecutor(dir, m, "corrupt", false)
 }
 
 func main() {

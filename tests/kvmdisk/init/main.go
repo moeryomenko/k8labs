@@ -32,6 +32,28 @@ func main() {
 		fmt.Fprintln(os.Stderr, "refusing non-disposable guest:", err)
 		os.Exit(2)
 	}
+	setupGuestMounts()
+	write := diskMode()
+	f := openVirtualDisk(write)
+	const offset = 4096
+	sentinel := []byte("k8labs-disposable-kvm-disk-sentinel-v1\n")
+	got := make([]byte, len(sentinel))
+	if _, e := f.ReadAt(got, offset); e != nil {
+		end(false, e.Error())
+	}
+	if write {
+		writeDisk(f, got, sentinel, offset)
+	}
+	if !bytes.Equal(got, sentinel) {
+		end(false, "sentinel missing")
+	}
+	if e := f.Close(); e != nil {
+		end(false, e.Error())
+	}
+	end(true, "sentinel-restored")
+}
+
+func setupGuestMounts() {
 	for _, p := range []string{"/proc", "/dev"} {
 		if e := os.MkdirAll(p, 0o755); e != nil {
 			end(false, e.Error())
@@ -55,11 +77,14 @@ func main() {
 			}
 		}
 	}
+}
+
+func diskMode() (write bool) {
 	cmdline, e := os.ReadFile("/proc/cmdline")
 	if e != nil {
 		end(false, e.Error())
 	}
-	write, read := false, false
+	read := false
 	for _, field := range strings.Fields(string(cmdline)) {
 		if field == "k8labs.disk=write" {
 			write = true
@@ -71,7 +96,12 @@ func main() {
 	if write == read {
 		end(false, "invalid mode")
 	}
+	return write
+}
+
+func openVirtualDisk(write bool) *os.File {
 	var f *os.File
+	var e error
 	for i := 0; i < 100; i++ {
 		flags := os.O_RDONLY
 		if write {
@@ -86,38 +116,27 @@ func main() {
 	if e != nil {
 		end(false, "virtual disk missing")
 	}
-	const offset = 4096
-	sentinel := []byte("k8labs-disposable-kvm-disk-sentinel-v1\n")
-	got := make([]byte, len(sentinel))
-	if _, e = f.ReadAt(got, offset); e != nil {
+	return f
+}
+
+func writeDisk(f *os.File, got, sentinel []byte, offset int64) {
+	if !bytes.Equal(got, make([]byte, len(got))) {
+		end(false, "disk was not empty")
+	}
+	if _, e := f.WriteAt(sentinel, offset); e != nil {
 		end(false, e.Error())
 	}
-	if write {
-		if !bytes.Equal(got, make([]byte, len(got))) {
-			end(false, "disk was not empty")
-		}
-		if _, e = f.WriteAt(sentinel, offset); e != nil {
-			end(false, e.Error())
-		}
-		if e = f.Sync(); e != nil {
-			end(false, e.Error())
-		}
-		for i := range got {
-			got[i] = 0
-		}
-		if _, e = f.ReadAt(got, offset); e != nil || !bytes.Equal(got, sentinel) {
-			end(false, "sentinel readback")
-		}
-		if e = f.Close(); e != nil {
-			end(false, e.Error())
-		}
-		end(true, "sentinel-written")
-	}
-	if !bytes.Equal(got, sentinel) {
-		end(false, "sentinel missing")
-	}
-	if e = f.Close(); e != nil {
+	if e := f.Sync(); e != nil {
 		end(false, e.Error())
 	}
-	end(true, "sentinel-restored")
+	for i := range got {
+		got[i] = 0
+	}
+	if _, e := f.ReadAt(got, offset); e != nil || !bytes.Equal(got, sentinel) {
+		end(false, "sentinel readback")
+	}
+	if e := f.Close(); e != nil {
+		end(false, e.Error())
+	}
+	end(true, "sentinel-written")
 }
