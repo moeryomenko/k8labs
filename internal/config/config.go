@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -19,6 +20,7 @@ const (
 	legacyTimeoutsKey    = "timeouts"
 	legacyConcurrencyKey = "concurrency"
 	legacyOnDownSnapshot = "snapshot"
+	yamlNullTag          = "!!null"
 )
 
 type Config struct {
@@ -199,13 +201,9 @@ func defaults() Config {
 func Parse(data []byte) (Config, error) {
 	c := defaults()
 
-	var fields map[string]any
-	if err := yaml.Unmarshal(data, &fields); err != nil {
+	document, normalizedData, fields, err := parseConfigDocument(data)
+	if err != nil {
 		return c, err
-	}
-
-	if _, ok := fields["schema_version"]; !ok {
-		return c, fmt.Errorf("schema_version is required")
 	}
 
 	_, c.defaultClusterPresent = fields["default_cluster"]
@@ -213,7 +211,15 @@ func Parse(data []byte) (Config, error) {
 		c.defaultClusterPresent = false
 	}
 
-	if err := decodeStrictConfig(data, &c); err != nil {
+	if err := validateConfigNode(document, reflect.TypeOf(c), nil); err != nil {
+		return c, err
+	}
+
+	if err := decodeStrictConfig(normalizedData, &c); err != nil {
+		return c, err
+	}
+
+	if err := applyNullConfigStrings(document, reflect.ValueOf(&c).Elem(), nil); err != nil {
 		return c, err
 	}
 
@@ -226,6 +232,36 @@ func Parse(data []byte) (Config, error) {
 	}
 
 	return c, nil
+}
+
+func parseConfigDocument(data []byte) (document *yaml.Node, normalized []byte, fields map[string]any, err error) {
+	if bytes.HasPrefix(data, []byte{0xEF, 0xBB, 0xBF}) {
+		return nil, nil, nil, fmt.Errorf("invalid UTF-8 byte order mark")
+	}
+
+	document, err = decodeConfigDocument(data)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	if hasDuplicateConfigKeys(document) {
+		return nil, nil, nil, fmt.Errorf("duplicate configuration key")
+	}
+
+	document, normalized, err = normalizeConfigDocument(document)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	if err := yaml.Unmarshal(normalized, &fields); err != nil {
+		return nil, nil, nil, err
+	}
+
+	if _, ok := fields["schema_version"]; !ok {
+		return nil, nil, nil, fmt.Errorf("schema_version is required")
+	}
+
+	return document, normalized, fields, nil
 }
 
 func decodeStrictConfig(data []byte, c *Config) error {
@@ -416,7 +452,7 @@ func validateRawWorkers(cl map[string]any) error {
 
 func requiredFields(m map[string]any, keys ...string) error {
 	for _, key := range keys {
-		if value, exists := m[key]; !exists || value == nil {
+		if _, exists := m[key]; !exists {
 			return fmt.Errorf("missing required field %s", key)
 		}
 	}
@@ -742,6 +778,21 @@ func ExpandPath(path, root, home string) string {
 	return JoinPath(root, path)
 }
 
+// UnmarshalYAML ignores unknown fields inside the bake settings like the
+// historical schema did.
+func (b *Build) UnmarshalYAML(node *yaml.Node) error {
+	type buildAlias Build
+
+	v := buildAlias(*b)
+	if err := node.Decode(&v); err != nil {
+		return err
+	}
+
+	*b = Build(v)
+
+	return nil
+}
+
 // UnmarshalYAML applies defaults separately for each map entry.
 func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 	type clusterAlias Cluster
@@ -758,8 +809,14 @@ func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 		},
 		Retention: Retention{Keep: 3, StagingRetentionDays: 7},
 	}
-	// Decode through a strict decoder because Node.Decode does not inherit KnownFields.
-	b, err := yaml.Marshal(node)
+	// Resolve aliases first because Node.Decode does not inherit KnownFields and
+	// marshaling a detached node cannot resolve anchors declared elsewhere.
+	resolved, err := resolveYAMLNode(node, map[*yaml.Node]bool{})
+	if err != nil {
+		return err
+	}
+
+	b, err := yaml.Marshal(resolved)
 	if err != nil {
 		return err
 	}
