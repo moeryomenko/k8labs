@@ -1306,7 +1306,8 @@ func (c schemaChecker) checkCluster() error {
 }
 
 func (c schemaChecker) checkClusterNameLabel() error {
-	if !nonempty(lookup(c.object, "metadata", "labels", "cluster.x-k8s.io/cluster-name")) {
+	labels, _ := lookup(c.object, "metadata", "labels").(map[string]any)
+	if _, ok := labels["cluster.x-k8s.io/cluster-name"].(string); !ok {
 		return c.fail("metadata.labels cluster.x-k8s.io/cluster-name")
 	}
 
