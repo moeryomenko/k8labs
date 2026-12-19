@@ -70,10 +70,6 @@ func ReadInventory(data []byte) (Inventory, error) {
 		return Inventory{}, fmt.Errorf("unsupported lock schema %d", v.SchemaVersion)
 	}
 
-	if len(v.Artifacts) == 0 && len(v.Images) == 0 {
-		return Inventory{}, fmt.Errorf("empty lock inventory")
-	}
-
 	digest, err := lockfile.Digest(data)
 	if err != nil {
 		return Inventory{}, err

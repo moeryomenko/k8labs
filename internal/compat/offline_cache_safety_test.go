@@ -25,6 +25,7 @@ func newCompatCacheFixture(t *testing.T, tag string) compatCacheFixture {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("OFFLINE", "0")
 
 	data := []byte("artifact")
 	lock := compatLockYAML(tag, "files/a", data)
@@ -75,7 +76,7 @@ func TestCacheCLIRequiresIsolatedRootAndRefusesForce(t *testing.T) {
 		t.Fatalf("rejected cache command created root: %v", err)
 	}
 
-	if _, _, err := run(commandCache, cachePopulateCommand, isolatedRootFlag, fixture.root, "--source-dir", fixture.mirror, "--force"); err == nil ||
+	if _, _, err := run(commandCache, cachePopulateCommand, isolatedRootFlag, fixture.root, sourceDirFlag, fixture.mirror, "--force"); err == nil ||
 		!strings.Contains(err.Error(), "force replacement") {
 		t.Fatalf("force accepted: %v", err)
 	}
@@ -95,7 +96,7 @@ func TestCacheCLIRequiresIsolatedRootAndRefusesForce(t *testing.T) {
 	}
 
 	for _, root := range []string{active, alias} {
-		if _, _, err := run(commandCache, cachePopulateCommand, isolatedRootFlag, root, "--source-dir", fixture.mirror); err == nil ||
+		if _, _, err := run(commandCache, cachePopulateCommand, isolatedRootFlag, root, sourceDirFlag, fixture.mirror); err == nil ||
 			!strings.Contains(err.Error(), "overlaps configured active cache") {
 			t.Fatalf("overlap accepted for %s: %v", root, err)
 		}
@@ -123,7 +124,7 @@ func TestCacheCLIRequiresIsolatedRootAndRefusesForce(t *testing.T) {
 		cachePopulateCommand,
 		isolatedRootFlag,
 		fixture.root,
-		"--source-dir",
+		sourceDirFlag,
 		fixture.mirror,
 	); err == nil {
 		t.Fatal("missing lock accepted")
@@ -146,7 +147,7 @@ func TestCacheCLIJSONAndWarmOfflineTextOutputs(t *testing.T) {
 		cachePopulateCommand,
 		isolatedRootFlag,
 		fixture.root,
-		"--source-dir",
+		sourceDirFlag,
 		fixture.mirror,
 	)
 

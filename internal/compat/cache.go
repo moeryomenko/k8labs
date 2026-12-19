@@ -195,6 +195,10 @@ func populateCache(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if err := rejectOfflineCachePopulation(cmd); err != nil {
+		return err
+	}
+
 	root, err := isolatedRootFor(cmd, c, cwd, "local population")
 	if err != nil {
 		return err
@@ -214,6 +218,17 @@ func populateCache(cmd *cobra.Command, args []string) error {
 	}
 
 	return populateFromInventory(cmd, mirror, b, root)
+}
+
+// rejectOfflineCachePopulation refuses before any cache path is touched so
+// offline runs never create roots or generations.
+func rejectOfflineCachePopulation(cmd *cobra.Command) error {
+	offline, _ := cmd.Flags().GetBool("offline")
+	if offline || os.Getenv("OFFLINE") == "1" {
+		return fmt.Errorf("cache error: OFFLINE=1 forbids cache population from the network")
+	}
+
+	return nil
 }
 
 func isolatedRootFor(

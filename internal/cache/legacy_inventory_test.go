@@ -30,6 +30,24 @@ func TestLegacyLockDigestMatchesFrozenToolchain(t *testing.T) {
 	}
 }
 
+func TestLegacyEmptyInventoryIsAccepted(t *testing.T) {
+	raw := []byte("schema_version: 2\nartifacts: []\noci_images: []\n")
+
+	inv, err := ReadInventory(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	digest, err := lockfile.Digest(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if inv.Digest != digest || len(inv.Artifacts) != 0 || len(inv.Images) != 0 {
+		t.Fatalf("inventory = %+v, want empty digest %s", inv, digest)
+	}
+}
+
 func TestLegacyCacheDirectoryIsLockKeyedUnderLocks(t *testing.T) {
 	inv, err := ReadInventory(legacyRepositoryLock(t))
 	if err != nil {

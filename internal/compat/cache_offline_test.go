@@ -11,6 +11,66 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const sourceDirFlag = "--source-dir"
+
+func TestCachePopulateOfflineRefusalPrecedesMutation(t *testing.T) {
+	fixture := newCompatCacheFixture(t, "a")
+	cfg := fixture.config(t, "config.yaml", "")
+	active := filepath.Join(fixture.dir, ".cache", "k8labs")
+
+	cases := []struct {
+		name string
+		env  string
+		args []string
+	}{
+		{
+			name: "environment",
+			env:  "1",
+			args: []string{quietFlag, configFlag, cfg, commandCache, cachePopulateCommand},
+		},
+		{
+			name: "flag",
+			env:  "0",
+			args: []string{quietFlag, configFlag, cfg, offlineFlag, commandCache, cachePopulateCommand},
+		},
+		{
+			name: "environment with isolated mirror",
+			env:  "1",
+			args: []string{
+				quietFlag,
+				configFlag,
+				cfg,
+				commandCache,
+				cachePopulateCommand,
+				isolatedRootFlag,
+				fixture.root,
+				sourceDirFlag,
+				fixture.mirror,
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OFFLINE", tc.env)
+
+			stdout, stderr, err := executeCompatCLI(tc.args...)
+			if err == nil || err.Error() != "cache error: OFFLINE=1 forbids cache population from the network" {
+				t.Fatalf("stdout=%q stderr=%q err=%v", stdout, stderr, err)
+			}
+
+			if stdout != "" || stderr != "" {
+				t.Fatalf("offline refusal wrote output stdout=%q stderr=%q", stdout, stderr)
+			}
+
+			for _, path := range []string{fixture.root, active} {
+				if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
+					t.Fatalf("offline refusal touched %s: %v", path, statErr)
+				}
+			}
+		})
+	}
+}
+
 func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 	repo, err := filepath.Abs("../..")
 	if err != nil {
@@ -19,6 +79,7 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("OFFLINE", "0")
 
 	config, err := os.ReadFile(filepath.Join(repo, "k8labs.yaml"))
 	if err != nil {
@@ -81,7 +142,7 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 		t.Fatal("cold failure changed root")
 	}
 
-	preview := append([]string{dryRunFlag}, append(append([]string{}, base...), "--source-dir", mirror)...)
+	preview := append([]string{dryRunFlag}, append(append([]string{}, base...), sourceDirFlag, mirror)...)
 
 	v, err := run(preview...)
 	if err != nil || v["dry_run"] != true || v["reused"] != false || v["mutation"] != false {
@@ -92,7 +153,7 @@ func TestCacheOfflineCLIWarmAndJSON(t *testing.T) {
 		t.Fatal("preview mutated root")
 	}
 
-	if v, err = run(append(append([]string{}, base...), "--source-dir", mirror)...); err != nil || v["ready"] != true {
+	if v, err = run(append(append([]string{}, base...), sourceDirFlag, mirror)...); err != nil || v["ready"] != true {
 		t.Fatalf("populate %v %v", v, err)
 	}
 
