@@ -43,31 +43,61 @@ func publishPrivateDirectory(
 	if okErr := validatePrivatePublication(ctx, parent, fence); okErr != nil {
 		return "", okErr
 	}
-	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	fd, root, err := openCredentialParent(parent)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return "", err
-	}
 	defer func() { _ = root.Close() }()
-	var opened unix.Stat_t
-	if err := unix.Fstat(fd, &opened); err != nil {
-		return "", err
-	}
-	rootInfo, err := root.Stat(".")
-	if err != nil {
-		return "", err
-	}
-	rootStat, ok := rootInfo.Sys().(*syscall.Stat_t)
-	if !ok || uint64(rootStat.Dev) != uint64(opened.Dev) || rootStat.Ino != opened.Ino {
-		return "", errors.New("credential parent changed while opening")
-	}
 	if err := rejectPendingRotation(fd); err != nil {
 		return "", err
 	}
+	temp, err := createStagedDirectory(root, prefix)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.RemoveAll(temp) }()
+	if err := writeStagedCredentials(ctx, root, temp, files, fence); err != nil {
+		return "", err
+	}
+	return finalizeStagedDirectory(ctx, fd, temp, parent, target, fence)
+}
+
+func openCredentialParent(parent string) (int, *os.Root, error) {
+	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return 0, nil, err
+	}
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		_ = unix.Close(fd)
+		return 0, nil, err
+	}
+	if err := verifyCredentialParent(fd, root); err != nil {
+		_ = root.Close()
+		_ = unix.Close(fd)
+		return 0, nil, err
+	}
+	return fd, root, nil
+}
+
+func verifyCredentialParent(fd int, root *os.Root) error {
+	var opened unix.Stat_t
+	if err := unix.Fstat(fd, &opened); err != nil {
+		return err
+	}
+	rootInfo, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	rootStat, ok := rootInfo.Sys().(*syscall.Stat_t)
+	if !ok || uint64(rootStat.Dev) != uint64(opened.Dev) || rootStat.Ino != opened.Ino {
+		return errors.New("credential parent changed while opening")
+	}
+	return nil
+}
+
+func createStagedDirectory(root *os.Root, prefix string) (string, error) {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return "", err
@@ -76,43 +106,43 @@ func publishPrivateDirectory(
 	if err := root.Mkdir(temp, 0o700); err != nil {
 		return "", err
 	}
-	defer func() { _ = root.RemoveAll(temp) }()
+	return temp, nil
+}
+
+func writeStagedCredentials(
+	ctx context.Context,
+	root *os.Root,
+	temp string,
+	files []credentialFile,
+	fence Fence,
+) error {
 	for _, item := range files {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return err
 		}
 		if err := fence.Check(ctx); err != nil {
-			return "", err
+			return err
 		}
 		if err := writeCredential(root, filepath.Join(temp, item.name), item.raw); err != nil {
-			return "", err
+			return err
 		}
 	}
-	if err := ctx.Err(); err != nil {
+	return nil
+}
+
+func finalizeStagedDirectory(
+	ctx context.Context,
+	fd int,
+	temp, parent, target string,
+	fence Fence,
+) (string, error) {
+	if err := checkPrivateFence(ctx, fence); err != nil {
 		return "", err
 	}
-	if err := fence.Check(ctx); err != nil {
+	if err := syncStagedDirectory(fd, temp); err != nil {
 		return "", err
 	}
-	stagedFD, err := unix.Openat(fd, temp, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return "", err
-	}
-	syncErr := unix.Fsync(stagedFD)
-	closeErr := unix.Close(stagedFD)
-	if syncErr != nil {
-		return "", syncErr
-	}
-	if closeErr != nil {
-		return "", closeErr
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if err := fence.Check(ctx); err != nil {
-		return "", err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := checkPublicationFence(ctx, fence); err != nil {
 		return "", err
 	}
 	if err := unix.Renameat2(fd, temp, fd, target, unix.RENAME_NOREPLACE); err != nil {
@@ -122,6 +152,26 @@ func publishPrivateDirectory(
 		return "", fmt.Errorf("credentials published; directory sync failed: %w", err)
 	}
 	return filepath.Join(parent, target), nil
+}
+
+func checkPrivateFence(ctx context.Context, fence Fence) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fence.Check(ctx)
+}
+
+func syncStagedDirectory(fd int, temp string) error {
+	stagedFD, err := unix.Openat(fd, temp, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	syncErr := unix.Fsync(stagedFD)
+	closeErr := unix.Close(stagedFD)
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }
 
 func validatePrivatePublication(ctx context.Context, parent string, fence Fence) error {

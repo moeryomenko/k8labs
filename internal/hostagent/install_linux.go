@@ -176,47 +176,21 @@ func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, 
 	if err := validatePublicationTarget(ctx, parent, target, fence); err != nil {
 		return err
 	}
-	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	fd, root, err := openPublicationParent(parent)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return err
-	}
 	defer func() { _ = root.Close() }()
-	var stat unix.Stat_t
-	if err := unix.Fstat(fd, &stat); err != nil {
-		return err
-	}
-	info, err := root.Stat(".")
-	if err != nil {
-		return err
-	}
-	actual, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || uint64(actual.Dev) != uint64(stat.Dev) || actual.Ino != stat.Ino {
-		return errors.New("publication parent changed while opening")
-	}
 	if err := rejectPendingRotation(fd); err != nil {
 		return err
 	}
-	var nonce [16]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return err
-	}
-	temp := ".k8labs-publish-" + hex.EncodeToString(nonce[:])
-	if err := writeCredential(root, temp, raw); err != nil {
+	temp, err := writePublicationTemp(root, raw)
+	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Remove(temp) }()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := fence.Check(ctx); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := checkPublicationFence(ctx, fence); err != nil {
 		return err
 	}
 	if err := unix.Renameat2(fd, temp, fd, target, unix.RENAME_NOREPLACE); err != nil {
@@ -226,6 +200,59 @@ func publishPrivateFile(ctx context.Context, parent, target string, raw []byte, 
 		return fmt.Errorf("file published; directory sync failed: %w", err)
 	}
 	return nil
+}
+
+func openPublicationParent(parent string) (int, *os.Root, error) {
+	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return 0, nil, err
+	}
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		_ = unix.Close(fd)
+		return 0, nil, err
+	}
+	var stat unix.Stat_t
+	if err := unix.Fstat(fd, &stat); err != nil {
+		_ = root.Close()
+		_ = unix.Close(fd)
+		return 0, nil, err
+	}
+	info, err := root.Stat(".")
+	if err != nil {
+		_ = root.Close()
+		_ = unix.Close(fd)
+		return 0, nil, err
+	}
+	actual, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || uint64(actual.Dev) != uint64(stat.Dev) || actual.Ino != stat.Ino {
+		_ = root.Close()
+		_ = unix.Close(fd)
+		return 0, nil, errors.New("publication parent changed while opening")
+	}
+	return fd, root, nil
+}
+
+func writePublicationTemp(root *os.Root, raw []byte) (string, error) {
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", err
+	}
+	temp := ".k8labs-publish-" + hex.EncodeToString(nonce[:])
+	if err := writeCredential(root, temp, raw); err != nil {
+		return "", err
+	}
+	return temp, nil
+}
+
+func checkPublicationFence(ctx context.Context, fence Fence) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 func validatePublicationTarget(ctx context.Context, parent, target string, fence Fence) error {

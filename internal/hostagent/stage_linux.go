@@ -140,21 +140,7 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 	if err := validateStageRequest(ctx, root, in, fence); err != nil {
 		return zero, err
 	}
-	resolved, err := filepath.EvalSymlinks(root)
-	if err != nil || resolved != root {
-		return zero, errors.New("invalid staging root")
-	}
-	info, err := os.Lstat(root)
-	if err != nil {
-		return zero, err
-	}
-	if err := validateStageOwner(info); err != nil {
-		return zero, err
-	}
-	if _, err = os.Lstat(filepath.Join(root, "state")); !os.IsNotExist(err) {
-		return zero, errors.New("refusing existing staged state")
-	}
-	if err := validateStageImages(in); err != nil {
+	if err := validateStagingRoot(root, in); err != nil {
 		return zero, err
 	}
 	stage, err := os.MkdirTemp(root, ".stage-")
@@ -162,84 +148,20 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 		return zero, err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	for _, name := range []string{"images", "firmware", "vms"} {
-		if err := os.Mkdir(filepath.Join(stage, name), 0o700); err != nil {
-			return zero, err
-		}
+	if err := createStageLayout(stage); err != nil {
+		return zero, err
 	}
 	state := filepath.Join(root, "state")
-	records := map[string]agent.Entry{}
-	for _, im := range in.Images {
-		if err := copyApproved(ctx, im.Source, filepath.Join(stage, "images", im.Name), im.SHA256); err != nil {
-			return zero, err
-		}
-		if err := validateQCOW(filepath.Join(stage, "images", im.Name)); err != nil {
-			return zero, err
-		}
-		records["/host-state/images/"+im.Name] = agent.Entry{Path: filepath.Join(state, "images", im.Name), SHA256: im.SHA256}
-	}
-	if err := copyApproved(ctx, in.FirmwareSource, filepath.Join(stage, "firmware", "CLOUDHV.fd"), in.FirmwareSHA256); err != nil {
+	if err := populateStage(ctx, stage, state, in); err != nil {
 		return zero, err
 	}
-	manifest := agent.Manifest{
-		Images:   records,
-		Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256},
-	}
-	data, err := json.Marshal(manifest)
-	if err != nil {
+	if err := syncStageDirectories(stage); err != nil {
 		return zero, err
 	}
-	manifestFile, err := os.OpenFile(filepath.Join(stage, "manifest.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
+	if err := commitStagedRoot(ctx, root, stage, state, fence); err != nil {
 		return zero, err
 	}
-	_, err = manifestFile.Write(append(data, '\n'))
-	if err == nil {
-		err = manifestFile.Sync()
-	}
-	closeErr := manifestFile.Close()
-	if err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return zero, err
-	}
-	for _, dir := range []string{filepath.Join(stage, "images"), filepath.Join(stage, "firmware"), filepath.Join(stage, "vms"), stage} {
-		f, e := os.Open(dir)
-		if e != nil {
-			return zero, e
-		}
-		e = f.Sync()
-		ce := f.Close()
-		if e == nil {
-			e = ce
-		}
-		if e != nil {
-			return zero, e
-		}
-	}
-	if err := fence.Check(ctx); err != nil {
-		return zero, err
-	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
-	}
-	if err = unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, state, unix.RENAME_NOREPLACE); err != nil {
-		return zero, fmt.Errorf("publish state: %w", err)
-	}
-	parent, err := os.Open(root)
-	if err != nil {
-		return zero, err
-	}
-	syncErr := parent.Sync()
-	closeErr = parent.Close()
-	if syncErr != nil {
-		return zero, syncErr
-	}
-	if closeErr != nil {
-		return zero, closeErr
-	}
-	if err = agent.VerifyStaged(ctx, state); err != nil {
+	if err := agent.VerifyStaged(ctx, state); err != nil {
 		return zero, fmt.Errorf("published state verification: %w", err)
 	}
 	return Paths{
@@ -249,6 +171,138 @@ func Stage(ctx context.Context, root string, in Input, fence Fence) (Paths, erro
 		VMs:      filepath.Join(state, "vms"),
 		Manifest: filepath.Join(state, "manifest.json"),
 	}, nil
+}
+
+func validateStagingRoot(root string, in Input) error {
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil || resolved != root {
+		return errors.New("invalid staging root")
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return err
+	}
+	if err := validateStageOwner(info); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(filepath.Join(root, "state")); !os.IsNotExist(err) {
+		return errors.New("refusing existing staged state")
+	}
+	return validateStageImages(in)
+}
+
+func createStageLayout(stage string) error {
+	for _, name := range []string{"images", "firmware", "vms"} {
+		if err := os.Mkdir(filepath.Join(stage, name), 0o700); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func populateStage(ctx context.Context, stage, state string, in Input) error {
+	manifest, err := copyStagedInputs(ctx, stage, state, in)
+	if err != nil {
+		return err
+	}
+	return writeStageManifest(stage, manifest)
+}
+
+func copyStagedInputs(ctx context.Context, stage, state string, in Input) (agent.Manifest, error) {
+	records := map[string]agent.Entry{}
+	for _, im := range in.Images {
+		if err := copyApproved(ctx, im.Source, filepath.Join(stage, "images", im.Name), im.SHA256); err != nil {
+			return agent.Manifest{}, err
+		}
+		if err := validateQCOW(filepath.Join(stage, "images", im.Name)); err != nil {
+			return agent.Manifest{}, err
+		}
+		records["/host-state/images/"+im.Name] = agent.Entry{
+			Path:   filepath.Join(state, "images", im.Name),
+			SHA256: im.SHA256,
+		}
+	}
+	if err := copyApproved(
+		ctx,
+		in.FirmwareSource,
+		filepath.Join(stage, "firmware", "CLOUDHV.fd"),
+		in.FirmwareSHA256,
+	); err != nil {
+		return agent.Manifest{}, err
+	}
+	return agent.Manifest{
+		Images:   records,
+		Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256},
+	}, nil
+}
+
+func writeStageManifest(stage string, manifest agent.Manifest) error {
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(stage, "manifest.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(data, '\n'))
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+func syncStageDirectories(stage string) error {
+	for _, dir := range []string{
+		filepath.Join(stage, "images"),
+		filepath.Join(stage, "firmware"),
+		filepath.Join(stage, "vms"),
+		stage,
+	} {
+		if err := syncStageDir(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func syncStageDir(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = f.Sync()
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+func commitStagedRoot(ctx context.Context, root, stage, state string, fence Fence) error {
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, state, unix.RENAME_NOREPLACE); err != nil {
+		return fmt.Errorf("publish state: %w", err)
+	}
+	parent, err := os.Open(root)
+	if err != nil {
+		return err
+	}
+	syncErr := parent.Sync()
+	closeErr := parent.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }
 
 func validateStageRequest(ctx context.Context, root string, in Input, fence Fence) error {

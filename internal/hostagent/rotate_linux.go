@@ -45,59 +45,17 @@ func PublishServerRotation(
 	now time.Time,
 	fence Fence,
 ) (Rotation, error) {
-	if fence == nil {
-		return Rotation{}, errors.New("rotation requires a fence")
-	}
-	deadline, ok := ctx.Deadline()
-	if !ok || !deadline.After(time.Now()) {
-		return Rotation{}, errors.New("rotation requires a future deadline")
-	}
-	if err := VerifyCertificates(old, oldAddress, now); err != nil {
+	if err := validateRotationRequest(ctx, parent, oldAddress, newAddress, old, updated, now, fence); err != nil {
 		return Rotation{}, err
 	}
-	if err := VerifyCertificates(updated, newAddress, now); err != nil {
-		return Rotation{}, err
-	}
-	if err := validateRotationIdentity(ctx, parent, old, updated, fence); err != nil {
-		return Rotation{}, err
-	}
-	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	fd, root, initial, err := openRotationParent(parent, old)
 	if err != nil {
 		return Rotation{}, err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return Rotation{}, err
-	}
 	defer func() { _ = root.Close() }()
-	var opened unix.Stat_t
-	if err := unix.Fstat(fd, &opened); err != nil {
-		return Rotation{}, err
-	}
-	info, err := root.Stat(".")
+	temp, journal, err := createRotationStaging(root)
 	if err != nil {
-		return Rotation{}, err
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || uint64(stat.Dev) != uint64(opened.Dev) || stat.Ino != opened.Ino {
-		return Rotation{}, errors.New("credential parent changed while opening")
-	}
-	if err := rejectPendingRotation(fd); err != nil {
-		return Rotation{}, err
-	}
-	initial, err := checkPublished(fd, "tls", old)
-	if err != nil {
-		return Rotation{}, err
-	}
-	var nonce [16]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return Rotation{}, err
-	}
-	suffix := hex.EncodeToString(nonce[:])
-	temp := ".tls-previous-" + suffix
-	journal := ".rotation-" + suffix + ".json"
-	if err := root.Mkdir(temp, 0o700); err != nil {
 		return Rotation{}, err
 	}
 	swapped := false
@@ -107,56 +65,10 @@ func PublishServerRotation(
 			_ = root.Remove(journal)
 		}
 	}()
-	for _, item := range credentialFiles(updated) {
-		if err := ctx.Err(); err != nil {
-			return Rotation{}, err
-		}
-		if err := fence.Check(ctx); err != nil {
-			return Rotation{}, err
-		}
-		if err := writeCredential(root, filepath.Join(temp, item.name), item.raw); err != nil {
-			return Rotation{}, err
-		}
-	}
-	staged, err := unix.Openat(fd, temp, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
+	if err := stageRotation(ctx, root, fd, temp, journal, old, updated, fence); err != nil {
 		return Rotation{}, err
 	}
-	syncErr := unix.Fsync(staged)
-	closeErr := unix.Close(staged)
-	if syncErr != nil {
-		return Rotation{}, syncErr
-	}
-	if closeErr != nil {
-		return Rotation{}, closeErr
-	}
-	intent := rotationIntent{
-		Version:   1,
-		Previous:  temp,
-		OldDigest: credentialDigest(old),
-		NewDigest: credentialDigest(updated),
-	}
-	journalBytes, err := json.Marshal(intent)
-	if err != nil {
-		return Rotation{}, err
-	}
-	if err := writeCredential(root, journal, journalBytes); err != nil {
-		return Rotation{}, err
-	}
-	if err := unix.Fsync(fd); err != nil {
-		return Rotation{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Rotation{}, err
-	}
-	if err := fence.Check(ctx); err != nil {
-		return Rotation{}, err
-	}
-	current, err := checkPublished(fd, "tls", old)
-	if err != nil || current.Dev != initial.Dev || current.Ino != initial.Ino {
-		return Rotation{}, errors.New("current credentials changed during rotation")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := verifyRotationExchangeReady(ctx, fd, old, initial, fence); err != nil {
 		return Rotation{}, err
 	}
 	if err := unix.Renameat2(fd, temp, fd, "tls", unix.RENAME_EXCHANGE); err != nil {
@@ -168,6 +80,124 @@ func PublishServerRotation(
 		Previous: filepath.Join(parent, temp),
 		Journal:  filepath.Join(parent, journal),
 	}
+	return finalizeSwappedRotation(ctx, fd, fence, result)
+}
+
+func validateRotationRequest(
+	ctx context.Context,
+	parent, oldAddress, newAddress string,
+	old, updated Certificates,
+	now time.Time,
+	fence Fence,
+) error {
+	if fence == nil {
+		return errors.New("rotation requires a fence")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || !deadline.After(time.Now()) {
+		return errors.New("rotation requires a future deadline")
+	}
+	if err := VerifyCertificates(old, oldAddress, now); err != nil {
+		return err
+	}
+	if err := VerifyCertificates(updated, newAddress, now); err != nil {
+		return err
+	}
+	return validateRotationIdentity(ctx, parent, old, updated, fence)
+}
+
+func openRotationParent(parent string, old Certificates) (int, *os.Root, unix.Stat_t, error) {
+	fd, root, err := openCredentialParent(parent)
+	if err != nil {
+		return 0, nil, unix.Stat_t{}, err
+	}
+	if err := rejectPendingRotation(fd); err != nil {
+		_ = root.Close()
+		_ = unix.Close(fd)
+		return 0, nil, unix.Stat_t{}, err
+	}
+	initial, err := checkPublished(fd, "tls", old)
+	if err != nil {
+		_ = root.Close()
+		_ = unix.Close(fd)
+		return 0, nil, unix.Stat_t{}, err
+	}
+	return fd, root, initial, nil
+}
+
+func createRotationStaging(root *os.Root) (temp, journal string, resultErr error) {
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", "", err
+	}
+	suffix := hex.EncodeToString(nonce[:])
+	temp = ".tls-previous-" + suffix
+	journal = ".rotation-" + suffix + ".json"
+	if err := root.Mkdir(temp, 0o700); err != nil {
+		return "", "", err
+	}
+	return temp, journal, nil
+}
+
+func stageRotation(
+	ctx context.Context,
+	root *os.Root,
+	fd int,
+	temp, journal string,
+	old, updated Certificates,
+	fence Fence,
+) error {
+	for _, item := range credentialFiles(updated) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := fence.Check(ctx); err != nil {
+			return err
+		}
+		if err := writeCredential(root, filepath.Join(temp, item.name), item.raw); err != nil {
+			return err
+		}
+	}
+	if err := syncStagedDirectory(fd, temp); err != nil {
+		return err
+	}
+	intent := rotationIntent{
+		Version:   1,
+		Previous:  temp,
+		OldDigest: credentialDigest(old),
+		NewDigest: credentialDigest(updated),
+	}
+	journalBytes, err := json.Marshal(intent)
+	if err != nil {
+		return err
+	}
+	if err := writeCredential(root, journal, journalBytes); err != nil {
+		return err
+	}
+	return unix.Fsync(fd)
+}
+
+func verifyRotationExchangeReady(
+	ctx context.Context,
+	fd int,
+	old Certificates,
+	initial unix.Stat_t,
+	fence Fence,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := fence.Check(ctx); err != nil {
+		return err
+	}
+	current, err := checkPublished(fd, "tls", old)
+	if err != nil || current.Dev != initial.Dev || current.Ino != initial.Ino {
+		return errors.New("current credentials changed during rotation")
+	}
+	return ctx.Err()
+}
+
+func finalizeSwappedRotation(ctx context.Context, fd int, fence Fence, result Rotation) (Rotation, error) {
 	if err := unix.Fsync(fd); err != nil {
 		return result, fmt.Errorf("credentials exchanged; directory sync failed: %w", err)
 	}
@@ -246,55 +276,83 @@ func InspectServerRotation(
 	if okErr := validateRotationInspection(ctx, parent, journalName, fence); okErr != nil {
 		return Rotation{}, "", okErr
 	}
-	suffix := strings.TrimSuffix(strings.TrimPrefix(journalName, ".rotation-"), ".json")
-	decoded, err := hex.DecodeString(suffix)
-	if err != nil || len(decoded) != 16 || hex.EncodeToString(decoded) != suffix {
-		return Rotation{}, "", errors.New("invalid rotation journal identity")
+	suffix, err := rotationJournalSuffix(journalName)
+	if err != nil {
+		return Rotation{}, "", err
 	}
 	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return Rotation{}, "", err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	journalFD, err := unix.Openat(fd, journalName, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	previous, err := readRotationPrevious(fd, journalName, suffix, old, updated)
 	if err != nil {
 		return Rotation{}, "", err
-	}
-	file := os.NewFile(uintptr(journalFD), journalName)
-	defer func() { _ = file.Close() }()
-	raw, rawErr := readRotationJournal(file)
-	if rawErr != nil {
-		return Rotation{}, "", rawErr
-	}
-	previous, previousErr := validateRotationIntent(old, updated, suffix, raw)
-	if previousErr != nil {
-		return Rotation{}, "", previousErr
 	}
 	result := Rotation{
 		Current:  filepath.Join(parent, "tls"),
 		Previous: filepath.Join(parent, previous),
 		Journal:  filepath.Join(parent, journalName),
 	}
+	phase, ok := classifyRotationPhase(fd, previous, old, updated)
+	if !ok {
+		return Rotation{}, "", errors.New("rotation directories do not match the journal")
+	}
+	return result, phase, nil
+}
+
+func rotationJournalSuffix(journalName string) (string, error) {
+	suffix := strings.TrimSuffix(strings.TrimPrefix(journalName, ".rotation-"), ".json")
+	decoded, err := hex.DecodeString(suffix)
+	if err != nil || len(decoded) != 16 || hex.EncodeToString(decoded) != suffix {
+		return "", errors.New("invalid rotation journal identity")
+	}
+	return suffix, nil
+}
+
+func readRotationPrevious(
+	fd int,
+	journalName, suffix string,
+	old, updated Certificates,
+) (string, error) {
+	journalFD, err := unix.Openat(fd, journalName, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return "", err
+	}
+	file := os.NewFile(uintptr(journalFD), journalName)
+	defer func() { _ = file.Close() }()
+	raw, err := readRotationJournal(file)
+	if err != nil {
+		return "", err
+	}
+	return validateRotationIntent(old, updated, suffix, raw)
+}
+
+func classifyRotationPhase(fd int, previous string, old, updated Certificates) (string, bool) {
 	_, activeOld := checkPublished(fd, "tls", old)
 	_, stagedNew := checkPublished(fd, previous, updated)
 	_, activeNew := checkPublished(fd, "tls", updated)
 	_, stagedOld := checkPublished(fd, previous, old)
 	if activeOld == nil && stagedNew == nil {
-		return result, statusStaged, nil
+		return statusStaged, true
 	}
 	if activeNew == nil && stagedOld == nil {
-		return result, statusExchanged, nil
+		return statusExchanged, true
 	}
+	return classifyCleanupPhase(fd, previous, activeOld, activeNew)
+}
+
+func classifyCleanupPhase(fd int, previous string, activeOld, activeNew error) (string, bool) {
 	var previousStat unix.Stat_t
 	if err := unix.Fstatat(fd, previous, &previousStat, unix.AT_SYMLINK_NOFOLLOW); errors.Is(err, unix.ENOENT) {
 		if activeOld == nil {
-			return result, "cleanup-pending-old", nil
+			return "cleanup-pending-old", true
 		}
 		if activeNew == nil {
-			return result, "cleanup-pending-new", nil
+			return "cleanup-pending-new", true
 		}
 	}
-	return Rotation{}, "", errors.New("rotation directories do not match the journal")
+	return "", false
 }
 
 func readRotationJournal(file *os.File) ([]byte, error) {
@@ -375,56 +433,74 @@ func FinalizeServerRotation(
 	if err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
+	if err := checkRotationCleanupReady(ctx, fence); err != nil {
 		return err
 	}
-	if err := fence.Check(ctx); err != nil {
-		return err
-	}
-	fd, err := unix.Open(parent, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	fd, root, err := openCredentialParent(parent)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return err
-	}
 	defer func() { _ = root.Close() }()
-	var fdStat unix.Stat_t
-	if err := unix.Fstat(fd, &fdStat); err != nil {
-		return err
-	}
-	info, err := root.Stat(".")
-	if err != nil {
-		return err
-	}
-	rootStat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || uint64(rootStat.Dev) != uint64(fdStat.Dev) || rootStat.Ino != fdStat.Ino {
-		return errors.New("credential parent changed while opening")
-	}
-	active := old
-	if phase == statusExchanged || phase == "cleanup-pending-new" {
-		active = updated
-	}
+	active := activeRotationCertificates(phase, old, updated)
 	if _, err := checkPublished(fd, "tls", active); err != nil {
 		return err
 	}
-	if phase == statusStaged || phase == statusExchanged {
-		inactive := old
-		if phase == statusStaged {
-			inactive = updated
-		}
-		if _, err := checkPublished(fd, filepath.Base(result.Previous), inactive); err != nil {
-			return err
-		}
-		if err := root.RemoveAll(filepath.Base(result.Previous)); err != nil {
-			return fmt.Errorf("rotation cleanup incomplete: %w", err)
-		}
-		if err := unix.Fsync(fd); err != nil {
-			return fmt.Errorf("rotation cleanup incomplete: %w", err)
-		}
+	if err := removeInactiveRotation(fd, root, result, phase, old, updated); err != nil {
+		return err
 	}
+	return completeRotationCleanup(ctx, fd, root, journalName, fence, active)
+}
+
+func checkRotationCleanupReady(ctx context.Context, fence Fence) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fence.Check(ctx)
+}
+
+func activeRotationCertificates(phase string, old, updated Certificates) Certificates {
+	if phase == statusExchanged || phase == "cleanup-pending-new" {
+		return updated
+	}
+	return old
+}
+
+func removeInactiveRotation(
+	fd int,
+	root *os.Root,
+	result Rotation,
+	phase string,
+	old, updated Certificates,
+) error {
+	if phase != statusStaged && phase != statusExchanged {
+		return nil
+	}
+	inactive := old
+	if phase == statusStaged {
+		inactive = updated
+	}
+	previous := filepath.Base(result.Previous)
+	if _, err := checkPublished(fd, previous, inactive); err != nil {
+		return err
+	}
+	if err := root.RemoveAll(previous); err != nil {
+		return fmt.Errorf("rotation cleanup incomplete: %w", err)
+	}
+	if err := unix.Fsync(fd); err != nil {
+		return fmt.Errorf("rotation cleanup incomplete: %w", err)
+	}
+	return nil
+}
+
+func completeRotationCleanup(
+	ctx context.Context,
+	fd int,
+	root *os.Root,
+	journalName string,
+	fence Fence,
+	active Certificates,
+) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("rotation cleanup incomplete: %w", err)
 	}
