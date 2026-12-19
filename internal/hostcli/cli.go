@@ -17,7 +17,15 @@ import (
 type Options struct {
 	ConfigPath, Cluster string
 	ClusterExplicit     bool
+	networkSelected     func(cluster, bridge string)
 }
+
+func (o Options) logNetworkSelected(cluster, bridge string) {
+	if o.networkSelected != nil {
+		o.networkSelected(cluster, bridge)
+	}
+}
+
 type AgentReport struct {
 	Healthy     bool     `json:"healthy"`
 	Address     string   `json:"address"`
@@ -130,6 +138,7 @@ func options(c *cobra.Command) Options {
 		ConfigPath:      flagString(c, "config"),
 		Cluster:         flagString(c, "cluster"),
 		ClusterExplicit: f != nil && f.Changed,
+		networkSelected: networkLogger(c),
 	}
 }
 

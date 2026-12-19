@@ -32,9 +32,14 @@ func runOperationalMutation(c *cobra.Command, name string) error {
 }
 
 func runNetworkMutationPreflight(c *cobra.Command, name string) error {
-	if _, _, err := load(options(c)); err != nil {
+	o := options(c)
+
+	selection, err := resolveNetworkSelection(o)
+	if err != nil {
 		return err
 	}
+
+	o.logNetworkSelected(selection.Cluster, selection.bridgeLabel())
 
 	return fmt.Errorf("network error: network %s is not yet supported", name)
 }

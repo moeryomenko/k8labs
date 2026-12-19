@@ -6,7 +6,10 @@ const (
 )
 
 const (
+	clusterFlagName      = "--cluster"
 	configFlagName       = "--config"
+	jsonFlagName         = "--json"
+	quietFlagName        = "--quiet"
 	forceFlagName        = "--force"
 	installCommand       = "install"
 	logsCommand          = "logs"

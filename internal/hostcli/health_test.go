@@ -20,7 +20,7 @@ func TestRPCDryRunDoesNotReadConfiguration(t *testing.T) {
 		dryRunFlag,
 		"--config",
 		filepath.Join(t.TempDir(), "absent"),
-		"--cluster",
+		clusterFlagName,
 		"missing",
 		commandAgent,
 		healthCommand,

@@ -281,7 +281,8 @@ func TestPreflightNetworkMutationsValidateConfigBeforeGate(t *testing.T) {
 		args := append([]string{configFlagName, fixture.config, networkCommand}, tc.args...)
 
 		out, err := execute(t, probes, args...)
-		if err == nil || err.Error() != tc.want || out != "" {
+		if err == nil || err.Error() != tc.want ||
+			!strings.HasSuffix(out, networkSelectedHumanFragment) || strings.Count(out, "\n") != 1 {
 			t.Fatalf("args=%v out=%q err=%v", args, out, err)
 		}
 	}
@@ -292,7 +293,7 @@ func TestPreflightNetworkMutationsValidateConfigBeforeGate(t *testing.T) {
 		t.Fatalf("invalid config out=%q err=%v", out, err)
 	}
 
-	out, err = execute(t, probes, configFlagName, fixture.config, "--cluster", "missing", networkCommand, commandTeardown)
+	out, err = execute(t, probes, configFlagName, fixture.config, clusterFlagName, "missing", networkCommand, commandTeardown)
 	if err == nil || !strings.Contains(err.Error(), "unknown cluster") || out != "" {
 		t.Fatalf("unknown cluster out=%q err=%v", out, err)
 	}
@@ -314,7 +315,8 @@ func TestPreflightAgentInstallVerifiesCacheReadOnly(t *testing.T) {
 
 		out, err := execute(t, probes, configFlagName, fixture.config, commandAgent, commandInstall)
 		if err == nil || !strings.Contains(err.Error(), "agent error: verified management cache required: cache directory is missing:") ||
-			!strings.Contains(err.Error(), fixture.cacheRoot) || out != "" {
+			!strings.Contains(err.Error(), fixture.cacheRoot) ||
+			out != "" {
 			t.Fatalf("out=%q err=%v", out, err)
 		}
 

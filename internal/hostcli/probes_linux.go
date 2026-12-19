@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,11 +41,7 @@ func load(o Options) (config.Config, string, error) {
 	}
 
 	name := o.Cluster
-	if name == "" && o.ClusterExplicit {
-		return c, cwd, errors.New("validation error: explicit cluster is empty")
-	}
-
-	if name == "" {
+	if name == "" && !o.ClusterExplicit {
 		name = c.DefaultCluster
 	}
 
@@ -280,25 +275,16 @@ func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, er
 		return r, err
 	}
 
-	name := o.Cluster
-	if name == "" {
-		name = c.DefaultCluster
-	}
-
-	cl, ok := c.Clusters[name]
-	if !ok {
-		return r, fmt.Errorf("unknown cluster %q", name)
-	}
-
-	n := cl.Network
-
-	prefix, err := netip.ParsePrefix(n.CIDR)
+	selection, err := networkSelectionFromConfig(c, o)
 	if err != nil {
 		return r, err
 	}
 
-	r.Bridge = n.BridgeName
-	r.Gateway = fmt.Sprintf("%s/%d", n.Gateway, prefix.Bits())
+	o.logNetworkSelected(selection.Cluster, selection.bridgeLabel())
+
+	n := c.Clusters[selection.Cluster].Network
+	r.Bridge = selection.BridgeName
+	r.Gateway = selection.Gateway
 	r.Attached = []string{}
 
 	sysroot := s.SysClassNet
@@ -306,13 +292,13 @@ func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, er
 		sysroot = "/sys/class/net"
 	}
 
-	r.Present, r.Attached, err = inspectNetworkBridge(sysroot, n.BridgeName, r.Attached)
+	r.Present, r.Attached, err = inspectNetworkBridge(sysroot, selection.BridgeName, r.Attached)
 	if err != nil {
 		return r, err
 	}
 
 	if !r.Present {
-		r.Attached, err = s.attachFromIP(ctx, n.BridgeName, r.Attached)
+		r.Attached, err = s.attachFromIP(ctx, selection.BridgeName, r.Attached)
 		if err != nil {
 			return r, err
 		}

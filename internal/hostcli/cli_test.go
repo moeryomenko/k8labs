@@ -59,6 +59,26 @@ func execute(t *testing.T, p Probes, args ...string) (string, error) {
 	return out.String(), err
 }
 
+func executeStreams(t *testing.T, p Probes, args ...string) (stdout, stderr string, runErr error) {
+	t.Helper()
+
+	var out, errOut bytes.Buffer
+
+	root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.PersistentFlags().Bool("dry-run", false, "")
+	root.PersistentFlags().Bool(jsonFormat, false, "")
+	root.PersistentFlags().Bool("quiet", false, "")
+	root.PersistentFlags().String("config", "", "")
+	root.PersistentFlags().String("cluster", "", "")
+	RegisterWith(root, p)
+	root.SetArgs(args)
+	runErr = root.Execute()
+
+	return out.String(), errOut.String(), runErr
+}
+
 func TestAgentTextJSONAndHealth(t *testing.T) {
 	unit := "/unit"
 	p := &fakeProbes{
@@ -172,10 +192,11 @@ func TestAgentStartReinstallAndNetworkTeardownFailClosed(t *testing.T) {
 	p := &fakeProbes{}
 
 	for _, tc := range []struct {
-		name     string
-		args     []string
-		dryRun   string
-		liveWant string
+		name         string
+		args         []string
+		dryRun       string
+		liveWant     string
+		selectionLog bool
 	}{
 		{
 			// Reinstall follows the legacy order: the read-only cache preflight
@@ -186,16 +207,18 @@ func TestAgentStartReinstallAndNetworkTeardownFailClosed(t *testing.T) {
 			liveWant: "agent error: verified management cache required",
 		},
 		{
-			name:     "network teardown",
-			args:     []string{networkCommand, commandTeardown},
-			dryRun:   "dry-run: network teardown (no changes)\n",
-			liveWant: networkTeardownGated,
+			name:         "network teardown",
+			args:         []string{networkCommand, commandTeardown},
+			dryRun:       "dry-run: network teardown (no changes)\n",
+			liveWant:     networkTeardownGated,
+			selectionLog: true,
 		},
 		{
-			name:     "forced network teardown",
-			args:     []string{networkCommand, commandTeardown, forceFlagName},
-			dryRun:   "dry-run: network teardown (no changes)\n",
-			liveWant: networkTeardownGated,
+			name:         "forced network teardown",
+			args:         []string{networkCommand, commandTeardown, forceFlagName},
+			dryRun:       "dry-run: network teardown (no changes)\n",
+			liveWant:     networkTeardownGated,
+			selectionLog: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -205,8 +228,16 @@ func TestAgentStartReinstallAndNetworkTeardownFailClosed(t *testing.T) {
 			}
 
 			out, err = execute(t, p, append([]string{configFlagName, config}, tc.args...)...)
-			if err == nil || !strings.Contains(err.Error(), tc.liveWant) || out != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.liveWant) {
 				t.Fatalf("live command: %q, %v", out, err)
+			}
+
+			if tc.selectionLog {
+				if !strings.HasSuffix(out, networkSelectedHumanFragment) || strings.Count(out, "\n") != 1 {
+					t.Fatalf("live selection log: %q", out)
+				}
+			} else if out != "" {
+				t.Fatalf("live command output: %q", out)
 			}
 		})
 	}
@@ -286,7 +317,7 @@ func TestPreviewRejectsExplicitUnknownAndEmptyCluster(t *testing.T) {
 			probes := &fakeProbes{}
 			RegisterWith(root, probes)
 			RegisterImage(root)
-			root.SetArgs(append([]string{dryRunFlag, "--cluster", selection}, args...))
+			root.SetArgs(append([]string{dryRunFlag, clusterFlagName, selection}, args...))
 
 			if err := root.Execute(); err == nil {
 				t.Fatalf("accepted cluster %q for %v", selection, args)
@@ -311,7 +342,7 @@ func TestJSONPreviewIsRejectedWithoutObservations(t *testing.T) {
 		p := &fakeProbes{}
 		RegisterWith(root, p)
 		RegisterImage(root)
-		root.SetArgs(append([]string{"--json", dryRunFlag}, args...))
+		root.SetArgs(append([]string{jsonFlagName, dryRunFlag}, args...))
 
 		err := root.Execute()
 		if err == nil || err.Error() != "JSON preview unavailable" || p.calls != 0 || out.Len() != 0 {
@@ -358,7 +389,7 @@ func TestAllDryRunPreviewsRejectJSONWithoutObservations(t *testing.T) {
 			probes := &fakeProbes{}
 			builder := &fakeImageBuilder{}
 
-			args := append([]string{"--json", dryRunFlag}, command...)
+			args := append([]string{jsonFlagName, dryRunFlag}, command...)
 
 			out, err := executeWithImage(t, probes, builder, args...)
 			if err == nil || err.Error() != jsonPreviewUnavailable || out != "" || probes.calls != 0 || builder.calls != 0 {
@@ -378,7 +409,7 @@ func TestRPCPreviewRejectsEmptyAndUnknownCluster(t *testing.T) {
 		dryRunFlag,
 		"--config",
 		missingConfig,
-		"--cluster",
+		clusterFlagName,
 		"",
 		commandAgent,
 		healthCommand,
@@ -399,7 +430,7 @@ func TestRPCPreviewRejectsEmptyAndUnknownCluster(t *testing.T) {
 		dryRunFlag,
 		"--config",
 		configPath,
-		"--cluster",
+		clusterFlagName,
 		"missing",
 		commandAgent,
 		healthCommand,
@@ -426,7 +457,7 @@ func TestPreviewRejectsEmptyClusterBeforeConfigRead(t *testing.T) {
 			builder := &fakeImageBuilder{}
 
 			args := append(
-				[]string{dryRunFlag, "--config", missingConfig, "--cluster", ""},
+				[]string{dryRunFlag, "--config", missingConfig, clusterFlagName, ""},
 				command...,
 			)
 
