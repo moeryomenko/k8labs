@@ -61,46 +61,49 @@ func validFixtureDir(dir string) bool {
 		!strings.ContainsAny(dir, ",\x00")
 }
 
-func run() (result error) {
+type watchFailure struct {
+	reason string
+	err    error
+}
+
+func validRunArgs(dir, mode string) bool {
+	return validFixtureDir(dir) && (mode == "probe" || mode == "cluster")
+}
+
+func parseSupervisorRun() (dir, mode string, err error) {
 	if err := validateNamespace(); err != nil {
-		return err
+		return "", "", err
 	}
 	if len(os.Args) != 3 {
-		return errors.New("expected temporary directory and mode")
+		return "", "", errors.New("expected temporary directory and mode")
 	}
-	dir := os.Args[1]
-	mode := os.Args[2]
-	if !validFixtureDir(dir) || (mode != "probe" && mode != "cluster") {
-		return errors.New("invalid fixture scope")
+	dir, mode = os.Args[1], os.Args[2]
+	if !validRunArgs(dir, mode) {
+		return "", "", errors.New("invalid fixture scope")
 	}
 	if _, err := unix.FcntlInt(9, unix.F_GETFD, 0); err != nil {
-		return errors.New("missing exclusive cluster lock")
+		return "", "", errors.New("missing exclusive cluster lock")
 	}
 	parent := os.Getppid()
 	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0); err != nil {
-		return err
+		return "", "", err
 	}
 	if os.Getppid() != parent {
-		return errors.New("supervisor parent exited")
+		return "", "", errors.New("supervisor parent exited")
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if e := root.Close(); e != nil {
-			result = errors.Join(result, e)
-		}
-	}()
+	return dir, mode, nil
+}
+
+func supervisorDuration(mode string) time.Duration {
 	duration := 4 * time.Minute
 	if mode == "cluster" {
 		duration = 22 * time.Minute
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-	ctx, cancel := context.WithTimeout(ctx, duration)
-	defer cancel()
-	args := []string{
+	return duration
+}
+
+func qemuArgs(dir string) []string {
+	return []string{
 		"-accel",
 		"kvm",
 		"-cpu",
@@ -136,6 +139,10 @@ func run() (result error) {
 		deviceFlag,
 		"virtio-blk-pci,drive=bundle",
 	}
+}
+
+func qemuCommand(ctx context.Context, dir string) *exec.Cmd {
+	args := qemuArgs(dir)
 	// #nosec G702 -- QEMU is fixed; directory validation rejects traversal and option delimiters.
 	cmd := exec.CommandContext(ctx, "/usr/bin/qemu-system-x86_64", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Pdeathsig: syscall.SIGKILL}
@@ -147,6 +154,72 @@ func run() (result error) {
 		}
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
+	return cmd
+}
+
+func watchConsole(
+	ctx context.Context,
+	root *os.Root,
+	cancel context.CancelFunc,
+	watchErr chan<- watchFailure,
+	watchDone chan<- struct{},
+) {
+	defer close(watchDone)
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			failed, e := scriptsUserFailed(root)
+			if e != nil || failed {
+				reason := "console-monitor"
+				if failed {
+					reason = "cloud-init-scripts-user"
+					e = errors.New("cloud-init scripts_user failed")
+				}
+				watchErr <- watchFailure{reason, e}
+				cancel()
+				return
+			}
+		}
+	}
+}
+
+func supervisorOutcome(root *os.Root, watchErr <-chan watchFailure, runErr error) error {
+	select {
+	case w := <-watchErr:
+		_ = root.WriteFile("supervisor.status", []byte("SINGLE-ERROR "+w.reason+"\n"), 0o600)
+		return fmt.Errorf("guest monitor: %w", w.err)
+	default:
+	}
+	if runErr != nil {
+		return fmt.Errorf("QEMU stopped: %w", runErr)
+	}
+	return nil
+}
+
+func run() (result error) {
+	dir, mode, err := parseSupervisorRun()
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := root.Close(); e != nil {
+			result = errors.Join(result, e)
+		}
+	}()
+	duration := supervisorDuration(mode)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, duration)
+	defer cancel()
+	cmd := qemuCommand(ctx, dir)
 	log, err := root.OpenFile("qemu.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -154,47 +227,11 @@ func run() (result error) {
 	defer func() { result = errors.Join(result, log.Close()) }()
 	cmd.Stdout = log
 	cmd.Stderr = log
-	type watchFailure struct {
-		reason string
-		err    error
-	}
 	watchErr := make(chan watchFailure, 1)
 	watchDone := make(chan struct{})
-	go func() {
-		defer close(watchDone)
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				failed, e := scriptsUserFailed(root)
-				if e != nil || failed {
-					reason := "console-monitor"
-					if failed {
-						reason = "cloud-init-scripts-user"
-						e = errors.New("cloud-init scripts_user failed")
-					}
-					watchErr <- watchFailure{reason, e}
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	go watchConsole(ctx, root, cancel, watchErr, watchDone)
 	defer func() { cancel(); <-watchDone }()
-	err = cmd.Run()
-	select {
-	case w := <-watchErr:
-		_ = root.WriteFile("supervisor.status", []byte("SINGLE-ERROR "+w.reason+"\n"), 0o600)
-		return fmt.Errorf("guest monitor: %w", w.err)
-	default:
-	}
-	if err != nil {
-		return fmt.Errorf("QEMU stopped: %w", err)
-	}
-	return nil
+	return supervisorOutcome(root, watchErr, cmd.Run())
 }
 
 func main() {

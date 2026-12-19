@@ -195,6 +195,18 @@ type observed struct {
 	Result    placement.Result        `json:"result"`
 }
 
+type markerSummary struct {
+	pass        map[string]bool
+	passOrder   []string
+	markerNodes map[string]string
+	boot        string
+	run         string
+	ns          string
+	nsUID       string
+	clusterUID  string
+	cpUID       string
+}
+
 func eqSet(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -212,15 +224,10 @@ func eqSet(a, b []string) bool {
 }
 func fail(s string) error { return errors.New(s) }
 
-func verify(dir string) error {
-	root, e := os.OpenRoot(dir)
-	if e != nil {
-		return e
-	}
-	defer func() { _ = root.Close() }()
+func loadArtifactFiles(root *os.Root) (map[string][]byte, error) {
 	entries, e := readDir(root, ".")
 	if e != nil {
-		return e
+		return nil, e
 	}
 	expected := map[string]bool{
 		"binding.json": true,
@@ -232,95 +239,153 @@ func verify(dir string) error {
 		mostLabel:      true,
 	}
 	if len(entries) != len(expected) {
-		return fail("unexpected or incomplete evidence directory")
+		return nil, fail("unexpected or incomplete evidence directory")
 	}
 	if err := validateEvidenceLayout(root, entries, expected); err != nil {
-		return err
+		return nil, err
 	}
 	sums, e := read(root, "SHA256SUMS", 65536)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	hashes := map[string]string{}
 	if err := parseChecksumManifest(sums, hashes); err != nil {
-		return err
+		return nil, err
 	}
 	files := map[string][]byte{}
 	if err := readVerifiedArtifacts(root, hashes, files); err != nil {
-		return err
+		return nil, err
 	}
+	return files, nil
+}
+
+func loadMarkers(root *os.Root) ([]byte, error) {
 	markers, e := read(root, "markers.log", 65536)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	resultText, e := read(root, "result.txt", 65536)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	if err := validateResultMetadata(resultText); err != nil {
-		return err
+		return nil, err
 	}
-	pass := map[string]bool{}
-	passOrder := []string{}
-	markerNodes := map[string]string{}
-	var boot, run, ns, nsUID, clusterUID, cpUID string
+	return markers, nil
+}
+
+func addPassMarker(fields []string, s *markerSummary) error {
+	if len(fields) != 2 || s.pass[fields[1]] {
+		return fail("duplicate pass marker")
+	}
+	s.pass[fields[1]] = true
+	s.passOrder = append(s.passOrder, fields[1])
+	return nil
+}
+
+func applyBootMarker(pairs map[string]string, s *markerSummary) error {
+	if s.boot != "" || pairs["kernel"] == "" {
+		return fail("duplicate boot marker")
+	}
+	s.boot = pairs["boot"]
+	return nil
+}
+
+func applyRunMarker(pairs map[string]string, s *markerSummary) error {
+	if s.run != "" {
+		return fail("duplicate run marker")
+	}
+	s.run, s.ns = pairs["run"], pairs["namespace"]
+	return nil
+}
+
+func applyNamespaceMarker(pairs map[string]string, s *markerSummary) error {
+	if s.nsUID != "" {
+		return fail("duplicate namespace marker")
+	}
+	s.nsUID, s.clusterUID = pairs["namespace-uid"], pairs["kube-system-uid"]
+	return nil
+}
+
+func applyWorkerMarker(pairs map[string]string, s *markerSummary) error {
+	if s.markerNodes[pairs["worker"]] != "" {
+		return fail("duplicate worker marker")
+	}
+	s.markerNodes[pairs["worker"]] = pairs["uid"]
+	return nil
+}
+
+func applyControlPlaneMarker(pairs map[string]string, s *markerSummary) error {
+	if pairs["control-plane"] != "k8labs-single-control-plane" || s.cpUID != "" {
+		return fail("invalid control-plane marker")
+	}
+	s.cpUID = pairs["uid"]
+	return nil
+}
+
+func applyInfoMarker(pairs map[string]string, s *markerSummary) error {
+	switch {
+	case pairs["boot"] != "":
+		return applyBootMarker(pairs, s)
+	case pairs["run"] != "":
+		return applyRunMarker(pairs, s)
+	case pairs["namespace-uid"] != "":
+		return applyNamespaceMarker(pairs, s)
+	case pairs["worker"] != "":
+		return applyWorkerMarker(pairs, s)
+	case pairs["control-plane"] != "":
+		return applyControlPlaneMarker(pairs, s)
+	default:
+		return fail("unknown identity marker")
+	}
+}
+
+func parseMarkers(markers []byte) (*markerSummary, error) {
+	s := &markerSummary{
+		pass:        map[string]bool{},
+		passOrder:   []string{},
+		markerNodes: map[string]string{},
+	}
 	for _, line := range strings.Split(strings.TrimSpace(string(markers)), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
-			return fail("invalid marker")
+			return nil, fail("invalid marker")
 		}
 		if fields[0] == "SINGLE-ERROR" || fields[0] == "SINGLE-FAIL" {
-			return fail("failure marker")
+			return nil, fail("failure marker")
 		}
 		if fields[0] == "SINGLE-PASS" {
-			if len(fields) != 2 || pass[fields[1]] {
-				return fail("duplicate pass marker")
+			if err := addPassMarker(fields, s); err != nil {
+				return nil, err
 			}
-			pass[fields[1]] = true
-			passOrder = append(passOrder, fields[1])
 			continue
 		}
 		pairs, err := parseInfoMarker(fields)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		switch {
-		case pairs["boot"] != "":
-			if boot != "" || pairs["kernel"] == "" {
-				return fail("duplicate boot marker")
-			}
-			boot = pairs["boot"]
-		case pairs["run"] != "":
-			if run != "" {
-				return fail("duplicate run marker")
-			}
-			run, ns = pairs["run"], pairs["namespace"]
-		case pairs["namespace-uid"] != "":
-			if nsUID != "" {
-				return fail("duplicate namespace marker")
-			}
-			nsUID, clusterUID = pairs["namespace-uid"], pairs["kube-system-uid"]
-		case pairs["worker"] != "":
-			if markerNodes[pairs["worker"]] != "" {
-				return fail("duplicate worker marker")
-			}
-			markerNodes[pairs["worker"]] = pairs["uid"]
-		case pairs["control-plane"] != "":
-			if pairs["control-plane"] != "k8labs-single-control-plane" || cpUID != "" {
-				return fail("invalid control-plane marker")
-			}
-			cpUID = pairs["uid"]
-		default:
-			return fail("unknown identity marker")
+		if err := applyInfoMarker(pairs, s); err != nil {
+			return nil, err
 		}
 	}
+	return s, nil
+}
+
+func validRunIdentities(s *markerSummary) bool {
+	return uuid.MatchString(s.boot) && s.run == "k8labs-"+s.boot &&
+		s.ns == "k8labs-qualification-"+s.boot[:8] &&
+		uuid.MatchString(s.nsUID) && uuid.MatchString(s.clusterUID) && uuid.MatchString(s.cpUID) &&
+		len(s.markerNodes) == 3
+}
+
+func validateMarkerSummary(s *markerSummary) error {
 	for _, p := range []string{"tools", "private-docker", "cluster-created", "four-ready-nodes", "qualification-child", "cluster-deleted", "artifact-export", "complete"} {
-		if !pass[p] {
+		if !s.pass[p] {
 			return fmt.Errorf("missing pass marker %s", p)
 		}
 	}
 	if !reflect.DeepEqual(
-		passOrder,
+		s.passOrder,
 		[]string{
 			"tools",
 			"private-docker",
@@ -334,53 +399,81 @@ func verify(dir string) error {
 	) {
 		return fail("invalid marker order")
 	}
-	if !uuid.MatchString(boot) || run != "k8labs-"+boot || ns != "k8labs-qualification-"+boot[:8] ||
-		!uuid.MatchString(nsUID) ||
-		!uuid.MatchString(clusterUID) ||
-		!uuid.MatchString(cpUID) ||
-		len(markerNodes) != 3 {
+	if !validRunIdentities(s) {
 		return fail("invalid run identities")
 	}
+	return nil
+}
+
+func decodeBindingAndResult(files map[string][]byte) (binding, qual.Summary, error) {
 	var b binding
 	var result qual.Summary
 	if e := decode(files["binding.json"], &b); e != nil {
-		return e
+		return binding{}, qual.Summary{}, e
 	}
 	if e := decode(files["result.json"], &result); e != nil {
-		return e
+		return binding{}, qual.Summary{}, e
+	}
+	return b, result, nil
+}
+
+func validBindingFormats(b *binding, result *qual.Summary, sum [32]byte) bool {
+	return b.Format == "k8labs.single-placement-binding/v1" &&
+		b.Protocol == "k8labs.disposable-kind-dynamic-cpu/v1" &&
+		result.Format == "k8labs.single-placement-qualification/v1" &&
+		result.Protocol == b.Protocol &&
+		result.BindingSHA256 == hex.EncodeToString(sum[:]) &&
+		b.Scheduler == qual.SchedulerDigest &&
+		b.Image == qual.PauseImage
+}
+
+func validResultIdentity(result *qual.Summary, s *markerSummary) bool {
+	return string(result.ClusterUID) == s.clusterUID && string(result.NamespaceUID) == s.nsUID
+}
+
+func validBindingIdentity(b *binding, s *markerSummary) bool {
+	return b.ClusterUID == s.clusterUID && b.NamespaceUID == s.nsUID && b.Namespace == s.ns &&
+		b.RunID == s.run && b.OwnerID == "disposable-"+s.boot &&
+		b.Control.Name == "k8labs-single-control-plane" && string(b.Control.UID) == s.cpUID
+}
+
+func validBindingDefaults(b *binding) bool {
+	return uuid.MatchString(b.Default.UID) && hex64.MatchString(b.Default.SpecDigest)
+}
+
+func validBinding(b *binding, result *qual.Summary, sum [32]byte, s *markerSummary) bool {
+	return validBindingFormats(b, result, sum) && validResultIdentity(result, s) &&
+		validBindingIdentity(b, s) && validBindingDefaults(b)
+}
+
+func validResultCounts(result *qual.Summary) bool {
+	return result.CleanupVerified && result.DefaultSchedulerUnchanged && result.ExternalSchedulerStopped &&
+		result.Bound == 12 && result.Rejected == 3 && result.Ready == 12
+}
+
+func validResultProfiles(result *qual.Summary, b *binding) bool {
+	return reflect.DeepEqual(result.Profiles, []string{leastLabel, mostLabel}) &&
+		result.CPUMillicores == b.CPU && result.MemoryBytes == b.Memory && b.Memory == qual.MemoryBytes
+}
+
+func validateBindingAndResult(files map[string][]byte, s *markerSummary) (binding, error) {
+	b, result, e := decodeBindingAndResult(files)
+	if e != nil {
+		return binding{}, e
 	}
 	sum := sha256.Sum256(files["binding.json"])
-	if b.Format != "k8labs.single-placement-binding/v1" || b.Protocol != "k8labs.disposable-kind-dynamic-cpu/v1" ||
-		result.Format != "k8labs.single-placement-qualification/v1" ||
-		result.Protocol != b.Protocol ||
-		result.BindingSHA256 != hex.EncodeToString(sum[:]) ||
-		string(result.ClusterUID) != clusterUID ||
-		string(result.NamespaceUID) != nsUID ||
-		b.ClusterUID != clusterUID ||
-		b.NamespaceUID != nsUID ||
-		b.Namespace != ns ||
-		b.RunID != run ||
-		b.OwnerID != "disposable-"+boot ||
-		b.Control.Name != "k8labs-single-control-plane" ||
-		string(b.Control.UID) != cpUID ||
-		b.Scheduler != qual.SchedulerDigest ||
-		b.Image != qual.PauseImage ||
-		!uuid.MatchString(b.Default.UID) ||
-		!hex64.MatchString(b.Default.SpecDigest) {
-		return fail("binding identity mismatch")
+	if !validBinding(&b, &result, sum, s) {
+		return binding{}, fail("binding identity mismatch")
 	}
-	if !result.CleanupVerified || !result.DefaultSchedulerUnchanged || !result.ExternalSchedulerStopped ||
-		result.Bound != 12 ||
-		result.Rejected != 3 ||
-		result.Ready != 12 ||
-		!reflect.DeepEqual(result.Profiles, []string{leastLabel, mostLabel}) ||
-		result.CPUMillicores != b.CPU ||
-		result.MemoryBytes != b.Memory ||
-		b.Memory != qual.MemoryBytes {
-		return fail("incomplete result")
+	if !validResultCounts(&result) || !validResultProfiles(&result, &b) {
+		return binding{}, fail("incomplete result")
 	}
+	return b, nil
+}
+
+func validateCapacityAndProfiles(files map[string][]byte, s *markerSummary, b binding) error {
 	workers := []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"}
-	if err := validateWorkerBindings(markerNodes, boot, nsUID, clusterUID, cpUID, &b); err != nil {
+	if err := validateWorkerBindings(s.markerNodes, s.boot, s.nsUID, s.clusterUID, s.cpUID, &b); err != nil {
 		return err
 	}
 	cpu, e := qual.SelectCPU(b.Capacity)
@@ -392,11 +485,39 @@ func verify(dir string) error {
 	}
 	allUIDs := map[string]bool{}
 	for _, profile := range []string{leastLabel, mostLabel} {
-		if e = verifyProfile(profile, files, b, workers, allUIDs); e != nil {
+		if e := verifyProfile(profile, files, b, workers, allUIDs); e != nil {
 			return fmt.Errorf("%s: %w", profile, e)
 		}
 	}
 	return nil
+}
+
+func verify(dir string) error {
+	root, e := os.OpenRoot(dir)
+	if e != nil {
+		return e
+	}
+	defer func() { _ = root.Close() }()
+	files, e := loadArtifactFiles(root)
+	if e != nil {
+		return e
+	}
+	markers, e := loadMarkers(root)
+	if e != nil {
+		return e
+	}
+	s, e := parseMarkers(markers)
+	if e != nil {
+		return e
+	}
+	if e := validateMarkerSummary(s); e != nil {
+		return e
+	}
+	b, e := validateBindingAndResult(files, s)
+	if e != nil {
+		return e
+	}
+	return validateCapacityAndProfiles(files, s, b)
 }
 
 func validateNodeCapacity(b *binding, workers []string, cpu int64) error {
@@ -524,6 +645,57 @@ func validateResultMetadata(resultText []byte) error {
 	return nil
 }
 
+func decodeProfileEvidence(
+	profile string,
+	files map[string][]byte,
+) (intent, j journal, observations observed, readiness map[string]ready, err error) {
+	if err = decode(files[profile+"/pods-intent.json"], &intent); err != nil {
+		return
+	}
+	if err = decode(files[profile+"/pods-journal.json"], &j); err != nil {
+		return
+	}
+	if err = decode(files[profile+"/observations.json"], &observations); err != nil {
+		return
+	}
+	err = decode(files[profile+"/ready.json"], &readiness)
+	return
+}
+
+func expectedPlacementNames() []string {
+	expected := make([]string, 15)
+	for i := range expected {
+		expected[i] = fmt.Sprintf("placement-%02d", i+1)
+	}
+	return expected
+}
+
+func validJournalIdentity(x journal, b *binding, expected []string) bool {
+	return x.Namespace == b.Namespace && x.NamespaceUID == b.NamespaceUID && x.RunID == b.RunID &&
+		x.OwnerID == b.OwnerID && eqSet(x.Planned, expected)
+}
+
+func validIntent(intent journal, b *binding, expected []string) bool {
+	return validJournalIdentity(intent, b, expected) && !intent.Clean &&
+		len(intent.Names) == 0 && len(intent.Created) == 0
+}
+
+func validJournal(j journal, b *binding, expected []string, readiness map[string]ready) bool {
+	return validJournalIdentity(j, b, expected) && j.Clean &&
+		eqSet(j.Names, expected) && len(j.Created) == 15 && len(readiness) == 12
+}
+
+func recordCreatedUIDs(expected []string, j *journal, allUIDs map[string]bool) error {
+	for _, name := range expected {
+		uid := j.Created[name]
+		if !uuid.MatchString(uid) || allUIDs[uid] {
+			return fail("missing or duplicate created UID")
+		}
+		allUIDs[uid] = true
+	}
+	return nil
+}
+
 func verifyProfile(
 	profile string,
 	files map[string][]byte,
@@ -531,39 +703,16 @@ func verifyProfile(
 	workers []string,
 	allUIDs map[string]bool,
 ) error {
-	var intent, j journal
-	var observations observed
-	var readiness map[string]ready
-	for _, item := range []struct {
-		name   string
-		target any
-	}{{"pods-intent.json", &intent}, {"pods-journal.json", &j}, {"observations.json", &observations}, {"ready.json", &readiness}} {
-		if e := decode(files[profile+"/"+item.name], item.target); e != nil {
-			return e
-		}
+	intent, j, observations, readiness, err := decodeProfileEvidence(profile, files)
+	if err != nil {
+		return err
 	}
-	expected := make([]string, 15)
-	for i := range expected {
-		expected[i] = fmt.Sprintf("placement-%02d", i+1)
-	}
-	identity := func(x journal) bool {
-		return x.Namespace == b.Namespace && x.NamespaceUID == b.NamespaceUID && x.RunID == b.RunID &&
-			x.OwnerID == b.OwnerID &&
-			eqSet(x.Planned, expected)
-	}
-	if !identity(intent) || !identity(j) || intent.Clean || len(intent.Names) != 0 || len(intent.Created) != 0 ||
-		!j.Clean ||
-		!eqSet(j.Names, expected) ||
-		len(j.Created) != 15 ||
-		len(readiness) != 12 {
+	expected := expectedPlacementNames()
+	if !validIntent(intent, &b, expected) || !validJournal(j, &b, expected, readiness) {
 		return fail("invalid intent or journal")
 	}
-	for _, name := range expected {
-		uid := j.Created[name]
-		if !uuid.MatchString(uid) || allUIDs[uid] {
-			return fail("missing or duplicate created UID")
-		}
-		allUIDs[uid] = true
+	if err := recordCreatedUIDs(expected, &j, allUIDs); err != nil {
+		return err
 	}
 	return verifyProfileObservations(&b, workers, &j, &observations, readiness)
 }

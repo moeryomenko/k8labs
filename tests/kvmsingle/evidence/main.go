@@ -37,39 +37,52 @@ func allowedArtifacts() map[string]bool {
 func safe(v any) bool {
 	switch x := v.(type) {
 	case map[string]any:
-		for k, item := range x {
-			key := strings.ToLower(k)
-			for _, bad := range []string{"token", "kubeconfig", "password", "authorization", "client-key", "private_key", "certificate-authority-data", "client-certificate-data"} {
-				if strings.Contains(key, bad) {
-					return false
-				}
-			}
-			if !safe(item) {
-				return false
-			}
-		}
+		return safeMap(x)
 	case []any:
-		for _, item := range x {
-			if !safe(item) {
-				return false
-			}
-		}
+		return safeSlice(x)
 	case string:
-		if strings.Contains(x, "-----BEGIN ") || strings.Contains(x, "Bearer ") {
+		return !unsafeString(x)
+	}
+	return true
+}
+
+func safeMap(x map[string]any) bool {
+	for k, item := range x {
+		if unsafeKey(k) || !safe(item) {
 			return false
 		}
 	}
 	return true
 }
 
+func unsafeKey(k string) bool {
+	key := strings.ToLower(k)
+	for _, bad := range []string{"token", "kubeconfig", "password", "authorization", "client-key", "private_key", "certificate-authority-data", "client-certificate-data"} {
+		if strings.Contains(key, bad) {
+			return true
+		}
+	}
+	return false
+}
+
+func safeSlice(x []any) bool {
+	for _, item := range x {
+		if !safe(item) {
+			return false
+		}
+	}
+	return true
+}
+
+func unsafeString(x string) bool {
+	return strings.Contains(x, "-----BEGIN ") || strings.Contains(x, "Bearer ")
+}
+
 func extract(serial io.Reader, dir string) (result error) {
 	allowed := allowedArtifacts()
-	all, err := io.ReadAll(io.LimitReader(serial, (16<<20)+1))
+	all, err := readSerialEvidence(serial)
 	if err != nil {
 		return err
-	}
-	if len(all) > 16<<20 {
-		return errors.New("serial evidence too large")
 	}
 	s := bufio.NewScanner(bytes.NewReader(all))
 	s.Buffer(make([]byte, 4096), 2<<20)
@@ -81,11 +94,6 @@ func extract(serial io.Reader, dir string) (result error) {
 	if err := validateExportSet(s, files, deleted, exported); err != nil {
 		return err
 	}
-	names := make([]string, 0, len(files))
-	for name := range files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -95,36 +103,66 @@ func extract(serial io.Reader, dir string) (result error) {
 			result = errors.Join(result, e)
 		}
 	}()
+	return writeExtractedEvidence(root, files)
+}
+
+func readSerialEvidence(serial io.Reader) ([]byte, error) {
+	all, err := io.ReadAll(io.LimitReader(serial, (16<<20)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(all) > 16<<20 {
+		return nil, errors.New("serial evidence too large")
+	}
+	return all, nil
+}
+
+func writeExtractedEvidence(root *os.Root, files map[string][]byte) error {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 	var checksums strings.Builder
 	for _, name := range names {
 		data := files[name]
-		dest := filepath.FromSlash(name)
-		if e := root.MkdirAll(filepath.Dir(dest), 0o700); e != nil {
-			return e
-		}
-		f, e := root.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if e != nil {
-			return e
-		}
-		_, e = f.Write(data)
-		if e == nil {
-			e = f.Sync()
-		}
-		closeErr := f.Close()
-		if e != nil {
-			return e
-		}
-		if closeErr != nil {
-			return closeErr
+		if err := writeEvidenceFile(root, filepath.FromSlash(name), data); err != nil {
+			return err
 		}
 		sum := sha256.Sum256(data)
 		fmt.Fprintf(&checksums, "%x  %s\n", sum, name)
 	}
+	return writeChecksumManifest(root, checksums.String())
+}
+
+func writeEvidenceFile(root *os.Root, dest string, data []byte) error {
+	if e := root.MkdirAll(filepath.Dir(dest), 0o700); e != nil {
+		return e
+	}
+	f, e := root.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if e != nil {
+		return e
+	}
+	_, e = f.Write(data)
+	if e == nil {
+		e = f.Sync()
+	}
+	closeErr := f.Close()
+	if e != nil {
+		return e
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return nil
+}
+
+func writeChecksumManifest(root *os.Root, checksums string) error {
 	manifest, e := root.OpenFile("SHA256SUMS", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if e != nil {
 		return e
 	}
-	_, e = manifest.WriteString(checksums.String())
+	_, e = manifest.WriteString(checksums)
 	if e == nil {
 		e = manifest.Sync()
 	}
