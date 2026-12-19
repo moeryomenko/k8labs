@@ -172,7 +172,7 @@ func TestTopologyIssuesKeepSourceForNamespacedObjects(t *testing.T) {
 	makeSet := func(namespace, class, label string) []byte {
 		return []byte(
 			fmt.Sprintf(
-				"kind: ClusterClass\nmetadata: {name: %s, namespace: %s}\nspec: {workers: {machineDeployments: []}}\n---\nkind: Cluster\nmetadata: {name: shared, namespace: %s, labels: {cluster.x-k8s.io/cluster-name: %s}}\nspec: {topology: {classRef: {name: %s}, workers: {machineDeployments: []}}}\n",
+				"apiVersion: cluster.x-k8s.io/v1beta2\nkind: ClusterClass\nmetadata: {name: %s, namespace: %s}\nspec: {workers: {machineDeployments: []}}\n---\napiVersion: cluster.x-k8s.io/v1beta2\nkind: Cluster\nmetadata: {name: shared, namespace: %s, labels: {cluster.x-k8s.io/cluster-name: %s}}\nspec: {topology: {classRef: {name: %s}, workers: {machineDeployments: []}}}\n",
 				class,
 				namespace,
 				namespace,
@@ -231,7 +231,7 @@ spec: {clusterSelector: {matchLabels: {app: lab}}, resources: [{kind: Secret, na
 func TestDeepImageRequiresAbsolutePathOrSearchRoot(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "image.yaml")
 
-	source := "kind: HypervisorClusterTemplate\nspec: {template: {spec: {images: [{path: ../../k8labs.yaml}]}}}\n"
+	source := "apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1\nkind: HypervisorClusterTemplate\nmetadata: {name: sample}\nspec: {template: {spec: {images: [{path: ../../k8labs.yaml}]}}}\n"
 	if err := os.WriteFile(p, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestDeepImageRequiresAbsolutePathOrSearchRoot(t *testing.T) {
 func TestDeepImageReportsEveryMissingFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "image.yaml")
 
-	source := "kind: HypervisorClusterTemplate\nmetadata: {name: sample}\nspec: {template: {spec: {images: [{path: /missing/a}, {path: /missing/b}]}}}\n"
+	source := "apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1\nkind: HypervisorClusterTemplate\nmetadata: {name: sample}\nspec: {template: {spec: {images: [{path: /missing/a}, {path: /missing/b}]}}}\n"
 	if err := os.WriteFile(p, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}

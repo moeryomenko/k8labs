@@ -1,9 +1,7 @@
 package validation
 
 import (
-	"errors"
 	"fmt"
-	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -28,7 +26,7 @@ func lookup(m map[string]any, keys ...string) any {
 
 	return v
 }
-func nonempty(v any) bool { s, ok := v.(string); return ok && strings.TrimSpace(s) != "" }
+
 func integer(v any) (int, bool) {
 	switch x := v.(type) {
 	case int:
@@ -50,40 +48,21 @@ type sourcedObject struct {
 }
 
 func loadSourcedObjects(paths []string) ([]sourcedObject, error) {
-	var objs []sourcedObject
-
-	for _, p := range uniqueManifestPaths(paths) {
-		f, err := os.Open(p)
-		if err != nil {
-			return nil, err
-		}
-
-		d := yaml.NewDecoder(f)
-
-		for {
-			var m map[string]any
-
-			err = d.Decode(&m)
-			if errors.Is(err, io.EOF) {
-				break
-			}
-
-			if err != nil {
-				_ = f.Close()
-				return nil, err
-			}
-
-			if len(m) > 0 {
-				objs = append(objs, sourcedObject{object: m, path: p})
-			}
-		}
-
-		if err := f.Close(); err != nil {
-			return nil, err
-		}
+	parsed, err := parseManifestSetFiles(paths)
+	if err != nil {
+		return nil, err
 	}
 
-	return objs, nil
+	if len(parsed.problems) != 0 {
+		return nil, parsed.problems
+	}
+
+	objects := make([]sourcedObject, 0, len(parsed.manifests))
+	for _, manifest := range parsed.manifests {
+		objects = append(objects, sourcedObject{object: manifest.value, path: manifest.path})
+	}
+
+	return objects, nil
 }
 
 func loadObjects(paths []string) ([]map[string]any, error) {
@@ -100,31 +79,16 @@ func loadObjects(paths []string) ([]map[string]any, error) {
 	return objects, nil
 }
 
-// CheckManifestTopology checks relationships within a manifest set even when
-// no configuration is available for cross-checking it.
-func CheckManifestTopology(paths []string) error {
-	return CheckSelectedManifestTopology(paths, "")
-}
-
-// CheckSelectedManifestTopology limits cluster topology checks to the
-// configured cluster when expected is nonempty.
-func CheckSelectedManifestTopology(paths []string, expected string) error {
-	objects, err := loadSourcedObjects(paths)
+// CheckSchemas validates required fields of the supported CAPI object kinds.
+func CheckSchemas(paths []string) error {
+	parsed, err := parseManifestSetFiles(paths)
 	if err != nil {
 		return err
 	}
 
-	classes := indexClusterClasses(objects)
-
-	var issues ManifestError
-	if issue := expectedClusterIssue(objects, expected); issue != "" {
-		issues = append(issues, issue)
-	}
-
-	for _, item := range objects {
-		if err := checkClusterTopology(item, classes, expected, &issues); err != nil {
-			return err
-		}
+	issues := append(ManifestError{}, parsed.problems...)
+	for _, manifest := range parsed.manifests {
+		issues = append(issues, schemaIssues(manifest)...)
 	}
 
 	if len(issues) != 0 {
@@ -134,139 +98,155 @@ func CheckSelectedManifestTopology(paths []string, expected string) error {
 	return nil
 }
 
-func expectedClusterIssue(objects []sourcedObject, expected string) string {
-	if expected == "" {
-		return ""
-	}
-
-	var names []string
-
-	firstPath, firstName := "", ""
-
-	for _, item := range objects {
-		kind, _ := item.object[fieldKind].(string)
-		if kind != kindCluster {
-			continue
-		}
-
-		name, _ := lookup(item.object, "metadata", nameKey).(string)
-		if name == expected {
-			return ""
-		}
-
-		if firstName == "" {
-			firstPath, firstName = item.path, name
-		}
-
-		names = append(names, fmt.Sprintf("%q", name))
-	}
-
-	if len(names) == 0 {
-		return ""
-	}
-
-	return fmt.Sprintf(
-		"%s: Cluster %s: the configuration expects Cluster %q but the manifest set declares [%s]",
-		firstPath,
-		firstName,
-		expected,
-		strings.Join(names, ", "),
-	)
+// CheckManifestTopology checks relationships within a manifest set even when
+// no configuration is available for cross-checking it.
+func CheckManifestTopology(paths []string) error {
+	return CheckSelectedManifestTopology(paths, "")
 }
 
-func indexClusterClasses(objects []sourcedObject) map[string]map[string]any {
-	classes := map[string]map[string]any{}
-
-	for _, item := range objects {
-		o := item.object
-
-		kind, _ := o[fieldKind].(string)
-		if kind != kindClusterClass {
-			continue
-		}
-
-		name, _ := lookup(o, "metadata", nameKey).(string)
-		if _, exists := classes[name]; !exists {
-			classes[name] = o
-		}
+// CheckSelectedManifestTopology limits cluster topology checks to the
+// configured cluster when expected is nonempty.
+func CheckSelectedManifestTopology(paths []string, expected string) error {
+	parsed, err := parseManifestSetFiles(paths)
+	if err != nil {
+		return err
 	}
 
-	return classes
-}
+	issues := append(ManifestError{}, parsed.problems...)
+	issues = append(issues, topologyIssues(parsed.manifests, expected)...)
 
-func checkClusterTopology(
-	item sourcedObject,
-	classes map[string]map[string]any,
-	expected string,
-	issues *ManifestError,
-) error {
-	cluster := item.object
-
-	kind, _ := cluster[fieldKind].(string)
-	if kind != kindCluster {
-		return nil
+	if len(issues) != 0 {
+		return issues
 	}
-
-	name, _ := lookup(cluster, "metadata", nameKey).(string)
-	if expected != "" && name != expected {
-		return nil
-	}
-
-	rawClassRef := lookup(cluster, specKey, "topology", "classRef", nameKey)
-
-	className, ok := rawClassRef.(string)
-	if !ok {
-		return nil
-	}
-
-	if len(classes) == 0 {
-		*issues = append(*issues, fmt.Sprintf(
-			"%s: Cluster %s: spec.topology.classRef names ClusterClass %q but no ClusterClass is declared in this manifest set; pass the manifest that declares it",
-			item.path,
-			name,
-			className,
-		))
-
-		return nil
-	}
-
-	class := classes[className]
-	if class == nil {
-		names := make([]string, 0, len(classes))
-		for name := range classes {
-			names = append(names, name)
-		}
-
-		sort.Strings(names)
-		*issues = append(*issues, fmt.Sprintf(
-			"%s: Cluster %s: spec.topology.classRef names ClusterClass %q, which is not declared here (declared: %s)",
-			item.path,
-			name,
-			className,
-			strings.Join(names, ", "),
-		))
-
-		return nil
-	}
-
-	checkClusterNamespace(item, cluster, class, name, className, issues)
-	checkClusterLabel(item, cluster, name, issues)
-	checkClusterWorkers(item, cluster, class, className, name, issues)
 
 	return nil
 }
 
-func checkClusterNamespace(
-	item sourcedObject,
-	cluster, class map[string]any,
-	name, className string,
-	issues *ManifestError,
-) {
-	clusterNS, hasClusterNS := lookup(cluster, "metadata", "namespace").(string)
+func issueFor(m manifestDocument, message string) string {
+	return formatIssue(m.path, m.displayID(), message)
+}
 
-	classNS, hasClassNS := lookup(class, "metadata", "namespace").(string)
+func topologyIssues(manifests []manifestDocument, expected string) ManifestError {
+	var classes, clusters []manifestDocument
+
+	for _, manifest := range manifests {
+		switch manifest.kind() {
+		case kindClusterClass:
+			classes = append(classes, manifest)
+		case kindCluster:
+			clusters = append(clusters, manifest)
+		}
+	}
+
+	if len(clusters) == 0 {
+		return nil
+	}
+
+	var issues ManifestError
+
+	if expected != "" && !hasNamedCluster(clusters, expected) {
+		issues = append(issues, expectedClusterIssue(clusters, expected))
+	}
+
+	for _, cluster := range clusters {
+		if expected != "" && cluster.name() != expected {
+			continue
+		}
+
+		issues = append(issues, clusterTopologyIssues(cluster, classes)...)
+	}
+
+	return issues
+}
+
+func hasNamedCluster(clusters []manifestDocument, expected string) bool {
+	for _, cluster := range clusters {
+		if cluster.name() == expected {
+			return true
+		}
+	}
+
+	return false
+}
+
+func expectedClusterIssue(clusters []manifestDocument, expected string) string {
+	names := make([]string, 0, len(clusters))
+	for _, cluster := range clusters {
+		names = append(names, fmt.Sprintf("%q", cluster.name()))
+	}
+
+	return issueFor(clusters[0], fmt.Sprintf(
+		"the configuration expects Cluster %q but the manifest set declares [%s]",
+		expected,
+		strings.Join(names, ", "),
+	))
+}
+
+func clusterTopologyIssues(cluster manifestDocument, classes []manifestDocument) ManifestError {
+	className, ok := cluster.lookup("spec.topology.classRef.name").(string)
+	if !ok {
+		return nil
+	}
+
+	name := cluster.name()
+	if len(classes) == 0 {
+		return ManifestError{issueFor(cluster, fmt.Sprintf(
+			"spec.topology.classRef names ClusterClass %q but no ClusterClass is declared in this manifest set; pass the manifest that declares it",
+			className,
+		))}
+	}
+
+	class := findClass(classes, className)
+	if class == nil {
+		return ManifestError{issueFor(cluster, fmt.Sprintf(
+			"spec.topology.classRef names ClusterClass %q, which is not declared here (declared: %s)",
+			className,
+			strings.Join(classNames(classes), ", "),
+		))}
+	}
+
+	var issues ManifestError
+	if message := clusterNamespaceIssue(cluster, *class, name, className); message != "" {
+		issues = append(issues, issueFor(cluster, message))
+	}
+
+	if message := clusterLabelIssue(cluster, name); message != "" {
+		issues = append(issues, issueFor(cluster, message))
+	}
+
+	issues = append(issues, clusterWorkerIssues(cluster, *class, name, className)...)
+
+	return issues
+}
+
+func findClass(classes []manifestDocument, name string) *manifestDocument {
+	for index := range classes {
+		if classes[index].name() == name {
+			return &classes[index]
+		}
+	}
+
+	return nil
+}
+
+func classNames(classes []manifestDocument) []string {
+	names := make([]string, 0, len(classes))
+	for _, class := range classes {
+		names = append(names, class.name())
+	}
+
+	return names
+}
+
+func clusterNamespaceIssue(
+	cluster, class manifestDocument,
+	name, className string,
+) string {
+	clusterNS, hasClusterNS := cluster.namespace()
+	classNS, hasClassNS := class.namespace()
+
 	if hasClusterNS == hasClassNS && clusterNS == classNS {
-		return
+		return ""
 	}
 
 	renderedClusterNS := clusterNS
@@ -279,139 +259,110 @@ func checkClusterNamespace(
 		renderedClassNS = "<none>"
 	}
 
-	*issues = append(*issues, fmt.Sprintf(
-		"%s: Cluster %s: Cluster %s lives in namespace %q but ClusterClass %s lives in namespace %q; a topology can only reference a ClusterClass in its own namespace",
-		item.path,
-		name,
+	return fmt.Sprintf(
+		"Cluster %s lives in namespace %q but ClusterClass %s lives in namespace %q; a topology can only reference a ClusterClass in its own namespace",
 		name,
 		renderedClusterNS,
 		className,
 		renderedClassNS,
-	))
-}
-
-func checkClusterLabel(
-	item sourcedObject,
-	cluster map[string]any,
-	name string,
-	issues *ManifestError,
-) {
-	rawLabel := lookup(cluster, "metadata", "labels", "cluster.x-k8s.io/cluster-name")
-
-	label, hasLabel := rawLabel.(string)
-	if !hasLabel {
-		*issues = append(*issues, fmt.Sprintf(
-			"%s: Cluster %s: metadata.labels must set cluster.x-k8s.io/cluster-name to %q",
-			item.path,
-			name,
-			name,
-		))
-
-		return
-	}
-
-	if label == name {
-		return
-	}
-
-	*issues = append(
-		*issues,
-		fmt.Sprintf(
-			"%s: Cluster %s: metadata.labels holds cluster.x-k8s.io/cluster-name %q, which does not match the Cluster name %q; ClusterResourceSet selectors would target a different cluster",
-			item.path,
-			name,
-			label,
-			name,
-		),
 	)
 }
 
-func checkClusterWorkers(
-	item sourcedObject,
-	cluster, class map[string]any,
-	className, name string,
-	issues *ManifestError,
-) {
+func clusterLabelIssue(cluster manifestDocument, name string) string {
+	label, present := cluster.clusterNameLabel()
+	if !present {
+		return fmt.Sprintf(
+			"metadata.labels must set cluster.x-k8s.io/cluster-name to %q",
+			name,
+		)
+	}
+
+	if label == name {
+		return ""
+	}
+
+	return fmt.Sprintf(
+		"metadata.labels holds cluster.x-k8s.io/cluster-name %q, which does not match the Cluster name %q; ClusterResourceSet selectors would target a different cluster",
+		label,
+		name,
+	)
+}
+
+func clusterWorkerIssues(
+	cluster, class manifestDocument,
+	name, className string,
+) ManifestError {
 	available := availableWorkerClasses(class)
-	workers, _ := lookup(cluster, specKey, "topology", "workers", "machineDeployments").([]any)
 
 	availableNames := make([]string, 0, len(available))
-	for c := range available {
-		availableNames = append(availableNames, c)
+	for workerClass := range available {
+		availableNames = append(availableNames, workerClass)
 	}
 
 	sort.Strings(availableNames)
-	checkWorkerDeployments(item, workers, available, availableNames, className, name, issues)
-}
 
-func availableWorkerClasses(class map[string]any) map[string]bool {
-	available := map[string]bool{}
+	deployments, _ := cluster.lookup("spec.topology.workers.machineDeployments").([]any)
+	seen := map[string]bool{}
 
-	deployments, _ := lookup(class, specKey, "workers", "machineDeployments").([]any)
-	for _, v := range deployments {
-		m, ok := v.(map[string]any)
+	var issues ManifestError
+
+	for index, deployment := range deployments {
+		mapping, _ := deployment.(map[string]any)
+
+		deploymentName, ok := mapping[nameKey].(string)
 		if !ok {
+			deploymentName = "<unnamed>"
+		}
+
+		if seen[deploymentName] {
+			issues = append(issues, issueFor(cluster, fmt.Sprintf(
+				"spec.topology.workers.machineDeployments[%d].name %q is declared twice",
+				index,
+				deploymentName,
+			)))
+		}
+
+		seen[deploymentName] = true
+
+		deploymentClass, ok := mapping["class"].(string)
+		if !ok || available[deploymentClass] {
 			continue
 		}
 
-		if c, ok := m["class"].(string); ok {
-			available[c] = true
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
+			"spec.topology.workers.machineDeployments[%d].class %q is not declared by ClusterClass %s (classes: %s)",
+			index,
+			deploymentClass,
+			className,
+			strings.Join(availableNames, ", "),
+		)))
+	}
+
+	return issues
+}
+
+func availableWorkerClasses(class manifestDocument) map[string]bool {
+	available := map[string]bool{}
+
+	deployments, _ := class.lookup("spec.workers.machineDeployments").([]any)
+	for _, value := range deployments {
+		mapping, _ := value.(map[string]any)
+		if workerClass, ok := mapping["class"].(string); ok {
+			available[workerClass] = true
 		}
 	}
 
 	return available
 }
 
-func checkWorkerDeployments(
-	item sourcedObject,
-	workers []any,
-	available map[string]bool,
-	availableNames []string,
-	className, name string,
-	issues *ManifestError,
-) {
-	seen := map[string]bool{}
-
-	for index, v := range workers {
-		m, _ := v.(map[string]any)
-		n, _ := m[nameKey].(string)
-		c, _ := m["class"].(string)
-
-		if seen[n] {
-			*issues = append(
-				*issues,
-				fmt.Sprintf(
-					"%s: Cluster %s: spec.topology.workers.machineDeployments[%d].name %q is declared twice",
-					item.path,
-					name,
-					index,
-					n,
-				),
-			)
-		}
-
-		if !available[c] {
-			*issues = append(
-				*issues,
-				fmt.Sprintf(
-					"%s: Cluster %s: spec.topology.workers.machineDeployments[%d].class %q is not declared by ClusterClass %s (classes: %s)",
-					item.path,
-					name,
-					index,
-					c,
-					className,
-					strings.Join(availableNames, ", "),
-				),
-			)
-		}
-
-		seen[n] = true
-	}
-}
-
 // CheckTopology validates core CAPI topology and selected configuration fields.
 // This is one layer; callers must not treat it as full schema validation.
 func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) error {
+	parsed, err := parseManifestSetFiles(paths)
+	if err != nil {
+		return err
+	}
+
 	pinned, err := loadPinnedKubernetesVersion(lock)
 	if err != nil {
 		return err
@@ -421,18 +372,12 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 		return fmt.Errorf("lock kubernetes.version missing")
 	}
 
-	objects, err := loadSourcedObjects(paths)
-	if err != nil {
-		return err
-	}
+	issues := append(ManifestError{}, parsed.problems...)
 
-	cluster := firstSourcedKind(objects, kindCluster)
-	if cluster == nil {
-		return nil
+	cluster := firstManifestKind(parsed.manifests, kindCluster)
+	if cluster != nil {
+		issues = append(issues, clusterConfigIssues(*cluster, name, cl, pinned)...)
 	}
-
-	var issues ManifestError
-	checkClusterAgainstConfig(cluster, name, cl, pinned, &issues)
 
 	if len(issues) != 0 {
 		return issues
@@ -441,37 +386,31 @@ func CheckTopology(paths []string, name string, cl config.Cluster, lock []byte) 
 	return nil
 }
 
-func firstSourcedKind(objects []sourcedObject, wanted string) *sourcedObject {
-	for index := range objects {
-		kind, _ := objects[index].object[fieldKind].(string)
-		if kind == wanted {
-			return &objects[index]
+func firstManifestKind(manifests []manifestDocument, wanted string) *manifestDocument {
+	for index := range manifests {
+		if manifests[index].kind() == wanted {
+			return &manifests[index]
 		}
 	}
 
 	return nil
 }
 
-func appendIssue(item *sourcedObject, message string, issues *ManifestError) {
-	*issues = append(*issues, renderIssue(*item, message))
-}
-
-func checkClusterAgainstConfig(
-	cluster *sourcedObject,
+func clusterConfigIssues(
+	cluster manifestDocument,
 	configKey string,
 	cl config.Cluster,
 	pinned string,
-	issues *ManifestError,
-) {
-	object := cluster.object
-	if namespace, ok := lookup(object, "metadata", "namespace").(string); ok &&
-		namespace != cl.Namespace {
-		appendIssue(cluster, fmt.Sprintf(
+) ManifestError {
+	var issues ManifestError
+
+	if namespace, present := cluster.namespace(); present && namespace != cl.Namespace {
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
 			"metadata.namespace %q does not match clusters.%s.namespace %q",
 			namespace,
 			configKey,
 			cl.Namespace,
-		), issues)
+		)))
 	}
 
 	expectedName := configKey
@@ -479,77 +418,83 @@ func checkClusterAgainstConfig(
 		expectedName = cl.CAPIName
 	}
 
-	if name, ok := lookup(object, "metadata", nameKey).(string); ok && name != expectedName {
-		appendIssue(cluster, fmt.Sprintf(
+	if name := cluster.name(); name != expectedName {
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
 			"Cluster name %q does not match clusters.%s (capi_name) %q",
 			name,
 			configKey,
 			expectedName,
-		), issues)
+		)))
 	}
 
-	checkClusterVersions(cluster, configKey, cl, pinned, issues)
-	checkControlPlaneReplicas(cluster, configKey, object, issues)
-	checkWorkerReplicas(cluster, configKey, cl, issues)
+	issues = append(issues, clusterVersionIssues(cluster, configKey, cl, pinned)...)
+	issues = append(issues, clusterReplicaIssues(cluster, configKey, cl)...)
+
+	return issues
 }
 
-func checkClusterVersions(
-	cluster *sourcedObject,
+func clusterVersionIssues(
+	cluster manifestDocument,
 	configKey string,
 	cl config.Cluster,
 	pinned string,
-	issues *ManifestError,
-) {
-	version, ok := lookup(cluster.object, specKey, "topology", "version").(string)
+) ManifestError {
+	version, ok := cluster.lookup("spec.topology.version").(string)
 	if !ok {
-		return
+		return nil
 	}
 
+	var issues ManifestError
+
 	if version != pinned {
-		appendIssue(cluster, fmt.Sprintf(
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
 			"spec.topology.version is %q but versions.lock.yaml pins kubernetes.version %s",
 			version,
 			pinned,
-		), issues)
+		)))
 	}
 
 	if version != cl.KubernetesVersion {
-		appendIssue(cluster, fmt.Sprintf(
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
 			"spec.topology.version is %q but clusters.%s.kubernetes_version is %q",
 			version,
 			configKey,
 			cl.KubernetesVersion,
-		), issues)
-	}
-}
-
-func checkControlPlaneReplicas(
-	cluster *sourcedObject,
-	configKey string,
-	object map[string]any,
-	issues *ManifestError,
-) {
-	replicas, ok := integer(lookup(object, specKey, "topology", fieldControlPlane, "replicas"))
-	if !ok || replicas == 1 {
-		return
+		)))
 	}
 
-	appendIssue(cluster, fmt.Sprintf(
-		"spec.topology.controlPlane.replicas is %d but clusters.%s.control_plane.count is 1",
-		replicas,
-		configKey,
-	), issues)
+	return issues
 }
 
-func checkWorkerReplicas(
-	cluster *sourcedObject,
+func clusterReplicaIssues(
+	cluster manifestDocument,
 	configKey string,
 	cl config.Cluster,
-	issues *ManifestError,
-) {
-	declared := declaredMachineDeployments(cluster.object)
-	if len(declared) == 0 && len(cl.Workers) == 0 {
-		return
+) ManifestError {
+	var issues ManifestError
+
+	if replicas, ok := integer(cluster.lookup("spec.topology.controlPlane.replicas")); ok &&
+		replicas != 1 {
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
+			"spec.topology.controlPlane.replicas is %d but clusters.%s.control_plane.count is 1",
+			replicas,
+			configKey,
+		)))
+	}
+
+	issues = append(issues, workerReplicaIssues(cluster, configKey, cl.Workers)...)
+
+	return issues
+}
+
+func workerReplicaIssues(
+	cluster manifestDocument,
+	configKey string,
+	workers []config.Worker,
+) ManifestError {
+	declared := declaredMachineDeployments(cluster)
+	if len(declared) == 0 && len(workers) == 0 {
+		return nil
 	}
 
 	names := make([]string, 0, len(declared))
@@ -559,32 +504,30 @@ func checkWorkerReplicas(
 
 	sort.Strings(names)
 
-	configured := configuredWorkerSet(cl.Workers)
-	for _, name := range names {
-		checkDeclaredReplicas(cluster, configKey, cl.Workers, name, declared[name], issues)
-	}
-
-	checkMissingDeployments(cluster, configKey, cl.Workers, declared, issues)
-	checkReplicaTotals(cluster, configKey, cl.Workers, declared, names, configured, issues)
-}
-
-func configuredWorkerSet(workers []config.Worker) map[string]bool {
-	configured := make(map[string]bool, len(workers))
+	configured := map[string]bool{}
 	for _, worker := range workers {
 		configured[worker.Name] = true
 	}
 
-	return configured
+	var issues ManifestError
+
+	for _, name := range names {
+		issues = append(issues, declaredReplicaIssues(cluster, configKey, workers, name, declared[name])...)
+	}
+
+	issues = append(issues, missingDeploymentIssues(cluster, configKey, workers, declared)...)
+	issues = append(issues, replicaTotalIssues(cluster, configKey, workers, declared, names, configured)...)
+
+	return issues
 }
 
-func checkDeclaredReplicas(
-	cluster *sourcedObject,
+func declaredReplicaIssues(
+	cluster manifestDocument,
 	configKey string,
 	workers []config.Worker,
 	name string,
 	replicas int,
-	issues *ManifestError,
-) {
+) ManifestError {
 	var worker *config.Worker
 
 	for index := range workers {
@@ -595,60 +538,62 @@ func checkDeclaredReplicas(
 	}
 
 	if worker == nil {
-		appendIssue(cluster, fmt.Sprintf(
+		return ManifestError{issueFor(cluster, fmt.Sprintf(
 			"spec.topology.workers.machineDeployments declares %q, which clusters.%s.workers does not define",
 			name,
 			configKey,
-		), issues)
-
-		return
+		))}
 	}
 
 	if int64(replicas) != int64(worker.Replicas) {
-		appendIssue(cluster, fmt.Sprintf(
+		return ManifestError{issueFor(cluster, fmt.Sprintf(
 			"MachineDeployment %s declares %d replica(s) but clusters.%s.workers[%s].replicas is %d",
 			name,
 			replicas,
 			configKey,
 			name,
 			worker.Replicas,
-		), issues)
+		))}
 	}
+
+	return nil
 }
 
-func checkMissingDeployments(
-	cluster *sourcedObject,
+func missingDeploymentIssues(
+	cluster manifestDocument,
 	configKey string,
 	workers []config.Worker,
 	declared map[string]int,
-	issues *ManifestError,
-) {
+) ManifestError {
+	var issues ManifestError
+
 	for _, worker := range workers {
 		if _, exists := declared[worker.Name]; exists {
 			continue
 		}
 
-		appendIssue(cluster, fmt.Sprintf(
+		issues = append(issues, issueFor(cluster, fmt.Sprintf(
 			"clusters.%s.workers[%s] has no MachineDeployment named %q in spec.topology.workers.machineDeployments",
 			configKey,
 			worker.Name,
 			worker.Name,
-		), issues)
+		)))
 	}
+
+	return issues
 }
 
-func checkReplicaTotals(
-	cluster *sourcedObject,
+func replicaTotalIssues(
+	cluster manifestDocument,
 	configKey string,
 	workers []config.Worker,
 	declared map[string]int,
 	names []string,
 	configured map[string]bool,
-	issues *ManifestError,
-) {
+) ManifestError {
 	for _, name := range names {
 		if !configured[name] {
-			return
+			return nil
 		}
 	}
 
@@ -662,29 +607,31 @@ func checkReplicaTotals(
 		expected += int64(worker.Replicas)
 	}
 
-	if total != expected {
-		appendIssue(cluster, fmt.Sprintf(
-			"spec.topology.workers.machineDeployments sums to %d replica(s) but clusters.%s.workers sums to %d",
-			total,
-			configKey,
-			expected,
-		), issues)
+	if total == expected {
+		return nil
 	}
+
+	return ManifestError{issueFor(cluster, fmt.Sprintf(
+		"spec.topology.workers.machineDeployments sums to %d replica(s) but clusters.%s.workers sums to %d",
+		total,
+		configKey,
+		expected,
+	))}
 }
 
-func declaredMachineDeployments(object map[string]any) map[string]int {
+func declaredMachineDeployments(cluster manifestDocument) map[string]int {
 	declared := map[string]int{}
 
-	deployments, _ := lookup(object, specKey, "topology", "workers", "machineDeployments").([]any)
+	deployments, _ := cluster.lookup("spec.topology.workers.machineDeployments").([]any)
 	for _, value := range deployments {
-		item, ok := value.(map[string]any)
+		mapping, ok := value.(map[string]any)
 		if !ok {
 			continue
 		}
 
-		name, nameOK := item[nameKey].(string)
+		name, nameOK := mapping[nameKey].(string)
 
-		replicas, replicasOK := integer(item["replicas"])
+		replicas, replicasOK := integer(mapping["replicas"])
 		if nameOK && replicasOK {
 			declared[name] = replicas
 		}
@@ -700,10 +647,44 @@ type templateFacts struct {
 	pinnedVersion string
 }
 
+type templateObjects struct {
+	class            *manifestDocument
+	clusterTemplate  *manifestDocument
+	machineTemplates map[string]manifestDocument
+}
+
+func buildTemplateObjects(manifests []manifestDocument) templateObjects {
+	objects := templateObjects{machineTemplates: map[string]manifestDocument{}}
+
+	for index := range manifests {
+		manifest := &manifests[index]
+		switch manifest.kind() {
+		case kindClusterClass:
+			if objects.class == nil {
+				objects.class = manifest
+			}
+		case kindHypervisorClusterTemplate:
+			if objects.clusterTemplate == nil {
+				objects.clusterTemplate = manifest
+			}
+		case "HypervisorMachineTemplate":
+			objects.machineTemplates[manifest.name()] = *manifest
+		}
+	}
+
+	return objects
+}
+
 // CheckTemplates checks the selected ClusterClass's network, image and machine
 // template values against the configured cluster and lock.
-func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage string, lock []byte) error {
-	objects, err := loadSourcedObjects(paths)
+func CheckTemplates(
+	paths []string,
+	name string,
+	cl config.Cluster,
+	baseImage string,
+	lock []byte,
+) error {
+	parsed, err := parseManifestSetFiles(paths)
 	if err != nil {
 		return err
 	}
@@ -719,22 +700,76 @@ func CheckTemplates(paths []string, name string, cl config.Cluster, baseImage st
 		baseImage:     baseImage,
 		pinnedVersion: pinned,
 	}
-	class := firstSourcedKind(objects, kindClusterClass)
-	template := firstSourcedKind(objects, kindHypervisorClusterTemplate)
 
-	var issues ManifestError
-	if template != nil {
-		checkTemplateImages(*template, facts, &issues)
-		checkTemplateNetwork(*template, facts, &issues)
-	}
-
-	checkTemplateMachines(class, machineTemplateIndex(objects), facts, &issues)
+	issues := append(ManifestError{}, parsed.problems...)
+	issues = append(issues, templateIssues(buildTemplateObjects(parsed.manifests), facts)...)
 
 	if len(issues) != 0 {
 		return issues
 	}
 
 	return nil
+}
+
+func templateIssues(objects templateObjects, facts templateFacts) ManifestError {
+	var issues ManifestError
+
+	if objects.clusterTemplate != nil {
+		issues = append(issues, clusterTemplateIssues(*objects.clusterTemplate, facts)...)
+	}
+
+	issues = append(issues, controlPlaneMachineIssues(objects, facts)...)
+
+	if workerTemplate := firstWorkerTemplate(objects.class); workerTemplate != "" {
+		if template, ok := objects.machineTemplates[workerTemplate]; ok {
+			for _, worker := range facts.cl.Workers {
+				issues = append(issues, machineShapeIssues(
+					template,
+					fmt.Sprintf("clusters.%s.workers[%s]", facts.configKey, worker.Name),
+					worker.Machine,
+				)...)
+			}
+		}
+	}
+
+	return issues
+}
+
+func controlPlaneMachineIssues(objects templateObjects, facts templateFacts) ManifestError {
+	if objects.class == nil {
+		return nil
+	}
+
+	name, _ := objects.class.lookup(
+		"spec.controlPlane.machineInfrastructure.templateRef.name",
+	).(string)
+
+	template, ok := objects.machineTemplates[name]
+	if name == "" || !ok {
+		return nil
+	}
+
+	return machineShapeIssues(
+		template,
+		"clusters."+facts.configKey+".control_plane",
+		facts.cl.ControlPlane,
+	)
+}
+
+func firstWorkerTemplate(class *manifestDocument) string {
+	if class == nil {
+		return ""
+	}
+
+	deployments, _ := class.lookup("spec.workers.machineDeployments").([]any)
+	if len(deployments) == 0 {
+		return ""
+	}
+
+	first, _ := deployments[0].(map[string]any)
+	name, _ := lookup(first, infrastructureRole, fieldTemplateRef, nameKey).(string)
+
+	return name
 }
 
 func loadPinnedKubernetesVersion(lock []byte) (string, error) {
@@ -750,138 +785,46 @@ func loadPinnedKubernetesVersion(lock []byte) (string, error) {
 	return pinned.Kubernetes.Version, nil
 }
 
-func machineTemplateIndex(objects []sourcedObject) map[string]sourcedObject {
-	templates := map[string]sourcedObject{}
+func clusterTemplateIssues(template manifestDocument, facts templateFacts) ManifestError {
+	issues := append(ManifestError{}, templateImageIssues(template, facts)...)
+	issues = append(issues, templateNetworkIssues(template, facts)...)
 
-	for _, item := range objects {
-		kind, _ := item.object[fieldKind].(string)
-		if kind != "HypervisorMachineTemplate" {
-			continue
-		}
-
-		name, ok := lookup(item.object, "metadata", nameKey).(string)
-		if ok {
-			templates[name] = item
-		}
-	}
-
-	return templates
+	return issues
 }
 
-func checkTemplateMachines(
-	class *sourcedObject,
-	templates map[string]sourcedObject,
-	facts templateFacts,
-	issues *ManifestError,
-) {
-	if class == nil {
-		return
-	}
-
-	controlPlane, _ := lookup(
-		class.object,
-		specKey,
-		fieldControlPlane,
-		"machineInfrastructure",
-		fieldTemplateRef,
-		nameKey,
-	).(string)
-	if template, ok := templates[controlPlane]; ok && controlPlane != "" {
-		checkMachineShape(
-			template,
-			"clusters."+facts.configKey+".control_plane",
-			facts.cl.ControlPlane,
-			issues,
-		)
-	}
-
-	workerTemplate := firstWorkerTemplateName(class.object)
-	if template, ok := templates[workerTemplate]; ok && workerTemplate != "" {
-		for _, worker := range facts.cl.Workers {
-			checkMachineShape(
-				template,
-				fmt.Sprintf("clusters.%s.workers[%s]", facts.configKey, worker.Name),
-				worker.Machine,
-				issues,
-			)
-		}
-	}
-}
-
-func firstWorkerTemplateName(class map[string]any) string {
-	deployments, _ := lookup(class, specKey, "workers", "machineDeployments").([]any)
-	if len(deployments) == 0 {
-		return ""
-	}
-
-	first, _ := deployments[0].(map[string]any)
-	name, _ := lookup(first, infrastructureRole, fieldTemplateRef, nameKey).(string)
-
-	return name
-}
-
-func checkMachineShape(
-	template sourcedObject,
-	configuredAt string,
-	want config.Machine,
-	issues *ManifestError,
-) {
-	for _, field := range []struct {
-		key  string
-		want uint64
-	}{
-		{"cpu", uint64(want.CPU)},
-		{"ram", want.RAM},
-		{"disk", want.Disk},
-	} {
-		actual, ok := integer(lookup(template.object, specKey, "template", specKey, field.key))
-
-		rendered := "missing"
-		if ok {
-			rendered = fmt.Sprintf("%d", actual)
-		}
-
-		if !ok || actual < 0 || uint64(actual) != field.want {
-			appendIssue(&template, fmt.Sprintf(
-				"spec.template.spec.%s is %s but %s configures %s %d",
-				field.key,
-				rendered,
-				configuredAt,
-				field.key,
-				field.want,
-			), issues)
-		}
-	}
-}
-
-func checkTemplateImages(template sourcedObject, facts templateFacts, issues *ManifestError) {
+func templateImageIssues(template manifestDocument, facts templateFacts) ManifestError {
 	base := legacyFileName(facts.baseImage)
+	images, _ := template.lookup("spec.template.spec.images").([]any)
 
-	images, _ := lookup(template.object, specKey, "template", specKey, "images").([]any)
+	var issues ManifestError
+
 	for index, value := range images {
 		image, _ := value.(map[string]any)
+
 		if path, ok := image["path"].(string); ok && facts.baseImage != "" && base != "" {
 			imageName := legacyFileName(path)
 			if imageName != base {
-				appendIssue(&template, fmt.Sprintf(
+				issues = append(issues, issueFor(template, fmt.Sprintf(
 					"spec.template.spec.images[%d].path is %q, whose base name %q does not match global.base_image %q",
 					index,
 					path,
 					imageName,
 					facts.baseImage,
-				), issues)
+				)))
 			}
 		}
 
 		if version, ok := image["version"].(string); ok && version != facts.pinnedVersion {
-			appendIssue(&template, fmt.Sprintf(
+			issues = append(issues, issueFor(template, fmt.Sprintf(
 				"spec.template.spec.images[%d].version is %q but versions.lock.yaml pins kubernetes.version %s",
 				index,
 				version,
 				facts.pinnedVersion,
-			), issues)
+			)))
 		}
 	}
+
+	return issues
 }
 
 func legacyFileName(value string) string {
@@ -889,183 +832,208 @@ func legacyFileName(value string) string {
 		return ""
 	}
 
-	trimmed := strings.TrimRight(value, "/")
-	if trimmed == "" {
+	var components []string
+
+	for _, component := range strings.Split(value, "/") {
+		if component == "" || component == "." {
+			continue
+		}
+
+		components = append(components, component)
+	}
+
+	if len(components) == 0 {
 		return ""
 	}
 
-	index := strings.LastIndex(trimmed, "/")
-
-	name := trimmed[index+1:]
-	if name == "." || name == ".." {
+	last := components[len(components)-1]
+	if last == ".." {
 		return ""
 	}
 
-	return name
+	return last
 }
 
-func checkTemplateNetwork(template sourcedObject, facts templateFacts, issues *ManifestError) {
-	cidr, ok := lookup(template.object, specKey, "template", specKey, "network", "cidr").(string)
+func templateNetworkIssues(template manifestDocument, facts templateFacts) ManifestError {
+	cidr, ok := template.lookup("spec.template.spec.network.cidr").(string)
 	if !ok {
-		return
+		return nil
 	}
 
-	manifestNetwork, ok := parseIPv4Network(cidr)
+	network, ok := parseIPv4Network(cidr)
 	if !ok {
-		appendIssue(&template, fmt.Sprintf(
+		return ManifestError{issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.cidr is %q, which is not a network address with a prefix such as 192.168.124.0/24",
 			cidr,
-		), issues)
-
-		return
+		))}
 	}
 
-	checkTemplateNetworkCIDR(template, facts, cidr, manifestNetwork, issues)
-	checkTemplateNetworkGateway(template, facts, cidr, manifestNetwork, issues)
-	checkTemplateNetworkDNS(template, facts, cidr, manifestNetwork, issues)
-	checkTemplateNetworkScalars(template, facts, issues)
+	issues := make(ManifestError, 0, 5)
+	issues = append(issues, templateNetworkCIDRIssues(template, facts, cidr, network)...)
+	issues = append(issues, templateGatewayIssues(template, facts, cidr, network)...)
+	issues = append(issues, templateDNSIssues(template, facts, cidr, network)...)
+	issues = append(issues, templateNetworkScalarIssues(template, facts)...)
+
+	return issues
 }
 
-func checkTemplateNetworkCIDR(
-	template sourcedObject,
+func templateNetworkCIDRIssues(
+	template manifestDocument,
 	facts templateFacts,
 	cidr string,
 	network netip.Prefix,
-	issues *ManifestError,
-) {
+) ManifestError {
 	if cidr == facts.cl.Network.CIDR {
-		return
+		return nil
 	}
 
+	var issues ManifestError
+
 	if configured, ok := parseIPv4Network(facts.cl.Network.CIDR); ok && network.Overlaps(configured) {
-		appendIssue(&template, fmt.Sprintf(
+		issues = append(issues, issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.cidr %s overlaps clusters.%s.network.cidr %s",
 			cidr,
 			facts.configKey,
 			facts.cl.Network.CIDR,
-		), issues)
+		)))
 	}
 
-	appendIssue(&template, fmt.Sprintf(
+	issues = append(issues, issueFor(template, fmt.Sprintf(
 		"spec.template.spec.network.cidr is %q but clusters.%s.network.cidr is %q",
 		cidr,
 		facts.configKey,
 		facts.cl.Network.CIDR,
-	), issues)
+	)))
+
+	return issues
 }
 
-func checkTemplateNetworkGateway(
-	template sourcedObject,
+func templateGatewayIssues(
+	template manifestDocument,
 	facts templateFacts,
 	cidr string,
 	network netip.Prefix,
-	issues *ManifestError,
-) {
-	raw, ok := lookup(template.object, specKey, "template", specKey, "network", "gateway").(string)
+) ManifestError {
+	raw, ok := template.lookup("spec.template.spec.network.gateway").(string)
 	if !ok {
-		return
+		return nil
 	}
 
 	gateway, ok := parseIPv4Address(raw)
 	if !ok {
-		return
+		return nil
 	}
 
+	var issues ManifestError
+
 	if !network.Contains(gateway) {
-		appendIssue(&template, fmt.Sprintf(
+		issues = append(issues, issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.gateway %s is outside spec.template.spec.network.cidr %s",
 			gateway,
 			cidr,
-		), issues)
+		)))
 	}
 
 	if gateway.String() != facts.cl.Network.Gateway {
-		appendIssue(&template, fmt.Sprintf(
+		issues = append(issues, issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.gateway is %s but clusters.%s.network.gateway is %s",
 			gateway,
 			facts.configKey,
 			facts.cl.Network.Gateway,
-		), issues)
+		)))
 	}
+
+	return issues
 }
 
-func checkTemplateNetworkDNS(
-	template sourcedObject,
+func templateDNSIssues(
+	template manifestDocument,
 	facts templateFacts,
 	cidr string,
 	network netip.Prefix,
-	issues *ManifestError,
-) {
-	raw, ok := lookup(template.object, specKey, "template", specKey, "network", "dnsIP").(string)
+) ManifestError {
+	raw, ok := template.lookup("spec.template.spec.network.dnsIP").(string)
 	if !ok {
-		return
+		return nil
 	}
 
 	dns, ok := parseIPv4Address(raw)
 	if !ok {
-		return
+		return nil
 	}
 
+	var issues ManifestError
+
 	if !network.Contains(dns) {
-		appendIssue(&template, fmt.Sprintf(
+		issues = append(issues, issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.dnsIP %s is outside spec.template.spec.network.cidr %s",
 			dns,
 			cidr,
-		), issues)
+		)))
 	}
 
-	gatewayRaw, _ := lookup(template.object, specKey, "template", specKey, "network", "gateway").(string)
-
-	gateway, hasGateway := parseIPv4Address(gatewayRaw)
-	if !hasGateway || dns != gateway {
-		rendered := "<missing>"
-		if hasGateway {
-			rendered = gateway.String()
-		}
-
-		appendIssue(&template, fmt.Sprintf(
-			"spec.template.spec.network.dnsIP is %s but spec.template.spec.network.gateway is %s",
-			dns,
-			rendered,
-		), issues)
+	if message := templateDNSGatewayIssue(template, dns); message != "" {
+		issues = append(issues, issueFor(template, message))
 	}
 
 	if dns.String() != facts.cl.Network.DNS {
-		appendIssue(&template, fmt.Sprintf(
+		issues = append(issues, issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.dnsIP is %s but clusters.%s.network.dns is %s",
 			dns,
 			facts.configKey,
 			facts.cl.Network.DNS,
-		), issues)
+		)))
 	}
+
+	return issues
 }
 
-func checkTemplateNetworkScalars(
-	template sourcedObject,
-	facts templateFacts,
-	issues *ManifestError,
-) {
+func templateDNSGatewayIssue(template manifestDocument, dns netip.Addr) string {
+	gatewayRaw, _ := template.lookup("spec.template.spec.network.gateway").(string)
+
+	gateway, hasGateway := parseIPv4Address(gatewayRaw)
+	if hasGateway && dns == gateway {
+		return ""
+	}
+
+	rendered := "<missing>"
+	if hasGateway {
+		rendered = gateway.String()
+	}
+
+	return fmt.Sprintf(
+		"spec.template.spec.network.dnsIP is %s but spec.template.spec.network.gateway is %s",
+		dns,
+		rendered,
+	)
+}
+
+func templateNetworkScalarIssues(template manifestDocument, facts templateFacts) ManifestError {
+	var issues ManifestError
+
 	for _, field := range []struct{ key, want string }{
 		{"bridgeName", facts.cl.Network.BridgeName},
 		{"natTable", facts.cl.Network.NATTable},
 	} {
-		actual, ok := lookup(template.object, specKey, "template", specKey, "network", field.key).(string)
+		actual, ok := template.lookup("spec.template.spec.network." + field.key).(string)
 		if !ok || actual == field.want {
 			continue
 		}
 
-		appendIssue(&template, fmt.Sprintf(
+		issues = append(issues, issueFor(template, fmt.Sprintf(
 			"spec.template.spec.network.%s is %q but clusters.%s.network configures %q",
 			field.key,
 			actual,
 			facts.configKey,
 			field.want,
-		), issues)
+		)))
 	}
+
+	return issues
 }
 
 func parseIPv4Network(value string) (netip.Prefix, bool) {
-	addressText, prefixText, found := strings.Cut(strings.TrimSpace(value), "/")
+	addressText, prefixText, found := strings.Cut(value, "/")
 	if !found {
 		return netip.Prefix{}, false
 	}
@@ -1076,7 +1044,7 @@ func parseIPv4Network(value string) (netip.Prefix, bool) {
 	}
 
 	bits, ok := parseIPv4PrefixLength(strings.TrimSpace(prefixText))
-	if !ok {
+	if !ok || bits > 32 {
 		return netip.Prefix{}, false
 	}
 
@@ -1089,11 +1057,13 @@ func parseIPv4Network(value string) (netip.Prefix, bool) {
 }
 
 func parseIPv4PrefixLength(value string) (int, bool) {
-	bits := 0
+	value = strings.TrimPrefix(value, "+")
 
-	if value == "" || len(value) > 2 {
+	if value == "" {
 		return 0, false
 	}
+
+	bits := 0
 
 	for _, character := range value {
 		if character < '0' || character > '9' {
@@ -1101,9 +1071,12 @@ func parseIPv4PrefixLength(value string) (int, bool) {
 		}
 
 		bits = bits*10 + int(character-'0')
+		if bits > 255 {
+			return 0, false
+		}
 	}
 
-	return bits, bits <= 32
+	return bits, true
 }
 
 func parseIPv4Address(value string) (netip.Addr, bool) {
@@ -1115,342 +1088,53 @@ func parseIPv4Address(value string) (netip.Addr, bool) {
 	return address, true
 }
 
-// CheckSchemas validates required fields of the supported CAPI object kinds.
-func CheckSchemas(paths []string) error {
-	objects, err := loadSourcedObjects(paths)
-	if err != nil {
-		return err
-	}
+func machineShapeIssues(
+	template manifestDocument,
+	configuredAt string,
+	want config.Machine,
+) ManifestError {
+	var issues ManifestError
 
-	for _, item := range objects {
-		if err := checkSchemaObject(item); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-type schemaChecker struct {
-	path   string
-	object map[string]any
-	kind   string
-	name   string
-}
-
-func checkSchemaObject(item sourcedObject) error {
-	o := item.object
-	kind, _ := o[fieldKind].(string)
-	n, _ := lookup(o, "metadata", nameKey).(string)
-
-	c := schemaChecker{path: item.path, object: o, kind: kind, name: n}
-	switch kind {
-	case kindClusterClass:
-		return c.checkClusterClass()
-	case kindCluster:
-		return c.checkCluster()
-	case "ClusterResourceSet":
-		return c.checkClusterResourceSet()
-	case kindHypervisorClusterTemplate:
-		return c.checkHypervisorClusterTemplate()
-	case kindHypervisorControlPlaneTemplate:
-		return c.checkHypervisorControlPlaneTemplate()
-	case "HypervisorMachineTemplate":
-		return c.checkHypervisorMachineTemplate()
-	case "HypervisorConfigTemplate":
-		return c.checkHypervisorConfigTemplate()
-	default:
-		return nil
-	}
-}
-
-func (c schemaChecker) fail(field string) error {
-	return fmt.Errorf("%s %s: invalid or missing %s", c.kind, c.name, field)
-}
-
-func (c schemaChecker) checkClusterClass() error {
-	if err := c.checkClassMachineInfrastructure(); err != nil {
-		return err
-	}
-
-	if err := c.checkClassTemplateVersions(); err != nil {
-		return err
-	}
-
-	if err := c.checkClassTemplateIdentity(); err != nil {
-		return err
-	}
-
-	return c.checkClassWorkers()
-}
-
-func (c schemaChecker) checkClassMachineInfrastructure() error {
-	if lookup(c.object, specKey, fieldControlPlane, "machineInfrastructure") == nil {
-		return nil
-	}
-
-	for _, field := range []string{fieldKind, nameKey} {
-		if !nonempty(lookup(c.object, specKey, fieldControlPlane, "machineInfrastructure", fieldTemplateRef, field)) {
-			return c.fail("spec.controlPlane.machineInfrastructure.templateRef." + field)
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkClassTemplateVersions() error {
-	for _, p := range [][]string{
-		{specKey, infrastructureRole, fieldTemplateRef},
-		{specKey, fieldControlPlane, fieldTemplateRef},
-		{specKey, fieldControlPlane, "machineInfrastructure", fieldTemplateRef},
+	for _, field := range []struct {
+		key  string
+		want uint64
+	}{
+		{"cpu", uint64(want.CPU)},
+		{"ram", want.RAM},
+		{"disk", want.Disk},
 	} {
-		if err := c.checkTemplateRefVersion(lookup(c.object, p...)); err != nil {
-			return err
+		actual, ok := integer(template.lookup("spec.template.spec." + field.key))
+
+		rendered := "missing"
+		if ok {
+			rendered = fmt.Sprintf("%d", actual)
+		}
+
+		if !ok || actual < 0 || uint64(actual) != field.want {
+			issues = append(issues, issueFor(template, fmt.Sprintf(
+				"spec.template.spec.%s is %s but %s configures %s %d",
+				field.key,
+				rendered,
+				configuredAt,
+				field.key,
+				field.want,
+			)))
 		}
 	}
 
-	return nil
-}
-
-func (c schemaChecker) checkTemplateRefVersion(ref any) error {
-	m, _ := ref.(map[string]any)
-	if v, ok := m["apiVersion"].(string); ok && strings.TrimSpace(v) == "" {
-		return c.fail("templateRef.apiVersion")
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkClassTemplateIdentity() error {
-	for _, p := range [][]string{
-		{specKey, infrastructureRole, fieldTemplateRef, fieldKind},
-		{specKey, infrastructureRole, fieldTemplateRef, nameKey},
-		{specKey, fieldControlPlane, fieldTemplateRef, fieldKind},
-		{specKey, fieldControlPlane, fieldTemplateRef, nameKey},
-	} {
-		if !nonempty(lookup(c.object, p...)) {
-			return c.fail(strings.Join(p, "."))
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkClassWorkers() error {
-	workers, ok := lookup(c.object, specKey, "workers", "machineDeployments").([]any)
-	if !ok || len(workers) == 0 {
-		return c.fail("spec.workers.machineDeployments")
-	}
-
-	for _, w := range workers {
-		if err := c.checkClassWorker(w); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkClassWorker(w any) error {
-	m, ok := w.(map[string]any)
-	if !ok || !nonempty(m["class"]) || !nonempty(lookup(m, "bootstrap", fieldTemplateRef, fieldKind)) ||
-		!nonempty(lookup(m, "bootstrap", fieldTemplateRef, nameKey)) ||
-		!nonempty(lookup(m, infrastructureRole, fieldTemplateRef, fieldKind)) ||
-		!nonempty(lookup(m, infrastructureRole, fieldTemplateRef, nameKey)) {
-		return c.fail("worker class references")
-	}
-
-	for _, field := range []string{"bootstrap", infrastructureRole} {
-		if err := c.checkTemplateRefVersion(lookup(m, field, fieldTemplateRef)); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkCluster() error {
-	if _, ok := c.object[specKey].(map[string]any); !ok {
-		if _, exists := c.object[specKey]; !exists {
-			return ManifestError{fmt.Sprintf("%s: Cluster %s: spec is missing", c.path, c.name)}
-		}
-
-		return ManifestError{fmt.Sprintf("%s: Cluster %s: spec must be a mapping", c.path, c.name)}
-	}
-
-	if !nonempty(lookup(c.object, specKey, "topology", "classRef", nameKey)) ||
-		!nonempty(lookup(c.object, specKey, "topology", "version")) {
-		return c.fail("cluster topology or selector label")
-	}
-
-	if _, ok := integer(lookup(c.object, specKey, "topology", fieldControlPlane, "replicas")); !ok {
-		return ManifestError{
-			fmt.Sprintf(
-				"%s: Cluster %s: spec.topology.controlPlane.replicas must be an integer",
-				c.path,
-				c.name,
-			),
-		}
-	}
-
-	workers, ok := lookup(c.object, specKey, "topology", "workers", "machineDeployments").([]any)
-	if !ok {
-		return c.fail("worker deployments")
-	}
-
-	if err := c.checkClusterWorkers(workers); err != nil {
-		return err
-	}
-
-	return c.checkClusterNameLabel()
-}
-
-func (c schemaChecker) checkClusterNameLabel() error {
-	labels, _ := lookup(c.object, "metadata", "labels").(map[string]any)
-	if _, ok := labels["cluster.x-k8s.io/cluster-name"].(string); !ok {
-		return c.fail("metadata.labels cluster.x-k8s.io/cluster-name")
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkClusterWorkers(workers []any) error {
-	for _, w := range workers {
-		m, ok := w.(map[string]any)
-		if !ok || !nonempty(m[nameKey]) || !nonempty(m["class"]) {
-			return c.fail("worker identity")
-		}
-
-		if _, ok := integer(m["replicas"]); !ok {
-			return c.fail("worker replicas")
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkClusterResourceSet() error {
-	labels, ok := lookup(c.object, specKey, "clusterSelector", "matchLabels").(map[string]any)
-	if !ok || len(labels) == 0 {
-		return c.fail("clusterSelector.matchLabels")
-	}
-
-	resources, ok := lookup(c.object, specKey, "resources").([]any)
-	if !ok || len(resources) == 0 {
-		return c.fail("resources")
-	}
-
-	for _, r := range resources {
-		m, ok := r.(map[string]any)
-		if !ok || !nonempty(m[fieldKind]) || !nonempty(m[nameKey]) {
-			return c.fail("resource identity")
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkHypervisorClusterTemplate() error {
-	images, ok := lookup(c.object, specKey, "template", specKey, "images").([]any)
-	if !ok || len(images) == 0 {
-		return c.fail("images")
-	}
-
-	for _, v := range images {
-		m, ok := v.(map[string]any)
-		if !ok || !nonempty(m["version"]) || !nonempty(m["path"]) {
-			return c.fail("image version or path")
-		}
-	}
-
-	for _, k := range []string{"cidr", "gateway", "dnsIP", "bridgeName", "natTable"} {
-		if !nonempty(lookup(c.object, specKey, "template", specKey, "network", k)) {
-			return c.fail("network." + k)
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkHypervisorControlPlaneTemplate() error {
-	for _, k := range []string{fieldKind, nameKey} {
-		if !nonempty(lookup(c.object, specKey, "template", specKey, "machineTemplate", specKey, "infrastructureRef", k)) {
-			return c.fail("infrastructureRef." + k)
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkHypervisorMachineTemplate() error {
-	for _, k := range []string{"cpu", "ram", "disk"} {
-		n, ok := integer(lookup(c.object, specKey, "template", specKey, k))
-		if !ok || n == 0 {
-			return ManifestError{
-				fmt.Sprintf(
-					"%s: HypervisorMachineTemplate %s: spec.template.spec.%s must be a positive integer",
-					c.path,
-					c.name,
-					k,
-				),
-			}
-		}
-	}
-
-	return nil
-}
-
-func (c schemaChecker) checkHypervisorConfigTemplate() error {
-	for _, k := range []string{"clusterName", "role"} {
-		if !nonempty(lookup(c.object, specKey, "template", specKey, k)) {
-			return c.fail(k)
-		}
-	}
-
-	return nil
+	return issues
 }
 
 // CheckAddons validates ClusterResourceSet selectors and, when addonDir is
 // supplied, requires referenced Secrets to exist in the manifest set or there.
 func CheckAddons(paths []string, addonDir string) error {
-	objects, err := loadSourcedObjects(paths)
+	parsed, err := parseManifestSetFiles(paths)
 	if err != nil {
 		return err
 	}
 
-	clusters := sourcedKind(objects, kindCluster)
-
-	sets := sourcedKind(objects, "ClusterResourceSet")
-	if len(sets) == 0 {
-		return nil
-	}
-
-	if len(clusters) == 0 {
-		var issues ManifestError
-		if addonDir != "" {
-			issues = append(issues, renderIssue(
-				sets[0],
-				"a ClusterResourceSet is declared but no Cluster is in this manifest set to satisfy its clusterSelector; pass the manifest that declares the Cluster",
-			))
-		}
-
-		if len(issues) != 0 {
-			return issues
-		}
-
-		return nil
-	}
-
-	secrets := declaredSecretNames(objects)
-	if addonDir != "" {
-		discoverAddonSecrets(addonDir, secrets)
-	}
-
-	var issues ManifestError
-	for _, set := range sets {
-		issues = append(issues, checkAddonSelector(set, objects)...)
-		issues = append(issues, checkResourceSetSecrets(addonDir, secrets, set)...)
-	}
+	issues := append(ManifestError{}, parsed.problems...)
+	issues = append(issues, addonIssues(parsed.manifests, addonDir)...)
 
 	if len(issues) != 0 {
 		return issues
@@ -1459,88 +1143,98 @@ func CheckAddons(paths []string, addonDir string) error {
 	return nil
 }
 
-func sourcedKind(objects []sourcedObject, wanted string) []sourcedObject {
-	var items []sourcedObject
+func addonIssues(manifests []manifestDocument, addonDir string) ManifestError {
+	var clusters, sets []manifestDocument
 
-	for _, item := range objects {
-		kind, _ := item.object[fieldKind].(string)
-		if kind == wanted {
-			items = append(items, item)
+	for _, manifest := range manifests {
+		switch manifest.kind() {
+		case kindCluster:
+			clusters = append(clusters, manifest)
+		case "ClusterResourceSet":
+			sets = append(sets, manifest)
 		}
 	}
 
-	return items
-}
+	if len(sets) == 0 {
+		return nil
+	}
 
-func declaredSecretNames(objects []sourcedObject) map[string]bool {
-	secrets := map[string]bool{}
-
-	for _, item := range objects {
-		kind, _ := item.object[fieldKind].(string)
-		if kind != kindSecret {
-			continue
+	if len(clusters) == 0 {
+		if addonDir == "" {
+			return nil
 		}
 
-		name, ok := lookup(item.object, "metadata", nameKey).(string)
-		if ok {
+		return ManifestError{issueFor(
+			sets[0],
+			"a ClusterResourceSet is declared but no Cluster is in this manifest set to satisfy its clusterSelector; pass the manifest that declares the Cluster",
+		)}
+	}
+
+	secrets := declaredSecretNames(manifests)
+
+	if addonDir != "" {
+		for name := range secretNamesOnDisk(addonDir) {
 			secrets[name] = true
+		}
+	}
+
+	var issues ManifestError
+
+	for _, set := range sets {
+		issues = append(issues, addonSelectorIssues(set, clusters)...)
+		issues = append(issues, addonSecretIssues(set, secrets, addonDir)...)
+	}
+
+	return issues
+}
+
+func declaredSecretNames(manifests []manifestDocument) map[string]bool {
+	secrets := map[string]bool{}
+
+	for _, manifest := range manifests {
+		if manifest.kind() == kindSecret {
+			secrets[manifest.name()] = true
 		}
 	}
 
 	return secrets
 }
 
-func checkAddonSelector(set sourcedObject, objects []sourcedObject) ManifestError {
-	selector, _ := lookup(set.object, specKey, "clusterSelector", "matchLabels").(map[string]any)
-	for _, item := range objects {
-		kind, _ := item.object[fieldKind].(string)
-		if kind != kindCluster {
-			continue
-		}
+func addonSelectorIssues(
+	set manifestDocument,
+	clusters []manifestDocument,
+) ManifestError {
+	labels, _ := set.lookup("spec.clusterSelector.matchLabels").(map[string]any)
 
-		if selectorMatchesCluster(selector, item.object) {
+	for _, cluster := range clusters {
+		if selectorMatchesCluster(labels, cluster) {
 			return nil
 		}
 	}
 
-	available := make([]string, 0)
-
-	for _, item := range objects {
-		kind, _ := item.object[fieldKind].(string)
-		if kind != kindCluster {
-			continue
-		}
-
-		name, _ := lookup(item.object, "metadata", nameKey).(string)
-
-		label, hasLabel := lookup(
-			item.object,
-			"metadata",
-			"labels",
-			"cluster.x-k8s.io/cluster-name",
-		).(string)
-		if !hasLabel {
+	available := make([]string, 0, len(clusters))
+	for _, cluster := range clusters {
+		label, present := cluster.clusterNameLabel()
+		if !present {
 			label = "no cluster-name label"
 		}
 
-		available = append(available, fmt.Sprintf("%s(%s)", name, label))
+		available = append(available, fmt.Sprintf("%s(%s)", cluster.name(), label))
 	}
 
-	return ManifestError{renderIssue(set, fmt.Sprintf(
+	return ManifestError{issueFor(set, fmt.Sprintf(
 		"spec.clusterSelector selects [%s] but no Cluster in this manifest set carries those labels (clusters: %s)",
-		formatSelectorLabels(selector),
+		formatSelectorLabels(labels, set.mappingOrder("spec.clusterSelector.matchLabels")),
 		strings.Join(available, ", "),
 	))}
 }
 
-func selectorMatchesCluster(selector, cluster map[string]any) bool {
-	labels, _ := lookup(cluster, "metadata", "labels").(map[string]any)
+func selectorMatchesCluster(selector map[string]any, cluster manifestDocument) bool {
+	labels := cluster.labels()
 
 	for key, value := range selector {
 		expected, isString := value.(string)
-
-		actual, _ := labels[key].(string)
-		if !isString || expected != actual {
+		if !isString || labels[key] != expected {
 			return false
 		}
 	}
@@ -1548,45 +1242,76 @@ func selectorMatchesCluster(selector, cluster map[string]any) bool {
 	return true
 }
 
-func formatSelectorLabels(labels map[string]any) string {
-	keys := make([]string, 0, len(labels))
-	for key := range labels {
-		keys = append(keys, key)
-	}
-
-	sort.Strings(keys)
-
+func formatSelectorLabels(labels map[string]any, order []string) string {
+	keys := orderedLabelKeys(labels, order)
 	parts := make([]string, 0, len(keys))
+
 	for _, key := range keys {
 		value, _ := labels[key].(string)
-		parts = append(parts, fmt.Sprintf("%s=%v", key, value))
+		parts = append(parts, fmt.Sprintf("%s=%s", key, value))
 	}
 
 	return strings.Join(parts, ", ")
 }
 
-func checkResourceSetSecrets(
-	addonDir string,
+func orderedLabelKeys(labels map[string]any, order []string) []string {
+	if len(order) == 0 {
+		keys := make([]string, 0, len(labels))
+		for key := range labels {
+			keys = append(keys, key)
+		}
+
+		sort.Strings(keys)
+
+		return keys
+	}
+
+	keys := make([]string, 0, len(labels))
+	seen := map[string]bool{}
+
+	for _, key := range order {
+		if _, exists := labels[key]; !exists || seen[key] {
+			continue
+		}
+
+		seen[key] = true
+		keys = append(keys, key)
+	}
+
+	for key := range labels {
+		if seen[key] {
+			continue
+		}
+
+		keys = append(keys, key)
+	}
+
+	return keys
+}
+
+func addonSecretIssues(
+	set manifestDocument,
 	secrets map[string]bool,
-	set sourcedObject,
+	addonDir string,
 ) ManifestError {
+	if addonDir == "" {
+		return nil
+	}
+
+	resources, _ := set.lookup("spec.resources").([]any)
+
 	var issues ManifestError
 
-	resources, _ := lookup(set.object, specKey, "resources").([]any)
-	for _, v := range resources {
-		resource, _ := v.(map[string]any)
-
+	for _, value := range resources {
+		resource, _ := value.(map[string]any)
 		kind, _ := resource[fieldKind].(string)
-		if kind != kindSecret || addonDir == "" {
-			continue
-		}
 
 		name, ok := resource[nameKey].(string)
-		if !ok || secrets[name] {
+		if kind != kindSecret || !ok || secrets[name] {
 			continue
 		}
 
-		issues = append(issues, renderIssue(set, fmt.Sprintf(
+		issues = append(issues, issueFor(set, fmt.Sprintf(
 			"spec.resources references Secret %s, which is neither declared in this manifest set nor defined by any Secret in %s; the Secret must exist before the ClusterResourceSet is applied",
 			name,
 			addonDir,
@@ -1596,84 +1321,69 @@ func checkResourceSetSecrets(
 	return issues
 }
 
-func discoverAddonSecrets(addonDir string, secrets map[string]bool) {
-	if addonDir == "" {
+func secretNamesOnDisk(directory string) map[string]bool {
+	names := map[string]bool{}
+
+	var paths []string
+	collectYAMLFiles(directory, &paths)
+	sort.Strings(paths)
+
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+
+		documents, problems := parseFileDocuments(path, raw)
+		if len(problems) != 0 && len(documents) == 0 {
+			continue
+		}
+
+		for _, document := range documents {
+			if document.kind() == kindSecret {
+				names[document.name()] = true
+			}
+		}
+	}
+
+	return names
+}
+
+func collectYAMLFiles(directory string, paths *[]string) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
 		return
 	}
 
-	_ = filepath.WalkDir(addonDir, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() {
-			return nil
+	for _, entry := range entries {
+		path := filepath.Join(directory, entry.Name())
+
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+
+		if info.IsDir() {
+			collectYAMLFiles(path, paths)
+			continue
 		}
 
 		ext := filepath.Ext(entry.Name())
-		if ext != ".yaml" && ext != ".yml" {
-			return nil
+		if info.Mode().IsRegular() && (ext == ".yaml" || ext == ".yml") {
+			*paths = append(*paths, path)
 		}
-
-		other, err := loadObjects([]string{path})
-		if err != nil {
-			return nil
-		}
-
-		for _, o := range other {
-			kind, _ := o[fieldKind].(string)
-			if kind == kindSecret {
-				n, _ := lookup(o, "metadata", nameKey).(string)
-				secrets[n] = true
-			}
-		}
-
-		return nil
-	})
+	}
 }
 
 // CheckImageFiles verifies explicitly referenced image files without writes.
-type ManifestError []string
-
-func (issues ManifestError) Error() string { return strings.Join(issues, "; ") }
-
 func CheckImageFiles(paths []string, imageRoot string) error {
-	var issues ManifestError
-
-	for _, path := range uniqueManifestPaths(paths) {
-		objs, err := loadObjects([]string{path})
-		if err != nil {
-			return err
-		}
-
-		for _, o := range objs {
-			kind, _ := o[fieldKind].(string)
-			if kind != kindHypervisorClusterTemplate {
-				continue
-			}
-
-			images, _ := lookup(o, specKey, "template", specKey, "images").([]any)
-			for index, v := range images {
-				m, _ := v.(map[string]any)
-				name, _ := m["path"].(string)
-
-				exists, existsErr := imageFileExists(imageRoot, name)
-				if existsErr != nil {
-					return existsErr
-				}
-
-				if !exists {
-					object, _ := lookup(o, "metadata", nameKey).(string)
-					issues = append(
-						issues,
-						fmt.Sprintf(
-							"%s: HypervisorClusterTemplate %s: spec.template.spec.images[%d].path %q does not exist on this host; run `k8labs image build` or point global.base_image at an existing image",
-							path,
-							object,
-							index,
-							name,
-						),
-					)
-				}
-			}
-		}
+	parsed, err := parseManifestSetFiles(paths)
+	if err != nil {
+		return err
 	}
+
+	issues := append(ManifestError{}, parsed.problems...)
+	issues = append(issues, imageIssues(parsed.manifests, imageRoot)...)
 
 	if len(issues) != 0 {
 		return issues
@@ -1682,28 +1392,140 @@ func CheckImageFiles(paths []string, imageRoot string) error {
 	return nil
 }
 
-func imageFileExists(imageRoot, name string) (bool, error) {
-	if name == "" {
-		return false, fmt.Errorf("image path missing")
-	}
+func imageIssues(manifests []manifestDocument, imageRoot string) ManifestError {
+	var issues ManifestError
 
-	var candidates []string
-	if filepath.IsAbs(name) {
-		candidates = append(candidates, name)
-	}
+	for _, manifest := range manifests {
+		if manifest.kind() != kindHypervisorClusterTemplate {
+			continue
+		}
 
-	if imageRoot != "" {
-		candidates = append(candidates, filepath.Join(imageRoot, filepath.Base(name)))
-	}
+		images, _ := manifest.lookup("spec.template.spec.images").([]any)
+		for index, value := range images {
+			mapping, _ := value.(map[string]any)
 
-	exists := false
+			path, ok := mapping["path"].(string)
+			if !ok {
+				continue
+			}
 
-	for _, p := range candidates {
-		if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() {
-			exists = true
-			break
+			if imageExists(imageRoot, path) {
+				continue
+			}
+
+			issues = append(issues, issueFor(manifest, fmt.Sprintf(
+				"spec.template.spec.images[%d].path %q does not exist on this host; run `k8labs image build` or point global.base_image at an existing image",
+				index,
+				path,
+			)))
 		}
 	}
 
-	return exists, nil
+	return issues
+}
+
+func imageExists(imageRoot, path string) bool {
+	if path == "" {
+		return false
+	}
+
+	if filepath.IsAbs(path) && isRegularFile(path) {
+		return true
+	}
+
+	name := legacyFileName(path)
+	if name == "" || imageRoot == "" {
+		return false
+	}
+
+	return isRegularFile(filepath.Join(imageRoot, name))
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+type ManifestError []string
+
+func (issues ManifestError) Error() string { return strings.Join(issues, "; ") }
+
+// ValidateOptions selects the configuration-aware layers of the validator.
+type ValidateOptions struct {
+	Cluster   *config.Cluster
+	ConfigKey string
+	Lock      []byte
+	BaseImage string
+	Expected  string
+	AddonDir  string
+	Deep      bool
+	ImageRoot string
+}
+
+// ValidateManifests runs every validation layer in legacy report order.
+func ValidateManifests(
+	paths []string,
+	options ValidateOptions,
+) (int, ManifestError, error) {
+	parsed, err := parseManifestSetFiles(paths)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	problems := append(ManifestError{}, parsed.problems...)
+
+	for _, manifest := range parsed.manifests {
+		problems = append(problems, schemaIssues(manifest)...)
+	}
+
+	references := collectManifestReferences(parsed.manifests)
+	problems = append(problems, danglingReferenceIssues(parsed.manifests, references)...)
+	problems = append(problems, apiVersionIssues(parsed.manifests, references)...)
+	problems = append(problems, duplicateIssues(parsed.manifests)...)
+	problems = append(problems, topologyIssues(parsed.manifests, options.Expected)...)
+	problems = append(problems, addonIssues(parsed.manifests, options.AddonDir)...)
+
+	if options.Cluster != nil {
+		problems, err = appendConfiguredIssues(problems, parsed.manifests, options)
+		if err != nil {
+			return 0, nil, err
+		}
+	}
+
+	if options.Deep {
+		problems = append(problems, imageIssues(parsed.manifests, options.ImageRoot)...)
+	}
+
+	return len(parsed.manifests), problems, nil
+}
+
+func appendConfiguredIssues(
+	problems ManifestError,
+	manifests []manifestDocument,
+	options ValidateOptions,
+) (ManifestError, error) {
+	pinned, err := loadPinnedKubernetesVersion(options.Lock)
+	if err != nil {
+		return nil, err
+	}
+
+	facts := templateFacts{
+		cl:            options.Cluster,
+		configKey:     options.ConfigKey,
+		baseImage:     options.BaseImage,
+		pinnedVersion: pinned,
+	}
+
+	if cluster := firstManifestKind(manifests, kindCluster); cluster != nil {
+		problems = append(problems, clusterConfigIssues(
+			*cluster,
+			options.ConfigKey,
+			*options.Cluster,
+			pinned,
+		)...)
+	}
+
+	problems = append(problems, templateIssues(buildTemplateObjects(manifests), facts)...)
+
+	return problems, nil
 }

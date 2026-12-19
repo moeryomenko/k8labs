@@ -269,7 +269,7 @@ func validateConfigured(cmd *cobra.Command, args []string) error {
 		len(problems) == 0 && len(allManifestProblems) == 0,
 		v.configPath,
 		names,
-		v.config.DefaultCluster,
+		v.selectedCluster,
 		lockPathForConfig(v.config.Management.LockFile, v.configPath),
 		len(v.inventory.Artifacts),
 		len(v.inventory.Images),
@@ -328,6 +328,7 @@ func gatherConfiguredReports(
 type configuredValidationContext struct {
 	config          config.Config
 	cwd, configPath string
+	selectedCluster string
 	lock            []byte
 	inventory       cache.Inventory
 }
@@ -355,7 +356,8 @@ func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, 
 
 	debugConfigLoaded(cmd, configPath, len(c.Clusters))
 
-	if _, err := selectedValidationCluster(cmd, c); err != nil {
+	selected, err := selectedValidationCluster(cmd, c)
+	if err != nil {
 		return v, err
 	}
 
@@ -369,11 +371,12 @@ func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, 
 	debugLockLoaded(cmd, lockPath, len(inventory.Artifacts), len(inventory.Images))
 
 	v = configuredValidationContext{
-		config:     c,
-		cwd:        cwd,
-		configPath: configPath,
-		lock:       raw,
-		inventory:  inventory,
+		config:          c,
+		cwd:             cwd,
+		configPath:      configPath,
+		selectedCluster: selected,
+		lock:            raw,
+		inventory:       inventory,
 	}
 
 	return v, nil
@@ -580,34 +583,29 @@ func checkConfiguredSet(
 	lock []byte,
 	deep bool,
 ) error {
-	checkErr := checkManifestCore(paths, addon, expected)
-	checkErr = mergeValidationIssues(
-		checkErr,
-		validation.CheckTopology(paths, name, cl, lock),
-	)
-
-	checkErr = mergeValidationIssues(
-		checkErr,
-		validation.CheckTemplates(paths, name, cl, baseImage, lock),
-	)
-	if deep {
-		checkErr = mergeValidationIssues(checkErr, validation.CheckImageFiles(paths, imageRoot))
-	}
-
-	return checkErr
+	return validateManifestOptions(paths, validation.ValidateOptions{
+		Cluster:   &cl,
+		ConfigKey: name,
+		Lock:      lock,
+		BaseImage: baseImage,
+		Expected:  expected,
+		AddonDir:  addon,
+		Deep:      deep,
+		ImageRoot: imageRoot,
+	})
 }
 
 func checkManifestSet(paths []string, addon, imageRoot, expected string, deep bool) error {
-	checkErr := checkManifestCore(paths, addon, expected)
-	if deep {
-		checkErr = mergeValidationIssues(checkErr, validation.CheckImageFiles(paths, imageRoot))
-	}
-
-	return checkErr
+	return validateManifestOptions(paths, validation.ValidateOptions{
+		Expected:  expected,
+		AddonDir:  addon,
+		Deep:      deep,
+		ImageRoot: imageRoot,
+	})
 }
 
-func checkManifestCore(paths []string, addon, expected string) error {
-	objects, duplicates, err := validation.ParseManifestSet(paths)
+func validateManifestOptions(paths []string, options validation.ValidateOptions) error {
+	objects, _, _, err := validation.ParseManifestSetDetailed(paths)
 	if err != nil {
 		return err
 	}
@@ -616,46 +614,16 @@ func checkManifestCore(paths []string, addon, expected string) error {
 		return err
 	}
 
-	issues := make(validation.ManifestError, 0, len(duplicates))
-	if err := accumulateValidationIssues(&issues, validation.CheckSchemas(paths)); err != nil {
+	_, problems, err := validation.ValidateManifests(paths, options)
+	if err != nil {
 		return err
 	}
 
-	if err := accumulateValidationIssues(&issues, validation.CheckReferences(paths)); err != nil {
-		return err
-	}
-
-	issues = append(issues, duplicates...)
-	if err := accumulateValidationIssues(
-		&issues,
-		validation.CheckSelectedManifestTopology(paths, expected),
-	); err != nil {
-		return err
-	}
-
-	if err := accumulateValidationIssues(&issues, validation.CheckAddons(paths, addon)); err != nil {
-		return err
-	}
-
-	if len(issues) != 0 {
-		return issues
+	if len(problems) != 0 {
+		return problems
 	}
 
 	return nil
-}
-
-func accumulateValidationIssues(issues *validation.ManifestError, err error) error {
-	if err == nil {
-		return nil
-	}
-
-	var found validation.ManifestError
-	if errors.As(err, &found) {
-		*issues = append(*issues, found...)
-		return nil
-	}
-
-	return err
 }
 
 func checkSupportedManifestKinds(objects []validation.Object) error {
@@ -751,23 +719,6 @@ func reportValidation(cmd *cobra.Command, report validationReport) error {
 	return nil
 }
 
-func mergeValidationIssues(first, second error) error {
-	if first == nil {
-		return second
-	}
-
-	if second == nil {
-		return first
-	}
-
-	var a, b validation.ManifestError
-	if errors.As(first, &a) && errors.As(second, &b) {
-		return append(a, b...)
-	}
-
-	return first
-}
-
 func legacyPathKey(path string) string {
 	absolute := strings.HasPrefix(path, "/")
 	parts := strings.Split(path, "/")
@@ -813,7 +764,7 @@ func dedupeLegacyPaths(paths []string) []string {
 
 func makeManifestReport(label string, paths []string, checkErr error) manifestReport {
 	paths = dedupeLegacyPaths(paths)
-	objects, _, _ := validation.ParseManifestSet(paths)
+	objects, _, _, _ := validation.ParseManifestSetDetailed(paths)
 
 	report := manifestReport{label, paths, len(objects), checkErr == nil, []string{}}
 	if checkErr != nil {
@@ -943,23 +894,17 @@ func validateConfiguredManifests(
 	cl := inv.config.Clusters[selection.cluster]
 	cl, expected, sentinel := validationClusterCAPI(cl, selection.cluster)
 
-	paths := selection.paths
-	checkErr = checkManifestCore(paths, addon, expected)
-	checkErr = mergeValidationIssues(
-		checkErr,
-		validation.CheckTopology(paths, selection.cluster, cl, raw),
+	checkErr = checkConfiguredSet(
+		selection.paths,
+		selection.cluster,
+		cl,
+		addon,
+		manifestImageSearchRoot(inv),
+		expected,
+		inv.config.Global.BaseImage,
+		raw,
+		deep,
 	)
-
-	checkErr = mergeValidationIssues(
-		checkErr,
-		validation.CheckTemplates(paths, selection.cluster, cl, inv.config.Global.BaseImage, raw),
-	)
-	if deep {
-		checkErr = mergeValidationIssues(
-			checkErr,
-			validation.CheckImageFiles(paths, manifestImageSearchRoot(inv)),
-		)
-	}
 
 	return normalizeCAPISentinelError(checkErr, sentinel), nil
 }

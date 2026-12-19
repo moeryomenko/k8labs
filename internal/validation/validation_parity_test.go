@@ -527,7 +527,7 @@ func TestDuplicateObjectsAreRejected(t *testing.T) {
 	}
 
 	_, err = ParseManifests([]string{twice})
-	parityRequireErrorContains(t, err, "duplicate object", "declared more than once")
+	parityRequireErrorContains(t, err, "ClusterClass hypervisor-cluster-template", "declared more than once")
 
 	first := filepath.Join(dir, "first.yaml")
 	second := filepath.Join(dir, "second.yaml")
@@ -541,7 +541,7 @@ func TestDuplicateObjectsAreRejected(t *testing.T) {
 	}
 
 	_, err = ParseManifests([]string{first, second})
-	parityRequireErrorContains(t, err, "duplicate object", "declared more than once")
+	parityRequireErrorContains(t, err, "ClusterClass hypervisor-cluster-template", "declared more than once")
 }
 
 func TestRepeatedManifestPathsAreDeduplicated(t *testing.T) {

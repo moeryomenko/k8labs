@@ -155,7 +155,12 @@ func TestLegacyYAMLIdentityReportsMissingFields(t *testing.T) {
 		t.Fatal("missing identity accepted")
 	}
 
-	for _, part := range []string{path, "missing apiVersion, kind or metadata.name"} {
+	for _, part := range []string{
+		path,
+		"apiVersion is missing or empty",
+		"kind is missing or empty",
+		"metadata.name is missing or empty",
+	} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("error %q does not contain %q", err, part)
 		}
@@ -282,7 +287,7 @@ func TestLegacySchemaClusterWithoutTopologyVersionIsRejected(t *testing.T) {
 	path := writeLegacyManifest(t, "cluster.yaml", source)
 
 	err := CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "invalid or missing cluster topology or selector label") {
+	if err == nil || !strings.Contains(err.Error(), "spec.topology.version is missing") {
 		t.Fatalf("error = %v, want cluster topology failure", err)
 	}
 }
@@ -372,7 +377,7 @@ spec:
 	path := writeLegacyManifest(t, "crs.yaml", base)
 
 	err := CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "clusterSelector.matchLabels") {
+	if err == nil || !strings.Contains(err.Error(), "spec.clusterSelector is missing") {
 		t.Fatalf("error = %v, want clusterSelector failure", err)
 	}
 
@@ -389,7 +394,7 @@ spec:
 	path = writeLegacyManifest(t, "crs-resources.yaml", withSelector)
 
 	err = CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "invalid or missing resources") {
+	if err == nil || !strings.Contains(err.Error(), "spec.resources must name at least one resource Secret") {
 		t.Fatalf("error = %v, want resources failure", err)
 	}
 }
@@ -407,7 +412,7 @@ spec:
 	path := writeLegacyManifest(t, "template.yaml", base)
 
 	err := CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "invalid or missing images") {
+	if err == nil || !strings.Contains(err.Error(), "spec.template.spec.images must name at least one image") {
 		t.Fatalf("error = %v, want images failure", err)
 	}
 
@@ -425,7 +430,7 @@ spec:
 	path = writeLegacyManifest(t, "template-no-network.yaml", noNetwork)
 
 	err = CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "network.cidr") {
+	if err == nil || !strings.Contains(err.Error(), "spec.template.spec.network is missing") {
 		t.Fatalf("error = %v, want network failure", err)
 	}
 }
@@ -445,7 +450,7 @@ spec:
 	path := writeLegacyManifest(t, "class.yaml", base)
 
 	err := CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "spec.infrastructure.templateRef.kind") {
+	if err == nil || !strings.Contains(err.Error(), "spec.infrastructure.templateRef is missing") {
 		t.Fatalf("error = %v, want infrastructure templateRef failure", err)
 	}
 
@@ -473,7 +478,7 @@ spec:
 	path = writeLegacyManifest(t, "class-worker.yaml", missingWorkerBootstrap)
 
 	err = CheckSchemas([]string{path})
-	if err == nil || !strings.Contains(err.Error(), "worker class references") {
+	if err == nil || !strings.Contains(err.Error(), "spec.workers.machineDeployments[0].bootstrap is missing") {
 		t.Fatalf("error = %v, want worker reference failure", err)
 	}
 }
@@ -626,7 +631,7 @@ func TestLegacyCrossRefCIDRParserRejectsHostAddresses(t *testing.T) {
 		want  string
 		valid bool
 	}{
-		{"192.168.124.0/24", "192.168.124.0/24", true},
+		{validationCIDR, validationCIDR, true},
 		{"192.168.124.5/24", "", false},
 		{"192.168.124.0", "", false},
 		{"192.168.124.0/33", "", false},
@@ -652,7 +657,7 @@ func TestLegacyCrossRefOverlapDetectionIsSymmetric(t *testing.T) {
 		t.Fatal("wide network did not parse")
 	}
 
-	narrow, ok := parseIPv4Network("192.168.124.0/24")
+	narrow, ok := parseIPv4Network(validationCIDR)
 	if !ok {
 		t.Fatal("narrow network did not parse")
 	}
@@ -672,7 +677,7 @@ func TestLegacyCrossRefOverlapDetectionIsSymmetric(t *testing.T) {
 }
 
 func TestLegacyCrossRefContainsChecksMembership(t *testing.T) {
-	network, ok := parseIPv4Network("192.168.124.0/24")
+	network, ok := parseIPv4Network(validationCIDR)
 	if !ok {
 		t.Fatal("network did not parse")
 	}

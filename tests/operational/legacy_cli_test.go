@@ -667,7 +667,7 @@ func TestLegacyCLIValidateManifestsRejectsManifestWithoutSpec(t *testing.T) {
 		t.Fatalf("invalid manifest exit %d stdout=%q stderr=%q", result.code, result.stdout, result.stderr)
 	}
 
-	if !strings.Contains(result.stdout, "invalid or missing metadata.labels") {
+	if !strings.Contains(result.stdout, "metadata.labels must set cluster.x-k8s.io/cluster-name") {
 		t.Fatalf("invalid manifest problem=%q", result.stdout)
 	}
 }
