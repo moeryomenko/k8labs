@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -89,45 +91,67 @@ func readJSON(r *os.Root, p string, v any) error {
 // Problem order and wording match the historical implementation so the CLI and
 // offline cache commands report the same faults.
 func (i Inventory) Verify(root string) []string {
+	problems, err := i.VerifyDetailed(root)
+	if err != nil {
+		return append(problems, err.Error())
+	}
+
+	return problems
+}
+
+func (i Inventory) VerifyDetailed(root string) ([]string, error) {
 	digestPath := filepath.Join("locks", i.Digest)
 	directory := filepath.Join(root, "locks", i.Digest)
 
 	outer, err := os.OpenRoot(root)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return directoryProblems(fs.ErrNotExist, directory)
+			return []string{fmt.Sprintf("cache directory is missing: %s", directory)}, nil
 		}
 
-		return []string{err.Error()}
+		return []string{err.Error()}, nil
 	}
 
 	defer func() { _ = outer.Close() }()
 
 	if err = rejectLinks(outer, digestPath); err != nil {
-		return directoryProblems(err, directory)
+		return directoryProblems(err, directory), nil
 	}
 
 	r, err := outer.OpenRoot(digestPath)
 	if err != nil {
-		return directoryProblems(err, directory)
+		return directoryProblems(err, directory), nil
 	}
 
 	defer func() { _ = r.Close() }()
 
-	return i.verifyGeneration(r)
+	return i.verifyGeneration(r, directory)
 }
 
 func directoryProblems(err error, directory string) []string {
-	if errors.Is(err, fs.ErrNotExist) {
+	if isMissingDirectory(err) {
 		return []string{fmt.Sprintf("cache directory is missing: %s", directory)}
 	}
 
 	return []string{err.Error()}
 }
 
-func (i Inventory) verifyGeneration(r *os.Root) []string {
+func isMissingDirectory(err error) bool {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return true
+	}
+
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err.Error() == "not a directory"
+	}
+
+	return err != nil && err.Error() == "not a directory"
+}
+
+func (i Inventory) verifyGeneration(r *os.Root, directory string) ([]string, error) {
 	if problems := missingMetadataProblems(r); len(problems) > 0 {
-		return problems
+		return problems, nil
 	}
 
 	var problems []string
@@ -147,14 +171,24 @@ func (i Inventory) verifyGeneration(r *os.Root) []string {
 		imageEntries(i.Images),
 		problems,
 	)
-	problems = verifyChecksums(r, i.Artifacts, problems)
 
-	problems = verifyArtifactFiles(r, i.Artifacts, problems)
+	var err error
+
+	problems, err = verifyChecksums(r, directory, i.Artifacts, problems)
+	if err != nil {
+		return nil, err
+	}
+
+	problems, err = verifyArtifactFiles(r, directory, i.Artifacts, problems)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, image := range i.Images {
 		problems = validateImageLayout(r, image, problems)
 	}
 
-	return verifyCompletionMarker(r, i, problems)
+	return verifyCompletionMarker(r, i, problems), nil
 }
 
 func missingMetadataProblems(r *os.Root) []string {
@@ -181,12 +215,12 @@ func missingMetadataProblems(r *os.Root) []string {
 func verifyLockMetadata(r *os.Root, digest string, problems []string) []string {
 	data, err := readFile(r, lockMetadata)
 	if err != nil {
-		return append(problems, fmt.Sprintf("invalid %s: %v", lockMetadata, err))
+		return append(problems, fmt.Sprintf("invalid %s: %s", lockMetadata, legacyReadError(err)))
 	}
 
 	var document any
 	if err = json.Unmarshal(data, &document); err != nil {
-		return append(problems, fmt.Sprintf("invalid %s: %v", lockMetadata, err))
+		return append(problems, fmt.Sprintf("invalid %s: %s", lockMetadata, legacyReadError(err)))
 	}
 
 	object, ok := document.(map[string]any)
@@ -213,7 +247,7 @@ func verifyInventoryJSON(
 ) []string {
 	var actual any
 	if err := readJSON(r, name, &actual); err != nil {
-		return append(problems, fmt.Sprintf("invalid %s: %v", name, err))
+		return append(problems, fmt.Sprintf("invalid %s: %s", name, legacyReadError(err)))
 	}
 
 	if !inventoryJSONMatches(actual, expected) {
@@ -223,10 +257,19 @@ func verifyInventoryJSON(
 	return problems
 }
 
-func verifyChecksums(r *os.Root, artifacts []Artifact, problems []string) []string {
+func verifyChecksums(
+	r *os.Root,
+	directory string,
+	artifacts []Artifact,
+	problems []string,
+) ([]string, error) {
 	data, err := readFile(r, checksumsMetadata)
 	if err != nil {
-		return append(problems, fmt.Sprintf("invalid %s: %v", checksumsMetadata, err))
+		if isOSError(err) {
+			return nil, cacheReadError(filepath.Join(directory, checksumsMetadata), err)
+		}
+
+		return append(problems, fmt.Sprintf("invalid %s: %s", checksumsMetadata, legacyReadError(err))), nil
 	}
 
 	expected := make([]string, 0, len(artifacts))
@@ -235,10 +278,19 @@ func verifyChecksums(r *os.Root, artifacts []Artifact, problems []string) []stri
 	}
 
 	if !equalChecksumLines(string(data), expected) {
-		return append(problems, "checksums.txt does not match the active lock inventory")
+		return append(problems, "checksums.txt does not match the active lock inventory"), nil
 	}
 
-	return problems
+	return problems, nil
+}
+
+func isOSError(err error) bool {
+	var errno syscall.Errno
+	return errors.As(err, &errno)
+}
+
+func cacheReadError(filePath string, err error) error {
+	return fmt.Errorf("failed to read %s\n  caused by: %s", filePath, legacyReadError(err))
 }
 
 func equalChecksumLines(actual string, expected []string) bool {
@@ -252,14 +304,24 @@ func equalChecksumLines(actual string, expected []string) bool {
 	return reflect.DeepEqual(strings.Split(actual, "\n"), expected)
 }
 
-func verifyArtifactFiles(r *os.Root, artifacts []Artifact, problems []string) []string {
+func verifyArtifactFiles(
+	r *os.Root,
+	directory string,
+	artifacts []Artifact,
+	problems []string,
+) ([]string, error) {
 	for _, artifact := range artifacts {
-		if problem, bad := verifyArtifact(r, artifact); bad {
+		problem, bad, err := verifyArtifactChecked(r, artifact, directory)
+		if err != nil {
+			return nil, err
+		}
+
+		if bad {
 			problems = append(problems, problem)
 		}
 	}
 
-	return problems
+	return problems, nil
 }
 
 func artifactEntries(artifacts []Artifact) []artifactEntry {
@@ -348,15 +410,10 @@ func validateImageLayout(r *os.Root, im Image, problems []string) []string {
 
 	var manifest any
 	if err := readJSON(r, manifestPath, &manifest); err != nil {
-		return append(problems, fmt.Sprintf("invalid OCI manifest for %s: %v", im.ID, err))
+		return append(problems, fmt.Sprintf("invalid OCI manifest for %s: %s", im.ID, legacyReadError(err)))
 	}
 
-	object, ok := manifest.(map[string]any)
-	if !ok {
-		return append(problems, fmt.Sprintf("invalid OCI manifest for %s", im.ID))
-	}
-
-	return validateManifestDetails(r, base, im, object, problems)
+	return validateManifestDetails(r, base, im, manifest, problems)
 }
 
 func validateLayoutMarker(r *os.Root, base, id string, problems []string) []string {
@@ -402,10 +459,15 @@ func validateManifestDetails(
 	r *os.Root,
 	base string,
 	im Image,
-	manifest map[string]any,
+	manifest any,
 	problems []string,
 ) []string {
-	rawConfig, exists := manifest["config"]
+	object, ok := manifest.(map[string]any)
+	if !ok {
+		return append(problems, fmt.Sprintf("OCI manifest for %s has no config descriptor", im.ID))
+	}
+
+	rawConfig, exists := object["config"]
 
 	config, ok := rawConfig.(map[string]any)
 	if !exists || !ok {
@@ -421,14 +483,14 @@ func validateManifestDetails(
 		problems,
 	)
 
-	problems = validateLayers(r, base, im.ID, manifest["layers"], problems)
+	problems = validateLayers(r, base, im.ID, object["layers"], problems)
 	if !configOK {
 		return problems
 	}
 
 	var configData any
 	if err := readJSON(r, configPath, &configData); err != nil {
-		return append(problems, fmt.Sprintf("invalid OCI config for %s: %v", im.ID, err))
+		return append(problems, fmt.Sprintf("invalid OCI config for %s: %s", im.ID, legacyReadError(err)))
 	}
 
 	return validatePlatform(im, configData, problems)
@@ -507,7 +569,13 @@ func validateOCIBlob(
 
 	f, err := r.OpenFile(blobPath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		problems = append(problems, fmt.Sprintf("missing OCI blob for %s: %s", description, digest))
+		problems = append(problems, fmt.Sprintf(
+			"checksum mismatch for OCI blob %s: %s (failed to read %s)",
+			description,
+			digest,
+			filepath.Join(r.Name(), filepath.FromSlash(blobPath)),
+		))
+
 		return "", problems, false
 	}
 
@@ -515,7 +583,19 @@ func validateOCIBlob(
 	_, copyErr := io.Copy(h, f)
 
 	closeErr := f.Close()
-	if copyErr != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != hexDigest {
+
+	if copyErr != nil {
+		problems = append(problems, fmt.Sprintf(
+			"checksum mismatch for OCI blob %s: %s (failed to read %s)",
+			description,
+			digest,
+			filepath.Join(r.Name(), filepath.FromSlash(blobPath)),
+		))
+
+		return "", problems, false
+	}
+
+	if closeErr != nil || hex.EncodeToString(h.Sum(nil)) != hexDigest {
 		problems = append(problems, fmt.Sprintf(
 			"checksum mismatch for OCI blob %s: %s",
 			description,
@@ -538,14 +618,17 @@ func digestFromReference(reference string) string {
 }
 
 func legacyReadError(err error) string {
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return "No such file or directory (os error 2)"
-	case errors.Is(err, fs.ErrPermission):
-		return "Permission denied (os error 13)"
-	default:
-		return err.Error()
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		message := errno.Error()
+		if message != "" {
+			message = strings.ToUpper(message[:1]) + message[1:]
+		}
+
+		return fmt.Sprintf("%s (os error %d)", message, int(errno))
 	}
+
+	return err.Error()
 }
 
 func verifyImage(r *os.Root, im Image) error {
@@ -557,23 +640,123 @@ func verifyImage(r *os.Root, im Image) error {
 	return errors.New(strings.Join(problems, "; "))
 }
 
+type completionMarker struct {
+	LockSHA       string
+	ArtifactCount uint64
+	ImageCount    uint64
+}
+
 func verifyCompletionMarker(r *os.Root, i Inventory, problems []string) []string {
-	var marker struct {
-		SchemaVersion int    `json:"schema_version"`
-		LockSHA       string `json:"lock_sha256"`
-		ArtifactCount int    `json:"artifact_count"`
-		ImageCount    int    `json:"oci_image_count"`
-	}
-	if err := readJSON(r, completeMetadata, &marker); err != nil {
-		return append(problems, fmt.Sprintf("invalid %s: %v", completeMetadata, err))
+	marker, err := decodeCompletionMarker(r)
+	if err != nil {
+		return append(problems, fmt.Sprintf("invalid %s: %s", completeMetadata, legacyReadError(err)))
 	}
 
-	if marker.SchemaVersion != 1 ||
-		marker.LockSHA != i.Digest ||
-		marker.ArtifactCount != len(i.Artifacts) ||
-		marker.ImageCount != len(i.Images) {
+	if marker.LockSHA != i.Digest ||
+		marker.ArtifactCount != uint64(len(i.Artifacts)) ||
+		marker.ImageCount != uint64(len(i.Images)) {
 		problems = append(problems, "complete.json does not describe the active lock")
 	}
 
 	return problems
+}
+
+func decodeCompletionMarker(r *os.Root) (completionMarker, error) {
+	data, err := readFile(r, completeMetadata)
+	if err != nil {
+		return completionMarker{}, err
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return completionMarker{}, err
+	}
+
+	if fields == nil {
+		return completionMarker{}, fmt.Errorf("invalid type: null, expected struct CompletionMarker")
+	}
+
+	return parseCompletionFields(fields)
+}
+
+func parseCompletionFields(fields map[string]json.RawMessage) (completionMarker, error) {
+	if _, err := completionUintField(fields, "schema_version", math.MaxUint32); err != nil {
+		return completionMarker{}, err
+	}
+
+	lockSHA, err := completionStringField(fields, "lock_sha256")
+	if err != nil {
+		return completionMarker{}, err
+	}
+
+	artifactCount, err := completionUintField(fields, "artifact_count", math.MaxUint64)
+	if err != nil {
+		return completionMarker{}, err
+	}
+
+	imageCount, err := completionUintField(fields, "oci_image_count", math.MaxUint64)
+	if err != nil {
+		return completionMarker{}, err
+	}
+
+	return completionMarker{lockSHA, artifactCount, imageCount}, nil
+}
+
+func completionStringField(fields map[string]json.RawMessage, name string) (string, error) {
+	raw, err := requiredCompletionField(fields, name)
+	if err != nil {
+		return "", err
+	}
+
+	return decodeCompletionString(raw)
+}
+
+func completionUintField(
+	fields map[string]json.RawMessage,
+	name string,
+	maximum uint64,
+) (uint64, error) {
+	raw, err := requiredCompletionField(fields, name)
+	if err != nil {
+		return 0, err
+	}
+
+	return decodeCompletionUint(raw, maximum)
+}
+
+func requiredCompletionField(fields map[string]json.RawMessage, name string) (json.RawMessage, error) {
+	raw, ok := fields[name]
+	if !ok {
+		return nil, fmt.Errorf("missing field `%s`", name)
+	}
+
+	return raw, nil
+}
+
+func decodeCompletionString(raw json.RawMessage) (string, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed[0] != '"' {
+		return "", fmt.Errorf("invalid string field")
+	}
+
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", err
+	}
+
+	return value, nil
+}
+
+func decodeCompletionUint(raw json.RawMessage, maximum uint64) (uint64, error) {
+	text := strings.TrimSpace(string(raw))
+	if text == "" || strings.ContainsAny(text, "+-.eE") {
+		return 0, fmt.Errorf("invalid unsigned integer field")
+	}
+
+	value, err := strconv.ParseUint(text, 10, 64)
+	if err != nil || value > maximum {
+		return 0, fmt.Errorf("invalid unsigned integer field")
+	}
+
+	return value, nil
 }

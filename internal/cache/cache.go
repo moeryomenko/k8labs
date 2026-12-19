@@ -89,8 +89,8 @@ func ReadInventory(data []byte) (Inventory, error) {
 }
 
 func validateInventoryArtifacts(seen map[string]bool, artifacts []Artifact) error {
-	for _, a := range artifacts {
-		if err := validateInventoryArtifact(seen, a); err != nil {
+	for index, a := range artifacts {
+		if err := validateInventoryArtifact(index, seen, a); err != nil {
 			return err
 		}
 
@@ -103,8 +103,8 @@ func validateInventoryArtifacts(seen map[string]bool, artifacts []Artifact) erro
 func validateInventoryImages(seen map[string]bool, images []Image) ([]Image, error) {
 	normalized := make([]Image, 0, len(images))
 
-	for _, im := range images {
-		out, err := validateInventoryImage(seen, im)
+	for index, im := range images {
+		out, err := validateInventoryImage(index, seen, im)
 		if err != nil {
 			return nil, err
 		}
@@ -117,20 +117,56 @@ func validateInventoryImages(seen map[string]bool, images []Image) ([]Image, err
 	return normalized, nil
 }
 
-func validateInventoryArtifact(seen map[string]bool, a Artifact) error {
-	if strings.TrimSpace(a.ID) == "" || !safePath(a.CachePath) || seen[a.CachePath] || len(a.SHA256) != 64 {
-		return fmt.Errorf("invalid artifact %q", a.ID)
+func validateInventoryArtifact(index int, seen map[string]bool, a Artifact) error {
+	location := fmt.Sprintf("lock.artifacts[%d]", index)
+
+	if strings.TrimSpace(a.ID) == "" {
+		return fmt.Errorf("%s.id must be a non-empty string", location)
+	}
+
+	if err := validateInventoryCachePath(location+".cache_path", seen, a.CachePath); err != nil {
+		return err
 	}
 
 	if !isSHA256(a.SHA256) {
-		return fmt.Errorf("invalid artifact digest %q", a.ID)
+		return fmt.Errorf("%s.sha256 must be a hexadecimal SHA-256 digest", location)
 	}
 
 	if !validArtifactURL(a.URL) {
-		return fmt.Errorf("invalid artifact URL %q", a.ID)
+		return fmt.Errorf("%s.url must use HTTPS", location)
 	}
 
 	return nil
+}
+
+func validateInventoryCachePath(location string, seen map[string]bool, path string) error {
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("%s must be a non-empty relative path", location)
+	}
+
+	if filepath.IsAbs(path) || hasParentPath(path) {
+		return fmt.Errorf("%s must stay inside the cache", location)
+	}
+
+	if !safePath(path) {
+		return fmt.Errorf("%s must stay inside the cache", location)
+	}
+
+	if seen[path] {
+		return fmt.Errorf("%s duplicates another cache path", location)
+	}
+
+	return nil
+}
+
+func hasParentPath(path string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
+		if part == ".." {
+			return true
+		}
+	}
+
+	return false
 }
 
 func isSHA256(value string) bool {
@@ -157,22 +193,28 @@ func validArtifactURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
 }
 
-func validateInventoryImage(seen map[string]bool, im Image) (Image, error) {
-	if strings.TrimSpace(im.ID) == "" || !safePath(im.CachePath) || seen[im.CachePath] {
-		return Image{}, fmt.Errorf("invalid image %q", im.ID)
+func validateInventoryImage(index int, seen map[string]bool, im Image) (Image, error) {
+	location := fmt.Sprintf("lock.oci_images[%d]", index)
+
+	if strings.TrimSpace(im.ID) == "" {
+		return Image{}, fmt.Errorf("%s.id must be a non-empty string", location)
+	}
+
+	if err := validateInventoryCachePath(location+".cache_path", seen, im.CachePath); err != nil {
+		return Image{}, err
 	}
 
 	reference, digest, err := normalizeImageReference(im.Reference)
 	if err != nil {
-		return Image{}, fmt.Errorf("invalid image %q", im.ID)
+		return Image{}, fmt.Errorf("%s.reference must be pinned by a sha256 digest", location)
 	}
 
 	if !isSHA256(digest) {
-		return Image{}, fmt.Errorf("invalid image digest %q", im.ID)
+		return Image{}, fmt.Errorf("%s.reference must end with a full sha256 digest", location)
 	}
 
 	if !validPlatform(im.Platform) {
-		return Image{}, fmt.Errorf("invalid image %q", im.ID)
+		return Image{}, fmt.Errorf("%s.platform must be OS/architecture", location)
 	}
 
 	im.Reference = reference
@@ -273,30 +315,56 @@ func (i Inventory) VerifyArtifacts(root string) (problems []string) {
 }
 
 func verifyArtifact(r *os.Root, a Artifact) (string, bool) {
-	if err := requireRegular(r, a.CachePath); err != nil {
-		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
+	problem, bad, err := verifyArtifactChecked(r, a, r.Name())
+	if err != nil {
+		return err.Error(), true
 	}
+
+	return problem, bad
+}
+
+func verifyArtifactChecked(
+	r *os.Root,
+	a Artifact,
+	directory string,
+) (problem string, bad bool, resultErr error) {
+	missing := fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath)
+	if err := requireRegular(r, a.CachePath); err != nil {
+		return missing, true, nil
+	}
+
+	fullPath := filepath.Join(directory, filepath.FromSlash(a.CachePath))
 
 	f, err := r.OpenFile(a.CachePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
+		return "", false, cacheReadError(fullPath, err)
 	}
 
-	stat, err := f.Stat()
-	if err != nil || !stat.Mode().IsRegular() {
+	stat, statErr := f.Stat()
+	if statErr != nil {
 		_ = f.Close()
-		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
+		return "", false, cacheReadError(fullPath, statErr)
+	}
+
+	if !stat.Mode().IsRegular() {
+		_ = f.Close()
+		return missing, true, nil
 	}
 
 	h := sha256.New()
-	_, err = io.Copy(h, f)
+	_, copyErr := io.Copy(h, f)
 
 	closeErr := f.Close()
-	if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
-		return fmt.Sprintf("checksum mismatch: %s (%s)", a.ID, a.CachePath), true
+
+	if copyErr != nil {
+		return "", false, cacheReadError(fullPath, copyErr)
 	}
 
-	return "", false
+	if closeErr != nil || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
+		return fmt.Sprintf("checksum mismatch: %s (%s)", a.ID, a.CachePath), true, nil
+	}
+
+	return "", false, nil
 }
 
 // isolatedRoot rejects aliases so a chosen isolated path cannot silently point
