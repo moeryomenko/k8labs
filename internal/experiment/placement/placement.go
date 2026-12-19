@@ -99,29 +99,36 @@ func ValidateCapacityRejectionsWithControlPlane(pods []Pod) error {
 		if pod.Spec.Node != "" {
 			continue
 		}
-		found := false
-		for _, condition := range pod.Status.Conditions {
-			if condition.Type != valuePodScheduled || condition.Status != conditionFalse ||
-				condition.Reason != valueUnschedulable {
-				continue
-			}
-			if found {
-				return errors.New("duplicate rejection condition")
-			}
-			found = true
-			message, _, _ := strings.Cut(condition.Message, ". preemption:")
-			message = strings.TrimSuffix(message, ".")
-			if err := validateControlPlaneRejection(pod, message); err != nil {
-				return err
-			}
-		}
-		if !found {
-			return fmt.Errorf("missing rejection for %s", pod.Metadata.Name)
+		if err := validateControlPlaneRejectionPod(pod); err != nil {
+			return err
 		}
 		rejections++
 	}
 	if rejections != 3 {
 		return errors.New("expected three capacity rejections")
+	}
+	return nil
+}
+
+func validateControlPlaneRejectionPod(pod Pod) error {
+	found := false
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type != valuePodScheduled || condition.Status != conditionFalse ||
+			condition.Reason != valueUnschedulable {
+			continue
+		}
+		if found {
+			return errors.New("duplicate rejection condition")
+		}
+		found = true
+		message, _, _ := strings.Cut(condition.Message, ". preemption:")
+		message = strings.TrimSuffix(message, ".")
+		if err := validateControlPlaneRejection(pod, message); err != nil {
+			return err
+		}
+	}
+	if !found {
+		return fmt.Errorf("missing rejection for %s", pod.Metadata.Name)
 	}
 	return nil
 }
