@@ -113,6 +113,35 @@ func (b *KubectlBackend) Close() {
 
 type bootstrapPins struct{ cert, core, provider, image string }
 
+type bootstrapLock struct {
+	CertManager struct {
+		Version  string `json:"version"`
+		Manifest struct {
+			SHA string `json:"sha256"`
+		} `json:"manifest"`
+	} `json:"cert_manager"`
+	ClusterAPI struct {
+		Version string `json:"version"`
+	} `json:"cluster_api"`
+	Provider struct {
+		Version string `json:"version"`
+		Source  struct {
+			SHA string `json:"sha256"`
+		} `json:"source"`
+		Image struct {
+			Reference string `json:"reference"`
+		} `json:"image"`
+	} `json:"cluster_api_hypervisor"`
+	Artifacts []struct {
+		ID  string `json:"id"`
+		SHA string `json:"sha256"`
+	} `json:"artifacts"`
+	Images []struct {
+		ID        string `json:"id"`
+		Reference string `json:"reference"`
+	} `json:"oci_images"`
+}
+
 func lockedBootstrapPins(raw []byte) (bootstrapPins, error) {
 	if err := lockfile.Validate(raw); err != nil {
 		return bootstrapPins{}, err
@@ -121,37 +150,23 @@ func lockedBootstrapPins(raw []byte) (bootstrapPins, error) {
 	if err != nil {
 		return bootstrapPins{}, err
 	}
-	var lock struct {
-		CertManager struct {
-			Version  string `json:"version"`
-			Manifest struct {
-				SHA string `json:"sha256"`
-			} `json:"manifest"`
-		} `json:"cert_manager"`
-		ClusterAPI struct {
-			Version string `json:"version"`
-		} `json:"cluster_api"`
-		Provider struct {
-			Version string `json:"version"`
-			Source  struct {
-				SHA string `json:"sha256"`
-			} `json:"source"`
-			Image struct {
-				Reference string `json:"reference"`
-			} `json:"image"`
-		} `json:"cluster_api_hypervisor"`
-		Artifacts []struct {
-			ID  string `json:"id"`
-			SHA string `json:"sha256"`
-		} `json:"artifacts"`
-		Images []struct {
-			ID        string `json:"id"`
-			Reference string `json:"reference"`
-		} `json:"oci_images"`
-	}
+	var lock bootstrapLock
 	if err := json.Unmarshal(canonical, &lock); err != nil {
 		return bootstrapPins{}, err
 	}
+	pins := collectArtifactPins(lock)
+	image, err := collectProviderImage(lock.Images)
+	if err != nil {
+		return bootstrapPins{}, err
+	}
+	pins.image = image
+	if !bootstrapPinsAgree(pins, lock) {
+		return bootstrapPins{}, errors.New("bootstrap lock entries do not agree")
+	}
+	return pins, nil
+}
+
+func collectArtifactPins(lock bootstrapLock) bootstrapPins {
 	pins := bootstrapPins{}
 	for _, artifact := range lock.Artifacts {
 		switch artifact.ID {
@@ -163,21 +178,31 @@ func lockedBootstrapPins(raw []byte) (bootstrapPins, error) {
 			pins.provider = artifact.SHA
 		}
 	}
-	for _, image := range lock.Images {
-		if image.ID == "cluster-api-hypervisor" {
-			if pins.image != "" {
-				return bootstrapPins{}, errors.New("duplicate provider image")
+	return pins
+}
+
+func collectProviderImage(images []struct {
+	ID        string `json:"id"`
+	Reference string `json:"reference"`
+},
+) (string, error) {
+	image := ""
+	for _, item := range images {
+		if item.ID == "cluster-api-hypervisor" {
+			if image != "" {
+				return "", errors.New("duplicate provider image")
 			}
-			pins.image = image.Reference
+			image = item.Reference
 		}
 	}
-	if pins.cert == "" || pins.cert != lock.CertManager.Manifest.SHA || pins.core == "" || pins.provider == "" ||
-		pins.provider != lock.Provider.Source.SHA ||
-		pins.image == "" ||
-		pins.image != lock.Provider.Image.Reference {
-		return bootstrapPins{}, errors.New("bootstrap lock entries do not agree")
-	}
-	return pins, nil
+	return image, nil
+}
+
+func bootstrapPinsAgree(pins bootstrapPins, lock bootstrapLock) bool {
+	return pins.cert != "" && pins.cert == lock.CertManager.Manifest.SHA &&
+		pins.core != "" && pins.provider != "" &&
+		pins.provider == lock.Provider.Source.SHA &&
+		pins.image != "" && pins.image == lock.Provider.Image.Reference
 }
 
 func (b *KubectlBackend) Check(ctx context.Context, plan Prepared) error {

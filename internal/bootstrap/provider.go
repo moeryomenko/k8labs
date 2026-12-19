@@ -80,16 +80,77 @@ func replaceNamed(values []any, key, value string, addition map[string]any) ([]a
 	return append(out, addition), nil
 }
 
+func validProviderPatching(image, address, serverName string) error {
+	if !immutableImage.MatchString(image) || serverName != hypervisorAgentName {
+		return errors.New("invalid pinned provider or server identity")
+	}
+	if _, err := safeAddress(address); err != nil {
+		return err
+	}
+	return nil
+}
+
+func patchProviderWebhooks(hooks []map[string]any) (int, error) {
+	matchedHooks := 0
+	for _, doc := range hooks {
+		matched, err := patchWebhookDocument(doc)
+		if err != nil {
+			return 0, err
+		}
+		matchedHooks += matched
+	}
+	return matchedHooks, nil
+}
+
+func patchWebhookDocument(doc map[string]any) (int, error) {
+	kind := doc[fieldKind]
+	if kind != "MutatingWebhookConfiguration" && kind != "ValidatingWebhookConfiguration" {
+		return 0, nil
+	}
+	meta, err := mapping(doc, metadataLabel)
+	if err != nil {
+		return 0, err
+	}
+	annotations, ok := meta["annotations"].(map[string]any)
+	if !ok {
+		annotations = map[string]any{}
+	}
+	annotations["cert-manager.io/inject-ca-from"] = "hypervisor-system/hypervisor-webhook-serving"
+	meta["annotations"] = annotations
+	entries, err := list(doc, "webhooks")
+	if err != nil {
+		return 0, err
+	}
+	return patchWebhookEntries(entries)
+}
+
+func patchWebhookEntries(entries []any) (int, error) {
+	matched := 0
+	for _, v := range entries {
+		entry, ok := v.(map[string]any)
+		if !ok {
+			return 0, errors.New("invalid webhook")
+		}
+		client, err := mapping(entry, "clientConfig")
+		if err != nil {
+			return 0, err
+		}
+		service, ok := client["service"].(map[string]any)
+		if ok && service[nameKey] == "webhook-service" {
+			service[fieldNamespace] = hypervisorNamespace
+			matched++
+		}
+	}
+	return matched, nil
+}
+
 // PatchProvider validates and transforms the pinned provider's deployment and
 // webhooks in memory. It performs no filesystem or Kubernetes writes.
 func PatchProvider(
 	deployment, webhooks []byte,
 	image, address, serverName string,
 ) (patchedDeployment, patchedWebhooks []byte, resultErr error) {
-	if !immutableImage.MatchString(image) || serverName != hypervisorAgentName {
-		return nil, nil, errors.New("invalid pinned provider or server identity")
-	}
-	if _, err := safeAddress(address); err != nil {
+	if err := validProviderPatching(image, address, serverName); err != nil {
 		return nil, nil, err
 	}
 	docs, err := documents(deployment)
@@ -103,40 +164,9 @@ func PatchProvider(
 	if err := patchProviderDeployment(image, address, serverName, docs); err != nil {
 		return nil, nil, err
 	}
-	matchedHooks := 0
-	for _, doc := range hooks {
-		if doc[fieldKind] != "MutatingWebhookConfiguration" && doc[fieldKind] != "ValidatingWebhookConfiguration" {
-			continue
-		}
-		meta, err := mapping(doc, metadataLabel)
-		if err != nil {
-			return nil, nil, err
-		}
-		annotations, ok := meta["annotations"].(map[string]any)
-		if !ok {
-			annotations = map[string]any{}
-		}
-		annotations["cert-manager.io/inject-ca-from"] = "hypervisor-system/hypervisor-webhook-serving"
-		meta["annotations"] = annotations
-		entries, err := list(doc, "webhooks")
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, v := range entries {
-			entry, ok := v.(map[string]any)
-			if !ok {
-				return nil, nil, errors.New("invalid webhook")
-			}
-			client, err := mapping(entry, "clientConfig")
-			if err != nil {
-				return nil, nil, err
-			}
-			service, ok := client["service"].(map[string]any)
-			if ok && service[nameKey] == "webhook-service" {
-				service[fieldNamespace] = hypervisorNamespace
-				matchedHooks++
-			}
-		}
+	matchedHooks, err := patchProviderWebhooks(hooks)
+	if err != nil {
+		return nil, nil, err
 	}
 	if matchedHooks == 0 {
 		return nil, nil, errors.New("provider webhook service missing")

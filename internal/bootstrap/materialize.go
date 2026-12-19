@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -161,63 +162,100 @@ func requireDeadline(ctx context.Context) error {
 }
 
 func fingerprintRelease(ctx context.Context, root *os.Root) (string, error) {
-	hash := sha256.New()
-	count := 0
-	var total int64
-	err := fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		count++
-		if count > 100000 {
-			return errors.New("too many release files")
-		}
-		var size [8]byte
-		binary.BigEndian.PutUint64(size[:], uint64(len(path)))
-		_, _ = hash.Write(size[:])
-		_, _ = hash.Write([]byte(path))
-		if entry.IsDir() {
-			_, _ = hash.Write([]byte{0})
-			return nil
-		}
-		_, _ = hash.Write([]byte{1})
-		info, err := root.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return fmt.Errorf("invalid release entry %s", path)
-		}
-		fileSize := info.Size()
-		if fileSize < 0 || fileSize > 1<<30 || total > (1<<30)-fileSize {
-			return fmt.Errorf("invalid release entry %s", path)
-		}
-		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || stat.Nlink != 1 {
-			return fmt.Errorf("linked release entry %s", path)
-		}
-		f, err := root.Open(path)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		binary.BigEndian.PutUint64(size[:], uint64(fileSize))
-		_, _ = hash.Write(size[:])
-		n, err := io.Copy(hash, io.LimitReader(cancelio.Reader(ctx, f), info.Size()+1))
-		if err != nil {
-			return err
-		}
-		after, err := f.Stat()
-		if err != nil || n != info.Size() || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
-			return fmt.Errorf("release entry changed: %s", path)
-		}
-		total += n
-		return nil
-	})
-	if err != nil {
+	hasher := &releaseHasher{root: root, hash: sha256.New()}
+	walk := func(path string, entry fs.DirEntry, walkErr error) error {
+		return hasher.walk(ctx, path, entry, walkErr)
+	}
+	if err := fs.WalkDir(root.FS(), ".", walk); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return hex.EncodeToString(hasher.hash.Sum(nil)), nil
+}
+
+type releaseHasher struct {
+	root  *os.Root
+	hash  hash.Hash
+	count int
+	total int64
+}
+
+func (h *releaseHasher) walk(ctx context.Context, path string, entry fs.DirEntry, walkErr error) error {
+	if walkErr != nil {
+		return walkErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	h.count++
+	if h.count > 100000 {
+		return errors.New("too many release files")
+	}
+	h.writePath(path)
+	if entry.IsDir() {
+		_, _ = h.hash.Write([]byte{0})
+		return nil
+	}
+	_, _ = h.hash.Write([]byte{1})
+	return h.hashFile(ctx, path)
+}
+
+func (h *releaseHasher) writePath(path string) {
+	var size [8]byte
+	binary.BigEndian.PutUint64(size[:], uint64(len(path)))
+	_, _ = h.hash.Write(size[:])
+	_, _ = h.hash.Write([]byte(path))
+}
+
+func (h *releaseHasher) writeSize(n uint64) {
+	var size [8]byte
+	binary.BigEndian.PutUint64(size[:], n)
+	_, _ = h.hash.Write(size[:])
+}
+
+func (h *releaseHasher) hashFile(ctx context.Context, path string) error {
+	info, err := h.root.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("invalid release entry %s", path)
+	}
+	encodedSize, err := validateReleaseEntry(path, info, h.total)
+	if err != nil {
+		return err
+	}
+	f, err := h.root.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	h.writeSize(encodedSize)
+	n, err := io.Copy(h.hash, io.LimitReader(cancelio.Reader(ctx, f), info.Size()+1))
+	if err != nil {
+		return err
+	}
+	if err := validateReleaseRead(f, path, info, n); err != nil {
+		return err
+	}
+	h.total += n
+	return nil
+}
+
+func validateReleaseEntry(path string, info os.FileInfo, total int64) (uint64, error) {
+	fileSize := info.Size()
+	if fileSize < 0 || fileSize > 1<<30 || total > (1<<30)-fileSize {
+		return 0, fmt.Errorf("invalid release entry %s", path)
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat.Nlink != 1 {
+		return 0, fmt.Errorf("linked release entry %s", path)
+	}
+	return uint64(fileSize), nil
+}
+
+func validateReleaseRead(f *os.File, path string, info os.FileInfo, n int64) error {
+	after, err := f.Stat()
+	if err != nil || n != info.Size() || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+		return fmt.Errorf("release entry changed: %s", path)
+	}
+	return nil
 }
 
 func privateScratch(destination string) error {

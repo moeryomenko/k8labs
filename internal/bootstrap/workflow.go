@@ -30,18 +30,8 @@ type Backend interface {
 // This package registers no live backend. An uncertain reply stops the sequence;
 // callers must reconcile the previous step before any retry.
 func Run(ctx context.Context, plan Prepared, backend Backend) error {
-	if backend == nil || len(plan.CoreComponents) == 0 || len(plan.ProviderDeployment) == 0 ||
-		len(plan.ProviderWebhooks) == 0 ||
-		len(plan.ProviderRelease) == 0 ||
-		plan.ReleaseTree.Root == "" ||
-		plan.ReleaseTree.Kustomization == "" ||
-		len(plan.NetworkPolicy) == 0 ||
-		plan.Corefile == "" ||
-		len(plan.Secrets) != 4 {
-		return errors.New("qualified backend and complete bootstrap plan required")
-	}
-	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint {
-		return errors.New("bootstrap plan changed after preparation")
+	if err := validateBootstrapPlan(plan, backend); err != nil {
+		return err
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.After(time.Now()) {
@@ -50,10 +40,33 @@ func Run(ctx context.Context, plan Prepared, backend Backend) error {
 	if _, err := BindReleaseTree(ctx, plan, plan.ReleaseTree); err != nil {
 		return fmt.Errorf("release tree: %w", err)
 	}
-	steps := []struct {
-		name string
-		run  func(context.Context) error
-	}{
+	return executeBootstrapSteps(ctx, plan, backend, bootstrapSteps(plan, backend))
+}
+
+func validateBootstrapPlan(plan Prepared, backend Backend) error {
+	if backend == nil || !completeBootstrapPlan(plan) {
+		return errors.New("qualified backend and complete bootstrap plan required")
+	}
+	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint {
+		return errors.New("bootstrap plan changed after preparation")
+	}
+	return nil
+}
+
+func completeBootstrapPlan(plan Prepared) bool {
+	return len(plan.CoreComponents) != 0 && len(plan.ProviderDeployment) != 0 &&
+		len(plan.ProviderWebhooks) != 0 && len(plan.ProviderRelease) != 0 &&
+		plan.ReleaseTree.Root != "" && plan.ReleaseTree.Kustomization != "" &&
+		len(plan.NetworkPolicy) != 0 && plan.Corefile != "" && len(plan.Secrets) == 4
+}
+
+type bootstrapStep struct {
+	name string
+	run  func(context.Context) error
+}
+
+func bootstrapSteps(plan Prepared, backend Backend) []bootstrapStep {
+	return []bootstrapStep{
 		{"dns", func(ctx context.Context) error { return backend.DNS(ctx, plan.Corefile) }},
 		{"cert-manager", backend.CertManager},
 		{"cert-manager readiness", backend.WaitCertManager},
@@ -68,24 +81,12 @@ func Run(ctx context.Context, plan Prepared, backend Backend) error {
 		{"policy", func(ctx context.Context) error { return backend.Policy(ctx, plan.NetworkPolicy) }},
 		{"management readiness", backend.WaitManagement},
 	}
+}
+
+func executeBootstrapSteps(ctx context.Context, plan Prepared, backend Backend, steps []bootstrapStep) error {
 	for _, step := range steps {
-		if err := ctx.Err(); err != nil {
+		if err := executeBootstrapStep(ctx, plan, backend, step); err != nil {
 			return err
-		}
-		if preparedFingerprint(plan) != plan.fingerprint {
-			return errors.New("bootstrap plan changed during execution")
-		}
-		if err := backend.Check(ctx, plan); err != nil {
-			return fmt.Errorf("%s precondition: %w", step.name, err)
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if preparedFingerprint(plan) != plan.fingerprint {
-			return errors.New("bootstrap plan changed during execution")
-		}
-		if err := step.run(ctx); err != nil {
-			return fmt.Errorf("%s: %w", step.name, err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -93,6 +94,28 @@ func Run(ctx context.Context, plan Prepared, backend Backend) error {
 	}
 	if err := backend.Check(ctx, plan); err != nil {
 		return fmt.Errorf("final precondition: %w", err)
+	}
+	return nil
+}
+
+func executeBootstrapStep(ctx context.Context, plan Prepared, backend Backend, step bootstrapStep) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if preparedFingerprint(plan) != plan.fingerprint {
+		return errors.New("bootstrap plan changed during execution")
+	}
+	if err := backend.Check(ctx, plan); err != nil {
+		return fmt.Errorf("%s precondition: %w", step.name, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if preparedFingerprint(plan) != plan.fingerprint {
+		return errors.New("bootstrap plan changed during execution")
+	}
+	if err := step.run(ctx); err != nil {
+		return fmt.Errorf("%s: %w", step.name, err)
 	}
 	return nil
 }
