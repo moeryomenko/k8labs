@@ -8,6 +8,7 @@ import (
 
 func TestExtract(t *testing.T) {
 	payload := "apiVersion: v1\nkind: Config\nserver: https://host.containers.internal:6443\n"
+
 	enc := base64.StdEncoding.EncodeToString([]byte(payload))
 	for _, tc := range []struct {
 		name, input string
@@ -18,6 +19,7 @@ func TestExtract(t *testing.T) {
 			if (err == nil) != tc.valid {
 				t.Fatalf("error=%v", err)
 			}
+
 			if tc.name == "base64" && !strings.Contains(string(out), "https://127.0.0.1:6443") {
 				t.Fatal(string(out))
 			}
@@ -27,10 +29,12 @@ func TestExtract(t *testing.T) {
 
 func TestRejectsMultipleYAMLDocuments(t *testing.T) {
 	payload := "apiVersion: v1\nkind: Config\n---\napiVersion: v1\nkind: Config\n"
+
 	secret := "data:\n  value: " + base64.StdEncoding.EncodeToString([]byte(payload)) + "\n"
 	if _, err := extract([]byte(secret)); err == nil {
 		t.Fatal("multiple kubeconfigs accepted")
 	}
+
 	if _, err := extract([]byte("stringData:\n  value: 'apiVersion: v1'\n---\nkind: Secret\n")); err == nil {
 		t.Fatal("multiple manifests accepted")
 	}

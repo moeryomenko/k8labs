@@ -11,11 +11,14 @@ import (
 
 func TestVerifyFiles(t *testing.T) {
 	dir := t.TempDir()
+
 	b := []byte("snapshot")
 	if err := os.WriteFile(filepath.Join(dir, dataLabel), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	sum := sha256.Sum256(b)
+
 	m := Metadata{
 		Paths: Paths{Etcd: dataLabel, KindConfig: dataLabel, CAPIState: dataLabel, Journal: dataLabel},
 		Files: []File{{Name: dataLabel, Size: uint64(len(b)), SHA256: fmt.Sprintf("%x", sum)}},
@@ -23,10 +26,12 @@ func TestVerifyFiles(t *testing.T) {
 	if err := VerifyFiles(dir, m); err != nil {
 		t.Fatal(err)
 	}
+
 	m.Files[0].SHA256 = "bad"
 	if VerifyFiles(dir, m) == nil {
 		t.Fatal("checksum accepted")
 	}
+
 	m.Files[0].Name = "../escape"
 	if VerifyFiles(dir, m) == nil {
 		t.Fatal("traversal accepted")
@@ -38,12 +43,15 @@ func TestJournalVersions(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"schema_version":1,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := ReadJournal(path); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(path, []byte(`{"schema_version":2,"snapshot":"s","cluster":"c","phase":"running","current":"etcd"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := ReadJournal(path); err == nil {
 		t.Fatal("unknown version accepted")
 	}
@@ -51,15 +59,19 @@ func TestJournalVersions(t *testing.T) {
 
 func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 	store := t.TempDir()
+
 	dir := filepath.Join(store, "c", "snapshots", "s")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	payload := []byte("content")
+
 	sum := sha256.Sum256(payload)
 	if err := os.WriteFile(filepath.Join(dir, fileKey), payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	m := Metadata{
 		SchemaVersion: 2,
 		ID:            "s",
@@ -74,29 +86,37 @@ func TestVerifySnapshotConfinementAndIdentity(t *testing.T) {
 		Kind:  []byte(`{"name":"kind","node":"node","config_file":"file","config_sha256":"x"}`),
 		Files: []File{{Name: fileKey, Size: uint64(len(payload)), SHA256: fmt.Sprintf("%x", sum)}},
 	}
+
 	b, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if err = os.WriteFile(filepath.Join(dir, "metadata.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = VerifySnapshot(store, "c", "s"); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = VerifySnapshot(store, "c", "../s"); err == nil {
 		t.Fatal("accepted traversal")
 	}
+
 	if err = os.Remove(filepath.Join(dir, fileKey)); err != nil {
 		t.Fatal(err)
 	}
+
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err = os.WriteFile(outside, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = os.Symlink(outside, filepath.Join(dir, fileKey)); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = VerifySnapshot(store, "c", "s"); err == nil {
 		t.Fatal("accepted escaping symlink")
 	}

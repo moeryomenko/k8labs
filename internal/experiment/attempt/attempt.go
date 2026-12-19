@@ -29,7 +29,9 @@ func digest(s string) bool {
 	if len(s) != 64 {
 		return false
 	}
+
 	_, e := hex.DecodeString(s)
+
 	return e == nil
 }
 
@@ -38,19 +40,24 @@ func Validate(a Attempt, planned []string) error {
 	if err := validateAttemptIdentityAndState(a); err != nil {
 		return err
 	}
+
 	expected := map[string]bool{}
 	for _, id := range planned {
 		if id == "" || expected[id] {
 			return errors.New("invalid planned cells")
 		}
+
 		expected[id] = true
 	}
+
 	if len(expected) == 0 {
 		return errors.New("empty planned block")
 	}
+
 	if a.State == statusReserved && (len(a.Cells) != 0 || a.CleanupVerified) {
 		return errors.New("reserved attempt contains execution evidence")
 	}
+
 	return validateAttemptCells(a, expected)
 }
 
@@ -59,11 +66,13 @@ func validateAttemptIdentityAndState(a Attempt) error {
 		!digest(a.BindingDigest) {
 		return errors.New("invalid attempt identity")
 	}
+
 	switch a.State {
 	case statusReserved, "started", statusInterrupted, valueInvalid, "dirty", statusComplete:
 	default:
 		return errors.New("invalid attempt state")
 	}
+
 	return nil
 }
 
@@ -73,14 +82,17 @@ func validateAttemptCells(a Attempt, expected map[string]bool) error {
 		if !expected[cell.ID] || seen[cell.ID] || cell.AttemptID != a.AttemptID {
 			return errors.New("unplanned, duplicate or mixed-attempt cell")
 		}
+
 		seen[cell.ID] = true
 		if err := validateAttemptCellState(a, cell); err != nil {
 			return err
 		}
 	}
+
 	if a.State == statusComplete && (!a.CleanupVerified || len(seen) != len(expected)) {
 		return errors.New("complete block lacks cells or verified cleanup")
 	}
+
 	return nil
 }
 
@@ -90,9 +102,11 @@ func validateAttemptCellState(a Attempt, cell Cell) error {
 	default:
 		return fmt.Errorf("invalid cell state %q", cell.State)
 	}
+
 	if a.State == statusComplete && cell.State != statusComplete {
 		return errors.New("complete block contains incomplete cell")
 	}
+
 	return nil
 }
 
@@ -102,8 +116,10 @@ func ReplacementAllowed(original Attempt, replacementID string, policyAllows, ba
 		!original.CleanupVerified {
 		return errors.New("replacement not eligible")
 	}
+
 	if original.State != statusInterrupted && original.State != valueInvalid {
 		return errors.New("original attempt cannot be replaced")
 	}
+
 	return nil
 }

@@ -28,12 +28,16 @@ import (
 func exerciseFakePreflight(ctx context.Context) {
 	_, hasDeadline := ctx.Deadline()
 	Expect(hasDeadline).To(BeTrue())
+
 	dir, err := os.MkdirTemp("", "qualification-fake-")
 	Expect(err).NotTo(HaveOccurred())
+
 	defer func() { _ = os.RemoveAll(dir) }()
+
 	artifacts, leases := filepath.Join(dir, "artifacts"), filepath.Join(dir, "leases")
 	Expect(os.Mkdir(artifacts, 0o700)).To(Succeed())
 	Expect(os.Mkdir(leases, 0o700)).To(Succeed())
+
 	namespace := &corev1.Namespace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:   "k8labs-qualification-fake",
@@ -60,6 +64,7 @@ func exerciseFakePreflight(ctx context.Context) {
 	objects := make([]runtime.Object, 0, 7)
 	objects = append(objects, namespace, system, cp)
 	refs := make([]preflight.WorkerRef, 0, 3)
+
 	for _, name := range []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"} {
 		uid := types.UID(name + "-uid")
 		refs = append(refs, preflight.WorkerRef{Name: name, UID: uid})
@@ -76,6 +81,7 @@ func exerciseFakePreflight(ctx context.Context) {
 			},
 		)
 	}
+
 	objects = append(
 		objects,
 		&corev1.Pod{
@@ -110,16 +116,20 @@ func exerciseFakePreflight(ctx context.Context) {
 		},
 	)
 	Expect(err).NotTo(HaveOccurred())
+
 	defer func() { _ = session.Close() }()
+
 	_, err = session.Execute(ctx)
 	Expect(err).To(HaveOccurred())
 	data, err := os.ReadFile(filepath.Join(artifacts, "failure.json"))
 	Expect(err).NotTo(HaveOccurred())
+
 	var record struct {
 		Stage string `json:"stage"`
 	}
 	Expect(json.Unmarshal(data, &record)).To(Succeed())
 	Expect(record.Stage).To(Equal("scheduler-start"))
+
 	for _, action := range client.Actions() {
 		Expect(action.GetVerb()).To(Or(Equal("get"), Equal("list")))
 	}
@@ -130,8 +140,11 @@ func TestRealGinkgoNodeReachesFakePreflight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	cmd := exec.Command(self, "-test.run=^TestQualification$")
+
 	cmd.Env = append(os.Environ(), "K8LABS_FAKE_GINKGO_PREFLIGHT=1")
+
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("fake Ginkgo preflight: %v\n%s", err, out)

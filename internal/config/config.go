@@ -127,6 +127,7 @@ func envPath(key, suffix string) string {
 	if !filepath.IsAbs(v) {
 		return ""
 	}
+
 	return filepath.Join(v, suffix)
 }
 
@@ -135,21 +136,26 @@ func defaults() Config {
 	if cacheRoot == "" {
 		cacheRoot = envPath("XDG_CACHE_HOME", "k8labs")
 	}
+
 	if cacheRoot == "" {
 		cacheRoot = "~/.cache/k8labs"
 	}
+
 	agent := envPath("XDG_CONFIG_HOME", "k8labs/host-agent")
 	if agent == "" {
 		agent = "~/.config/k8labs/host-agent"
 	}
+
 	snapshots := envPath("XDG_STATE_HOME", "k8labs/snapshots")
 	if snapshots == "" {
 		snapshots = "~/.local/state/k8labs/snapshots"
 	}
+
 	locks := envPath("XDG_STATE_HOME", "k8labs/locks")
 	if locks == "" {
 		locks = "~/.local/state/k8labs/locks"
 	}
+
 	return Config{
 		Global: Global{
 			CacheRoot:      cacheRoot,
@@ -192,42 +198,53 @@ func defaults() Config {
 
 func Parse(data []byte) (Config, error) {
 	c := defaults()
+
 	var fields map[string]any
 	if err := yaml.Unmarshal(data, &fields); err != nil {
 		return c, err
 	}
+
 	if _, ok := fields["schema_version"]; !ok {
 		return c, fmt.Errorf("schema_version is required")
 	}
+
 	_, c.defaultClusterPresent = fields["default_cluster"]
 	if fields["default_cluster"] == nil {
 		c.defaultClusterPresent = false
 	}
+
 	if err := decodeStrictConfig(data, &c); err != nil {
 		return c, err
 	}
+
 	if err := validateRawConfigFields(fields); err != nil {
 		return c, err
 	}
+
 	if err := validateConfigSemantics(&c); err != nil {
 		return c, err
 	}
+
 	return c, nil
 }
 
 func decodeStrictConfig(data []byte, c *Config) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
+
 	if err := dec.Decode(c); err != nil {
 		return err
 	}
+
 	var more any
 	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
 		if err == nil {
 			return fmt.Errorf("multiple configuration documents")
 		}
+
 		return err
 	}
+
 	return nil
 }
 
@@ -235,28 +252,35 @@ func validateRawConfigFields(fields map[string]any) error {
 	if err := validateRawTopNumbers(fields); err != nil {
 		return err
 	}
+
 	if err := validateRawClusterRetention(fields); err != nil {
 		return err
 	}
+
 	clusters, ok := fields["clusters"].(map[string]any)
 	if !ok {
 		return nil
 	}
+
 	for _, value := range clusters {
 		cl, ok := value.(map[string]any)
 		if !ok {
 			return fmt.Errorf("invalid cluster")
 		}
+
 		if err := requiredFields(cl, "kubernetes_version", "control_plane"); err != nil {
 			return err
 		}
+
 		if err := validateMachineMap(cl["control_plane"]); err != nil {
 			return err
 		}
+
 		if err := validateRawWorkers(cl); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -264,6 +288,7 @@ func validateRawTopNumbers(fields map[string]any) error {
 	if err := requireRawIntegersAt(fields, []string{"schema_version"}); err != nil {
 		return err
 	}
+
 	if global, ok := fields["global"].(map[string]any); ok {
 		if err := requireRawIntegersAt(
 			global,
@@ -281,6 +306,7 @@ func validateRawTopNumbers(fields map[string]any) error {
 			return err
 		}
 	}
+
 	if snapshots, ok := fields["snapshots"].(map[string]any); ok {
 		return requireRawIntegersAt(
 			snapshots,
@@ -288,6 +314,7 @@ func validateRawTopNumbers(fields map[string]any) error {
 			[]string{"retention", "staging_retention_days"},
 		)
 	}
+
 	return nil
 }
 
@@ -296,11 +323,13 @@ func validateRawClusterRetention(fields map[string]any) error {
 	if !ok {
 		return nil
 	}
+
 	for _, value := range clusters {
 		cl, ok := value.(map[string]any)
 		if !ok {
 			continue
 		}
+
 		if retention, ok := cl["retention"].(map[string]any); ok {
 			if err := requireRawIntegersAt(
 				retention,
@@ -311,6 +340,7 @@ func validateRawClusterRetention(fields map[string]any) error {
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -320,6 +350,7 @@ func requireRawIntegersAt(root map[string]any, paths ...[]string) error {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -330,15 +361,19 @@ func validateRawIntegerAt(root map[string]any, path []string) error {
 		if !ok {
 			return nil
 		}
+
 		value, exists := mapping[key]
 		if !exists {
 			return nil
 		}
+
 		current = value
 	}
+
 	if !isRawInteger(current) {
 		return fmt.Errorf("field %s must be an integer", strings.Join(path, "."))
 	}
+
 	return nil
 }
 
@@ -356,21 +391,26 @@ func validateRawWorkers(cl map[string]any) error {
 	if !ok {
 		return nil
 	}
+
 	for _, value := range workers {
 		w, ok := value.(map[string]any)
 		if !ok {
 			return fmt.Errorf("invalid worker")
 		}
+
 		if err := requiredFields(w, "name", "class", "replicas", "machine"); err != nil {
 			return err
 		}
+
 		if err := requireRawIntegersAt(w, []string{"replicas"}); err != nil {
 			return err
 		}
+
 		if err := validateMachineMap(w["machine"]); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -380,6 +420,7 @@ func requiredFields(m map[string]any, keys ...string) error {
 			return fmt.Errorf("missing required field %s", key)
 		}
 	}
+
 	return nil
 }
 
@@ -388,9 +429,11 @@ func validateMachineMap(value any) error {
 	if !ok {
 		return fmt.Errorf("invalid machine")
 	}
+
 	if err := requiredFields(m, "cpu", "ram", "disk"); err != nil {
 		return err
 	}
+
 	return requireRawIntegersAt(m, []string{"cpu"}, []string{"ram"}, []string{"disk"})
 }
 
@@ -404,9 +447,11 @@ func validateConfigSemantics(c *Config) error {
 			}
 		}
 	}
+
 	if c.Snapshots.OnDown != legacyOnDownSnapshot && c.Snapshots.OnDown != "skip" {
 		return fmt.Errorf("invalid snapshots.on_down")
 	}
+
 	return c.Validate()
 }
 
@@ -418,14 +463,18 @@ func (p ValidationError) Error() string { return strings.Join(p, "; ") }
 func (c Config) Validate() error {
 	var p ValidationError
 	validateConfigScalars(c, &p)
+
 	names := sortedConfigClusterNames(c.Clusters)
 	for _, name := range names {
 		validateClusterConfig(name, c.Clusters[name], &p)
 	}
+
 	validateDefaultClusterConfig(c, names, &p)
+
 	if len(p) > 0 {
 		return p
 	}
+
 	return nil
 }
 
@@ -433,12 +482,15 @@ func validateConfigScalars(c Config, p *ValidationError) {
 	if c.SchemaVersion != 1 {
 		*p = append(*p, fmt.Sprintf("schema_version %d is not supported; this build requires 1", c.SchemaVersion))
 	}
+
 	if c.Global.Tools.Kind == "" {
 		*p = append(*p, "global.tools.kind must not be empty")
 	}
+
 	if c.Global.Timeouts.Default == 0 {
 		*p = append(*p, "global.timeouts.default must be greater than zero")
 	}
+
 	for _, v := range []struct {
 		name string
 		n    uint64
@@ -447,7 +499,9 @@ func validateConfigScalars(c Config, p *ValidationError) {
 			*p = append(*p, "global.concurrency."+v.name+" must be greater than zero")
 		}
 	}
+
 	appendNameProblems(p, c.Management.Name, "management.name")
+
 	if c.Snapshots.Retention.Keep == 0 {
 		*p = append(*p, "snapshots.retention.keep must be greater than zero")
 	}
@@ -458,18 +512,22 @@ func appendNameProblems(p *ValidationError, name, loc string) {
 		*p = append(*p, loc+" must not be empty")
 		return
 	}
+
 	if len(name) > 63 {
 		*p = append(*p, fmt.Sprintf("%s %q exceeds 63 characters", loc, name))
 	}
+
 	for _, r := range name {
 		if !validNameRune(r) {
 			*p = append(
 				*p,
 				fmt.Sprintf("%s %q must be lower-case alphanumeric or '-', and must not start or end with '-'", loc, name),
 			)
+
 			return
 		}
 	}
+
 	if strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-") {
 		*p = append(
 			*p,
@@ -487,7 +545,9 @@ func sortedConfigClusterNames(clusters map[string]Cluster) []string {
 	for name := range clusters {
 		names = append(names, name)
 	}
+
 	sort.Strings(names)
+
 	return names
 }
 
@@ -497,6 +557,7 @@ func validateClusterConfig(name string, cl Cluster, p *ValidationError) {
 	validateClusterVersionAndMachine(cl, pre, p)
 	validateClusterCIDR(cl.Network, pre, p)
 	validateClusterBridgeAndNAT(cl.Network, pre, p)
+
 	if cl.Retention.Keep == 0 {
 		*p = append(*p, pre+".retention.keep must be greater than zero")
 	}
@@ -506,12 +567,15 @@ func validateClusterVersionAndMachine(cl Cluster, pre string, p *ValidationError
 	if strings.TrimSpace(cl.KubernetesVersion) == "" {
 		*p = append(*p, pre+".kubernetes_version must not be empty")
 	}
+
 	if cl.ControlPlane.CPU == 0 {
 		*p = append(*p, pre+".control_plane.cpu must be greater than zero")
 	}
+
 	if cl.ControlPlane.RAM == 0 || cl.ControlPlane.Disk == 0 {
 		*p = append(*p, pre+".control_plane.ram and "+pre+".control_plane.disk must be greater than zero")
 	}
+
 	validateClusterWorkers(cl.Workers, pre, p)
 }
 
@@ -521,10 +585,12 @@ func validateClusterWorkers(workers []Worker, pre string, p *ValidationError) {
 		if seen[w.Name] {
 			*p = append(*p, fmt.Sprintf("%s.workers contains a duplicate name %q", pre, w.Name))
 		}
+
 		seen[w.Name] = true
 		if w.Replicas == 0 {
 			*p = append(*p, fmt.Sprintf("%s.workers[%s].replicas must be greater than zero", pre, w.Name))
 		}
+
 		if w.Machine.CPU == 0 || w.Machine.RAM == 0 || w.Machine.Disk == 0 {
 			*p = append(*p, fmt.Sprintf("%s.workers[%s].machine cpu, ram, and disk must be greater than zero", pre, w.Name))
 		}
@@ -537,12 +603,15 @@ func validateClusterCIDR(network Network, pre string, p *ValidationError) {
 		*p = append(*p, fmt.Sprintf("%s.network.cidr %q is not an IPv4 CIDR such as 192.168.124.0/24", pre, network.CIDR))
 		return
 	}
+
 	if !prefix.Addr().IsPrivate() {
 		*p = append(*p, fmt.Sprintf("%s.network.cidr %s must use a private IPv4 range", pre, network.CIDR))
 	}
+
 	if prefix.Bits() > 30 {
 		*p = append(*p, fmt.Sprintf("%s.network.cidr %s leaves no address for a VM", pre, network.CIDR))
 	}
+
 	for _, v := range []struct{ name, addr string }{{"gateway", network.Gateway}, {"dns", network.DNS}} {
 		ip, e := netip.ParseAddr(v.addr)
 		if e != nil || !prefix.Contains(ip) {
@@ -557,6 +626,7 @@ func validateClusterBridgeAndNAT(network Network, pre string, p *ValidationError
 	} else if len(network.BridgeName) > 15 {
 		*p = append(*p, fmt.Sprintf("%s.network.bridge_name %q exceeds the 15-byte interface limit", pre, network.BridgeName))
 	}
+
 	if strings.TrimSpace(network.NATTable) == "" {
 		*p = append(*p, pre+".network.nat_table must not be empty")
 	}
@@ -582,12 +652,14 @@ func Discover(explicit, start string) (Config, string, error) {
 		if err != nil {
 			return Config{}, "", err
 		}
+
 		for {
 			candidate := JoinPath(dir, "k8labs.yaml")
 			if st, err := os.Stat(candidate); err == nil && st.Mode().IsRegular() {
 				path = candidate
 				break
 			}
+
 			parent := filepath.Dir(dir)
 			if parent == dir {
 				return Config{}, "", fmt.Errorf(
@@ -596,20 +668,25 @@ func Discover(explicit, start string) (Config, string, error) {
 					start,
 				)
 			}
+
 			dir = parent
 		}
 	}
+
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, path, fmt.Errorf("configuration error: failed to read %s", path)
 	}
+
 	c, err := Parse(b)
 	if err != nil {
 		if problems, ok := errors.AsType[ValidationError](err); ok {
 			return c, path, fmt.Errorf("configuration error: invalid %s\n  - %s", path, strings.Join(problems, "\n  - "))
 		}
+
 		return c, path, fmt.Errorf("configuration error: invalid %s", path)
 	}
+
 	return c, path, nil
 }
 
@@ -619,17 +696,22 @@ func JoinPath(base, path string) string {
 		if base == "" || strings.HasSuffix(base, "/") {
 			return base
 		}
+
 		return base + "/"
 	}
+
 	if filepath.IsAbs(path) {
 		return path
 	}
+
 	if base == "" {
 		return path
 	}
+
 	if strings.HasSuffix(base, "/") {
 		return base + path
 	}
+
 	return base + "/" + path
 }
 
@@ -638,13 +720,16 @@ func ParentPath(path string) string {
 	if path == "" {
 		return ""
 	}
+
 	index := strings.LastIndex(path, "/")
 	if index < 0 {
 		return ""
 	}
+
 	if index == 0 {
 		return "/"
 	}
+
 	return path[:index]
 }
 
@@ -653,12 +738,14 @@ func ExpandPath(path, root, home string) string {
 	if strings.HasPrefix(path, "~") {
 		return JoinPath(home, strings.TrimLeft(path[1:], "/"))
 	}
+
 	return JoinPath(root, path)
 }
 
 // UnmarshalYAML applies defaults separately for each map entry.
 func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 	type clusterAlias Cluster
+
 	v := clusterAlias{
 		Namespace: "default",
 		Manifest:  "capi/cluster.yaml",
@@ -676,11 +763,15 @@ func (c *Cluster) UnmarshalYAML(node *yaml.Node) error {
 	if err != nil {
 		return err
 	}
+
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
+
 	if err := dec.Decode(&v); err != nil {
 		return err
 	}
+
 	*c = Cluster(v)
+
 	return nil
 }

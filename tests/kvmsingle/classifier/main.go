@@ -16,16 +16,19 @@ func stage(path string) string {
 		return invalidFailureLabel
 	}
 	defer func() { _ = f.Close() }()
+
 	b, err := io.ReadAll(io.LimitReader(f, 65537))
 	if err != nil || len(b) > 65536 {
 		return invalidFailureLabel
 	}
+
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(b, &fields) != nil || len(fields) != 4 || fields["format"] == nil || fields["stage"] == nil ||
 		fields["success"] == nil ||
 		fields["cleanup_verified"] == nil {
 		return invalidFailureLabel
 	}
+
 	return decodeStage(b)
 }
 
@@ -46,20 +49,24 @@ func decodeStage(b []byte) string {
 		"most":              true,
 		"restore":           true,
 	}
+
 	var v struct {
 		Format  string `json:"format"`
 		Stage   string `json:"stage"`
 		Success *bool  `json:"success"`
 		Cleanup *bool  `json:"cleanup_verified"`
 	}
+
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
+
 	if d.Decode(&v) != nil || v.Format != "k8labs.single-placement-failure/v1" || v.Success == nil || *v.Success ||
 		v.Cleanup == nil ||
 		*v.Cleanup ||
 		!allowed[v.Stage] {
 		return invalidFailureLabel
 	}
+
 	return v.Stage
 }
 
@@ -68,5 +75,6 @@ func main() {
 	if len(os.Args) == 2 {
 		s = stage(os.Args[1])
 	}
+
 	fmt.Println("SINGLE-ERROR qualification-stage=" + s)
 }

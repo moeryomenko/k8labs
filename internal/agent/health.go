@@ -36,12 +36,16 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 		endpoint.Port() == 0 {
 		return nil, errors.New("numeric HostAgent IP and port required")
 	}
+
 	if err := validateHealthTLS(config); err != nil {
 		return nil, err
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+
 	target := endpoint.String()
+
 	conn, err := grpc.NewClient(
 		"passthrough:///"+target,
 		grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())),
@@ -53,14 +57,18 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 	if err != nil {
 		return nil, fmt.Errorf("HostAgent transport: %w", err)
 	}
+
 	defer func() { _ = conn.Close() }()
+
 	result, err := agentv1.NewHostAgentClient(conn).Health(ctx, &agentv1.HealthRequest{ProtocolMajor: HostAgentProtocol})
 	if err != nil {
 		return nil, fmt.Errorf("HostAgent health RPC: %w", err)
 	}
+
 	if err := ValidateCapabilities(result); err != nil {
 		return nil, err
 	}
+
 	return result, nil
 }
 
@@ -70,6 +78,7 @@ func validateHealthTLS(config *tls.Config) error {
 		len(config.Certificates[0].Certificate) == 0 {
 		return errors.New("unverified HostAgent TLS configuration")
 	}
+
 	return validateManagerCertificate(config.Certificates[0].Certificate[0])
 }
 
@@ -78,15 +87,19 @@ func validateManagerCertificate(der []byte) error {
 	if err != nil {
 		return errors.New("invalid HostAgent client certificate")
 	}
+
 	manager := false
+
 	for _, uri := range cert.URIs {
 		if uri.String() == ManagerIdentity {
 			manager = true
 		}
 	}
+
 	if !manager {
 		return errors.New("HostAgent client certificate lacks manager identity")
 	}
+
 	return nil
 }
 
@@ -95,18 +108,23 @@ func ValidateCapabilities(c *agentv1.Capabilities) error {
 	if c == nil || c.GetProtocolMajor() != HostAgentProtocol {
 		return errors.New("HostAgent protocol incompatible")
 	}
+
 	if c.GetNodeId() != HostAgentNodeID {
 		return errors.New("HostAgent node identity mismatch")
 	}
+
 	if err := validateHypervisorPath(c.GetCloudHypervisor()); err != nil {
 		return err
 	}
+
 	if c.GetK8NetdProtocolMajor() != K8netdProtocol {
 		return errors.New("k8netd protocol incompatible")
 	}
+
 	if !c.GetCanUseKvm() || !c.GetCanUseUserDbus() {
 		return errors.New("KVM or user D-Bus unavailable")
 	}
+
 	return nil
 }
 
@@ -115,5 +133,6 @@ func validateHypervisorPath(path string) error {
 		strings.IndexFunc(path, unicode.IsControl) >= 0 {
 		return errors.New("invalid Cloud Hypervisor path")
 	}
+
 	return nil
 }

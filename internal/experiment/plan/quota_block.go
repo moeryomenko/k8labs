@@ -19,30 +19,37 @@ func ValidateQuotaBlock(design FactorialPreview, blockID string, statuses []Quot
 	if design.Protocol == nil || len(design.Protocol.Observers) == 0 {
 		return errors.New("missing observer requirements")
 	}
+
 	block, err := findQuotaBlock(design.Blocks, blockID)
 	if err != nil {
 		return err
 	}
+
 	if block == nil || len(block.OrderedCells) != 12 || len(statuses) != 12 {
 		return errors.New("quota block must have 12 cells and statuses")
 	}
+
 	byID, err := indexQuotaStatuses(statuses)
 	if err != nil {
 		return err
 	}
+
 	return validateQuotaCellStatuses(design, block, byID)
 }
 
 func findQuotaBlock(blocks []FactorialBlock, blockID string) (*FactorialBlock, error) {
 	var block *FactorialBlock
+
 	for i := range blocks {
 		if blocks[i].ID == blockID {
 			if block != nil {
 				return nil, errors.New("duplicate block")
 			}
+
 			block = &blocks[i]
 		}
 	}
+
 	return block, nil
 }
 
@@ -52,24 +59,29 @@ func indexQuotaStatuses(statuses []QuotaCellStatus) (map[string]QuotaCellStatus,
 		if _, ok := byID[status.CellID]; ok {
 			return nil, errors.New("duplicate cell status")
 		}
+
 		byID[status.CellID] = status
 	}
+
 	return byID, nil
 }
 
 func validateQuotaCellStatuses(design FactorialPreview, block *FactorialBlock, byID map[string]QuotaCellStatus) error {
 	directories := make(map[string]bool)
+
 	for _, cell := range block.OrderedCells {
 		status, ok := byID[cell.ID]
 		if !ok || cell.ObserverDirectory == "" || status.ObserverDirectory != cell.ObserverDirectory ||
 			directories[cell.ObserverDirectory] {
 			return fmt.Errorf("invalid observer directory for %s", cell.ID)
 		}
+
 		directories[cell.ObserverDirectory] = true
 		if err := validateQuotaObservers(design, cell, status); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -79,12 +91,15 @@ func validateQuotaObservers(design FactorialPreview, cell FactorialCell, status 
 		if observer.Name == "" || observed[observer.Name] || !observer.Complete || observer.LostEvents != 0 {
 			return fmt.Errorf("invalid observer status for %s", cell.ID)
 		}
+
 		observed[observer.Name] = true
 	}
+
 	for _, observer := range design.Protocol.Observers {
 		if observer.Required && !observed[observer.Name] {
 			return fmt.Errorf("missing observer %s for %s", observer.Name, cell.ID)
 		}
 	}
+
 	return nil
 }

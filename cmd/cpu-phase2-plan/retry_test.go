@@ -15,6 +15,7 @@ func TestRetrySelectsLatestFailedAndIncomplete(t *testing.T) {
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		return p
 	}
 	a := write(
@@ -41,10 +42,12 @@ func TestRetrySelectsLatestFailedAndIncomplete(t *testing.T) {
 		evidenceFlag,
 		c,
 	)
+
 	var out bytes.Buffer
 	if err := retry(args, &out); err != nil {
 		t.Fatal(err)
 	}
+
 	var got struct {
 		Choices   []retryChoice `json:"choices"`
 		Workloads []workload    `json:"workloads"`
@@ -56,7 +59,9 @@ func TestRetrySelectsLatestFailedAndIncomplete(t *testing.T) {
 		len(got.Workloads) != 2 {
 		t.Fatalf("retry: %+v %v", got, err)
 	}
+
 	out.Reset()
+
 	if err := retry(append(args, evidenceFlag, b), &out); err == nil || out.Len() != 0 {
 		t.Fatal("duplicate evidence accepted")
 	}

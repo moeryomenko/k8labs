@@ -28,6 +28,7 @@ func (s *simulation) Inspect(_ context.Context, r tuning.Resource) (tuning.Obser
 	if !ok {
 		return tuning.Observed{}, errors.New("unknown simulated resource")
 	}
+
 	return tuning.Observed{Owner: s.owner, BootID: modeSimulation, Value: v}, nil
 }
 
@@ -35,7 +36,9 @@ func (s *simulation) Write(_ context.Context, r tuning.Resource, old, next json.
 	if string(s.values[r]) != string(old) {
 		return errors.New("simulated precondition changed")
 	}
+
 	s.values[r] = append(json.RawMessage(nil), next...)
+
 	return nil
 }
 
@@ -43,6 +46,7 @@ func (s *simulation) Fence(context.Context) error {
 	if s.backend == nil || !s.backend.Idle() {
 		return errors.New("simulated workers not reaped")
 	}
+
 	return nil
 }
 
@@ -50,6 +54,7 @@ func (s *simulation) Attach(_ context.Context, group string, pid int) error {
 	if group != statusOwned || pid <= 0 {
 		return errors.New("invalid simulated attachment")
 	}
+
 	return nil
 }
 
@@ -68,6 +73,7 @@ func run(ctx context.Context, root, binary, digest, id string, duration float64,
 			{Kind: tuning.Cgroup, Name: statusOwned}: json.RawMessage(`"absent"`),
 		},
 	}
+
 	backend, err := worker.NewLocalBackend(
 		root,
 		map[string]worker.ApprovedWorkload{binary: {Kind: "cpu", SHA256: digest}},
@@ -76,6 +82,7 @@ func run(ctx context.Context, root, binary, digest, id string, duration float64,
 	if err != nil {
 		return err
 	}
+
 	env.backend = backend
 	cell := worker.Cell{
 		Session: tuning.Session{
@@ -104,14 +111,17 @@ func run(ctx context.Context, root, binary, digest, id string, duration float64,
 		CPUs:         1,
 	}
 	rows, runErr := (worker.Batch{Cell: cell, Backend: backend, Workloads: []worker.Workload{w}}).Run(ctx)
+
 	closeErr := backend.Close()
 	if runErr != nil || closeErr != nil {
 		return errors.Join(runErr, closeErr)
 	}
+
 	for _, r := range rows {
 		delete(r, "iterations_per_s")
 		delete(r, "elapsed_s")
 	}
+
 	return json.NewEncoder(out).
 		Encode(map[string]any{"scope": "local-process-simulation", "synthetic": true, "campaign_eligible": false, "cgroup_attached": false, "rows": rows})
 }
@@ -124,16 +134,21 @@ func mainExit() int {
 	digest := flag.String("sha256", "", "reviewed executable digest")
 	id := flag.String("id", "", "unique cell ID")
 	duration := flag.Float64("duration", .1, "simulated duration seconds")
+
 	flag.Parse()
+
 	if !*sim || *root == "" || *binary == "" || *digest == "" || *id == "" {
 		fmt.Fprintln(os.Stderr, "only --simulate with explicit dir, binary, sha256 and id is available")
 		return 2
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+
 	if err := run(ctx, *root, *binary, *digest, *id, *duration, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+
 	return 0
 }

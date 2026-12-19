@@ -11,6 +11,7 @@ func TestDryRun(t *testing.T) {
 	if err := run(&out); err != nil {
 		t.Fatal(err)
 	}
+
 	if !strings.Contains(out.String(), "synthetic null") {
 		t.Fatal(out.String())
 	}

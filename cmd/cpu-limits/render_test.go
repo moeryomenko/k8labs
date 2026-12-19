@@ -26,14 +26,18 @@ func TestRenderCommand(t *testing.T) {
 		"--low-cpu",
 		"250m",
 	}
+
 	var out bytes.Buffer
 	if err := run(context.Background(), args, &out); err != nil {
 		t.Fatal(err)
 	}
+
 	if strings.Count(out.String(), "cpu: \"250m\"") != 2 {
 		t.Fatal("both containers must receive the limit")
 	}
+
 	out.Reset()
+
 	args[len(args)-1] = "invalid"
 	if err := run(context.Background(), args, &out); err == nil || out.Len() != 0 {
 		t.Fatal("invalid render must fail without output")

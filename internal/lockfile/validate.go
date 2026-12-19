@@ -24,24 +24,30 @@ func Validate(raw []byte) error {
 	if err != nil {
 		return err
 	}
+
 	var m map[string]any
 	if err = json.Unmarshal(canonical, &m); err != nil || m == nil {
 		return fmt.Errorf("lock must contain a mapping")
 	}
+
 	if err := validateLockVersions(m); err != nil {
 		return err
 	}
+
 	if err := validateProvider(m); err != nil {
 		return err
 	}
+
 	images, ok := m["oci_images"].([]any)
 	if err := validateLockedImages(ok, images); err != nil {
 		return err
 	}
+
 	artifacts, err := validateArtifacts(m)
 	if err != nil {
 		return err
 	}
+
 	return validateUpgradeMatrix(m, artifacts)
 }
 
@@ -50,13 +56,16 @@ func validateProvider(m map[string]any) error {
 	if !ok {
 		return fmt.Errorf("invalid cluster_api_hypervisor")
 	}
+
 	if provider[versionKey] != "v0.3.17" {
 		return fmt.Errorf("cluster_api_hypervisor.version must be v0.3.17")
 	}
+
 	v, ok := provider["commit"].(string)
 	if !ok || !commit.MatchString(v) {
 		return fmt.Errorf("invalid provider commit")
 	}
+
 	return validateProviderSourceAndImage(provider)
 }
 
@@ -65,33 +74,40 @@ func validateProviderSourceAndImage(provider map[string]any) error {
 	if !ok {
 		return fmt.Errorf("invalid provider source")
 	}
+
 	sourceURL, ok := source["url"].(string)
 	if err := validateProviderURL(ok, sourceURL); err != nil {
 		return err
 	}
+
 	sourceDigest, ok := source["sha256"].(string)
 	if !ok || !digest.MatchString(sourceDigest) {
 		return fmt.Errorf("invalid provider source sha256")
 	}
+
 	image, ok := provider["image"].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid provider image")
 	}
+
 	ref, ok := image["reference"].(string)
 	if !ok || !pinned.MatchString(ref) {
 		return fmt.Errorf("provider image requires sha256 digest")
 	}
+
 	return nil
 }
 
 func validateArtifacts(m map[string]any) (map[string]map[string]any, error) {
 	artifacts := map[string]map[string]any{}
+
 	paths := map[string]bool{}
 	for _, group := range []string{"artifacts", "guest_upgrade_artifacts"} {
 		if err := validateArtifactGroup(m, group, artifacts, paths); err != nil {
 			return nil, err
 		}
 	}
+
 	return artifacts, nil
 }
 
@@ -105,15 +121,18 @@ func validateArtifactGroup(
 	if !exists && group == "guest_upgrade_artifacts" {
 		return nil
 	}
+
 	list, ok := v.([]any)
 	if !ok {
 		return fmt.Errorf("lock.%s must be a list", group)
 	}
+
 	for _, a := range list {
 		if err := validateArtifactItem(a, artifacts, paths); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -122,27 +141,34 @@ func validateArtifactItem(a any, artifacts map[string]map[string]any, paths map[
 	if !ok {
 		return fmt.Errorf("invalid artifact")
 	}
+
 	id, ok := item["id"].(string)
 	if !ok || strings.TrimSpace(id) == "" {
 		return fmt.Errorf("invalid artifact id")
 	}
+
 	if artifacts[id] != nil {
 		return fmt.Errorf("duplicate artifact id: %s", id)
 	}
+
 	path, ok := item["cache_path"].(string)
 	if err := validateArtifactPath(paths, ok, path); err != nil {
 		return err
 	}
+
 	d, ok := item["sha256"].(string)
 	if !ok || !digest.MatchString(d) {
 		return fmt.Errorf("invalid artifact sha256")
 	}
+
 	u, ok := item["url"].(string)
 	if err := validateArtifactURL(item, ok, u); err != nil {
 		return err
 	}
+
 	paths[path] = true
 	artifacts[id] = item
+
 	return nil
 }
 
@@ -150,9 +176,11 @@ func validateArtifactPath(paths map[string]bool, ok bool, path string) error {
 	if !ok || path == "" || filepath.IsAbs(path) || hasParent(path) {
 		return fmt.Errorf("invalid relative path")
 	}
+
 	if paths[path] {
 		return fmt.Errorf("duplicate artifact cache path: %s", path)
 	}
+
 	return nil
 }
 
@@ -161,6 +189,7 @@ func validateProviderURL(ok bool, sourceURL string) error {
 	if !ok || sourceErr != nil || parsedSource.Scheme != "https" || parsedSource.Host == "" || parsedSource.User != nil {
 		return fmt.Errorf("provider source url must use HTTPS")
 	}
+
 	return nil
 }
 
@@ -169,43 +198,55 @@ func validateUpgradeMatrix(m map[string]any, artifacts map[string]map[string]any
 	if !ok || len(stages) == 0 {
 		return fmt.Errorf("kubernetes_upgrade_matrix must be non-empty")
 	}
+
 	if err := validateUpgradeStages(artifacts, stages); err != nil {
 		return err
 	}
+
 	last := stages[len(stages)-1].(map[string]any)
+
 	kube := m[kubernetesLabel].(map[string]any)
 	if last[kubernetesLabel] != kube[versionKey] || last["cri_o"] != kube["cri_o"] {
 		return fmt.Errorf("last upgrade stage must match target")
 	}
+
 	return nil
 }
 
 func validateUpgradeStages(artifacts map[string]map[string]any, stages []any) error {
 	previous := -1
+
 	for _, v := range stages {
 		stage, ok := v.(map[string]any)
 		if !ok {
 			return fmt.Errorf("invalid upgrade stage")
 		}
+
 		k, kok := stage[kubernetesLabel].(string)
 		c, cok := stage["cri_o"].(string)
+
 		n, nErr := validateUpgradeVersions(previous, k, kok, c, cok)
 		if nErr != nil {
 			return nErr
 		}
+
 		previous = n
+
 		for field, component := range map[string]string{"kubelet_artifact": "kubelet", "control_plane_artifact": "kubernetes-control-plane", "cri_o_artifact": "cri-o"} {
 			id, _ := stage[field].(string)
 			a := artifacts[id]
+
 			expected := k
 			if field == "cri_o_artifact" {
 				expected = c
 			}
+
 			if a == nil || a["component"] != component || a[versionKey] != expected {
 				return fmt.Errorf("invalid upgrade artifact %s", field)
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -214,16 +255,20 @@ func validateUpgradeVersions(previous int, k string, kok bool, c string, cok boo
 	if !kok || !cok || km == nil || cm == nil {
 		return 0, fmt.Errorf("invalid upgrade version")
 	}
+
 	if km[1] != cm[1] {
 		return 0, fmt.Errorf("upgrade versions must use same minor")
 	}
+
 	n, parseErr := strconv.Atoi(km[1])
 	if parseErr != nil {
 		return 0, fmt.Errorf("invalid upgrade minor")
 	}
+
 	if previous >= 0 && n != previous+1 {
 		return 0, fmt.Errorf("upgrade minors must be sequential")
 	}
+
 	return n, nil
 }
 
@@ -231,16 +276,19 @@ func validateLockedImages(ok bool, images []any) error {
 	if !ok {
 		return fmt.Errorf("lock.oci_images must be a list")
 	}
+
 	for _, v := range images {
 		item, ok := v.(map[string]any)
 		if !ok {
 			return fmt.Errorf("invalid oci image")
 		}
+
 		ref, ok := item["reference"].(string)
 		if !ok || !pinned.MatchString(ref) || item["platform"] != "linux/amd64" {
 			return fmt.Errorf("invalid pinned oci image")
 		}
 	}
+
 	return nil
 }
 
@@ -249,6 +297,7 @@ func validateArtifactURL(item map[string]any, ok bool, u string) error {
 	if !ok || e != nil || parsed.Scheme != "https" || parsed.Host == "" {
 		return fmt.Errorf("artifact url must use HTTPS")
 	}
+
 	for _, k := range []string{"component", versionKey} {
 		if value, found := item[k]; found {
 			s, ok := value.(string)
@@ -257,6 +306,7 @@ func validateArtifactURL(item map[string]any, ok bool, u string) error {
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -280,28 +330,35 @@ func validateLockVersions(m map[string]any) error {
 			if !ok {
 				return fmt.Errorf("missing lock field: %s", strings.Join(path, "."))
 			}
+
 			v = node[key]
 		}
+
 		s, ok := v.(string)
 		if !ok || strings.TrimSpace(s) == "" {
 			return fmt.Errorf("missing or invalid lock field: %s", strings.Join(path, "."))
 		}
 	}
+
 	if err := rejectMutableReferences(m); err != nil {
 		return err
 	}
+
 	if m["schema_version"] != float64(2) {
 		return fmt.Errorf("lock.schema_version 2 is required")
 	}
+
 	kind := m["kind"].(map[string]any)
 	if !pinned.MatchString(kind["node_image"].(string)) {
 		return fmt.Errorf("kind.node_image must be pinned by a sha256 digest")
 	}
+
 	return nil
 }
 
 func rejectMutableReferences(m map[string]any) error {
 	var walk func(any) error
+
 	walk = func(v any) error {
 		switch x := v.(type) {
 		case string:
@@ -321,11 +378,13 @@ func rejectMutableReferences(m map[string]any) error {
 				}
 			}
 		}
+
 		return nil
 	}
 	if err := walk(m); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -335,5 +394,6 @@ func hasParent(path string) bool {
 			return true
 		}
 	}
+
 	return false
 }

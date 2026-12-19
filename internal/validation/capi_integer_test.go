@@ -12,6 +12,7 @@ import (
 
 func TestIntegerRejectsOverflowAndNegative(t *testing.T) {
 	maxValue := uint64(^uint(0) >> 1)
+
 	tests := []struct {
 		name  string
 		input any
@@ -44,6 +45,7 @@ func TestSchemasRejectNegativeAndOverflowReplicasAndCPU(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	overflow := fmt.Sprint(uint64(^uint(0)>>1) + 1)
 	for _, tc := range []struct{ name, old, replacement string }{
 		{"negative replicas", singleReplicaManifest, "replicas: -1"},
@@ -57,10 +59,12 @@ func TestSchemasRejectNegativeAndOverflowReplicasAndCPU(t *testing.T) {
 			if !strings.Contains(src, tc.old) {
 				t.Fatalf("fixture lacks %q", tc.old)
 			}
+
 			p := filepath.Join(t.TempDir(), "manifest.yaml")
 			if err := os.WriteFile(p, []byte(strings.Replace(src, tc.old, tc.replacement, 1)), 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			if err := CheckSchemas([]string{p}); err == nil {
 				t.Fatalf("accepted %s", tc.replacement)
 			}
@@ -73,6 +77,7 @@ func TestConfigRejectsInvalidCPUAndReplicaNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct{ name, old, replacement string }{
 		{"negative cpu", twoCPUManifest, "cpu: -1"},
 		{"zero cpu", twoCPUManifest, "cpu: 0"},
@@ -86,6 +91,7 @@ func TestConfigRejectsInvalidCPUAndReplicaNumbers(t *testing.T) {
 			if err == nil {
 				err = cfg.Validate()
 			}
+
 			if err == nil {
 				t.Fatalf("accepted %s", tc.replacement)
 			}

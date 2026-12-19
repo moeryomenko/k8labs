@@ -28,6 +28,7 @@ func (a fixtureArgs) complete() bool {
 func parseArgs(args []string) (fixtureArgs, error) {
 	f := flag.NewFlagSet("cpu-cgroup-fixture", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
+
 	var a fixtureArgs
 	f.StringVar(&a.root, "root", "", "")
 	f.StringVar(&a.inventory, "inventory", "", "")
@@ -39,12 +40,15 @@ func parseArgs(args []string) (fixtureArgs, error) {
 	f.StringVar(&a.when, "captured-at", "", "")
 	f.StringVar(&a.scheduler, "scheduler-name", "", "")
 	f.StringVar(&a.before, "before", "", "")
+
 	if err := f.Parse(args); err != nil {
 		return fixtureArgs{}, err
 	}
+
 	if f.NArg() != 0 || !a.complete() {
 		return fixtureArgs{}, errors.New("root, inventory, pod UID, run, block, cell, node and captured-at are required")
 	}
+
 	return a, nil
 }
 
@@ -53,18 +57,22 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+
 	timestamp, err := time.Parse(time.RFC3339Nano, a.when)
 	if err != nil {
 		return err
 	}
+
 	raw, err := evidencefile.Read(a.inventory, 4<<20)
 	if err != nil {
 		return err
 	}
+
 	targets, err := cpuobserver.ParseFixture(raw)
 	if err != nil {
 		return err
 	}
+
 	snapshot, err := cpuobserver.Capture(
 		a.root,
 		cpuobserver.SnapshotIdentity{
@@ -81,6 +89,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+
 	return writeFixtureSnapshot(out, a.before, snapshot)
 }
 
@@ -90,11 +99,13 @@ func writeFixtureSnapshot(out io.Writer, before string, snapshot cpuobserver.Sna
 		Snapshot      cpuobserver.Snapshot       `json:"snapshot"`
 		Deltas        []cpuobserver.CounterDelta `json:"deltas,omitempty"`
 	}{Qualification: "fixture-only", Snapshot: snapshot}
+
 	if before != "" {
 		raw, err := evidencefile.ReadJSON(before, 4<<20)
 		if err != nil {
 			return err
 		}
+
 		var prior struct {
 			Qualification string                `json:"qualification"`
 			Snapshot      *cpuobserver.Snapshot `json:"snapshot"`
@@ -102,14 +113,17 @@ func writeFixtureSnapshot(out io.Writer, before string, snapshot cpuobserver.Sna
 		if err := json.Unmarshal(raw, &prior); err != nil {
 			return err
 		}
+
 		if prior.Qualification != "fixture-only" || prior.Snapshot == nil {
 			return errors.New("before must be a fixture-only snapshot envelope")
 		}
+
 		result.Deltas, err = cpuobserver.SnapshotDeltas(*prior.Snapshot, snapshot)
 		if err != nil {
 			return err
 		}
 	}
+
 	return json.NewEncoder(out).Encode(result)
 }
 

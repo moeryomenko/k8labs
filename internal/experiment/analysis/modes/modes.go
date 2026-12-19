@@ -114,6 +114,7 @@ func metric(
 	note string,
 ) Metric {
 	mean, sd := meanSD(values)
+
 	m := Metric{
 		Scenario: scenario,
 		Mode:     mode,
@@ -134,6 +135,7 @@ func metric(
 		m.Expected = new(rounded(*expected, 6))
 		m.Delta = new(rounded(mean-*expected, 6))
 	}
+
 	return m
 }
 
@@ -148,64 +150,82 @@ func Parse(raw, metaRaw []byte) ([]Row, Meta, error) {
 	if err != nil {
 		return nil, meta, err
 	}
+
 	rows, err := parseModeRows(raw)
 	if err != nil {
 		return nil, meta, err
 	}
+
 	return rows, meta, nil
 }
 
 func parseModesMeta(metaRaw []byte) (Meta, error) {
-	var meta Meta
-	var metaFields map[string]json.RawMessage
+	var (
+		meta       Meta
+		metaFields map[string]json.RawMessage
+	)
 	if err := json.Unmarshal(metaRaw, &metaFields); err != nil {
 		return meta, err
 	}
+
 	for _, key := range []string{"run_id", "node", "kernel", fieldCpus, "reps", "modes", "scenarios", "rows", "duration_s", "warmup_s"} {
 		if value, ok := metaFields[key]; !ok || string(value) == nullText {
 			return meta, fmt.Errorf("missing metadata %s", key)
 		}
 	}
+
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		return meta, err
 	}
+
 	return meta, nil
 }
 
 func parseModeRows(raw []byte) ([]Row, error) {
 	var rows []Row
+
 	s := bufio.NewScanner(bytes.NewReader(raw))
 	s.Buffer(make([]byte, 4096), 1<<20)
+
 	for s.Scan() {
 		if len(bytes.TrimSpace(s.Bytes())) == 0 {
 			continue
 		}
+
 		row, err := parseModeRow(s.Bytes())
 		if err != nil {
 			return nil, err
 		}
+
 		rows = append(rows, row)
 	}
+
 	if err := s.Err(); err != nil {
 		return nil, err
 	}
+
 	return rows, nil
 }
 
 func parseModeRow(line []byte) (Row, error) {
-	var row Row
-	var fields map[string]json.RawMessage
+	var (
+		row    Row
+		fields map[string]json.RawMessage
+	)
 	if err := json.Unmarshal(line, &fields); err != nil {
 		return row, err
 	}
+
 	for _, key := range []string{"scenario", "mode", fieldGroup, "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", fieldCpus} {
 		if value, ok := fields[key]; !ok || string(value) == nullText {
 			return row, fmt.Errorf("missing row %s", key)
 		}
 	}
+
 	if err := json.Unmarshal(line, &row); err != nil {
 		return row, err
 	}
+
 	return row, nil
 }
 
@@ -218,18 +238,22 @@ func meanSD(values []float64) (resultMean, resultSD float64) {
 	if len(values) == 0 {
 		return 0, 0
 	}
+
 	sum := 0.0
 	for _, v := range values {
 		sum += v
 	}
+
 	mean := sum / float64(len(values))
 	if len(values) == 1 {
 		return mean, 0
 	}
+
 	var variance float64
 	for _, v := range values {
 		variance += (v - mean) * (v - mean)
 	}
+
 	return mean, math.Sqrt(variance / float64(len(values)-1))
 }
 
@@ -243,6 +267,7 @@ func scale(values []float64, factor float64) []float64 {
 	for i, v := range values {
 		out[i] = v * factor
 	}
+
 	return out
 }
 
@@ -264,22 +289,27 @@ func Analyze(rows []Row, meta Meta) (Result, error) {
 	if invalidModesMetadata(rows, meta) {
 		return Result{}, errors.New("invalid or incomplete matrix metadata")
 	}
+
 	modeSet, scenarioSet := map[string]bool{}, map[string]bool{}
 	if err := validateModesAndScenarios(meta, scenarios, validModes, modeSet, scenarioSet); err != nil {
 		return Result{}, err
 	}
+
 	index, first, err := buildMatrixRows(rows, meta, scenarios, modeSet, scenarioSet)
 	if err != nil {
 		return Result{}, err
 	}
+
 	shares := make(map[key]float64)
 	if err := calculateObservedShares(meta, scenarios, index, shares); err != nil {
 		return Result{}, err
 	}
+
 	result := Result{Synthetic: true, Scope: "synthetic", Shares: []Share{}, Pods: []PodShare{}, Metrics: []Metric{}}
 	if err := appendScenarioMetrics(meta, scenarios, modeSet, index, first, shares, &result); err != nil {
 		return Result{}, err
 	}
+
 	return result, nil
 }
 
@@ -291,24 +321,30 @@ func buildMatrixRows(
 ) (index, first map[key]Row, err error) {
 	index = make(map[key]Row)
 	first = make(map[key]Row)
+
 	for i := range rows {
 		row := &rows[i]
 		if invalidRowIdentity(row, meta, modeSet, scenarioSet) || invalidRowMeasurements(row) {
 			return nil, nil, errors.New("invalid matrix row")
 		}
+
 		k := key{row.Scenario, row.Mode, row.Group, row.Rep}
 		if _, ok := index[k]; ok {
 			return nil, nil, errors.New("duplicate matrix row")
 		}
+
 		if !knownScenarioUnit(row, scenarios[row.Scenario]) && !isQoSChild(row) {
 			return nil, nil, fmt.Errorf("unrecognized matrix unit %s", row.Group)
 		}
+
 		index[k] = *row
+
 		firstKey := key{row.Scenario, row.Mode, "", row.Rep}
 		if _, ok := first[firstKey]; !ok {
 			first[firstKey] = *row
 		}
 	}
+
 	return index, first, nil
 }
 
@@ -328,6 +364,7 @@ func appendScenarioMetrics(
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -341,21 +378,28 @@ func appendModeMetrics(
 	result *Result,
 ) error {
 	effective := make(map[string]float64)
+
 	var total float64
+
 	total = accumulateEffectiveWeights(meta, mode, units, effective, total)
 	for _, u := range units {
 		appendUnitMetrics(meta, scenario, mode, u, effective, total, modeSet, index, shares, result)
 	}
+
 	appendSwitchMetrics(meta, scenario, mode, first, result)
+
 	if scenario == valueQosNested {
 		if err := appendQoSMetrics(meta, scenario, mode, effective, shares, index, result); err != nil {
 			return err
 		}
 	}
+
 	appendQuotaMetrics(meta, index, result, scenario, mode)
+
 	if err := appendLatencyMetrics(meta, index, result, scenario, mode); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -407,6 +451,7 @@ func appendUnitMetrics(
 			"CPU share divided by the group's thread count",
 		),
 	)
+
 	if len(ratios) > 0 {
 		one := 1.0
 		result.Metrics = append(
@@ -428,6 +473,7 @@ func appendUnitMetrics(
 			),
 		)
 	}
+
 	if len(throughput) > 0 {
 		result.Metrics = append(
 			result.Metrics,
@@ -477,18 +523,21 @@ func collectUnitSeries(
 		k := key{scenario, mode, u.name, rep}
 		v := shares[k]
 		values = append(values, v)
+
 		if modeSet["smp"] {
 			baseline := shares[key{scenario, "smp", u.name, rep}]
 			if baseline > 0 {
 				ratios = append(ratios, v/baseline)
 			}
 		}
+
 		row := index[k]
 		if row.Iterations > 0 {
 			throughput = append(throughput, float64(row.Iterations)/row.Elapsed)
 			perThread = append(perThread, float64(row.Iterations)/row.Elapsed/float64(row.Threads))
 		}
 	}
+
 	return values, ratios, throughput, perThread
 }
 
@@ -503,6 +552,7 @@ func buildShare(
 	rm, rs := meanSD(ratios)
 	tm, ts := meanSD(throughput)
 	pm, ps := meanSD(perThread)
+
 	s := Share{
 		Scenario:               scenario,
 		Mode:                   mode,
@@ -523,16 +573,19 @@ func buildShare(
 	if scenario == modeQuota && u.name == modeLimited {
 		s.CPUMax = "50000 100000"
 	}
+
 	if scenario != modeQuota && scenario != fieldLatency {
 		expected := effective[u.name] / total
 		s.ExpectedPct = new(rounded(expected*100, 3))
 		s.DeltaPP = new(rounded((mean-expected)*100, 3))
 		s.PerTaskExpectedPct = new(rounded(expected*100/float64(u.threads), 3))
 	}
+
 	if len(ratios) > 0 {
 		s.RelativeToSMP = new(rounded(rm, 4))
 		s.RelativeToSMPSD = new(rounded(rs, 4))
 	}
+
 	return s
 }
 
@@ -543,6 +596,7 @@ func expectedUnitMetrics(
 	total float64,
 ) (expectedShare, expectedTask *float64, note string) {
 	note = "quota-capped; no mode expectation"
+
 	if scenario != modeQuota && scenario != fieldLatency {
 		expected := effective[u.name] / total * 100
 		expectedShare = &expected
@@ -550,15 +604,18 @@ func expectedUnitMetrics(
 		expectedTask = &task
 		note = "idealized full-concurrency model"
 	}
+
 	return expectedShare, expectedTask, note
 }
 
 func appendSwitchMetrics(meta Meta, scenario, mode string, first map[key]Row, result *Result) {
 	var switches []float64
+
 	for rep := 1; rep <= meta.Reps; rep++ {
 		row := first[key{scenario, mode, "", rep}]
 		switches = append(switches, float64(row.ContextSwitches)/row.Elapsed)
 	}
+
 	result.Metrics = append(
 		result.Metrics,
 		metric(
@@ -588,12 +645,14 @@ func appendQoSMetrics(
 	result *Result,
 ) error {
 	var qos []float64
+
 	for rep := 1; rep <= meta.Reps; rep++ {
 		base := shares[key{scenario, mode, valueQosGuaranteed, rep}]
 		if base > 0 {
 			qos = append(qos, shares[key{scenario, mode, qosBurstableLabel, rep}]/base)
 		}
 	}
+
 	if len(qos) > 0 {
 		expected := effective[qosBurstableLabel] / effective[valueQosGuaranteed]
 		result.Metrics = append(
@@ -615,6 +674,7 @@ func appendQoSMetrics(
 			),
 		)
 	}
+
 	return appendQoSPodMetrics(meta, index, result, scenario, mode)
 }
 
@@ -638,6 +698,7 @@ func knownScenarioUnit(row *Row, units []unit) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -650,21 +711,26 @@ func isQoSChild(row *Row) bool {
 func appendQoSPodMetrics(meta Meta, index map[key]Row, result *Result, scenario, mode string) error {
 	for _, child := range []string{qosBurstablePodALabel, valueQosBurstablePodB} {
 		var values, machine []float64
+
 		for rep := 1; rep <= meta.Reps; rep++ {
 			a, okA := index[key{scenario, mode, qosBurstablePodALabel, rep}]
+
 			b, okB := index[key{scenario, mode, valueQosBurstablePodB, rep}]
 			if !okA || !okB || a.Usage > math.MaxInt64-b.Usage || a.Usage+b.Usage <= 0 {
 				return errors.New("missing or empty QoS pod data")
 			}
+
 			n := a.Usage
 			if child == b.Group {
 				n = b.Usage
 			}
+
 			fraction := float64(n) / float64(a.Usage+b.Usage)
 			values = append(values, fraction*100)
 			parentTotal := index[key{scenario, mode, qosBurstableLabel, rep}].Usage + index[key{scenario, mode, valueQosGuaranteed, rep}].Usage
 			machine = append(machine, float64(n)/float64(parentTotal)*100)
 		}
+
 		mean, sd := meanSD(values)
 		mm, ms := meanSD(machine)
 		result.Pods = append(
@@ -703,6 +769,7 @@ func appendQoSPodMetrics(meta Meta, index map[key]Row, result *Result, scenario,
 			),
 		)
 	}
+
 	return nil
 }
 
@@ -713,15 +780,18 @@ func appendLatencyMetrics(meta Meta, index map[key]Row, result *Result, scenario
 			get  func(Row) *float64
 		}{{"wakeup_p50_us", func(r Row) *float64 { return r.P50 }}, {"wakeup_p99_us", func(r Row) *float64 { return r.P99 }}, {"wakeup_p999_us", func(r Row) *float64 { return r.P999 }}, {"wakeup_max_us", func(r Row) *float64 { return r.Max }}} {
 			var values []float64
+
 			for rep := 1; rep <= meta.Reps; rep++ {
 				value := field.get(index[key{scenario, mode, "probe", rep}])
 				if value != nil {
 					if math.IsNaN(*value) || math.IsInf(*value, 0) || *value < 0 {
 						return errors.New("invalid wakeup latency")
 					}
+
 					values = append(values, *value)
 				}
 			}
+
 			if len(values) > 0 {
 				result.Metrics = append(
 					result.Metrics,
@@ -730,22 +800,26 @@ func appendLatencyMetrics(meta Meta, index map[key]Row, result *Result, scenario
 			}
 		}
 	}
+
 	return nil
 }
 
 func appendQuotaMetrics(meta Meta, index map[key]Row, result *Result, scenario, mode string) {
 	if scenario == modeQuota {
 		var usage, wall, periods []float64
+
 		for rep := 1; rep <= meta.Reps; rep++ {
 			row := index[key{scenario, mode, modeLimited, rep}]
 			if row.Usage > 0 {
 				usage = append(usage, float64(row.ThrottledUS)/float64(row.Usage)*100)
 			}
+
 			wall = append(wall, float64(row.ThrottledUS)/(row.Elapsed*1e6)*100)
 			if row.Periods > 0 {
 				periods = append(periods, float64(row.ThrottledPeriods)/float64(row.Periods)*100)
 			}
 		}
+
 		for _, v := range []struct {
 			name, note string
 			values     []float64
@@ -784,19 +858,24 @@ func calculateObservedShares(meta Meta, scenarios map[string][]unit, index map[k
 		for _, mode := range meta.Modes {
 			for rep := 1; rep <= meta.Reps; rep++ {
 				var total int64
+
 				for _, u := range scenarios[scenario] {
 					row, ok := index[key{scenario, mode, u.name, rep}]
 					if !ok {
 						return fmt.Errorf("missing %s/%s/%s rep %d", scenario, mode, u.name, rep)
 					}
+
 					if row.Usage > math.MaxInt64-total {
 						return errors.New("CPU usage overflow")
 					}
+
 					total += row.Usage
 				}
+
 				if total <= 0 {
 					return errors.New("zero total CPU usage")
 				}
+
 				for _, u := range scenarios[scenario] {
 					k := key{scenario, mode, u.name, rep}
 					shares[k] = float64(index[k].Usage) / float64(total)
@@ -804,6 +883,7 @@ func calculateObservedShares(meta Meta, scenarios map[string][]unit, index map[k
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -816,6 +896,7 @@ func accumulateEffectiveWeights(
 ) float64 {
 	for _, u := range units {
 		multiplier := 1
+
 		switch mode {
 		case modeConcur:
 			multiplier = min(u.threads, meta.CPUs)
@@ -824,9 +905,11 @@ func accumulateEffectiveWeights(
 		case "tasks":
 			multiplier = u.threads
 		}
+
 		effective[u.name] = float64(u.weight) * float64(multiplier)
 		total += effective[u.name]
 	}
+
 	return total
 }
 
@@ -839,13 +922,17 @@ func validateModesAndScenarios(
 		if !validModes[m] || modeSet[m] {
 			return fmt.Errorf("invalid mode %q", m)
 		}
+
 		modeSet[m] = true
 	}
+
 	for _, s := range meta.Scenarios {
 		if _, ok := scenarios[s]; !ok || scenarioSet[s] {
 			return fmt.Errorf("invalid scenario %q", s)
 		}
+
 		scenarioSet[s] = true
 	}
+
 	return nil
 }

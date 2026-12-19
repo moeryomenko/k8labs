@@ -51,26 +51,32 @@ func Measure(
 		return result, err
 	}
 	defer func() { err = cleanupMeasure(ctx, backend, cell, err) }()
+
 	identity, reached, err := establishCell(ctx, backend, cell)
 	if err != nil {
 		return result, err
 	}
+
 	before, load, after, err := sampleCell(ctx, backend, cell, identity)
 	if err != nil {
 		return result, err
 	}
+
 	cpu, err := DeriveCPUMetrics(before, after, cell.LimitMillicores)
 	if err != nil {
 		return result, err
 	}
+
 	obs, err := ObservationFrom(load, cpu, &reached)
 	if err != nil {
 		return result, err
 	}
+
 	outcome, reason, err := Verdict(obs, slo, nil, threshold)
 	if err != nil {
 		return result, err
 	}
+
 	return CellResult{Cell: cell, Identity: identity, Outcome: outcome, Reason: reason, Load: load, CPU: cpu}, nil
 }
 
@@ -79,21 +85,26 @@ func validateMeasureInputs(ctx context.Context, backend CellBackend, cell Cell, 
 		cell.RequestMillicores > cell.LimitMillicores {
 		return errors.New("invalid cell or backend")
 	}
+
 	if err := validateSLO(slo, threshold); err != nil {
 		return err
 	}
+
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("measurement requires a deadline")
 	}
+
 	return ctx.Err()
 }
 
 func cleanupMeasure(ctx context.Context, backend CellBackend, cell Cell, err error) error {
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+
 	if cleanupErr := backend.Cleanup(cleanupCtx, cell); cleanupErr != nil {
 		return errors.Join(err, fmt.Errorf("cleanup: %w", cleanupErr))
 	}
+
 	return err
 }
 
@@ -101,29 +112,37 @@ func establishCell(ctx context.Context, backend CellBackend, cell Cell) (Identit
 	if err := backend.Prepare(ctx, cell); err != nil {
 		return Identity{}, false, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return Identity{}, false, err
 	}
+
 	identity, err := backend.Ready(ctx, cell)
 	if err != nil {
 		return Identity{}, false, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return Identity{}, false, err
 	}
+
 	if invalidWorkloadIdentity(identity, cell) {
 		return Identity{}, false, errors.New("invalid workload identity or node capacity")
 	}
+
 	reached, err := backend.Warm(ctx, cell, identity)
 	if err != nil {
 		return Identity{}, false, err
 	}
+
 	if !reached {
 		return Identity{}, false, errors.New("target did not become reachable")
 	}
+
 	if err := ctx.Err(); err != nil {
 		return Identity{}, false, err
 	}
+
 	return identity, reached, nil
 }
 
@@ -142,19 +161,24 @@ func sampleCell(
 	if err != nil {
 		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
 	}
+
 	load, err = backend.Load(ctx, cell, identity)
 	if err != nil {
 		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
 	}
+
 	after, err = backend.Sample(ctx, identity)
 	if err != nil {
 		return CgroupSample{}, LoadReport{}, CgroupSample{}, err
 	}
+
 	return before, load, after, ctx.Err()
 }

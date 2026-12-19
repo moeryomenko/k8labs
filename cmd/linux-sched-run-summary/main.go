@@ -32,6 +32,7 @@ type record struct {
 func run(args []string) error {
 	f := flag.NewFlagSet("linux-sched-run-summary", flag.ContinueOnError)
 	out := f.String("out", "", "")
+
 	var r record
 	f.StringVar(&r.Protocol, "protocol", "", "")
 	f.StringVar(&r.Phase, "phase", "", "")
@@ -44,36 +45,46 @@ func run(args []string) error {
 	f.BoolVar(&r.CapReached, "cap-reached", false, "")
 	f.IntVar(&r.Duration, "duration-s", -1, "")
 	f.IntVar(&r.Warmup, "warmup-s", 0, "")
+
 	seconds := f.String("block-seconds", "", "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	capSet := flagProvided(f, "cap-s")
+
 	r.Requested = r.Last - r.First + 1
 	if !validSummaryArgs(*out, &r) || !validSummaryCounts(&r) || !validSummaryTiming(&r, capSet) || f.NArg() != 0 {
 		return fmt.Errorf("invalid run summary")
 	}
+
 	if err := parseBlockDurations(&r, *seconds); err != nil {
 		return err
 	}
+
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
+
 	data = append(data, '\n')
+
 	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
 		return err
 	}
+
 	return evidencefile.Publish(*out, data, "")
 }
 
 func flagProvided(f *flag.FlagSet, name string) bool {
 	set := false
+
 	f.Visit(func(v *flag.Flag) {
 		if v.Name == name {
 			set = true
 		}
 	})
+
 	return set
 }
 
@@ -91,18 +102,22 @@ func validSummaryTiming(r *record, capSet bool) bool {
 
 func parseBlockDurations(r *record, seconds string) error {
 	r.BlockSeconds = []int{}
+
 	if seconds != "" {
 		for _, s := range strings.Split(seconds, ",") {
 			n, err := strconv.Atoi(s)
 			if err != nil || n < 0 {
 				return fmt.Errorf("invalid block seconds")
 			}
+
 			r.BlockSeconds = append(r.BlockSeconds, n)
 		}
 	}
+
 	if len(r.BlockSeconds) != r.Completed {
 		return fmt.Errorf("block durations do not match completed count")
 	}
+
 	return nil
 }
 

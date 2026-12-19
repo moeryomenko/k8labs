@@ -12,10 +12,12 @@ func LockedImage(raw []byte) (string, error) {
 	if err := lockfile.Validate(raw); err != nil {
 		return "", err
 	}
+
 	canonical, err := lockfile.Canonical(raw)
 	if err != nil {
 		return "", err
 	}
+
 	var lock struct {
 		Images []struct {
 			ID        string `json:"id"`
@@ -25,18 +27,24 @@ func LockedImage(raw []byte) (string, error) {
 	if err := json.Unmarshal(canonical, &lock); err != nil {
 		return "", err
 	}
+
 	image := ""
+
 	for _, entry := range lock.Images {
 		if entry.ID != "cluster-api-hypervisor" {
 			continue
 		}
+
 		if image != "" {
 			return "", errors.New("duplicate HostAgent image")
 		}
+
 		image = entry.Reference
 	}
+
 	if image == "" {
 		return "", errors.New("HostAgent image missing from lock")
 	}
+
 	return image, nil
 }

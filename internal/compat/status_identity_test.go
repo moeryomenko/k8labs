@@ -42,6 +42,7 @@ func TestBoundReadinessRejectsAmbiguousIdentity(t *testing.T) {
 			},
 		}
 	}
+
 	cases := []struct {
 		name  string
 		alter func(*unstructured.Unstructured, *corev1.Node)
@@ -97,6 +98,7 @@ func TestBoundReadinessRejectsAmbiguousIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, n := machine(), node()
 			tc.alter(&m, n)
+
 			got, known := matchingNodes(
 				context.Background(),
 				fake.NewSimpleClientset(n),
@@ -109,6 +111,7 @@ func TestBoundReadinessRejectsAmbiguousIdentity(t *testing.T) {
 			}
 		})
 	}
+
 	m, n := machine(), node()
 	if _, ok := matchingNodes(context.Background(), fake.NewSimpleClientset(n), []unstructured.Unstructured{m, m}, labLabel, 2); ok {
 		t.Fatal("duplicate identities accepted")
@@ -157,15 +160,19 @@ func TestBoundReadinessRejectsNodeReplacementDuringObservation(t *testing.T) {
 	}
 	client := fake.NewSimpleClientset(n)
 	calls := 0
+
 	client.PrependReactor("get", "nodes", func(_ ktesting.Action) (bool, runtime.Object, error) {
 		calls++
+
 		replacement := n.DeepCopy()
 		if calls > 1 {
 			replacement.UID = "replacement"
 			replacement.ResourceVersion = "2"
 		}
+
 		return true, replacement, nil
 	})
+
 	if _, known := matchingNodes(context.Background(), client, []unstructured.Unstructured{m}, labLabel, 1); known ||
 		calls != 2 {
 		t.Fatalf("replacement counted as ready or not observed: known=%v calls=%d", known, calls)
@@ -178,6 +185,7 @@ func TestBoundReadinessRequiresOneControlPlaneAndExactWorkers(t *testing.T) {
 		if control {
 			labels["cluster.x-k8s.io/control-plane"] = ""
 		}
+
 		return unstructured.Unstructured{
 			Object: map[string]any{
 				metadataLabel: map[string]any{nameKey: name, uidKey: "m-" + name, labelsKey: labels},
@@ -186,11 +194,13 @@ func TestBoundReadinessRequiresOneControlPlaneAndExactWorkers(t *testing.T) {
 			},
 		}
 	}
+
 	node := func(name string, control bool) *corev1.Node {
 		labels := map[string]string{}
 		if control {
 			labels["node-role.kubernetes.io/control-plane"] = ""
 		}
+
 		return &corev1.Node{
 			Name:            name,
 			UID:             types.UID("n-" + name),
@@ -213,6 +223,7 @@ func TestBoundReadinessRequiresOneControlPlaneAndExactWorkers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ms := []unstructured.Unstructured{machine("a", tc.cp), machine("b", tc.worker)}
 			client := fake.NewSimpleClientset(node("a", tc.cp), node("b", tc.worker))
+
 			ready, ok := matchingNodes(context.Background(), client, ms, labLabel, tc.expected)
 			if ok != tc.valid || (ok && ready != 2) {
 				t.Fatalf("ready=%d known=%v", ready, ok)

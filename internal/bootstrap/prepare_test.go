@@ -7,6 +7,7 @@ import (
 
 func validInputs(t *testing.T) Inputs {
 	t.Helper()
+
 	return Inputs{
 		CoreComponents:     []byte("args: [ClusterTopology=false]\n"),
 		ProviderDeployment: []byte(deploymentFixture),
@@ -21,10 +22,12 @@ func validInputs(t *testing.T) Inputs {
 
 func TestPrepareRendersBootstrapOnlyAfterAllInputsValidate(t *testing.T) {
 	in := validInputs(t)
+
 	result, err := Prepare(in)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(result.Secrets) != 4 || !strings.Contains(string(result.CoreComponents), "ClusterTopology=true") ||
 		strings.Contains(
 			string(result.ProviderRelease),
@@ -33,7 +36,9 @@ func TestPrepareRendersBootstrapOnlyAfterAllInputsValidate(t *testing.T) {
 		!strings.Contains(string(result.ProviderDeployment), "--agent-address=") || len(result.NetworkPolicy) == 0 {
 		t.Fatal("incomplete rendered plan")
 	}
+
 	in.ProviderRelease = []byte("resources:\n- ../manager\n")
+
 	result, err = Prepare(in)
 	if err == nil || len(result.Secrets) != 0 || len(result.CoreComponents) != 0 {
 		t.Fatal("invalid release returned a partial plan")

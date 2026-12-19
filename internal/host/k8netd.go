@@ -27,19 +27,25 @@ func InspectK8netd(
 	if !filepath.IsAbs(runtimeRoot) {
 		return state, errors.New("absolute runtime root required")
 	}
+
 	svc, err := inspectService(ctx, run, systemctl, env, K8netdService)
 	if err != nil {
 		return state, err
 	}
+
 	state.Service = svc
 	state.SocketPath = filepath.Join(runtimeRoot, "k8snet", "control.sock")
+
 	info, err := os.Lstat(state.SocketPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return state, nil
 	}
+
 	if err != nil {
 		return state, err
 	}
+
 	state.SocketReady = info.Mode()&os.ModeSocket != 0
+
 	return state, nil
 }

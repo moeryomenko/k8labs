@@ -42,12 +42,15 @@ func TestArchiveRejectsDuplicateMissingAndLinks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "a.tgz")
+
 			f, e := os.Create(path)
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			gz := gzip.NewWriter(f)
 			tw := tar.NewWriter(gz)
+
 			for _, m := range tc.members {
 				h := &tar.Header{Name: m.name, Mode: 0o600, Typeflag: m.kind}
 				if m.kind == tar.TypeSymlink {
@@ -55,32 +58,40 @@ func TestArchiveRejectsDuplicateMissingAndLinks(t *testing.T) {
 				} else {
 					h.Size = 1
 				}
+
 				if e = tw.WriteHeader(h); e != nil {
 					t.Fatal(e)
 				}
+
 				if h.Size > 0 {
 					if _, e = tw.Write([]byte("x")); e != nil {
 						t.Fatal(e)
 					}
 				}
 			}
+
 			if e = tw.Close(); e != nil {
 				t.Fatal(e)
 			}
+
 			if e = gz.Close(); e != nil {
 				t.Fatal(e)
 			}
+
 			if e = f.Close(); e != nil {
 				t.Fatal(e)
 			}
+
 			dest := filepath.Join(dir, "out")
 			if e = os.Mkdir(dest, 0o700); e != nil {
 				t.Fatal(e)
 			}
+
 			e = extract(path, dest)
 			if (e == nil) != tc.valid {
 				t.Fatalf("valid=%v err=%v", tc.valid, e)
 			}
+
 			if !tc.valid {
 				entries, e := os.ReadDir(dest)
 				if e != nil || len(entries) != 0 {
@@ -94,34 +105,43 @@ func TestArchiveRejectsDuplicateMissingAndLinks(t *testing.T) {
 func TestArchiveRejectsTruncationAndChecksumFailure(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "archive.tgz")
+
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
+
 	for _, name := range []string{"client.go", "process.go"} {
 		h := &tar.Header{Name: "cluster-api-hypervisor-0.3.17/internal/ch/" + name, Mode: 0o600, Size: 1}
 		if err = tw.WriteHeader(h); err != nil {
 			t.Fatal(err)
 		}
+
 		if _, err = tw.Write([]byte("x")); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	if err = tw.Close(); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = gz.Close(); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
+
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct {
 		name string
 		data []byte
@@ -131,10 +151,12 @@ func TestArchiveRejectsTruncationAndChecksumFailure(t *testing.T) {
 			if err := os.WriteFile(input, tc.data, 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			dest := t.TempDir()
 			if err := extract(input, dest); err == nil {
 				t.Fatal("corrupt gzip accepted")
 			}
+
 			entries, err := os.ReadDir(dest)
 			if err != nil || len(entries) != 0 {
 				t.Fatal("corrupt gzip wrote files")

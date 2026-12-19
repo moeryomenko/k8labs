@@ -28,29 +28,37 @@ type Handler struct {
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+
 		return
 	}
+
 	if r.URL.Path == "/healthz" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok\n"))
+
 		return
 	}
+
 	if !knownObserverPath(r.URL.Path) {
 		http.NotFound(w, r)
 		return
 	}
+
 	uid, ok := observerRequestUID(r)
 	if !ok {
 		http.Error(w, "one valid UID is required", http.StatusBadRequest)
 		return
 	}
+
 	view, ok := lookupObserverInventory(w, r, h.Inventory)
 	if !ok {
 		return
 	}
+
 	dispatchObserverPath(w, h, view, uid, r.URL.Path)
 }
 
@@ -62,11 +70,14 @@ func observerRequestUID(r *http.Request) (string, bool) {
 	if r.URL.Path != cgroupsPath && r.URL.Path != valueSnapshot {
 		return "", true
 	}
+
 	query := r.URL.Query()
+
 	uids := query["uid"]
 	if len(query) != 1 || len(uids) != 1 || !uidPattern.MatchString(uids[0]) {
 		return "", false
 	}
+
 	return uids[0], true
 }
 
@@ -79,15 +90,18 @@ func lookupObserverInventory(
 		http.Error(w, "inventory unavailable", http.StatusServiceUnavailable)
 		return InventoryView{}, false
 	}
+
 	view, err := inventory(r.Context())
 	if err != nil {
 		http.Error(w, "inventory unavailable", http.StatusServiceUnavailable)
 		return InventoryView{}, false
 	}
+
 	if r.Context().Err() != nil {
 		http.Error(w, "request canceled", http.StatusServiceUnavailable)
 		return InventoryView{}, false
 	}
+
 	return view, true
 }
 
@@ -110,6 +124,7 @@ func renderObserverMetrics(w http.ResponseWriter, h Handler, view InventoryView)
 		http.Error(w, "cgroup observation unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(text))
 }
@@ -119,6 +134,7 @@ func renderObserverReadiness(w http.ResponseWriter, h Handler, view InventoryVie
 		http.Error(w, "observer unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-K8labs-Readiness-Scope", "inventory-and-rooted-reads")
 	_, _ = w.Write([]byte("ok\n"))
@@ -130,6 +146,7 @@ func renderObserverCgroups(w http.ResponseWriter, h Handler, view InventoryView,
 		http.Error(w, "cgroup observation unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(struct {
 		UID     string   `json:"uid"`
@@ -143,12 +160,15 @@ func renderObserverSnapshot(w http.ResponseWriter, h Handler, view InventoryView
 		http.Error(w, "snapshot identity unavailable", http.StatusNotFound)
 		return
 	}
+
 	identity.CapturedAt = time.Now().UTC()
+
 	snapshot, err := Capture(h.Root, identity, view.Targets)
 	if err != nil {
 		http.Error(w, "snapshot unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(snapshot)
 }

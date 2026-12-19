@@ -18,13 +18,16 @@ func counters(path string) (map[string]uint64, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	var data map[string]uint64
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
+
 	if data == nil {
 		return nil, errors.New("missing cgroup counters")
 	}
+
 	return data, nil
 }
 
@@ -34,13 +37,16 @@ func run(args []string, out io.Writer) error {
 	kind := f.String("kind", "", "trace, bpf, wrk or stress")
 	input := f.String("input", "", "recorded input")
 	before := f.String("before", "", "before cpu.stat JSON")
+
 	after := f.String("after", "", "after cpu.stat JSON")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || *input == "" {
 		return errors.New("kind and input required")
 	}
+
 	return analyzeEvidence(out, *kind, *input, *before, *after)
 }
 
@@ -48,14 +54,17 @@ func analyzeTraceEvidence(raw []byte, before, after string) (any, error) {
 	if before == "" || after == "" {
 		return nil, errors.New("paired cgroup inputs required")
 	}
+
 	a, err := counters(before)
 	if err != nil {
 		return nil, err
 	}
+
 	b, err := counters(after)
 	if err != nil {
 		return nil, err
 	}
+
 	return cpuhistorical.AnalyzeTrace(raw, a, b)
 }
 
@@ -79,18 +88,22 @@ func analyzeEvidence(out io.Writer, kind, input, before, after string) error {
 	if err != nil {
 		return err
 	}
+
 	report, err := analyzeHistorical(kind, raw, before, after)
 	if err != nil {
 		return err
 	}
+
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
+
 	return enc.Encode(report)
 }
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "cpu-phase56-analysis:", err)
+
 		os.Exit(1)
 	}
 }

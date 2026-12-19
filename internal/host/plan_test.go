@@ -17,7 +17,9 @@ func TestHostPlanWaitsForNetworkAndNoopOnRepeat(t *testing.T) {
 	dir := t.TempDir()
 	active := map[UnitKind]bool{}
 	networkReady := false
+
 	var writes []string
+
 	makeUnit := func(kind UnitKind) UnitAction {
 		return UnitAction{
 			Kind:      kind,
@@ -31,12 +33,14 @@ func TestHostPlanWaitsForNetworkAndNoopOnRepeat(t *testing.T) {
 				if active[kind] {
 					state = statusActive
 				}
+
 				return ServiceState{LoadState: "loaded", ActiveState: state}, nil
 			},
 			Ready: func(context.Context) (bool, error) {
 				if kind == K8netd {
 					return networkReady, nil
 				}
+
 				return active[kind], nil
 			},
 			Guard: func(context.Context, bool) error { return nil },
@@ -45,8 +49,10 @@ func TestHostPlanWaitsForNetworkAndNoopOnRepeat(t *testing.T) {
 				if kind == HostAgent && !networkReady {
 					t.Fatal("agent started before network readiness")
 				}
+
 				writes = append(writes, string(kind))
 				active[kind] = true
+
 				return execx.Result{}, nil
 			},
 		}
@@ -62,17 +68,22 @@ func TestHostPlanWaitsForNetworkAndNoopOnRepeat(t *testing.T) {
 			if waits == 2 {
 				networkReady = true
 			}
+
 			return nil
 		},
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := d.Run(ctx, reconcile.Up, "plan"); err != nil {
 		t.Fatal(err)
 	}
+
 	if !reflect.DeepEqual(writes, []string{"k8netd", "host-agent"}) {
 		t.Fatalf("writes %v", writes)
 	}
+
 	if err := d.Run(ctx, reconcile.Up, "plan"); err != nil || len(writes) != 2 {
 		t.Fatalf("repeated setup err=%v writes=%v", err, writes)
 	}

@@ -27,6 +27,7 @@ func validateQuotaDesign(q quotaDesign) error {
 		q.SampleSize.Workload != strings.TrimPrefix(q.Design.Case, "linux-sched/quota-v3/") {
 		return fmt.Errorf("invalid quota design identity")
 	}
+
 	return validateQuotaSampling(q)
 }
 
@@ -34,30 +35,38 @@ func validateQuotaSampling(q quotaDesign) error {
 	if err := freeze.ValidateSampleSize(q.SampleSize); err != nil {
 		return err
 	}
+
 	compiled, err := plan.Compile(q.Design.Case, "preview", q.Design.Seed, nil)
 	if err != nil {
 		return err
 	}
+
 	var canonical plan.FactorialPreview
 	if err := json.Unmarshal(compiled, &canonical); err != nil {
 		return err
 	}
+
 	compiled, err = plan.CompileFactorialBlocks(*canonical.Protocol, canonical.Seed, q.SampleSize.Blocks)
 	if err != nil {
 		return err
 	}
+
 	if err := json.Unmarshal(compiled, &canonical); err != nil {
 		return err
 	}
+
 	if !reflect.DeepEqual(q.Design, canonical) {
 		return fmt.Errorf("quota design differs from registered protocol")
 	}
+
 	return nil
 }
 
 func registerQuota(experiment *cobra.Command) {
 	registerQuotaAdmission(experiment)
+
 	var previewPath, sizePath, outputPath string
+
 	build := &cobra.Command{Use: "quota-design", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		return runQuotaDesign(c, previewPath, sizePath, outputPath)
 	}}
@@ -72,17 +81,21 @@ func runQuotaDesign(c *cobra.Command, previewPath, sizePath, outputPath string) 
 	if previewPath == "" || sizePath == "" || outputPath == "" {
 		return UsageError{fmt.Errorf("--plan, --sample-size and --out are required")}
 	}
+
 	q, err := prepareQuotaDesign(previewPath, sizePath)
 	if err != nil {
 		return err
 	}
+
 	data, err := json.MarshalIndent(q, "", "  ")
 	if err != nil {
 		return err
 	}
+
 	if err := evidence.WriteNewBytes(outputPath, append(data, 10)); err != nil {
 		return err
 	}
+
 	return json.NewEncoder(c.OutOrStdout()).
 		Encode(map[string]any{"blocks": q.SampleSize.Blocks, "cells_per_block": 12, "executable": false})
 }
@@ -91,24 +104,30 @@ func prepareQuotaDesign(previewPath, sizePath string) (quotaDesign, error) {
 	if _, _, err := validateAnyPlan(previewPath); err != nil {
 		return quotaDesign{}, err
 	}
+
 	preview, size, err := readQuotaDesignInputs(previewPath, sizePath)
 	if err != nil {
 		return quotaDesign{}, err
 	}
+
 	if preview.Protocol == nil {
 		return quotaDesign{}, fmt.Errorf("plan has no quota protocol")
 	}
+
 	data, err := plan.CompileFactorialBlocks(*preview.Protocol, preview.Seed, size.Blocks)
 	if err != nil {
 		return quotaDesign{}, err
 	}
+
 	if err := json.Unmarshal(data, &preview); err != nil {
 		return quotaDesign{}, err
 	}
+
 	q := quotaDesign{Format: "k8labs.quota-frozen-design/v1", SampleSize: size, Design: preview}
 	if err := validateQuotaDesign(q); err != nil {
 		return quotaDesign{}, err
 	}
+
 	return q, nil
 }
 
@@ -117,49 +136,61 @@ func readQuotaDesignInputs(previewPath, sizePath string) (plan.FactorialPreview,
 	if err != nil {
 		return plan.FactorialPreview{}, freeze.SampleSize{}, err
 	}
+
 	var preview plan.FactorialPreview
 	if err := json.Unmarshal(data, &preview); err != nil {
 		return plan.FactorialPreview{}, freeze.SampleSize{}, err
 	}
+
 	data, err = os.ReadFile(sizePath)
 	if err != nil {
 		return plan.FactorialPreview{}, freeze.SampleSize{}, err
 	}
+
 	var size freeze.SampleSize
 	if err := json.Unmarshal(data, &size); err != nil {
 		return plan.FactorialPreview{}, freeze.SampleSize{}, err
 	}
+
 	return preview, size, nil
 }
 
 func registerQuotaValidation(experiment *cobra.Command) {
 	var designPath, blockID, statusPath string
+
 	validate := &cobra.Command{Use: "validate-quota-block", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		if designPath == "" || blockID == "" || statusPath == "" {
 			return UsageError{fmt.Errorf("--design, --block and --statuses are required")}
 		}
+
 		data, err := os.ReadFile(designPath)
 		if err != nil {
 			return err
 		}
+
 		var q quotaDesign
 		if err := json.Unmarshal(data, &q); err != nil {
 			return err
 		}
+
 		if err := validateQuotaDesign(q); err != nil {
 			return err
 		}
+
 		data, err = os.ReadFile(statusPath)
 		if err != nil {
 			return err
 		}
+
 		var statuses []plan.QuotaCellStatus
 		if err := json.Unmarshal(data, &statuses); err != nil {
 			return err
 		}
+
 		if err := plan.ValidateQuotaBlock(q.Design, blockID, statuses); err != nil {
 			return err
 		}
+
 		return json.NewEncoder(c.OutOrStdout()).
 			Encode(map[string]any{statusValid: true, "cells": len(statuses), "artifact_provenance_verified": false})
 	}}
@@ -182,6 +213,7 @@ type quotaAdmission struct {
 
 func registerQuotaAdmission(experiment *cobra.Command) {
 	var options quotaAdmissionOptions
+
 	cmd := &cobra.Command{Use: "admit-quota-block", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		return runQuotaAdmission(c, options)
 	}}
@@ -199,21 +231,27 @@ func runQuotaAdmission(c *cobra.Command, o quotaAdmissionOptions) error {
 	if err != nil {
 		return err
 	}
+
 	inputs, err := readQuotaAdmissionInputs(paths)
 	if err != nil {
 		return err
 	}
+
 	_, validationErr := validateQuotaAdmission(inputs, o.block)
+
 	data, err := json.MarshalIndent(quotaAdmissionRecord(inputs, o.block, validationErr), "", "  ")
 	if err != nil {
 		return err
 	}
+
 	if err := evidence.WriteNewBytes(o.outputPath, append(data, 10)); err != nil {
 		return err
 	}
+
 	if validationErr != nil {
 		return validationErr
 	}
+
 	return json.NewEncoder(c.OutOrStdout()).
 		Encode(map[string]any{statusValid: true, pathKey: o.outputPath, fieldLiveExecutionQualified: false})
 }
@@ -223,6 +261,7 @@ func quotaAdmissionPaths(o quotaAdmissionOptions) ([]string, error) {
 		o.outputPath == "" {
 		return nil, UsageError{fmt.Errorf("--design, --block, --statuses, --quota, --bandwidth and --out are required")}
 	}
+
 	return []string{o.designPath, o.statusesPath, o.quotaPath, o.bandwidthPath}, nil
 }
 
@@ -233,11 +272,14 @@ func readQuotaAdmissionInputs(paths []string) ([]json.RawMessage, error) {
 		if err != nil {
 			return nil, err
 		}
+
 		if !json.Valid(data) {
 			return nil, fmt.Errorf("invalid JSON input %s", path)
 		}
+
 		inputs[i] = data
 	}
+
 	return inputs, nil
 }
 
@@ -246,9 +288,11 @@ func validateQuotaAdmission(inputs []json.RawMessage, block string) (quotaAdmiss
 	if err := validateAdmissionDesignAndStatuses(inputs, block, &state); err != nil {
 		return state, err
 	}
+
 	if err := validateAdmissionQuotaAndBandwidth(inputs, &state); err != nil {
 		return state, err
 	}
+
 	return state, nil
 }
 
@@ -256,15 +300,19 @@ func validateAdmissionDesignAndStatuses(inputs []json.RawMessage, block string, 
 	if err := json.Unmarshal(inputs[0], &state.design); err != nil {
 		return err
 	}
+
 	if err := validateQuotaDesign(state.design); err != nil {
 		return err
 	}
+
 	if err := json.Unmarshal(inputs[1], &state.statuses); err != nil {
 		return err
 	}
+
 	if err := validateExplicitObserverFields(inputs[1]); err != nil {
 		return err
 	}
+
 	return plan.ValidateQuotaBlock(state.design.Design, block, state.statuses)
 }
 
@@ -272,21 +320,26 @@ func validateAdmissionQuotaAndBandwidth(inputs []json.RawMessage, state *quotaAd
 	if err := json.Unmarshal(inputs[2], &state.quotas); err != nil {
 		return err
 	}
+
 	if err := freeze.ValidateQuota(state.quotas); err != nil {
 		return err
 	}
+
 	if err := json.Unmarshal(inputs[3], &state.bandwidth); err != nil {
 		return err
 	}
+
 	milli, err := evaluateQuotaLimit(&state.design, &state.quotas)
 	if err != nil {
 		return err
 	}
+
 	return freeze.ValidateBandwidth(state.bandwidth, milli)
 }
 
 func quotaAdmissionRecord(inputs []json.RawMessage, block string, validationErr error) map[string]any {
 	diagnostic := admissionDiagnostic(validationErr)
+
 	return map[string]any{
 		"format":                    "k8labs.quota-admission/v1",
 		statusValid:                 validationErr == nil,
@@ -304,6 +357,7 @@ func admissionDiagnostic(err error) string {
 	if err != nil {
 		return err.Error()
 	}
+
 	return ""
 }
 
@@ -312,17 +366,22 @@ func evaluateQuotaLimit(q *quotaDesign, quotas *freeze.Quotas) (int64, error) {
 		if quota.Workload != q.SampleSize.Workload {
 			continue
 		}
+
 		quantity, err := resource.ParseQuantity(quota.CPULimit)
 		if err != nil {
 			return 0, err
 		}
+
 		milli := quantity.MilliValue()
+
 		exact := resource.NewMilliQuantity(milli, resource.DecimalSI)
 		if quantity.Cmp(*exact) != 0 {
 			return milli, fmt.Errorf("quota is not exact millicores")
 		}
+
 		return milli, nil
 	}
+
 	return 0, nil
 }
 
@@ -333,6 +392,7 @@ func validateExplicitObserverFields(raw []byte) error {
 	if err := json.Unmarshal(raw, &cells); err != nil {
 		return err
 	}
+
 	for _, cell := range cells {
 		for _, observer := range cell.Observers {
 			for _, key := range []string{"name", "complete", "lost_events"} {
@@ -343,5 +403,6 @@ func validateExplicitObserverFields(raw []byte) error {
 			}
 		}
 	}
+
 	return nil
 }

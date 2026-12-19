@@ -28,7 +28,9 @@ type arm struct {
 
 func plan(topic string) (map[string]any, error) {
 	var arms []arm
+
 	rate, duration := 0, 0
+
 	switch topic {
 	case version71:
 		rate, duration = 12000, 60
@@ -71,6 +73,7 @@ func plan(topic string) (map[string]any, error) {
 	default:
 		return nil, errors.New("topic must be 7.1, 7.2 or 7.3")
 	}
+
 	return map[string]any{
 		"topic":                   topic,
 		"scope":                   "historical offline plan",
@@ -157,6 +160,7 @@ func matched(a, b *float64) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
+
 	return *a > 0 && *a == *b
 }
 
@@ -164,21 +168,25 @@ func validLoad(l *load) bool {
 	if l == nil {
 		return true
 	}
+
 	for _, v := range []*float64{l.Achieved, l.RPS, l.P50, l.P99, l.Latency.P50, l.Latency.P90, l.Latency.P99, l.Latency.P999, l.Latency.Max, l.Latency.Mean} {
 		if !validFloat(v) {
 			return false
 		}
 	}
+
 	for _, v := range []*int{l.Dispatched, l.Completed, l.Errors} {
 		if v != nil && *v < 0 {
 			return false
 		}
 	}
+
 	for _, v := range l.StatusCounts {
 		if v < 0 {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -186,10 +194,12 @@ func percent(base, next *float64) *float64 {
 	if base == nil || next == nil || *base <= 0 || !validFloat(base) || !validFloat(next) {
 		return nil
 	}
+
 	v := (*next - *base) / *base * 100
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return nil
 	}
+
 	return &v
 }
 
@@ -198,9 +208,11 @@ func observationName(topic string, r *record) string {
 	if topic == version72 {
 		name = r.Class
 	}
+
 	if topic == version73 {
 		name = r.Scenario
 	}
+
 	return name
 }
 
@@ -209,9 +221,11 @@ func prepareObservationIdentity(topic string, controlLen int, seen map[string]bo
 	if name == "" {
 		return "", errors.New("missing observation name")
 	}
+
 	if err := validateObservationIdentity(topic, controlLen, seen, i, r, name); err != nil {
 		return "", err
 	}
+
 	return name, nil
 }
 
@@ -219,12 +233,15 @@ func addObservationMessages(r *record, row map[string]any) error {
 	if len(r.Error) > 4096 || len(r.LoadError) > 4096 {
 		return errors.New("failure reason too long")
 	}
+
 	if r.Error != "" {
 		row["error"] = r.Error
 	}
+
 	if r.LoadError != "" {
 		row["load_error"] = r.LoadError
 	}
+
 	return nil
 }
 
@@ -232,8 +249,10 @@ func applyObservationSection(topic string, i, controlLen int, contentionStatus s
 	if topic == version72 && i >= controlLen {
 		row["status"] = contentionStatus
 		row["section"] = "contention"
+
 		return
 	}
+
 	if topic == version72 {
 		row["section"] = "control"
 		row["reported_qos"] = r.ReportedQoS
@@ -245,9 +264,11 @@ func addVictimCPU(r *record, row map[string]any) error {
 	if !validFloat(r.VictimCPU) {
 		return errors.New("invalid CPU usage")
 	}
+
 	if r.VictimCPU != nil {
 		row["victim_cpu_seconds"] = *r.VictimCPU
 	}
+
 	return nil
 }
 
@@ -262,17 +283,21 @@ func attachObservationLoad(
 	if r.Contention != nil {
 		l = r.Contention
 	}
+
 	if l == nil {
 		return nil
 	}
+
 	if !validLoad(l) {
 		return errors.New("invalid load observation")
 	}
+
 	row["load"] = l
 	if topic == version73 && r.Status == "ok" {
 		arms[name] = l
 		conditions[name] = r
 	}
+
 	return nil
 }
 
@@ -290,32 +315,42 @@ func buildObservationRow(
 	if err != nil {
 		return nil, err
 	}
+
 	row := map[string]any{"name": name, "status": r.Status}
 	if err := addObservationMessages(r, row); err != nil {
 		return nil, err
 	}
+
 	applyObservationSection(topic, i, controlLen, contentionStatus, r, row)
+
 	if err := addCPUControls(r, row); err != nil {
 		return nil, err
 	}
+
 	if err := addVictimCPU(r, row); err != nil {
 		return nil, err
 	}
+
 	if err := addBurnerCPU(topic, r, row); err != nil {
 		return nil, err
 	}
+
 	if err := addResourceSettings(r, row); err != nil {
 		return nil, err
 	}
+
 	if err := addLoadMeasurements(r, row); err != nil {
 		return nil, err
 	}
+
 	if err := addCgroupDeltas(r, row); err != nil {
 		return nil, err
 	}
+
 	if err := attachObservationLoad(topic, name, r, row, arms, conditions); err != nil {
 		return nil, err
 	}
+
 	return row, nil
 }
 
@@ -337,10 +372,12 @@ func addLimitedComparison(result map[string]any, arms map[string]*load, conditio
 	if a == nil || b == nil {
 		return
 	}
+
 	if !matched(conditions["unlimited"].Rate, conditions["limited"].Rate) ||
 		!matched(conditions["unlimited"].Duration, conditions["limited"].Duration) {
 		return
 	}
+
 	result["limited_vs_unlimited"] = map[string]any{
 		"p50_change_pct":        percent(a.Latency.P50, b.Latency.P50),
 		"p99_change_pct":        percent(a.Latency.P99, b.Latency.P99),
@@ -353,28 +390,35 @@ func replay(raw []byte) (map[string]any, error) {
 	if err := evidencefile.ValidateJSON(raw, 8<<20); err != nil {
 		return nil, err
 	}
+
 	var d document
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, err
 	}
+
 	if _, err := plan(d.Topic); err != nil {
 		return nil, err
 	}
+
 	records := topicRecords(&d)
 	if len(records) == 0 || len(records) > 64 {
 		return nil, errors.New("missing or excessive observations")
 	}
+
 	seen := map[string]bool{}
 	observed := []map[string]any{}
 	arms := map[string]*load{}
+
 	conditions := map[string]*record{}
 	for i := range records {
 		row, err := buildObservationRow(d.Topic, len(d.Control), d.Contention.Status, i, &records[i], seen, arms, conditions)
 		if err != nil {
 			return nil, err
 		}
+
 		observed = append(observed, row)
 	}
+
 	result := map[string]any{
 		"topic":            d.Topic,
 		"scope":            "historical input; provenance and continuity unverified",
@@ -384,6 +428,7 @@ func replay(raw []byte) (map[string]any, error) {
 	if d.Topic == version73 {
 		addLimitedComparison(result, arms, conditions)
 	}
+
 	return result, nil
 }
 
@@ -401,16 +446,20 @@ func validateObservationIdentity(
 		version73: {"unlimited", "limited"},
 	}
 	known := false
+
 	for _, candidate := range allowed[topic] {
 		if name == candidate {
 			known = true
 			break
 		}
 	}
+
 	if !known {
 		return errors.New("unknown observation name")
 	}
+
 	key := name
+
 	if topic == version72 {
 		if i < controlCount {
 			key = "control/" + name
@@ -418,13 +467,17 @@ func validateObservationIdentity(
 			key = "contention/" + name
 		}
 	}
+
 	if seen[key] {
 		return errors.New("duplicate observation")
 	}
+
 	seen[key] = true
+
 	if r.Status == "" && (topic != version72 || i < controlCount) {
 		return errors.New("missing observation status")
 	}
+
 	return nil
 }
 
@@ -435,20 +488,24 @@ func addBurnerCPU(topic string, r *record, row map[string]any) error {
 			if err := json.Unmarshal(r.BurnerCPU, &values); err != nil || len(values) > 128 {
 				return errors.New("invalid burner CPU observations")
 			}
+
 			for _, v := range values {
 				if !validFloat(v) {
 					return errors.New("invalid burner CPU observation")
 				}
 			}
+
 			row["burner_cpu_seconds"] = values
 		} else {
 			var value float64
 			if err := json.Unmarshal(r.BurnerCPU, &value); err != nil || !validFloat(&value) {
 				return errors.New("invalid burner CPU observation")
 			}
+
 			row["burner_cpu_seconds"] = value
 		}
 	}
+
 	return nil
 }
 
@@ -457,19 +514,24 @@ func addLoadMeasurements(r *record, row map[string]any) error {
 		if !validFloat(value) {
 			return errors.New("invalid observation")
 		}
+
 		if value != nil {
 			row[name] = *value
 		}
 	}
+
 	if !validLoad(r.Warmup) {
 		return errors.New("invalid warmup observation")
 	}
+
 	if r.Warmup != nil {
 		row["warmup_reading_not_baseline"] = r.Warmup
 	}
+
 	if r.BurnerThrottle != nil && *r.BurnerThrottle > 100 {
 		return errors.New("invalid throttle percentage")
 	}
+
 	return nil
 }
 
@@ -477,10 +539,13 @@ func addBurnerCount(row map[string]any, burners *int) error {
 	if burners == nil {
 		return nil
 	}
+
 	if *burners < 0 || *burners > 128 {
 		return errors.New("invalid burner count")
 	}
+
 	row["burners"] = *burners
+
 	return nil
 }
 
@@ -488,24 +553,31 @@ func addResourceSettings(r *record, row map[string]any) error {
 	if r.Requests != nil {
 		row["requests"] = r.Requests
 	}
+
 	if r.Limits != nil {
 		row["limits"] = r.Limits
 	}
+
 	if r.VictimRequests != nil {
 		row["victim_requests"] = r.VictimRequests
 	}
+
 	if r.VictimLimits != nil {
 		row["victim_limits"] = r.VictimLimits
 	}
+
 	if r.BurnerLimits != nil {
 		row["burner_limits"] = r.BurnerLimits
 	}
+
 	if r.RequestedCPU != nil {
 		row["requested_cpu"] = *r.RequestedCPU
 	}
+
 	if r.LimitCPU != nil {
 		row["limit_cpu"] = *r.LimitCPU
 	}
+
 	return addBurnerCount(row, r.Burners)
 }
 
@@ -515,15 +587,18 @@ func addCgroupDeltas(r *record, row map[string]any) error {
 		if err := json.Unmarshal(r.Delta, &delta); err != nil || delta == nil {
 			return errors.New("invalid cgroup delta")
 		}
+
 		for _, n := range []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"} {
 			v, ok := delta[n]
 			if !ok || v == nil || *v < 0 {
 				return errors.New("missing or negative cgroup delta")
 			}
 		}
+
 		if *delta["nr_throttled"] > *delta["nr_periods"] {
 			return errors.New("throttled periods exceed total")
 		}
+
 		row["cgroup_delta"] = delta
 		if *delta["nr_periods"] > 0 {
 			row["throttle_pct"] = float64(*delta["nr_throttled"]) * 100 / float64(*delta["nr_periods"])
@@ -531,6 +606,7 @@ func addCgroupDeltas(r *record, row map[string]any) error {
 			row["throttle_pct"] = nil
 		}
 	}
+
 	return nil
 }
 
@@ -539,16 +615,20 @@ func addCPUControls(r *record, row map[string]any) error {
 		if *r.Weight < 1 || *r.Weight > 10000 {
 			return errors.New("invalid CPU weight")
 		}
+
 		row["cpu_weight"] = *r.Weight
 	}
+
 	for name, value := range map[string]*cpuMax{"cpu_max": r.CPUMax, "burner_cpu_max": r.BurnerMax} {
 		if value != nil {
 			if value.Period < 1000 || value.Period > 1000000 || (value.Quota != nil && *value.Quota < 1000) {
 				return errors.New("invalid CPU quota")
 			}
+
 			row[name] = value
 		}
 	}
+
 	return nil
 }
 
@@ -557,30 +637,39 @@ func run(args []string, out io.Writer) error {
 	f.SetOutput(io.Discard)
 	topic := f.String("topic", "", "")
 	makePlan := f.Bool("plan", false, "")
+
 	input := f.String("input", "", "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || (*makePlan == (*input != "")) {
 		return errors.New("use --plan --topic 7.1|7.2|7.3 or --input FILE; live dispatch is unqualified")
 	}
-	var v map[string]any
-	var err error
+
+	var (
+		v   map[string]any
+		err error
+	)
 	if *makePlan {
 		v, err = plan(*topic)
 	} else {
 		if *topic != "" {
 			return errors.New("topic is taken from input")
 		}
+
 		var raw []byte
+
 		raw, err = evidencefile.ReadJSON(*input, 8<<20)
 		if err == nil {
 			v, err = replay(raw)
 		}
 	}
+
 	if err != nil {
 		return err
 	}
+
 	return json.NewEncoder(out).Encode(v)
 }
 
@@ -590,6 +679,7 @@ func main() {
 			fmt.Println("Usage: cpu-phase7-workloads --plan --topic 7.1|7.2|7.3 OR --input historical.json")
 			return
 		}
+
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

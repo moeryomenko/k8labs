@@ -54,36 +54,46 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 	if err := validateApplyRequest(&r); err != nil {
 		return err
 	}
+
 	if invalidApplyRequest(c, reader, &r) || r.JournalProjection == nil {
 		return errors.New("incomplete apply request")
 	}
+
 	if err := r.Owner.Validate(); err != nil {
 		return err
 	}
+
 	if err := verify(ctx, reader, cluster); err != nil {
 		return err
 	}
+
 	desiredJSON, err := json.Marshal(r.Desired)
 	if err != nil {
 		return err
 	}
+
 	hash := sha256.Sum256(desiredJSON)
+
 	pre, err := json.Marshal(
 		applyPreconditions{r.TargetUID, r.TargetGeneration, hex.EncodeToString(hash[:]), r.FieldManager},
 	)
 	if err != nil {
 		return err
 	}
+
 	fetch := func(ctx context.Context) (client.Object, ownership.Identity, error) {
 		if err := verify(ctx, reader, cluster); err != nil {
 			return nil, ownership.Identity{}, err
 		}
+
 		return fetchObservedObject(reader, &r, ctx)
 	}
+
 	before, beforeErr := prepareApplyIntent(ctx, &r, fetch)
 	if beforeErr != nil {
 		return beforeErr
 	}
+
 	effect := reconcile.OwnedEffect{
 		Journal: r.Journal,
 		Record:  ownership.Record{Key: r.Key, Action: "kube/apply", Owner: r.Owner, Before: before, Preconditions: pre},
@@ -94,6 +104,7 @@ func applyExisting(ctx context.Context, c client.Client, reader client.Reader, c
 			return applyDesiredObject(c, &r, fetch, ctx)
 		},
 	}
+
 	return stepExistingEffect(ctx, effect)
 }
 
@@ -103,10 +114,12 @@ func stepExistingEffect(ctx context.Context, effect reconcile.OwnedEffect) error
 		if e != nil {
 			return e
 		}
+
 		if done {
 			return nil
 		}
 	}
+
 	return errors.New("apply postcondition not observed")
 }
 
@@ -128,23 +141,29 @@ func prepareApplyIntent(
 	if err != nil {
 		return nil, err
 	}
+
 	if err := r.ValidateDesired(current, r.Desired); err != nil {
 		return nil, err
 	}
+
 	before, err := r.JournalProjection(current)
 	if err == nil && !json.Valid(before) {
 		err = errors.New("invalid journal projection")
 	}
+
 	if err != nil {
 		return nil, err
 	}
+
 	records, dirty, err := r.Journal.Read()
 	if err != nil {
 		return nil, err
 	}
+
 	if dirty {
 		return nil, errors.New("journal is dirty")
 	}
+
 	for i := range records {
 		record := &records[i]
 		if record.Key == r.Key {
@@ -152,6 +171,7 @@ func prepareApplyIntent(
 			break
 		}
 	}
+
 	return before, nil
 }
 
@@ -165,16 +185,20 @@ func applyDesiredObject(
 	if e != nil {
 		return nil, e
 	}
+
 	if obj.GetGeneration() != r.TargetGeneration {
 		return nil, errors.New("resource generation changed")
 	}
+
 	if e := r.ValidateDesired(obj, r.Desired); e != nil {
 		return nil, e
 	}
+
 	desired, ok := r.Desired.DeepCopyObject().(client.Object)
 	if !ok {
 		return nil, errors.New("invalid desired object")
 	}
+
 	desired.SetUID(r.TargetUID)
 	desired.SetResourceVersion(obj.GetResourceVersion())
 	// The raw apply patch retains support for arbitrary reviewed object types.
@@ -182,9 +206,11 @@ func applyDesiredObject(
 	if e != nil {
 		return nil, e
 	}
+
 	if e = c.Patch(ctx, desired, client.RawPatch(types.ApplyPatchType, payload), client.FieldOwner(r.FieldManager)); e != nil {
 		return nil, fmt.Errorf("server-side apply: %w", e)
 	}
+
 	return json.RawMessage(`{"applied":true}`), nil
 }
 
@@ -197,17 +223,21 @@ func inspectAppliedObject(
 	if e != nil {
 		return owner, false, nil, e
 	}
+
 	done := r.Satisfied(obj)
 	if !done && obj.GetGeneration() != r.TargetGeneration {
 		return owner, false, nil, errors.New("resource generation changed")
 	}
+
 	if done && obj.GetGeneration() < r.TargetGeneration {
 		return owner, false, nil, errors.New("stale resource generation")
 	}
+
 	data, e := r.JournalProjection(obj)
 	if e == nil && !json.Valid(data) {
 		e = errors.New("invalid journal projection")
 	}
+
 	return owner, done, data, e
 }
 
@@ -220,24 +250,31 @@ func fetchObservedObject(
 	if typ.Kind() != reflect.Pointer || reflect.ValueOf(r.Desired).IsNil() {
 		return nil, ownership.Identity{}, errors.New("desired object must be a non-nil pointer")
 	}
+
 	obj, ok := reflect.New(typ.Elem()).Interface().(client.Object)
 	if !ok {
 		return nil, ownership.Identity{}, errors.New("invalid desired object")
 	}
+
 	obj.GetObjectKind().SetGroupVersionKind(r.Desired.GetObjectKind().GroupVersionKind())
+
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(r.Desired), obj); err != nil {
 		return nil, ownership.Identity{}, err
 	}
+
 	if obj.GetUID() != r.TargetUID {
 		return nil, ownership.Identity{}, errors.New("resource UID changed")
 	}
+
 	owner, err := r.VerifyOwner(ctx, obj)
 	if err != nil {
 		return nil, owner, err
 	}
+
 	if err := r.Owner.Match(owner); err != nil {
 		return nil, owner, err
 	}
+
 	return obj, owner, nil
 }
 
@@ -245,15 +282,19 @@ func validateApplyRequest(r *ApplyRequest) error {
 	if r.Desired == nil || reflect.ValueOf(r.Desired).Kind() != reflect.Pointer || reflect.ValueOf(r.Desired).IsNil() {
 		return errors.New("desired object must be a non-nil pointer")
 	}
+
 	if _, ok := r.Desired.(*corev1.Secret); ok {
 		return errors.New("secret resources are unsupported")
 	}
+
 	gvk := r.Desired.GetObjectKind().GroupVersionKind()
 	if gvk.Kind == "" || gvk.Version == "" {
 		return errors.New("explicit resource kind and version required")
 	}
+
 	if gvk.Group == "" && gvk.Kind == "Secret" {
 		return errors.New("secret resources are unsupported")
 	}
+
 	return nil
 }

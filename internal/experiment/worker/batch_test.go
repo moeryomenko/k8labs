@@ -28,6 +28,7 @@ func (f *fakeBackend) Start(_ context.Context, group, _ string, _ []string) (Pro
 	if f.failSecond && len(f.events) == 2 {
 		return nil, errors.New("injected start failure")
 	}
+
 	return &fakeProcess{f, group}, nil
 }
 
@@ -62,14 +63,18 @@ func workload() Workload {
 func TestBatchLifecycle(t *testing.T) {
 	cell, env := fixture(t)
 	backend := &fakeBackend{}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	second := workload()
 	second.Output = tmpOut2Path
+
 	rows, err := (Batch{Cell: cell, Backend: backend, Workloads: []Workload{workload(), second}}).Run(ctx)
 	if err != nil || len(rows) != 2 || rows[0]["iterations_per_s"] != 50.0 || !env.fenced {
 		t.Fatalf("rows=%v err=%v", rows, err)
 	}
+
 	want := []string{
 		startOwnedLabel,
 		startOwnedLabel,
@@ -88,10 +93,13 @@ func TestBatchLifecycle(t *testing.T) {
 func TestBatchStartFailureStopsAndRestores(t *testing.T) {
 	cell, env := fixture(t)
 	backend := &fakeBackend{failSecond: true}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	second := workload()
 	second.Output = tmpOut2Path
+
 	_, err := (Batch{Cell: cell, Backend: backend, Workloads: []Workload{workload(), second}}).Run(ctx)
 	if err == nil || !env.fenced ||
 		!reflect.DeepEqual(backend.events, []string{startOwnedLabel, startOwnedLabel, valueStopOwned}) {
@@ -108,14 +116,18 @@ func (f *fakeCounters) ReadCounters(_ context.Context, group string) (tuning.CPU
 	if group != statusOwned {
 		return nil, errors.New("wrong group")
 	}
+
 	f.calls++
+
 	n := uint64(10)
 	if f.calls == 2 && !f.reset {
 		n = 16
 	}
+
 	if f.calls == 2 && f.reset {
 		n = 1
 	}
+
 	return tuning.CPUStat{"usage_usec": n, "user_usec": n, "system_usec": n}, nil
 }
 
@@ -126,8 +138,10 @@ func TestMeasuredBatchReadsCountersAndRejectsReset(t *testing.T) {
 			backend := &fakeBackend{}
 			w := workload()
 			w.Duration = .01
+
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
+
 			report, err := (Batch{Cell: cell, Backend: backend, Workloads: []Workload{w}}).RunMeasured(
 				ctx,
 				&fakeCounters{reset: reset},
@@ -136,8 +150,10 @@ func TestMeasuredBatchReadsCountersAndRejectsReset(t *testing.T) {
 				if err == nil || !env.fenced {
 					t.Fatal("counter reset did not fail and restore")
 				}
+
 				return
 			}
+
 			if err != nil || report.Counters["usage_usec"] != 6 || report.Elapsed <= 0 || len(report.Rows) != 1 {
 				t.Fatalf("report %+v: %v", report, err)
 			}
@@ -153,16 +169,20 @@ func TestBatchOwnsAndRestoresMultipleFlatGroups(t *testing.T) {
 	second.Output = tmpOut2Path
 	second.Group = secondLabel
 	backend := &fakeBackend{}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	rows, err := (Batch{Cell: cell, Backend: backend, Workloads: []Workload{first, second}}).Run(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(rows) != 2 || rows[0]["group"] != statusOwned || rows[1]["group"] != secondLabel ||
 		string(env.values[tuning.Resource{Kind: tuning.Cgroup, Name: secondLabel}]) != `"absent"` {
 		t.Fatalf("rows=%v state=%v", rows, env.values)
 	}
+
 	if !reflect.DeepEqual(backend.events[:2], []string{startOwnedLabel, "start-second"}) {
 		t.Fatalf("events %v", backend.events)
 	}
@@ -173,6 +193,7 @@ type multiCounters struct{ calls map[string]int }
 func (m *multiCounters) ReadCounters(_ context.Context, group string) (tuning.CPUStat, error) {
 	m.calls[group]++
 	v := uint64(m.calls[group] * 10)
+
 	return tuning.CPUStat{"usage_usec": v, "user_usec": v, "system_usec": v}, nil
 }
 
@@ -186,8 +207,10 @@ func TestMeasuredMultiGroupCounters(t *testing.T) {
 	second.Output = tmpOut2Path
 	second.Group = secondLabel
 	counters := &multiCounters{calls: map[string]int{}}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	report, err := (Batch{Cell: cell, Backend: &fakeBackend{}, Workloads: []Workload{first, second}}).RunMeasured(
 		ctx,
 		counters,
@@ -195,6 +218,7 @@ func TestMeasuredMultiGroupCounters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if report.GroupCounters[statusOwned]["usage_usec"] != 10 || report.GroupCounters[secondLabel]["usage_usec"] != 10 ||
 		counters.calls[statusOwned] != 2 ||
 		counters.calls[secondLabel] != 2 {

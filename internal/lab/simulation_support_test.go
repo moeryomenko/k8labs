@@ -24,9 +24,11 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 	if sim == nil {
 		return fmt.Errorf("missing simulation")
 	}
+
 	if err := os.MkdirAll(filepath.Join(dir, "locks"), 0o700); err != nil {
 		return err
 	}
+
 	selected := ""
 	driver := reconcile.Driver{Lock: func(ctx context.Context) (func(), error) {
 		return ownership.Acquire(
@@ -38,10 +40,12 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 		if sim.Applied {
 			return reconcile.Observation{Done: true}, nil
 		}
+
 		d, err := Decide(goal, want, sim.Observation)
 		if err != nil {
 			return reconcile.Observation{}, err
 		}
+
 		switch d {
 		case Noop, Observe:
 			return reconcile.Observation{Done: true}, nil
@@ -52,6 +56,7 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 			return reconcile.Observation{Selected: selected}, nil
 		}
 	}}
+
 	for _, id := range []string{string(Create), string(Publish), string(Recover)} {
 		actionID := id
 		driver.Actions = append(
@@ -72,27 +77,34 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 					Apply: func(context.Context, string) (json.RawMessage, error) {
 						sim.Writes++
 						sim.Applied = true
+
 						return json.RawMessage(`{"simulated":true}`), nil
 					},
 				}
+
 				done, err := effect.Step(ctx)
 				if err != nil {
 					return reconcile.Result{}, err
 				}
+
 				if !done {
 					done, err = effect.Step(ctx)
 					if err != nil {
 						return reconcile.Result{}, err
 					}
+
 					if !done {
 						return reconcile.Result{}, fmt.Errorf("fake postcondition not verified")
 					}
 				}
+
 				return reconcile.Result{}, nil
 			}},
 		)
 	}
+
 	var g reconcile.Goal
+
 	switch goal {
 	case Up:
 		g = reconcile.Up
@@ -105,5 +117,6 @@ func RunSimulation(ctx context.Context, dir string, goal Goal, want ownership.Id
 	default:
 		return fmt.Errorf("unknown goal")
 	}
+
 	return driver.Run(ctx, g, "simulated-plan")
 }

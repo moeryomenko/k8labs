@@ -62,6 +62,7 @@ func number(v any) (float64, bool) {
 	case float64:
 		return x, !math.IsNaN(x) && !math.IsInf(x, 0)
 	}
+
 	return 0, false
 }
 
@@ -70,24 +71,31 @@ func parse(raw []byte) (Summary, error) {
 	if err := evidencefile.ValidateJSON(raw, 32<<20); err != nil {
 		return s, err
 	}
+
 	if trimmed := bytes.TrimSpace(raw); len(trimmed) == 0 || trimmed[0] != '{' {
 		return s, errors.New("summary must be an object")
 	}
+
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return s, err
 	}
+
 	if err := validateSummaryBasics(&s); err != nil {
 		return s, err
 	}
+
 	if err := validateSummaryCells(&s); err != nil {
 		return s, err
 	}
+
 	if err := validateSummaryTraceGroups(&s); err != nil {
 		return s, err
 	}
+
 	if err := validateSummaryOptionalGroups(&s); err != nil {
 		return s, err
 	}
+
 	return s, nil
 }
 
@@ -95,12 +103,15 @@ func validateSummaryBasics(s *Summary) error {
 	if s.Phase != "" && s.Phase != "pilot" && s.Phase != "confirmatory" {
 		return errors.New("unsupported phase")
 	}
+
 	if len(s.Cells) > 10000 || len(s.TraceRows) > 1000000 || len(s.Traces) > 1000000 {
 		return errors.New("too many observations")
 	}
+
 	if len(s.TraceRows) > 0 && len(s.Traces) > 0 {
 		return errors.New("ambiguous trace inputs")
 	}
+
 	return nil
 }
 
@@ -121,6 +132,7 @@ func validateSummaryCells(s *Summary) error {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -128,25 +140,32 @@ func (v *summaryCellValidator) validateCell(c *Cell) error {
 	if err := validateCellIdentityPresent(c); err != nil {
 		return err
 	}
+
 	if !validCellIdentityFields(c) {
 		return errors.New("invalid cell identity")
 	}
+
 	v.workloads[c.Workload] = true
 	v.policies[c.Policy+"\x00"+c.Condition] = true
 	v.totalLatency += len(c.LatencySamples)
+
 	v.totalParams += len(c.Params)
 	if !v.withinSummaryLimits(c) {
 		return errors.New("plot dimensions exceed limits")
 	}
+
 	if err := validateCellParams(c); err != nil {
 		return err
 	}
+
 	if err := v.recordCellIdentity(c); err != nil {
 		return err
 	}
+
 	if err := validateCellMeasurements(c); err != nil {
 		return err
 	}
+
 	return validateCellLatencySamples(c)
 }
 
@@ -154,6 +173,7 @@ func validateCellIdentityPresent(c *Cell) error {
 	if c.CellID == "" || c.Workload == "" || c.Policy == "" || c.Condition == "" || c.BlockID == "" {
 		return errors.New("missing cell identity")
 	}
+
 	return nil
 }
 
@@ -163,6 +183,7 @@ func validCellIdentityFields(c *Cell) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -177,6 +198,7 @@ func validateCellParams(c *Cell) error {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -184,6 +206,7 @@ func validateCellParam(key string, value any) error {
 	if key == "" || len(key) > 1024 || strings.IndexFunc(key, unicode.IsControl) >= 0 {
 		return errors.New("invalid parameter name")
 	}
+
 	switch x := value.(type) {
 	case string:
 		if len(x) > 1024 || strings.IndexFunc(x, unicode.IsControl) >= 0 {
@@ -193,6 +216,7 @@ func validateCellParam(key string, value any) error {
 	default:
 		return errors.New("unsupported parameter value")
 	}
+
 	return nil
 }
 
@@ -201,7 +225,9 @@ func (v *summaryCellValidator) recordCellIdentity(c *Cell) error {
 	if v.seen[key] {
 		return errors.New("duplicate cell identity")
 	}
+
 	v.seen[key] = true
+
 	return nil
 }
 
@@ -211,9 +237,11 @@ func validateCellMeasurements(c *Cell) error {
 			return errors.New("invalid measurement")
 		}
 	}
+
 	if c.ThrottleRatio != nil && (*c.ThrottleRatio < 0 || *c.ThrottleRatio > 1 || math.IsNaN(*c.ThrottleRatio)) {
 		return errors.New("invalid throttled ratio")
 	}
+
 	return nil
 }
 
@@ -223,6 +251,7 @@ func validateCellLatencySamples(c *Cell) error {
 			return errors.New("invalid latency sample")
 		}
 	}
+
 	return nil
 }
 
@@ -234,6 +263,7 @@ func validateSummaryTraceGroups(s *Summary) error {
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -243,9 +273,11 @@ func validateSummaryTrace(r Trace) error {
 			return errors.New("invalid trace identity")
 		}
 	}
+
 	if r.BlockID != "" && r.BlockIDAlt != "" && r.BlockID != r.BlockIDAlt {
 		return errors.New("ambiguous trace block")
 	}
+
 	return nil
 }
 
@@ -254,12 +286,14 @@ func validateSummaryOptionalGroups(s *Summary) error {
 		if len(group) > 10000 {
 			return errors.New("too many optional rows")
 		}
+
 		for _, r := range group {
 			if err := validateSummaryOptionalRow(r); err != nil {
 				return err
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -269,9 +303,11 @@ func validateSummaryOptionalRow(r OptionalRow) error {
 			return errors.New("invalid optional label")
 		}
 	}
+
 	if r.Value != nil && (*r.Value < 0 || math.IsNaN(*r.Value) || math.IsInf(*r.Value, 0)) {
 		return errors.New("invalid optional value")
 	}
+
 	return nil
 }
 
@@ -279,9 +315,11 @@ func note(s Summary) string {
 	if s.Synthetic {
 		return "UNQUALIFIED INPUT: synthetic declared; no live evidence"
 	}
+
 	if s.Phase == "pilot" {
 		return "UNQUALIFIED INPUT: pilot descriptive only"
 	}
+
 	return "UNQUALIFIED INPUT: identity, coverage and admission not verified"
 }
 
@@ -289,5 +327,6 @@ func text(v any) string {
 	if v == nil {
 		return "unavailable"
 	}
+
 	return fmt.Sprint(v)
 }

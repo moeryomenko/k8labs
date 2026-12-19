@@ -12,6 +12,7 @@ func TestStageAllowlist(t *testing.T) {
 		if err := os.WriteFile(p, []byte(tc.data), 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		if got := stage(p); got != tc.want {
 			t.Fatalf("got %s want %s", got, tc.want)
 		}

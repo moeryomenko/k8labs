@@ -68,6 +68,7 @@ func Load(path string) (Pin, error) {
 		if err != nil {
 			return Pin{}, err
 		}
+
 		for {
 			candidate := filepath.Join(dir, "kernel_source_pinned.yaml")
 			if _, err = os.Stat(candidate); err == nil {
@@ -76,16 +77,20 @@ func Load(path string) (Pin, error) {
 			} else if !os.IsNotExist(err) {
 				return Pin{}, err
 			}
+
 			parent := filepath.Dir(dir)
 			if parent == dir {
 				break
 			}
+
 			dir = parent
 		}
+
 		if path == "" {
 			return Default(), nil
 		}
 	}
+
 	return readPinFile(path)
 }
 
@@ -94,17 +99,21 @@ func readPinFile(path string) (Pin, error) {
 	if err != nil {
 		return Pin{}, err
 	}
+
 	var fields map[string]any
 	if err := yaml.Unmarshal(raw, &fields); err != nil {
 		return Pin{}, err
 	}
+
 	if len(fields) == 0 {
 		return Pin{}, errors.New("empty pinned source data")
 	}
+
 	var p Pin
 	if err := yaml.Unmarshal(raw, &p); err != nil {
 		return Pin{}, err
 	}
+
 	return p, nil
 }
 
@@ -113,6 +122,7 @@ func interfaceParts(item Interface) (identifier, filename string, compiled *rege
 	if id == "" {
 		id = item.Name
 	}
+
 	return parseInterfaceFile(item, id)
 }
 
@@ -124,15 +134,19 @@ func parseInterfaceFile(
 	if name == "" {
 		name = item.Path
 	}
+
 	pattern := item.Pattern
 	if pattern == "" {
 		pattern = regexp.QuoteMeta(item.Symbol)
 	}
+
 	if id == "" || name == "" || pattern == "" || filepath.IsAbs(name) || filepath.Clean(name) != name || name == ".." ||
 		strings.HasPrefix(name, "../") {
 		return "", "", nil, errors.New("invalid required interface")
 	}
+
 	match, err := regexp.Compile(pattern)
+
 	return id, name, match, err
 }
 
@@ -141,26 +155,33 @@ func Inspect(root string, p Pin) (Inspection, error) {
 	if root == "" {
 		return r, nil
 	}
+
 	for _, item := range p.Interfaces {
 		id, name, match, err := interfaceParts(item)
 		if err != nil {
 			return r, err
 		}
+
 		raw, err := os.ReadFile(filepath.Join(root, name))
+
 		present := err == nil && match.Match(raw)
 		if present {
 			r.Present = append(r.Present, id)
 		} else {
 			r.Missing = append(r.Missing, id)
 		}
+
 		r.Interfaces = append(r.Interfaces, Detail{ID: id, File: name, Present: present})
 	}
+
 	if len(r.Present) > 0 {
 		r.State = "partial"
 	}
+
 	if len(r.Present) == len(p.Interfaces) && len(p.Interfaces) > 0 {
 		r.State = "complete"
 	}
+
 	return r, nil
 }
 
@@ -169,17 +190,21 @@ func Check(ctx context.Context, root string, p Pin) []string {
 	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(p.Commit) {
 		issues = append(issues, "invalid pinned kernel source commit")
 	}
+
 	if p.Tag == "" {
 		issues = append(issues, "pinned linux-next tag is missing")
 	}
+
 	if len(p.Interfaces) == 0 {
 		issues = append(issues, "no required interfaces declared")
 	}
+
 	for _, item := range p.Interfaces {
 		if _, _, _, err := interfaceParts(item); err != nil {
 			issues = append(issues, err.Error())
 		}
 	}
+
 	return checkSourceTree(ctx, root, p, issues)
 }
 
@@ -187,17 +212,21 @@ func checkSourceTree(ctx context.Context, root string, p Pin, issues []string) [
 	if root == "" {
 		return issues
 	}
+
 	st, err := os.Stat(root)
 	if err != nil || !st.IsDir() {
 		return append(issues, fmt.Sprintf("kernel source root not found: %s", root))
 	}
+
 	result, err := Inspect(root, p)
 	if err != nil {
 		return append(issues, err.Error())
 	}
+
 	for _, name := range result.Missing {
 		issues = append(issues, "missing required interface: "+name)
 	}
+
 	if _, err = os.Stat(filepath.Join(root, ".git")); err == nil {
 		head, e := gitHead(ctx, root)
 		if e != nil {
@@ -215,13 +244,16 @@ func checkSourceTree(ctx context.Context, root string, p Pin, issues []string) [
 func gitHead(ctx context.Context, root string) (string, error) {
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+
 	out, err := exec.CommandContext(bounded, "git", "-C", root, "rev-parse", "HEAD").Output()
 	if err == nil {
 		return validateGitHead(string(out), "invalid HEAD")
 	}
+
 	if bounded.Err() != nil {
 		return "", bounded.Err()
 	}
+
 	return readGitHeadFile(root)
 }
 
@@ -230,6 +262,7 @@ func validateGitHead(raw, invalidError string) (string, error) {
 	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(head) {
 		return "", errors.New(invalidError)
 	}
+
 	return head, nil
 }
 
@@ -239,10 +272,12 @@ func readGitHeadFile(root string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = gitDir.Close() }()
+
 	data, err := gitDir.ReadFile("HEAD")
 	if err != nil {
 		return "", err
 	}
+
 	head := strings.TrimSpace(string(data))
 	if ref, ok := strings.CutPrefix(head, "ref:"); ok {
 		head, err = resolveGitRef(gitDir, ref)
@@ -250,6 +285,7 @@ func readGitHeadFile(root string) (string, error) {
 			return "", err
 		}
 	}
+
 	return validateGitHead(head, "unreadable Git HEAD")
 }
 
@@ -258,19 +294,23 @@ func resolveGitRef(gitDir *os.Root, rawRef string) (string, error) {
 	if !strings.HasPrefix(ref, "refs/") || strings.Contains(ref, "..") || filepath.Clean(ref) != ref {
 		return "", errors.New("invalid Git ref")
 	}
+
 	data, err := gitDir.ReadFile(ref)
 	if err == nil {
 		return strings.TrimSpace(string(data)), nil
 	}
+
 	packed, err := gitDir.ReadFile("packed-refs")
 	if err != nil {
 		return "", err
 	}
+
 	return packedGitRef(string(packed), ref), nil
 }
 
 func packedGitRef(packed, ref string) string {
 	head := ""
+
 	for _, line := range strings.Split(packed, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && fields[1] == ref {
@@ -278,5 +318,6 @@ func packedGitRef(packed, ref string) string {
 			break
 		}
 	}
+
 	return head
 }

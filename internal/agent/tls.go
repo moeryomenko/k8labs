@@ -15,14 +15,17 @@ func ClientTLS(caPEM, certPEM, keyPEM []byte, serverName string) (*tls.Config, e
 	if serverName == "" {
 		return nil, errors.New("missing agent server identity")
 	}
+
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
 		return nil, errors.New("invalid agent CA")
 	}
+
 	cert, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
 		return nil, err
 	}
+
 	return &tls.Config{
 		MinVersion:   tls.VersionTLS12,
 		RootCAs:      pool,
@@ -38,14 +41,17 @@ func DialTLS(ctx context.Context, address string, config *tls.Config) (*tls.Conn
 		len(config.Certificates) == 0 {
 		return nil, errors.New("unverified agent TLS configuration")
 	}
+
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, err
 	}
+
 	conn := tls.Client(raw, config.Clone())
 	if err = conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
 		return nil, err
 	}
+
 	return conn, nil
 }

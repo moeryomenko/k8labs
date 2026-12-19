@@ -25,6 +25,7 @@ func (r *Random) below(n int) int { return r.random.Below(n) }
 func (r *Random) Float64() float64 {
 	a := uint64(r.next() >> 5)
 	b := uint64(r.next() >> 6)
+
 	return float64(a*67108864+b) / 9007199254740992.0
 }
 
@@ -34,10 +35,12 @@ func (r *Random) Gauss(mu, sigma float64) float64 {
 		r.hasGauss = false
 		return mu + r.gaussValue*sigma
 	}
+
 	angle := r.Float64() * 2 * math.Pi
 	radius := math.Sqrt(-2 * math.Log(1-r.Float64()))
 	r.gaussValue = math.Sin(angle) * radius
 	r.hasGauss = true
+
 	return mu + math.Cos(angle)*radius*sigma
 }
 

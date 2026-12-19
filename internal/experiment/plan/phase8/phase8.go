@@ -61,27 +61,34 @@ func Compile(factors []Factor, cfg Config) (Plan, error) {
 	if err := validateCampaignConfig(factors, cfg); err != nil {
 		return Plan{}, err
 	}
+
 	products, err := expandFactorialProducts(factors)
 	if err != nil {
 		return Plan{}, err
 	}
+
 	full := len(products)
 	if cfg.Repetitions > math.MaxInt/full {
 		return Plan{}, errors.New("trial count overflow")
 	}
+
 	cells, design, err := selectCampaignCells(products, cfg)
 	if err != nil {
 		return Plan{}, err
 	}
+
 	total := len(cells) * cfg.Repetitions
 	if total > 100000 {
 		return Plan{}, errors.New("planned trial count too large")
 	}
+
 	seconds, err := campaignEstimate(total, cfg)
 	if err != nil {
 		return Plan{}, err
 	}
+
 	blocks := buildCampaignBlocks(cfg.Repetitions, cells)
+
 	return Plan{
 		Format:                       "k8labs.phase8-preview/v1",
 		Case:                         "cpu-limits/phase8",
@@ -110,6 +117,7 @@ func validateCampaignConfig(factors []Factor, cfg Config) error {
 		len(factors) == 0 {
 		return errors.New("invalid campaign configuration")
 	}
+
 	return nil
 }
 
@@ -120,29 +128,36 @@ type rankedCell struct {
 
 func selectCampaignCells(products []map[string]int, cfg Config) (cells []map[string]int, design string, err error) {
 	total := len(products) * cfg.Repetitions
+
 	fractional := total > cfg.BudgetCap && cfg.AllowFractional
 	if total > cfg.BudgetCap && !fractional && !cfg.Confirmed {
 		return nil, "", ErrBudget
 	}
+
 	baseline := products[0]
 	if fractional {
 		products = products[1:]
 	}
+
 	rankedCells := rankCampaignCells(products, cfg.Seed)
 	cells = []map[string]int{}
 	design = "full"
+
 	if fractional {
 		limit := cfg.BudgetCap / cfg.Repetitions
 		if limit < 2 {
 			return nil, "", ErrBudget
 		}
+
 		cells = append(cells, baseline)
 		rankedCells = rankedCells[:limit-1]
 		design = "fractional"
 	}
+
 	for _, cell := range rankedCells {
 		cells = append(cells, cell.cell)
 	}
+
 	return cells, design, nil
 }
 
@@ -153,7 +168,9 @@ func rankCampaignCells(products []map[string]int, seed int64) []rankedCell {
 		key := sha256.Sum256(append([]byte(fmt.Sprintf("phase8-sha256/v1:%d:", seed)), b...))
 		ranked = append(ranked, rankedCell{key: key, cell: cell})
 	}
+
 	sort.Slice(ranked, func(i, j int) bool { return string(ranked[i].key[:]) < string(ranked[j].key[:]) })
+
 	return ranked
 }
 
@@ -161,10 +178,12 @@ func campaignEstimate(total int, cfg Config) (int64, error) {
 	if int64(total) > math.MaxInt64/int64(cfg.SecondsPerTrial) {
 		return 0, errors.New("estimate overflow")
 	}
+
 	seconds := int64(total) * int64(cfg.SecondsPerTrial)
 	if seconds > math.MaxInt64/int64(cfg.CPUMillicoresPerTrial) {
 		return 0, errors.New("estimate overflow")
 	}
+
 	return seconds, nil
 }
 
@@ -172,6 +191,7 @@ func buildCampaignBlocks(repetitions int, cells []map[string]int) []Block {
 	blocks := make([]Block, 0, repetitions)
 	for i := 0; i < repetitions; i++ {
 		id := fmt.Sprintf("b%03d", i+1)
+
 		block := Block{ID: id}
 		for j, cell := range cells {
 			block.OrderedCells = append(
@@ -179,24 +199,30 @@ func buildCampaignBlocks(repetitions int, cells []map[string]int) []Block {
 				BlockCell{ID: fmt.Sprintf("%s-p%03d", id, j+1), Factors: cell},
 			)
 		}
+
 		blocks = append(blocks, block)
 	}
+
 	return blocks
 }
 
 func expandFactorialProducts(factors []Factor) ([]map[string]int, error) {
 	names := map[string]bool{}
 	products := []map[string]int{{}}
+
 	for _, factor := range factors {
 		if factor.Name == "" || names[factor.Name] || len(factor.Levels) < 2 {
 			return nil, errors.New("invalid factor")
 		}
+
 		names[factor.Name] = true
 		if len(products) > 100000/len(factor.Levels) {
 			return nil, errors.New("factorial too large")
 		}
+
 		seen := map[int]bool{}
 		next := []map[string]int{}
+
 		for _, prior := range products {
 			for _, value := range factor.Levels {
 				cell := map[string]int{}
@@ -205,13 +231,17 @@ func expandFactorialProducts(factors []Factor) ([]map[string]int, error) {
 				next = append(next, cell)
 			}
 		}
+
 		for _, v := range factor.Levels {
 			if seen[v] {
 				return nil, errors.New("duplicate factor level")
 			}
+
 			seen[v] = true
 		}
+
 		products = next
 	}
+
 	return products, nil
 }

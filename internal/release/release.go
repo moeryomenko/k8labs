@@ -46,6 +46,7 @@ func JSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return append(data, 10), nil
 }
 
@@ -54,5 +55,6 @@ func Verify(peer Manifest) error {
 	if peer != Current() {
 		return errors.New("release or schema mismatch")
 	}
+
 	return nil
 }

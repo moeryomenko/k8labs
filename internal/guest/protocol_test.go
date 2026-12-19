@@ -18,10 +18,13 @@ func TestIdentityAndDeadline(t *testing.T) {
 		Deadline:  now.Add(time.Minute),
 		Operation: "workload",
 	}
+
 	ctx, cancel := context.WithDeadline(context.Background(), r.Deadline)
 	defer cancel()
+
 	calls := 0
 	original := r.Identity
+
 	transport := fake(func(context.Context, Request) (Response, error) {
 		calls++
 		return Response{Version: Version, Identity: original, State: statusStarted}, nil
@@ -29,10 +32,12 @@ func TestIdentityAndDeadline(t *testing.T) {
 	if _, err := Call(ctx, transport, r, now); err != nil || calls != 1 {
 		t.Fatal(err)
 	}
+
 	r.Identity.BootID = "other"
 	if _, err := Call(ctx, transport, r, now); err == nil {
 		t.Fatal("wrong boot accepted")
 	}
+
 	r.Deadline = now
 	if _, err := Call(ctx, transport, r, now); err == nil || calls != 2 {
 		t.Fatal("expired request sent")
@@ -52,6 +57,7 @@ func TestServerRejectsChangedBootBeforeDispatch(t *testing.T) {
 			"fixture": handler(func(context.Context, Request) (string, error) { calls++; return "done", nil }),
 		},
 	}
+
 	req := Request{
 		Version:   Version,
 		Method:    Prepare,

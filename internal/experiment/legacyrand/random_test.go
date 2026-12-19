@@ -24,6 +24,7 @@ func TestInvalidBoundsPanic(t *testing.T) {
 					t.Errorf("bound %d accepted", n)
 				}
 			}()
+
 			New(1).Below(n)
 		}()
 	}

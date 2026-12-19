@@ -18,38 +18,48 @@ import (
 
 func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 	dir := t.TempDir()
+
 	root, units := filepath.Join(dir, "agent"), filepath.Join(dir, "units")
 	for _, path := range []string{root, units} {
 		if err := os.Mkdir(path, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	creds, err := NewCertificates(exampleHostIP, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	private, public, err := NewSSHKey()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var imageBytes bytes.Buffer
+
 	raw := bytes.Repeat([]byte("r"), 512)
 	if err := qcow.Encode(context.Background(), bytes.NewReader(raw), int64(len(raw)), &imageBytes); err != nil {
 		t.Fatal(err)
 	}
+
 	image, imageHash := artifact(t, dir, "base.qcow2", imageBytes.Bytes())
 	firmware, firmwareHash := artifact(t, dir, "firmware", []byte("firmware fixture"))
+
 	lock, err := os.ReadFile("../../versions.lock.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	lockedImage, err := LockedImage(lock)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := LockedImage([]byte("schema_version: 1\n")); err == nil {
 		t.Fatal("invalid lock accepted")
 	}
+
 	quadlet := agent.QuadletInputs{
 		Image:           lockedImage,
 		Root:            root,
@@ -58,14 +68,17 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 		CloudHypervisor: "/usr/bin/cloud-hypervisor",
 	}
 	wrong := quadlet
+
 	wrong.Image = "example/provider@sha256:" + strings.Repeat("a", 64)
 	if _, err := NewFilesystemBackend(FilesystemInputs{Quadlet: wrong, Lock: lock, SSHPrivate: private, SSHPublic: public, Clock: time.Now}, &unitGuard{}); err == nil {
 		t.Fatal("provider image differing from lock accepted")
 	}
+
 	plan, err := PlanInstall([]byte(`[{"subnets":[{"subnet":"192.0.2.0/24","gateway":"192.0.2.1"}]}]`), "", quadlet)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	backend, err := NewFilesystemBackend(
 		FilesystemInputs{
 			Quadlet:    quadlet,
@@ -86,41 +99,52 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer backend.Close()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+
 	if err := Install(ctx, plan, backend); err != nil {
 		t.Fatal(err)
 	}
+
 	unit, err := os.ReadFile(filepath.Join(units, "k8labs-hypervisor-agent.container"))
 	if err != nil || string(unit) != plan.Unit {
 		t.Fatal("unit missing or changed", err)
 	}
+
 	settings, err := os.ReadFile(filepath.Join(root, "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var doc map[string]string
 	if err := json.Unmarshal(settings, &doc); err != nil || doc["agent_address"] != plan.Address ||
 		doc["ssh_public_key"] != filepath.Join(root, "ssh", "id_ed25519.pub") {
 		t.Fatalf("invalid settings: %v", err)
 	}
+
 	if err := agent.VerifyStaged(ctx, filepath.Join(root, "state")); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := Install(ctx, plan, backend); err == nil {
 		t.Fatal("replayed install overwrote published state")
 	}
+
 	partialRoot, partialUnits := filepath.Join(dir, "partial"), filepath.Join(dir, "partial-units")
 	for _, path := range []string{partialRoot, partialUnits} {
 		if err := os.Mkdir(path, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	quadlet.Root, quadlet.UnitDir = partialRoot, partialUnits
+
 	partialPlan, err := PlanInstall([]byte(`[{"subnets":[{"subnet":"192.0.2.0/24","gateway":"192.0.2.1"}]}]`), "", quadlet)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	partial, err := NewFilesystemBackend(
 		FilesystemInputs{
 			Quadlet:    quadlet,
@@ -141,18 +165,23 @@ func TestFilesystemInstallBackendInPrivateScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer partial.Close()
+
 	if err := Install(ctx, partialPlan, partial); err == nil {
 		t.Fatal("invalid firmware accepted")
 	}
+
 	if _, err := os.Stat(filepath.Join(partialRoot, "tls")); err != nil {
 		t.Fatal("completed credentials were not retained")
 	}
+
 	if _, err := os.Stat(filepath.Join(partialRoot, "state")); !os.IsNotExist(err) {
 		t.Fatal("invalid state was published")
 	}
+
 	if _, err := os.Stat(filepath.Join(partialUnits, "k8labs-hypervisor-agent.container")); !os.IsNotExist(err) {
 		t.Fatal("unit published after failed staging")
 	}
+
 	if err := Install(ctx, partialPlan, partial); err == nil {
 		t.Fatal("partial install replay accepted")
 	}

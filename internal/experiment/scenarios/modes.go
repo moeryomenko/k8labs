@@ -44,10 +44,12 @@ func ModeGroups(name string) ([]ModeGroup, error) {
 	if err := json.Unmarshal(modesJSON, &all); err != nil {
 		return nil, err
 	}
+
 	groups, ok := all[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown scenario %q", name)
 	}
+
 	return groups, nil
 }
 
@@ -56,6 +58,7 @@ func ModeMultiplier(mode string, threads, cpus int) (int, error) {
 	if threads < 1 || threads > 1<<20 || cpus < 1 || cpus > 1<<20 {
 		return 0, errors.New("invalid thread or CPU count")
 	}
+
 	switch mode {
 	case "up", valueSmp:
 		return 1, nil
@@ -78,51 +81,65 @@ func ExpectedShares(scenario, mode string, cpus int) (map[string]float64, error)
 	if err != nil {
 		return nil, err
 	}
+
 	if _, err = ModeMultiplier(mode, 1, cpus); err != nil {
 		return nil, err
 	}
+
 	if scenario == modeQuota {
 		return nil, nil
 	}
+
 	weights := map[string]float64{}
 	total := 0.0
+
 	for _, g := range groups {
 		if g.Kind == "child" {
 			continue
 		}
+
 		mult, e := ModeMultiplier(mode, g.Threads, cpus)
 		if e != nil {
 			return nil, e
 		}
+
 		v := float64(g.Weight * mult)
 		weights[g.Name] = v
 		total += v
 	}
+
 	if total <= 0 {
 		return nil, errors.New("empty modeled weight")
 	}
+
 	for k, v := range weights {
 		weights[k] = v / total
 	}
+
 	return weights, nil
 }
 
 // ParseActiveMode accepts exactly one parenthesized supported mode.
 func ParseActiveMode(text string) (string, error) {
 	active := ""
+
 	for _, part := range strings.Fields(text) {
 		if strings.HasPrefix(part, "(") && strings.HasSuffix(part, ")") {
 			if active != "" {
 				return "", errors.New("multiple active modes")
 			}
+
 			active = strings.TrimSuffix(strings.TrimPrefix(part, "("), ")")
 		}
 	}
+
 	if active == "" {
 		return "", errors.New("missing active mode")
 	}
+
 	if _, err := ModeMultiplier(active, 1, 1); err != nil {
 		return "", err
 	}
+
 	return active, nil
 }

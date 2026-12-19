@@ -10,6 +10,7 @@ func TestKindNetworkAddress(t *testing.T) {
 			t.Fatalf("got %q err %v", got, err)
 		}
 	}
+
 	for _, bad := range []string{"10.89.0.0", "10.89.0.255", "10.89.0.1", "127.0.0.1", "10.90.0.1", "::1"} {
 		if _, err := Address(raw, bad); err == nil {
 			t.Fatalf("accepted %s", bad)

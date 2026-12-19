@@ -36,8 +36,10 @@ func (o *operation) DeepCopyObject() runtime.Object {
 	return &out
 }
 
-type step = r.SyncReconciler[*operation]
-type graph = r.Sequence[*operation]
+type (
+	step  = r.SyncReconciler[*operation]
+	graph = r.Sequence[*operation]
+)
 
 func pass(t *testing.T, g *graph, o *operation) (r.Result, error) {
 	t.Helper()

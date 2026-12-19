@@ -15,15 +15,18 @@ func TestCalibrateCPUPreservesEvidenceAndFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if v.Status != statusFAIL || len(v.Policies) != 4 {
 		t.Fatalf("result=%+v", v)
 	}
+
 	p := v.Policies[0]
 	if p.Workload != workloadCpuBound || p.Status != statusPASS || p.Low != 500 || len(p.Evidence) != 2 ||
 		p.Evidence[0].Ratio != .25 ||
 		p.Evidence[1].Ratio != .35 {
 		t.Fatalf("policy=%+v", p)
 	}
+
 	for _, p := range v.Policies[1:] {
 		if p.Status != statusFAIL || p.Limitation == nil {
 			t.Fatal("missing unsupported workload failure")
@@ -43,10 +46,12 @@ func TestCalibrateCPURejectsAmbiguousOrSyntheticInput(t *testing.T) {
 
 func TestCalibrateCPUNeverJoinsDifferentRun(t *testing.T) {
 	groups := strings.ReplaceAll(pilotGroups, "r,b1,", "other,b1,")
+
 	v, err := CalibrateCPU(strings.NewReader(pilotBlocks), strings.NewReader(groups))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(v.Policies[0].Evidence) != 1 || v.Policies[0].Evidence[0].Block != "b2" {
 		t.Fatal("cross-run join")
 	}
@@ -55,10 +60,12 @@ func TestCalibrateCPUNeverJoinsDifferentRun(t *testing.T) {
 func TestCalibrateCPURejectsUntrustedProvenanceEverywhere(t *testing.T) {
 	add := func(csv, col, value string) string {
 		lines := strings.Split(strings.TrimSuffix(csv, "\n"), "\n")
+
 		lines[0] += "," + col
 		for i := 1; i < len(lines); i++ {
 			lines[i] += "," + value
 		}
+
 		return strings.Join(lines, "\n") + "\n"
 	}
 	for _, tc := range []struct{ name, blocks, groups string }{
@@ -76,6 +83,7 @@ func TestCalibrateCPURejectsUntrustedProvenanceEverywhere(t *testing.T) {
 			}
 		})
 	}
+
 	goodGroups := add(add(pilotGroups, "synthetic", "false"), "protocol", cpuLimitsV1Label)
 	if _, err := CalibrateCPU(strings.NewReader(pilotBlocks), strings.NewReader(goodGroups)); err != nil {
 		t.Fatal(err)

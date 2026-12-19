@@ -23,11 +23,14 @@ func PlanInstall(network []byte, override string, in agent.QuadletInputs) (Insta
 	if err != nil {
 		return InstallPlan{}, err
 	}
+
 	in.Address = address
+
 	unit, err := agent.RenderQuadlet(in)
 	if err != nil {
 		return InstallPlan{}, err
 	}
+
 	return InstallPlan{Address: address, Unit: unit}, nil
 }
 
@@ -48,29 +51,37 @@ func DiscoverInstallPlan(
 	if runner == nil || fence == nil {
 		return InstallPlan{}, errors.New("network observation runner and fence required")
 	}
+
 	if err := requireLiveDeadline(ctx); err != nil {
 		return InstallPlan{}, err
 	}
+
 	if err := fence.Check(ctx); err != nil {
 		return InstallPlan{}, err
 	}
+
 	raw, err := runner.ReadKindNetwork(ctx)
 	if err != nil {
 		return InstallPlan{}, err
 	}
+
 	if len(raw) > 1<<20 {
 		return InstallPlan{}, errors.New("network observation too large")
 	}
+
 	plan, err := PlanInstall(raw, override, in)
 	if err != nil {
 		return InstallPlan{}, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return InstallPlan{}, err
 	}
+
 	if err := fence.Check(ctx); err != nil {
 		return InstallPlan{}, err
 	}
+
 	return plan, nil
 }
 
@@ -79,9 +90,11 @@ func requireLiveDeadline(ctx context.Context) error {
 	if !ok || !deadline.After(time.Now()) {
 		return errors.New("network observation requires a future deadline")
 	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -104,9 +117,11 @@ func Install(ctx context.Context, plan InstallPlan, backend InstallBackend) erro
 	if backend == nil {
 		return errors.New("qualified backend required")
 	}
+
 	steps := []installStep{
 		{"credentials", backend.Credentials}, {"stage", backend.Stage}, {"publish", backend.Publish},
 	}
+
 	return runSteps(ctx, plan, backend.Check, steps)
 }
 
@@ -124,6 +139,7 @@ func runSteps(
 	if plan.Address == "" || plan.Unit == "" {
 		return errors.New("complete install plan required")
 	}
+
 	return executeInstallSteps(ctx, plan, check, steps)
 }
 
@@ -137,26 +153,33 @@ func executeInstallSteps(
 	if !ok || !deadline.After(time.Now()) {
 		return errors.New("operation requires a future deadline")
 	}
+
 	for _, step := range steps {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+
 		if err := check(ctx, plan); err != nil {
 			return fmt.Errorf("%s precondition: %w", step.name, err)
 		}
+
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+
 		if err := step.run(ctx, plan); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
 	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	if err := check(ctx, plan); err != nil {
 		return fmt.Errorf("final precondition: %w", err)
 	}
+
 	return nil
 }
 
@@ -175,8 +198,10 @@ func Start(ctx context.Context, plan InstallPlan, backend StartBackend) error {
 	if backend == nil {
 		return errors.New("qualified backend required")
 	}
+
 	steps := []installStep{
 		{"reload", backend.Reload}, {"restart", backend.Restart}, {"observe", backend.Observe},
 	}
+
 	return runSteps(ctx, plan, backend.Check, steps)
 }

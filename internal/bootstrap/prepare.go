@@ -35,14 +35,17 @@ func Prepare(in Inputs) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, fmt.Errorf("credentials: %w", err)
 	}
+
 	core, err := CoreComponents(in.CoreComponents)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("core components: %w", err)
 	}
+
 	corefile, err := Corefile(in.Corefile, in.HostEndpoint)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("CoreDNS: %w", err)
 	}
+
 	deployment, webhooks, err := PatchProvider(
 		in.ProviderDeployment,
 		in.ProviderWebhooks,
@@ -53,14 +56,17 @@ func Prepare(in Inputs) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, fmt.Errorf("provider: %w", err)
 	}
+
 	release, err := FilterRelease(in.ProviderRelease)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("provider release: %w", err)
 	}
+
 	policy, err := ManagerNetworkPolicy(in.Material.Address, in.HostEndpoint)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("network policy: %w", err)
 	}
+
 	hash := sha256.Sum256(in.CoreComponents)
 	plan := Prepared{
 		CoreComponents:     core,
@@ -74,11 +80,13 @@ func Prepare(in Inputs) (Prepared, error) {
 		providerImage:      in.ProviderImage,
 	}
 	plan.fingerprint = preparedFingerprint(plan)
+
 	return plan, nil
 }
 
 func preparedFingerprint(plan Prepared) string {
 	hash := sha256.New()
+
 	values := append(
 		make([][]byte, 0, 8+len(plan.Secrets)),
 		[][]byte{
@@ -91,6 +99,7 @@ func preparedFingerprint(plan Prepared) string {
 			[]byte(plan.coreSourceDigest),
 			[]byte(plan.providerImage),
 		}...)
+
 	values = append(values, plan.Secrets...)
 	for _, value := range values {
 		var size [8]byte
@@ -98,5 +107,6 @@ func preparedFingerprint(plan Prepared) string {
 		_, _ = hash.Write(size[:])
 		_, _ = hash.Write(value)
 	}
+
 	return hex.EncodeToString(hash.Sum(nil))
 }

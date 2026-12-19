@@ -36,22 +36,27 @@ func (r *expiredReader) List(ctx context.Context, opts metav1.ListOptions) (*cor
 func (r *expiredReader) Watch(context.Context, metav1.ListOptions) (watch.Interface, error) {
 	stream := watch.NewRaceFreeFake()
 	go stream.Error(&metav1.Status{Code: 410, Reason: metav1.StatusReasonExpired})
+
 	return stream, nil
 }
 
 func TestIsolatedTopologyAndExpiry(t *testing.T) {
 	requireIsolatedSchedulerTest(t)
+
 	assets, output := os.Getenv("K8LABS_ENVTEST_ASSETS"), os.Getenv("K8LABS_QUALIFICATION_OUT")
 	if !filepath.IsAbs(assets) || !filepath.IsAbs(output) {
 		t.Fatal("absolute assets and evidence paths required")
 	}
+
 	existing := false
+
 	environment := &envtest.Environment{
 		BinaryAssetsDirectory:    assets,
 		UseExistingCluster:       &existing,
 		ControlPlaneStartTimeout: 45 * time.Second,
 		ControlPlaneStopTimeout:  15 * time.Second,
 	}
+
 	cfg, err := environment.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -61,20 +66,26 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 			t.Error(e)
 		}
 	}()
+
 	client, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
+
 	if err = os.MkdirAll(output, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	dir, err := os.MkdirTemp(output, "topology-")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Logf("evidence: %s", dir)
+
 	domains := []string{"zone-a", "zone-b", "zone-c"}
 	for i, domain := range domains {
 		_, err = client.CoreV1().
@@ -84,8 +95,10 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
 	pods := client.CoreV1().Pods("default")
 	expected := make(map[string]types.UID)
+
 	for i := range 4 {
 		name := fmt.Sprintf("topology-%d", i)
 		pod := &corev1.Pod{
@@ -96,38 +109,49 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 				Containers: []corev1.Container{{Name: "test", Image: "example.invalid/no-kubelet"}},
 			},
 		}
+
 		created, e := pods.Create(ctx, pod, metav1.CreateOptions{})
 		if e != nil {
 			t.Fatal(e)
 		}
+
 		expected[name] = created.UID
 	}
+
 	nodes, err := client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	list, err := pods.List(ctx, metav1.ListOptions{LabelSelector: "qualification=topology"})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	workers := make(map[string]string)
 	for _, node := range nodes.Items {
 		workers[node.Name] = node.Labels["topology.kubernetes.io/zone"]
 	}
+
 	counts := map[string]int{"zone-a": 0, "zone-b": 0, "zone-c": 0}
+
 	for _, pod := range list.Items {
 		domain, ok := workers[pod.Spec.NodeName]
 		if !ok {
 			t.Fatal("unknown worker")
 		}
+
 		counts[domain]++
 	}
+
 	if counts["zone-a"] != 2 || counts["zone-b"] != 2 || counts["zone-c"] != 0 {
 		t.Fatal(counts)
 	}
+
 	if placement.CheckTopology(domains, counts, 1) == nil {
 		t.Fatal("empty domain not counted")
 	}
+
 	data, err := json.MarshalIndent(
 		map[string]any{"counts": counts, "nodes": nodes, "pods": list, "max_skew": 1, "contract_met": false},
 		"",
@@ -136,14 +160,18 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if err = os.WriteFile(filepath.Join(dir, "topology.json"), append(data, 10), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	reader := &expiredReader{pods: pods}
+
 	err = Observe(ctx, reader, expected, func(Event) error { return nil })
 	if !errors.Is(err, ErrContinuity) || reader.lists != 2 {
 		t.Fatalf("expiry did not relist and invalidate timing: lists=%d err=%v", reader.lists, err)
 	}
+
 	data, err = json.Marshal(
 		map[string]any{
 			"watch_expiry":  "injected 410",
@@ -156,16 +184,20 @@ func TestIsolatedTopologyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if err = os.WriteFile(filepath.Join(dir, "expiry.json"), append(data, 10), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	for name, uid := range expected {
 		id := uid
+
 		zero := int64(0)
 		if err = pods.Delete(ctx, name, metav1.DeleteOptions{GracePeriodSeconds: &zero, Preconditions: &metav1.Preconditions{UID: &id}}); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	remaining, err := pods.List(ctx, metav1.ListOptions{LabelSelector: "qualification=topology"})
 	if err != nil || len(remaining.Items) != 0 {
 		t.Fatalf("cleanup incomplete: %v", err)

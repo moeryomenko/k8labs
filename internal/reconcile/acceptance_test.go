@@ -15,11 +15,14 @@ func lease(context.Context) (func(), error) { return func() {}, nil }
 func TestR01WaitPreventsDownstreamWrite(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	writes, waits := 0, 0
+
 	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
 		if waits == 0 {
 			return Observation{Selected: apiLabel}, nil
 		}
+
 		return Observation{Done: true}, nil
 	}, Wait: func(context.Context, time.Duration) error { waits++; return nil }, Actions: []Action{{ID: apiLabel, Run: func(context.Context, *LabOperation) (Result, error) { return Result{RequeueAfter: time.Second}, nil }}, {ID: capiLabel, Run: func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, nil }}}}
 	if err := d.Run(ctx, Up, "plan"); err != nil || writes != 0 || waits != 1 {
@@ -30,7 +33,9 @@ func TestR01WaitPreventsDownstreamWrite(t *testing.T) {
 func TestR02DuplicateAndUnknown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	writes := 0
+
 	fn := func(context.Context, *LabOperation) (Result, error) { writes++; return Result{}, nil }
 	for _, actions := range [][]Action{{{ID: "a", Run: fn}, {ID: "a", Run: fn}}, {{ID: "a", Run: fn}}} {
 		d := Driver{
@@ -42,6 +47,7 @@ func TestR02DuplicateAndUnknown(t *testing.T) {
 			t.Fatal("invalid graph accepted")
 		}
 	}
+
 	if writes != 0 {
 		t.Fatal("unexpected write")
 	}
@@ -50,7 +56,9 @@ func TestR02DuplicateAndUnknown(t *testing.T) {
 func TestR03Stall(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	calls := 0
+
 	d := Driver{
 		Lock:    lease,
 		Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "a"}, nil },
@@ -66,11 +74,14 @@ func TestR03Stall(t *testing.T) {
 func TestR05HostBootstrapWithoutKubeconfig(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	hostReady := false
+
 	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
 		if hostReady {
 			return Observation{Done: true}, nil
 		}
+
 		return Observation{Selected: "host"}, nil
 	}, Actions: []Action{{ID: "host", Run: func(context.Context, *LabOperation) (Result, error) { hostReady = true; return Result{}, nil }}}}
 	if err := d.Run(ctx, Up, "plan"); err != nil {
@@ -81,11 +92,14 @@ func TestR05HostBootstrapWithoutKubeconfig(t *testing.T) {
 func TestR07ExplicitDown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	stopped := false
+
 	d := Driver{Lock: lease, Observe: func(_ context.Context, g Goal) (Observation, error) {
 		if g != Down {
 			return Observation{}, errors.New("wrong goal")
 		}
+
 		return Observation{
 			Done:     stopped,
 			Selected: "stop",
@@ -95,7 +109,9 @@ func TestR07ExplicitDown(t *testing.T) {
 		if op.DeletionTimestamp != nil || op.Facts["authorized"] != trueText || op.Facts["snapshot"] != "verified" {
 			return Result{}, errors.New("unsafe down")
 		}
+
 		stopped = true
+
 		return Result{}, nil
 	}}}}
 	if err := d.Run(ctx, Down, "plan"); err != nil {
@@ -106,12 +122,15 @@ func TestR07ExplicitDown(t *testing.T) {
 func TestR09CancelWaitAndFailedRecoveryStaysDirty(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	dir := t.TempDir()
 	s := ownership.Store{Path: filepath.Join(dir, "journal")}
+
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	if err := s.Begin(ownership.Record{Key: "op", Action: commandApply, Owner: id, Before: json.RawMessage(`{}`), Preconditions: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
+
 	d := Driver{
 		Lock:    lease,
 		Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: commandWait}, nil },
@@ -123,11 +142,14 @@ func TestR09CancelWaitAndFailedRecoveryStaysDirty(t *testing.T) {
 	if err := d.Run(ctx, Up, "plan"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v", err)
 	}
+
 	cleanup, stop := context.WithTimeout(context.Background(), time.Second)
 	defer stop()
+
 	if err := s.Recover(cleanup, failingRecovery{}); err == nil {
 		t.Fatal("expected restore failure")
 	}
+
 	_, dirty, err := s.Read()
 	if err != nil || !dirty {
 		t.Fatalf("dirty=%v err=%v", dirty, err)
@@ -153,6 +175,7 @@ func TestR06InterruptedMeasurementRestoresWithoutRedispatch(t *testing.T) {
 	dir := t.TempDir()
 	s := ownership.Store{Path: filepath.Join(dir, "journal")}
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
+
 	r := ownership.Record{
 		Key:           fixtureLabel,
 		Action:        "treatment",
@@ -163,27 +186,36 @@ func TestR06InterruptedMeasurementRestoresWithoutRedispatch(t *testing.T) {
 	if err := s.Begin(r); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := s.Advance(r.Key, ownership.Acknowledged, json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := s.Advance(r.Key, ownership.Verified, json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
+
 	marker := filepath.Join(dir, "attempt-started")
 	dispatches := 0
+
 	if err := ownership.StartMeasurement(marker, json.RawMessage(`{"attempt":"1"}`)); err != nil {
 		t.Fatal(err)
 	}
+
 	dispatches++ // The process crashes before evidence is produced.
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	adapter := &fixtureRecovery{}
 	if err := s.Recover(ctx, adapter); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := ownership.StartMeasurement(marker, json.RawMessage(`{"attempt":"1"}`)); err == nil {
 		dispatches++
 	}
+
 	if dispatches != 1 || !adapter.restored {
 		t.Fatalf("dispatches=%d restored=%v", dispatches, adapter.restored)
 	}
@@ -210,7 +242,9 @@ func TestR07RejectsUnauthorizedOrWrongSnapshot(t *testing.T) {
 		t.Run(tc.authorization+tc.scope, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
+
 			writes := 0
+
 			d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
 				return Observation{
 					Selected: "down",
@@ -220,7 +254,9 @@ func TestR07RejectsUnauthorizedOrWrongSnapshot(t *testing.T) {
 				if op.Facts["authorized"] != trueText || op.Facts["scope"] != "full" {
 					return Result{}, errors.New("down blocked")
 				}
+
 				writes++
+
 				return Result{}, nil
 			}}}}
 			if err := d.Run(ctx, Down, "plan"); err == nil || writes != 0 {
@@ -233,7 +269,9 @@ func TestR07RejectsUnauthorizedOrWrongSnapshot(t *testing.T) {
 func TestR05ManagementReadinessBeforeProvider(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	phase, waits, writes := 0, 0, 0
+
 	d := Driver{Lock: lease, Observe: func(context.Context, Goal) (Observation, error) {
 		switch phase {
 		case 0:
@@ -249,8 +287,10 @@ func TestR05ManagementReadinessBeforeProvider(t *testing.T) {
 		if waits != 1 {
 			return Result{}, errors.New("API not ready")
 		}
+
 		writes++
 		phase = 3
+
 		return Result{}, nil
 	}}}}
 	if err := d.Run(ctx, Up, "plan"); err != nil || waits != 1 || writes != 1 {

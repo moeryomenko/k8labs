@@ -48,13 +48,16 @@ func (b Bootstrap) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.
 	if goal != reconcile.Up || b.VerifyInventory == nil || b.Inspect == nil {
 		return reconcile.Observation{}, errors.New("invalid bootstrap inputs")
 	}
+
 	if err := b.VerifyInventory(ctx); err != nil {
 		return reconcile.Observation{}, err
 	}
+
 	facts, err := b.Inspect(ctx)
 	if err != nil {
 		return reconcile.Observation{}, err
 	}
+
 	return nextBootstrapStep(facts)
 }
 
@@ -72,6 +75,7 @@ func nextBootstrapStep(facts BootstrapFacts) (reconcile.Observation, error) {
 			if s.ensure != "" {
 				return reconcile.Observation{Selected: s.ensure}, nil
 			}
+
 			return reconcile.Observation{Selected: s.wait}, nil
 		case StageWaiting:
 			return reconcile.Observation{Selected: s.wait}, nil
@@ -79,6 +83,7 @@ func nextBootstrapStep(facts BootstrapFacts) (reconcile.Observation, error) {
 			return reconcile.Observation{}, fmt.Errorf("unknown %s state", s.name)
 		}
 	}
+
 	return reconcile.Observation{Done: true}, nil
 }
 
@@ -95,14 +100,18 @@ func (b Bootstrap) Actions() ([]reconcile.Action, error) {
 		action reconcile.Action
 	}{{EnsureKindID, b.EnsureKind}, {InstallCertManagerID, b.InstallCertManager}, {InstallCAPIID, b.InstallCAPI}, {InstallCAPHID, b.InstallCAPH}, {EnsureWorkloadID, b.EnsureWorkload}}
 	out := make([]reconcile.Action, 0, 12)
+
 	for _, e := range effects {
 		if e.action.ID != e.want || e.action.Run == nil || e.action.Measurement {
 			return nil, fmt.Errorf("invalid %s adapter", e.want)
 		}
+
 		out = append(out, e.action)
 	}
+
 	for _, id := range []string{WaitKindID, WaitAPIID, WaitCertManagerID, WaitCAPIID, WaitCAPHID, WaitWebhooksID, WaitWorkloadID} {
 		out = append(out, waitAction(id))
 	}
+
 	return out, nil
 }

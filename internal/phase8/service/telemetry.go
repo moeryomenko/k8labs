@@ -29,18 +29,22 @@ func NewTelemetry(ctx context.Context, endpoint, profile, mix string, ratio floa
 	if err := ValidateTelemetry(endpoint, ratio); err != nil {
 		return nil, err
 	}
+
 	if endpoint == "" {
 		metrics, err := NewMetrics(noop.NewMeterProvider().Meter("cpu-limit-bench"))
 		return &Telemetry{Metrics: metrics, Tracer: tracenoop.NewTracerProvider().Tracer("cpu-limit-bench")}, err
 	}
+
 	me, err := otlpmetricgrpc.New(ctx, otlpmetricgrpc.WithEndpointURL(endpoint))
 	if err != nil {
 		return nil, err
 	}
+
 	te, err := otlptracegrpc.New(ctx, otlptracegrpc.WithEndpointURL(endpoint))
 	if err != nil {
 		return nil, errors.Join(err, me.Shutdown(ctx))
 	}
+
 	res := resource.NewSchemaless(
 		attribute.String("service.name", "cpu-limit-bench"),
 		attribute.String("service.version", "0.1.0"),
@@ -56,10 +60,12 @@ func NewTelemetry(ctx context.Context, endpoint, profile, mix string, ratio floa
 		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(ratio))),
 		sdktrace.WithBatcher(te),
 	)
+
 	metrics, err := NewMetrics(mp.Meter("cpu-limit-bench"))
 	if err != nil {
 		return nil, errors.Join(err, mp.Shutdown(ctx), tp.Shutdown(ctx))
 	}
+
 	return &Telemetry{Metrics: metrics, Tracer: tp.Tracer("cpu-limit-bench"), meter: mp, traces: tp}, nil
 }
 
@@ -67,6 +73,7 @@ func ValidateTelemetry(endpoint string, ratio float64) error {
 	if ratio < 0 || ratio > 1 || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
 		return errors.New("invalid trace sample ratio")
 	}
+
 	return validateTelemetryEndpoint(endpoint)
 }
 
@@ -74,12 +81,14 @@ func validateTelemetryEndpoint(endpoint string) error {
 	if endpoint == "" {
 		return nil
 	}
+
 	u, err := url.Parse(endpoint)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.Path != "" ||
 		u.RawQuery != "" ||
 		u.Fragment != "" {
 		return errors.New("invalid OTLP endpoint")
 	}
+
 	return nil
 }
 
@@ -88,8 +97,10 @@ func (t *Telemetry) Shutdown(ctx context.Context) error {
 	if t.meter != nil {
 		a = t.meter.Shutdown(ctx)
 	}
+
 	if t.traces != nil {
 		b = t.traces.Shutdown(ctx)
 	}
+
 	return errors.Join(a, b)
 }

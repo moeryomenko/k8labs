@@ -17,23 +17,29 @@ func SelectCPU(slots []preflight.SlotEvidence) (int64, error) {
 	if len(slots) != 3 {
 		return 0, errors.New("exactly three workers required")
 	}
+
 	seen := make(map[string]bool)
+
 	var smallest int64
+
 	for _, slot := range slots {
 		if invalidWorkerSlot(seen, slot) {
 			return 0, fmt.Errorf("worker capacity insufficient: %s", slot.Worker)
 		}
+
 		seen[slot.Worker] = true
 		if smallest == 0 || slot.CPUMillicores < smallest {
 			smallest = slot.CPUMillicores
 		}
 	}
+
 	request := smallest / 4
 	for _, slot := range slots {
 		if slot.CPUMillicores/request != 4 {
 			return 0, fmt.Errorf("no common four-slot CPU request for %s", slot.Worker)
 		}
 	}
+
 	return request, nil
 }
 

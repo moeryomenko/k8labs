@@ -6,6 +6,7 @@ func TestS02QuotaCapabilityBlocksFallback(t *testing.T) {
 	if CheckBandwidth("scx_lavd", "limited", false, false) == nil {
 		t.Fatal("unsupported quota accepted")
 	}
+
 	if e := CheckBandwidth("scx_lavd", "limited", true, true); e != nil {
 		t.Fatal(e)
 	}

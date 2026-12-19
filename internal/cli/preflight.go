@@ -18,35 +18,46 @@ import (
 )
 
 func registerPreflight(experiment *cobra.Command) {
-	var kubePath, kubeContext, clusterUID, preflightPlan string
-	var workerRefs []string
+	var (
+		kubePath, kubeContext, clusterUID, preflightPlan string
+		workerRefs                                       []string
+	)
+
 	pre := &cobra.Command{Use: commandPreflight, Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		offline, _ := c.Flags().GetBool("offline")
 		if offline {
 			return fmt.Errorf("experiment preflight requires live observation; --offline prevents it")
 		}
+
 		if missingPreflightInputs(kubePath, kubeContext, clusterUID, preflightPlan) || len(workerRefs) != 3 {
 			return UsageError{
 				fmt.Errorf("--plan, --kubeconfig, --context, --cluster-uid and three --worker NAME=UID values are required"),
 			}
 		}
+
 		if err := validatePlan(preflightPlan); err != nil {
 			return err
 		}
+
 		refs := make([]preflight.WorkerRef, 0, 3)
+
 		for _, entry := range workerRefs {
 			parts := strings.SplitN(entry, "=", 2)
 			if invalidWorkerPair(parts) {
 				return UsageError{fmt.Errorf("invalid worker reference")}
 			}
+
 			refs = append(refs, preflight.WorkerRef{Name: parts[0], UID: types.UID(parts[1])})
 		}
+
 		scheme := runtime.NewScheme()
 		if err := corev1.AddToScheme(scheme); err != nil {
 			return err
 		}
+
 		ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 		defer cancel()
+
 		w, err := kube.OpenWorkload(
 			ctx,
 			kubePath,
@@ -57,10 +68,12 @@ func registerPreflight(experiment *cobra.Command) {
 		if err != nil {
 			return err
 		}
+
 		slots, err := preflight.FreeSlots(ctx, w, refs)
 		if err != nil {
 			return err
 		}
+
 		return json.NewEncoder(c.OutOrStdout()).
 			Encode(map[string]any{commandStatus: "incomplete", fieldReadOnly: true, "slots": slots, "unresolved": []string{"scheduler feasibility and concurrent drift", "scheduler profile and ownership", "binding and freeze admission"}})
 	}}

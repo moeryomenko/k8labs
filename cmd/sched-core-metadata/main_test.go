@@ -37,9 +37,11 @@ func TestMetadata(t *testing.T) {
 		len(got[scenariosLabel].([]string)) != 2 {
 		t.Fatalf("%q %+v %v", path, got, err)
 	}
+
 	if _, _, err = metadata("delta", []string{"too-few"}); err == nil {
 		t.Fatal("invalid count accepted")
 	}
+
 	if _, err = number("NaN", false); err == nil {
 		t.Fatal("nonfinite value accepted")
 	}
@@ -69,6 +71,7 @@ func TestDeltaAndStealMetadata(t *testing.T) {
 		len(delta[scenariosLabel].([]string)) != 2 {
 		t.Fatalf("delta %+v: %v", delta, err)
 	}
+
 	_, steal, err := metadata(
 		stealLabel,
 		[]string{outLabel, runLabel, "3", "2", "8", "2", nodeLabel, "2,4", "2", "1000", "500", "200", "data"},
@@ -76,6 +79,7 @@ func TestDeltaAndStealMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	governor, ok := steal["governor"].(map[string]any)
 	if !ok || governor[intervalMSField] != 1000 || governor[fieldHighThreshold] != 500 ||
 		steal[scenariosLabel] != stealLabel {

@@ -86,6 +86,7 @@ func envGate(e environment) result {
 	)
 	checkKernelModes(e, &r)
 	checkBPFSupport(e, &r)
+
 	return r
 }
 
@@ -95,10 +96,12 @@ func checkBPFSupport(e environment, r *result) {
 		e.BPF.BTF && e.BPF.Trace && e.BPF.Bpftrace != "" && e.BPF.Bpftool != "" && e.BPF.Runqlat && e.BPF.Runqlen,
 		"BTF, tracefs and tracing tools",
 	)
+
 	events := map[string]bool{}
 	for _, event := range e.BPF.Events {
 		events[event] = true
 	}
+
 	r.add(
 		"tracepoints",
 		events["sched_switch"] && events["sched_wakeup"] && events["sched_stat_runtime"],
@@ -108,13 +111,16 @@ func checkBPFSupport(e environment, r *result) {
 
 func checkKernelModes(e environment, r *result) {
 	seen := map[int]bool{}
+
 	valid := len(e.KernelMode.Online) > 0 && e.KernelMode.Max > 0
 	for _, cpu := range e.KernelMode.Online {
 		if cpu < 0 || cpu >= e.KernelMode.Max || seen[cpu] {
 			valid = false
 		}
+
 		seen[cpu] = true
 	}
+
 	r.add("smp", e.KernelMode.SMP && valid, "SMP and valid online CPU inventory")
 	r.add(
 		"cpu_controller",
@@ -127,15 +133,19 @@ func milliCPU(v *string) (int64, error) {
 	if v == nil {
 		return 0, nil
 	}
+
 	q, e := resource.ParseQuantity(*v)
+
 	maximum := resource.NewMilliQuantity(1<<40, resource.DecimalSI)
 	if e != nil || q.Sign() < 0 || q.Cmp(*maximum) > 0 {
 		return 0, errors.New("invalid CPU quantity")
 	}
+
 	n := q.MilliValue()
 	if n < 0 || n > 1<<40 {
 		return 0, errors.New("CPU quantity out of range")
 	}
+
 	return n, nil
 }
 
@@ -146,10 +156,12 @@ func expectedWeight(m int64) uint64 {
 		if shares < 2 {
 			shares = 2
 		}
+
 		if shares > 262144 {
 			shares = 262144
 		}
 	}
+
 	return 1 + (shares-2)*9999/262142
 }
 
@@ -181,8 +193,10 @@ func validateGroupAllocation(g *group, req, lim int64) bool {
 		if quota < 1000 {
 			quota = 1000
 		}
+
 		valid = valid && g.Quota != nil && *g.Quota == quota
 	}
+
 	return valid
 }
 
@@ -192,9 +206,11 @@ func groupGate(gs []group) result {
 		r.add("inventory", false, "empty or excessive container inventory")
 		return r
 	}
+
 	seen := map[string]bool{}
 	paths := map[string]bool{}
 	ids := map[string]bool{}
+
 	for i := range gs {
 		g := &gs[i]
 		name := g.Namespace + "/" + g.Pod + "/" + g.Container
@@ -206,12 +222,15 @@ func groupGate(gs []group) result {
 		req, reqErr := milliCPU(g.Request)
 		lim, limErr := milliCPU(g.Limit)
 		valid = valid && validGroupBasics(g, req, lim, reqErr, limErr)
+
 		valid = valid && validGroupAccounting(g)
 		if valid {
 			valid = validateGroupAllocation(g, req, lim)
 		}
+
 		r.add(name, valid, "identity, CPU request weight, limit quota and cpu.stat")
 	}
+
 	return r
 }
 
@@ -222,12 +241,14 @@ func evaluateObservation(kind string, raw []byte) (result, error) {
 		if err := json.Unmarshal(raw, &e); err != nil {
 			return result{}, err
 		}
+
 		return envGate(e), nil
 	case "cgroups":
 		var g []group
 		if err := json.Unmarshal(raw, &g); err != nil {
 			return result{}, err
 		}
+
 		return groupGate(g), nil
 	default:
 		return result{}, errors.New("invalid observation kind")
@@ -238,27 +259,34 @@ func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase1-gate", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	kind := f.String("kind", "", "environment or cgroups")
+
 	input := f.String("input", "", "captured JSON")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || *input == "" {
 		return errors.New("provide --kind environment|cgroups and --input; live observation is unqualified")
 	}
+
 	raw, err := evidencefile.ReadJSON(*input, 4<<20)
 	if err != nil {
 		return err
 	}
+
 	res, err := evaluateObservation(*kind, raw)
 	if err != nil {
 		return err
 	}
+
 	if err := json.NewEncoder(out).Encode(res); err != nil {
 		return err
 	}
+
 	if !res.Passed {
 		return errors.New("observation gate failed")
 	}
+
 	return nil
 }
 
@@ -268,6 +296,7 @@ func main() {
 			fmt.Println("Usage: cpu-phase1-gate --kind environment|cgroups --input observation.json")
 			return
 		}
+
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

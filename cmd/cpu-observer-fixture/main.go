@@ -17,29 +17,37 @@ func run(args []string, out io.Writer) error {
 	f.SetOutput(io.Discard)
 	root := f.String("root", "", "")
 	inventory := f.String("inventory", "", "")
+
 	node := f.String("node", "", "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || *root == "" || *inventory == "" || *node == "" {
 		return errors.New("root, fixture inventory and node are required")
 	}
+
 	raw, err := evidencefile.Read(*inventory, 4<<20)
 	if err != nil {
 		return err
 	}
+
 	targets, err := cpuobserver.ParseFixture(raw)
 	if err != nil {
 		return err
 	}
+
 	if len(targets) == 0 {
 		return errors.New("fixture has no targets")
 	}
+
 	metrics, err := cpuobserver.Render(*root, targets, *node)
 	if err != nil {
 		return err
 	}
+
 	_, err = io.WriteString(out, "# UNQUALIFIED FIXTURE: not live collection or admission evidence\n"+metrics)
+
 	return err
 }
 

@@ -41,27 +41,35 @@ type socketAdapter struct {
 
 func (a socketAdapter) rpc(ctx context.Context, action, key string) (message, error) {
 	var out message
+
 	d := net.Dialer{}
+
 	c, e := d.DialContext(ctx, "unix", a.socket)
 	if e != nil {
 		return out, e
 	}
+
 	defer func() { _ = c.Close() }()
+
 	if deadline, ok := ctx.Deadline(); ok {
 		if e := c.SetDeadline(deadline); e != nil {
 			return out, e
 		}
 	}
+
 	if e := json.NewEncoder(c).Encode(message{Action: action, Key: key}); e != nil {
 		return out, e
 	}
+
 	e = json.NewDecoder(c).Decode(&out)
 	if e != nil {
 		return out, e
 	}
+
 	if out.Error != "" {
 		return out, errors.New(out.Error)
 	}
+
 	return out, nil
 }
 
@@ -87,6 +95,7 @@ func (a socketAdapter) ApplyEffect(ctx context.Context, _ lab.Decision, key stri
 	if a.crash && e != nil {
 		os.Exit(73)
 	}
+
 	return json.RawMessage(`{"ack":true}`), e
 }
 
@@ -104,7 +113,9 @@ func (a socketAdapter) Restore(ctx context.Context, r ownership.Record, key stri
 	if key != "restore/"+r.Key {
 		return errors.New("wrong cleanup key")
 	}
+
 	_, e := a.rpc(ctx, "restore", key)
+
 	return e
 }
 
@@ -124,87 +135,115 @@ func TestL07Process(t *testing.T) {
 	if mode == "" {
 		return
 	}
+
 	root := os.Getenv("K8LABS_L07_ROOT")
 	if !filepath.IsAbs(root) || !strings.HasPrefix(root, filepath.Join(os.TempDir(), "TestL07Unix")) {
 		t.Fatal("invalid isolated fixture root")
 	}
+
 	a := socketAdapter{socket: filepath.Join(root, "fixture.sock"), crash: mode == "crash"}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
 	e := executor(root, a)
 	if mode == "crash" {
 		if err := e.Run(ctx, lab.Up); err != nil {
 			t.Fatal(err)
 		}
+
 		t.Fatal("lost acknowledgment did not crash")
 	}
+
 	if mode == "recover" {
 		if err := e.Recover(ctx, a); err != nil {
 			t.Fatal(err)
 		}
+
 		return
 	}
+
 	t.Fatal("unknown fixture mode")
 }
 
 func TestL07UnixLostAcknowledgment(t *testing.T) {
 	root := t.TempDir()
 	socket := filepath.Join(root, "fixture.sock")
+
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer func() { _ = listener.Close() }()
+
 	var mu sync.Mutex
+
 	applies := 0
+
 	var keys []string
+
 	fenced := false
 	serverErr := make(chan error, 1)
+
 	go func() {
 		for {
 			c, e := listener.Accept()
 			if e != nil {
 				return
 			}
+
 			func() {
 				defer func() { _ = c.Close() }()
+
 				if e := c.SetDeadline(time.Now().Add(5 * time.Second)); e != nil {
 					serverErr <- e
 					return
 				}
+
 				var m message
 				if e := json.NewDecoder(c).Decode(&m); e != nil {
 					serverErr <- e
 					return
 				}
+
 				mu.Lock()
 				defer mu.Unlock()
+
 				effect := filepath.Join(root, "effect")
+
 				switch m.Action {
 				case "inspect":
 					_, e := os.Stat(effect)
+
 					m.Present = e == nil
 					if e != nil && !os.IsNotExist(e) {
 						m.Error = e.Error()
 					}
 				case "apply":
 					applies++
+
 					keys = append(keys, m.Key)
+
 					f, e := os.OpenFile(effect, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 					if e != nil {
 						serverErr <- e
 						return
 					}
+
 					if _, e = f.WriteString(m.Key); e == nil {
 						e = f.Sync()
 					}
+
 					if closeErr := f.Close(); e == nil {
 						e = closeErr
 					}
+
 					if e != nil {
 						serverErr <- e
 						return
 					}
+
 					dir, e := os.Open(root)
 					if e == nil {
 						e = dir.Sync()
@@ -212,10 +251,12 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 							e = closeErr
 						}
 					}
+
 					if e != nil {
 						serverErr <- e
 						return
 					}
+
 					return // durable effect, deliberately drop the reply
 				case "fence":
 					fenced = true
@@ -224,11 +265,13 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 						m.Error = "not fenced or wrong key"
 						break
 					}
+
 					keys = append(keys, m.Key)
 					if e := os.Remove(effect); e != nil {
 						m.Error = e.Error()
 						break
 					}
+
 					dir, e := os.Open(root)
 					if e == nil {
 						e = dir.Sync()
@@ -236,61 +279,79 @@ func TestL07UnixLostAcknowledgment(t *testing.T) {
 							e = closeErr
 						}
 					}
+
 					if e != nil {
 						m.Error = e.Error()
 					}
 				default:
 					m.Error = "unknown request"
 				}
+
 				if e := json.NewEncoder(c).Encode(m); e != nil {
 					serverErr <- e
 				}
 			}()
 		}
 	}()
+
 	child := func(mode string) error {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestL07Process$")
+
 		cmd.Env = append(os.Environ(), "K8LABS_L07_MODE="+mode, "K8LABS_L07_ROOT="+root)
+
 		return cmd.Run()
 	}
 	err = child("crash")
+
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 73 {
 		t.Fatalf("crash: %v", err)
 	}
+
 	if b, e := os.ReadFile(filepath.Join(root, "effect")); e != nil || string(b) != createOperationKey {
 		t.Fatalf("durable effect %q %v", b, e)
 	}
+
 	store := ownership.Store{Path: filepath.Join(root, "journal")}
+
 	records, dirty, err := store.Read()
 	if err != nil || dirty || len(records) != 1 || records[0].Key != createOperationKey ||
 		records[0].State != ownership.Intent {
 		t.Fatalf("intent: %+v %v %v", records, dirty, err)
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
 	e := executor(root, socketAdapter{socket: socket})
 	if err = e.Run(ctx, lab.Up); err == nil {
 		t.Fatal("unfinished operation admitted")
 	}
+
 	if err = child("recover"); err != nil {
 		t.Fatalf("fresh recovery: %v", err)
 	}
+
 	records, dirty, err = store.Read()
 	if err != nil || dirty || records[0].Cleanup != "verified" {
 		t.Fatalf("recovery journal: %+v %v %v", records, dirty, err)
 	}
+
 	if _, err = os.Stat(filepath.Join(root, "effect")); !os.IsNotExist(err) {
 		t.Fatal("effect not restored")
 	}
+
 	if err = e.Run(ctx, lab.Up); err == nil {
 		t.Fatal("rolled back operation replayed")
 	}
+
 	mu.Lock()
 	defer mu.Unlock()
+
 	if applies != 1 || !fenced || len(keys) != 2 || keys[0] != createOperationKey || keys[1] != "restore/run-01/create" {
 		t.Fatalf("applies=%d fenced=%v keys=%v", applies, fenced, keys)
 	}
+
 	select {
 	case err := <-serverErr:
 		t.Fatal(err)

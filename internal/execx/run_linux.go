@@ -38,19 +38,23 @@ type bounded struct {
 func (b *bounded) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	n := len(p)
 	if len(p) > b.remaining {
 		p = p[:b.remaining]
 		b.overflow = true
 	}
+
 	b.buf.Write(p)
 	b.remaining -= len(p)
+
 	return n, nil
 }
 
 func (b *bounded) snapshot() ([]byte, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return bytes.Clone(b.buf.Bytes()), b.overflow
 }
 
@@ -62,9 +66,11 @@ func Run(ctx context.Context, req Request) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return out, errors.New("process requires deadline")
 	}
+
 	if !filepath.IsAbs(req.Path) || req.OutputLimit <= 0 {
 		return out, errors.New("absolute executable and positive output limit required")
 	}
+
 	return runProcess(ctx, req)
 }
 
@@ -73,9 +79,11 @@ func runProcess(ctx context.Context, req Request) (Result, error) {
 	if req.Dir != "" && !filepath.IsAbs(req.Dir) {
 		return out, errors.New("working directory must be absolute")
 	}
+
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
+
 	cmd := exec.CommandContext(
 		ctx,
 		req.Path,
@@ -93,26 +101,34 @@ func runProcess(ctx context.Context, req Request) (Result, error) {
 		if cmd.Process == nil {
 			return os.ErrProcessDone
 		}
+
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		if errors.Is(err, syscall.ESRCH) {
 			return os.ErrProcessDone
 		}
+
 		return err
 	}
 	err := cmd.Run()
+
 	var over1, over2 bool
+
 	out.Stdout, over1 = stdout.snapshot()
+
 	out.Stderr, over2 = stderr.snapshot()
 	if cmd.ProcessState != nil {
 		out.ExitCode = cmd.ProcessState.ExitCode()
 	} else {
 		out.ExitCode = -1
 	}
+
 	if ctx.Err() != nil {
 		return out, ctx.Err()
 	}
+
 	if over1 || over2 {
 		return out, fmt.Errorf("process output exceeded limit")
 	}
+
 	return out, err
 }

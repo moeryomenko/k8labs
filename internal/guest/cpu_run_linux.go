@@ -26,11 +26,14 @@ func RunCPUBlock(ctx context.Context, binary, approvedDigest, dir string, m CPUM
 	if !filepath.IsAbs(dir) {
 		return errors.New("absolute attempt directory required")
 	}
+
 	lease, err := acquireWorkers(dir)
 	if err != nil {
 		return err
 	}
+
 	defer func() { result = errors.Join(result, lease.Close()) }()
+
 	return runCPUBlockHeld(ctx, binary, approvedDigest, dir, m, lease)
 }
 
@@ -48,31 +51,39 @@ func runCPUBlockHeld(
 	if err := validateCPUWorkloadInput(ctx, binary, approvedDigest, dir, m); err != nil {
 		return err
 	}
+
 	ctx, cancel := context.WithDeadline(ctx, m.Expires)
 	defer cancel()
+
 	f, err := os.Open(binary)
 	if err != nil {
 		return err
 	}
+
 	defer func() { cleanupResult = errors.Join(cleanupResult, f.Close()) }()
+
 	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
+
 	barrier, barrierErr := verifyWorkloadBinary(dir, m, f, info)
 	if barrierErr != nil {
 		return barrierErr
 	}
+
 	children, startErr := startCPUChildren(ctx, f, lease, dir, m, barrier)
 	defer func() {
 		for _, c := range children {
 			cleanupResult = errors.Join(cleanupResult, unix.Close(c.pidfd))
 		}
 	}()
+
 	startErr = releaseCPUBarrier(ctx, barrier, startErr)
 	if startErr != nil {
 		return abortCPUChildren(children, startErr)
 	}
+
 	return finalizeCPUBlock(ctx, barrier, waitCPUChildren(ctx, children))
 }
 
@@ -88,12 +99,15 @@ func startCPUChildren(
 		if e := ctx.Err(); e != nil {
 			return children, e
 		}
+
 		child, e := startCPUWorker(f, lease, dir, m, barrier, i, w)
 		if e != nil {
 			return children, e
 		}
+
 		children = append(children, child)
 	}
+
 	return children, nil
 }
 
@@ -117,27 +131,33 @@ func startCPUWorker(
 	}
 	cmd := exec.Command("/proc/self/fd/3", args...)
 	cmd.ExtraFiles = []*os.File{f, lease}
+
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if e := cmd.Start(); e != nil {
 		return cpuChild{}, e
 	}
+
 	fd, e := unix.PidfdOpen(cmd.Process.Pid, 0)
 	if e != nil {
 		killErr := cmd.Process.Kill()
 		// Waiting reaps the process; a non-zero status is expected after a kill.
 		_ = cmd.Wait()
+
 		return cpuChild{}, errors.Join(e, killErr)
 	}
+
 	return cpuChild{cmd, fd}, nil
 }
 
 func signalCPUChildren(children []cpuChild) error {
 	var result error
+
 	for _, c := range children {
 		if err := unix.PidfdSendSignal(c.pidfd, unix.SIGKILL, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
 			result = errors.Join(result, err)
 		}
 	}
+
 	return result
 }
 
@@ -147,6 +167,7 @@ func abortCPUChildren(children []cpuChild, startErr error) error {
 		// Reap each killed worker; its killed exit status is expected.
 		_ = c.cmd.Wait()
 	}
+
 	return startErr
 }
 
@@ -155,7 +176,9 @@ func waitCPUChildren(ctx context.Context, children []cpuChild) error {
 	for _, c := range children {
 		go func(c cpuChild) { done <- c.cmd.Wait() }(c)
 	}
+
 	var result error
+
 	for range children {
 		select {
 		case e := <-done:
@@ -166,6 +189,7 @@ func waitCPUChildren(ctx context.Context, children []cpuChild) error {
 			result = cancelCPUChildren(ctx, result, children, done)
 		}
 	}
+
 	return result
 }
 
@@ -178,13 +202,16 @@ func cancelCPUChildren(
 	if result == nil {
 		result = ctx.Err()
 	}
+
 	result = errors.Join(result, signalCPUChildren(children))
 	// The worker's exit status after cancellation is expected.
 	waitErr := <-done
+
 	var exitErr *exec.ExitError
 	if waitErr != nil && !errors.As(waitErr, &exitErr) {
 		result = errors.Join(result, waitErr)
 	}
+
 	return result
 }
 
@@ -192,33 +219,41 @@ func finalizeCPUBlock(ctx context.Context, barrier string, result error) error {
 	if e := ctx.Err(); e != nil && result == nil {
 		result = e
 	}
+
 	if err := os.Remove(barrier); err != nil && result == nil {
 		result = err
 	}
+
 	return result
 }
 
 func verifyWorkloadBinary(dir string, m CPUManifest, f *os.File, info os.FileInfo) (string, error) {
 	var err error
+
 	if !info.Mode().IsRegular() {
 		return "", errors.New("invalid workload binary")
 	}
+
 	h := sha256.New()
 	if _, err = io.Copy(h, f); err != nil {
 		return "", err
 	}
+
 	if hex.EncodeToString(h.Sum(nil)) != m.BinarySHA256 {
 		return "", errors.New("workload digest mismatch")
 	}
+
 	barrier := filepath.Join(dir, "start")
 	if _, err = os.Lstat(barrier); !errors.Is(err, os.ErrNotExist) {
 		return "", errors.New("start barrier exists or is inaccessible")
 	}
+
 	for i := range m.Workers {
 		if _, err = os.Lstat(filepath.Join(dir, fmt.Sprintf("worker-%03d.json", i))); !errors.Is(err, os.ErrNotExist) {
 			return "", errors.New("output exists or is inaccessible")
 		}
 	}
+
 	return barrier, nil
 }
 
@@ -229,10 +264,12 @@ func releaseCPUBarrier(ctx context.Context, barrier string, startErr error) erro
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+
 			startErr = ctx.Err()
 		case <-timer.C:
 		}
 	}
+
 	if startErr == nil {
 		if e := ctx.Err(); e != nil {
 			startErr = e
@@ -248,6 +285,7 @@ func releaseCPUBarrier(ctx context.Context, barrier string, startErr error) erro
 			}
 		}
 	}
+
 	return startErr
 }
 
@@ -255,15 +293,19 @@ func validateCPUWorkloadInput(ctx context.Context, binary, approvedDigest, dir s
 	if approvedDigest == "" || approvedDigest != m.BinarySHA256 {
 		return errors.New("workload digest not approved")
 	}
+
 	if err := m.Validate(time.Now()); err != nil {
 		return err
 	}
+
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("missing supervisor deadline")
 	}
+
 	if !filepath.IsAbs(binary) || !filepath.IsAbs(dir) {
 		return errors.New("absolute paths required")
 	}
+
 	return nil
 }
 
@@ -278,10 +320,12 @@ func acquireWorkers(dir string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	f := os.NewFile(uintptr(fd), "worker lease")
 	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return nil, errors.Join(err, f.Close())
 	}
+
 	return f, nil
 }
 
@@ -292,8 +336,10 @@ func WorkersGone(dir string) (bool, error) {
 	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
 		return false, nil
 	}
+
 	if err != nil {
 		return false, err
 	}
+
 	return true, f.Close()
 }

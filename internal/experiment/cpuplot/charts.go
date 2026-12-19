@@ -14,6 +14,7 @@ func short(s string) string {
 	if len(r) > 38 {
 		return string(r[:17]) + "..." + string(r[len(r)-17:])
 	}
+
 	return s
 }
 
@@ -47,19 +48,24 @@ func heatmap(s Summary) []byte {
 	noteText := note(s)
 	workloads, policies := map[string]bool{}, map[string]bool{}
 	values := map[string]*mean{}
+
 	for i := range s.Cells {
 		c := &s.Cells[i]
 		workloads[c.Workload] = true
+
 		policies[c.Policy+" / "+c.Condition] = true
 		if c.Throughput == nil {
 			continue
 		}
+
 		key := c.Workload + "\x00" + c.Policy + " / " + c.Condition
 		if values[key] == nil {
 			values[key] = &mean{}
 		}
+
 		values[key].add(*c.Throughput)
 	}
+
 	return renderHeatmap(title, noteText, workloads, policies, values)
 }
 
@@ -67,10 +73,12 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 	if len(values) == 0 {
 		return empty(title, noteText)
 	}
+
 	ws, ps := keys(workloads), keys(policies)
 	height := 150 + len(ps)*45
 	width := 750 / float64(len(ws))
 	maxima := map[string]float64{}
+
 	for _, w := range ws {
 		for _, p := range ps {
 			if m := values[w+"\x00"+p]; m != nil {
@@ -78,10 +86,12 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 			}
 		}
 	}
+
 	var b strings.Builder
 	b.WriteString(
 		`<text x="25" y="80" font-size="11">Mean throughput; color scaled within each workload, not across workloads</text>`,
 	)
+
 	for i, w := range ws {
 		fmt.Fprintf(
 			&b,
@@ -90,6 +100,7 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 			esc(short(w)),
 		)
 	}
+
 	for i, p := range ps {
 		y := 120 + i*45
 		fmt.Fprintf(
@@ -99,17 +110,21 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 			esc(p),
 			esc(short(p)),
 		)
+
 		for j, w := range ws {
 			m := values[w+"\x00"+p]
 			color, label := "#dddddd", "unavailable"
+
 			if m != nil {
 				level := 0
 				if maxima[w] > 0 {
 					level = int(math.Round(180 * (m.value / maxima[w])))
 				}
+
 				color = fmt.Sprintf("rgb(%d,%d,255)", 255-level, 255-level/2)
 				label = fmt.Sprintf("%.3g", m.value)
 			}
+
 			x := 230 + float64(j)*width
 			fmt.Fprintf(
 				&b,
@@ -124,6 +139,7 @@ func renderHeatmap(title, noteText string, workloads, policies map[string]bool, 
 			)
 		}
 	}
+
 	return svg(title, noteText, height, b.String())
 }
 
@@ -132,7 +148,9 @@ func keys(m map[string]bool) []string {
 	for k := range m {
 		out = append(out, k)
 	}
+
 	sort.Strings(out)
+
 	return out
 }
 
@@ -140,30 +158,38 @@ func scale(v, lo, hi, start, size float64) float64 {
 	if hi <= lo {
 		return start + size/2
 	}
+
 	return start + ((v-lo)/(hi-lo))*size
 }
 
 func scatter(s Summary) []byte {
 	title := "CPU usage versus quota"
+
 	type point struct {
 		label        string
 		quota, usage float64
 	}
+
 	var points []point
+
 	for i := range s.Cells {
 		c := &s.Cells[i]
 		if c.CPUUsage == nil || c.Params == nil {
 			continue
 		}
+
 		q, ok := number(c.Params["cpu.max.quota"])
 		if !ok || q <= 0 {
 			continue
 		}
+
 		points = append(points, point{c.BlockID + " / " + c.CellID, q, *c.CPUUsage})
 	}
+
 	if len(points) == 0 {
 		return empty(title, note(s))
 	}
+
 	minX, maxX, minY, maxY := points[0].quota, points[0].quota, points[0].usage, points[0].usage
 	for _, p := range points {
 		minX = math.Min(minX, p.quota)
@@ -171,6 +197,7 @@ func scatter(s Summary) []byte {
 		minY = math.Min(minY, p.usage)
 		maxY = math.Max(maxY, p.usage)
 	}
+
 	var b strings.Builder
 	b.WriteString(
 		`<line x1="100" y1="430" x2="920" y2="430" stroke="black"/><line x1="100" y1="90" x2="100" y2="430" stroke="black"/><text x="500" y="475" text-anchor="middle">CPU quota (microseconds)</text><text x="25" y="260" transform="rotate(-90 25 260)" text-anchor="middle">CPU usage (seconds)</text>`,
@@ -180,6 +207,7 @@ func scatter(s Summary) []byte {
 		`<text x="120" y="80" font-size="11">%d cells without both values omitted</text>`,
 		len(s.Cells)-len(points),
 	)
+
 	for _, p := range points {
 		x := scale(p.quota, minX, maxX, 115, 780)
 		y := 430 - scale(p.usage, minY, maxY, 15, 320)
@@ -193,6 +221,7 @@ func scatter(s Summary) []byte {
 			p.usage,
 		)
 	}
+
 	fmt.Fprintf(
 		&b,
 		`<text x="105" y="450" font-size="11">%.3g</text><text x="865" y="450" font-size="11">%.3g</text><text x="40" y="430" font-size="11">%.3g</text><text x="40" y="100" font-size="11">%.3g</text>`,
@@ -201,6 +230,7 @@ func scatter(s Summary) []byte {
 		minY,
 		maxY,
 	)
+
 	return svg(title, note(s), 500, b.String())
 }
 
@@ -209,41 +239,51 @@ func throttling(s Summary) []byte {
 	cells := s.Cells
 	hasValues := false
 	maxTime := 0.0
+
 	for i := range s.Cells {
 		c := &s.Cells[i]
 		if c.ThrottleRatio != nil || c.ThrottleSeconds != nil {
 			hasValues = true
+
 			if c.ThrottleSeconds != nil {
 				maxTime = math.Max(maxTime, *c.ThrottleSeconds)
 			}
 		}
 	}
+
 	if !hasValues {
 		return empty(title, note(s))
 	}
+
 	if maxTime == 0 {
 		maxTime = 1
 	}
+
 	height := 135 + len(cells)*48
+
 	var b strings.Builder
 	b.WriteString(
 		`<text x="25" y="82" font-size="11">Blue: period fraction (0–1); orange: seconds (separate scale)</text>`,
 	)
+
 	for i := range cells {
 		c := &cells[i]
 		y := 110 + i*48
 		label := c.BlockID + " / " + c.CellID
 		fmt.Fprintf(&b, `<text x="25" y="%d" font-size="11"><title>%s</title>%s</text>`, y+15, esc(label), esc(short(label)))
+
 		if c.ThrottleRatio == nil {
 			fmt.Fprintf(&b, `<text x="380" y="%d" font-size="11">ratio unavailable</text>`, y+10)
 		} else {
 			fmt.Fprintf(&b, `<rect x="380" y="%d" width="%.2f" height="10" fill="#287da1"/><text x="790" y="%d" font-size="10">%.3f</text>`, y, 400**c.ThrottleRatio, y+10, *c.ThrottleRatio)
 		}
+
 		if c.ThrottleSeconds == nil {
 			fmt.Fprintf(&b, `<text x="380" y="%d" font-size="11">time unavailable</text>`, y+27)
 		} else {
 			fmt.Fprintf(&b, `<rect x="380" y="%d" width="%.2f" height="10" fill="#ef8a32"/><text x="790" y="%d" font-size="10">%.3g s</text>`, y+17, 400*(*c.ThrottleSeconds/maxTime), y+27, *c.ThrottleSeconds)
 		}
 	}
+
 	return svg(title, note(s), height, b.String())
 }

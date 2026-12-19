@@ -34,6 +34,7 @@ func qualificationKind(qualification string) string {
 	if qualification != "" {
 		return "unqualified"
 	}
+
 	return "historical"
 }
 
@@ -42,13 +43,16 @@ func readDashboardEvidence(path string) (evidence, error) {
 	if err != nil {
 		return evidence{}, err
 	}
+
 	var row evidence
 	if err := json.Unmarshal(raw, &row); err != nil {
 		return evidence{}, fmt.Errorf("%s: %w", path, err)
 	}
+
 	if row.Workload == "" || row.QoS == "" || row.ID == "" || !validQualification(row.Qualification) {
 		return evidence{}, errors.New("missing evidence identity")
 	}
+
 	return row, nil
 }
 
@@ -56,14 +60,17 @@ func parseDashboardRate(row evidence) (rate float64, accepted bool, err error) {
 	if row.Exit == nil || *row.Exit != 0 {
 		return 0, false, nil
 	}
+
 	m := stress.FindStringSubmatch(row.Logs)
 	if m == nil {
 		return 0, false, nil
 	}
+
 	v, err := strconv.ParseFloat(m[5], 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
 		return 0, false, errors.New("invalid throughput")
 	}
+
 	return v, true, nil
 }
 
@@ -72,25 +79,32 @@ func addDashboardEvidence(groups map[string]*dashboardGroup, qualification *stri
 	if *qualification != "" && *qualification != kind {
 		return errors.New("cannot aggregate fixture and historical evidence together")
 	}
+
 	*qualification = kind
 	key := row.Workload + "\x00" + row.QoS
+
 	g := groups[key]
 	if g == nil {
 		g = &dashboardGroup{workload: row.Workload, qos: row.QoS}
 		groups[key] = g
 	}
+
 	v, ok, err := parseDashboardRate(row)
 	if err != nil {
 		return err
 	}
+
 	if !ok {
 		return nil
 	}
+
 	g.sum += v
 	if math.IsInf(g.sum, 0) {
 		return errors.New("throughput overflow")
 	}
+
 	g.count++
+
 	return nil
 }
 
@@ -99,20 +113,25 @@ func loadDashboardGroups(dir string) (map[string]*dashboardGroup, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	groups := map[string]*dashboardGroup{}
 	qualification := ""
+
 	for _, p := range paths {
 		if filepath.Base(p) == summaryJsonFile {
 			continue
 		}
+
 		row, err := readDashboardEvidence(p)
 		if err != nil {
 			return nil, err
 		}
+
 		if err := addDashboardEvidence(groups, &qualification, row); err != nil {
 			return nil, err
 		}
 	}
+
 	return groups, nil
 }
 
@@ -120,28 +139,37 @@ func dashboardRows(groups map[string]*dashboardGroup) ([]dashboardRow, error) {
 	if len(groups) == 0 {
 		return nil, errors.New("no individual Phase 2 evidence")
 	}
+
 	keys := make([]string, 0, len(groups))
 	maxValue := 0.0
+
 	for k, g := range groups {
 		keys = append(keys, k)
+
 		if g.count > 0 {
 			maxValue = math.Max(maxValue, g.sum/float64(g.count))
 		}
 	}
+
 	sort.Strings(keys)
+
 	rows := make([]dashboardRow, 0, len(keys))
 	for _, k := range keys {
 		g := groups[k]
+
 		r := dashboardRow{Workload: g.workload, QoS: g.qos, Samples: g.count, Average: statusUnavailable}
 		if g.count > 0 {
 			avg := g.sum / float64(g.count)
+
 			r.Average = fmt.Sprintf("%.2f", avg)
 			if maxValue > 0 {
 				r.Width = 100 * avg / maxValue
 			}
 		}
+
 		rows = append(rows, r)
 	}
+
 	return rows, nil
 }
 
@@ -150,26 +178,32 @@ func dashboard(dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+
 	rows, err := dashboardRows(groups)
 	if err != nil {
 		return err
 	}
+
 	tmpl, err := template.New("dashboard").Parse(dashboardHTML)
 	if err != nil {
 		return err
 	}
+
 	return tmpl.Execute(out, rows)
 }
 
 func dashboardCommand(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("dashboard", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
+
 	dir := f.String("evidence-dir", "research/cpu-limits/phase2/evidence", "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
 	}
+
 	return dashboard(*dir, out)
 }

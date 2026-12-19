@@ -30,25 +30,32 @@ func ValidateRequired(protocol dsl.Protocol, statuses []ObserverStatus, artifact
 	if observersErr != nil {
 		return observersErr
 	}
+
 	found := map[string]string{}
+
 	for _, artifact := range artifacts {
 		if invalidEvidenceArtifact(observers, artifact) {
 			return errors.New("invalid evidence artifact")
 		}
+
 		if _, exists := found[artifact.Name]; exists {
 			return errors.New("duplicate evidence artifact")
 		}
+
 		digest := sha256.Sum256(artifact.Data)
 		if artifact.SHA256 != hex.EncodeToString(digest[:]) {
 			return fmt.Errorf("checksum mismatch for %s", artifact.Name)
 		}
+
 		found[artifact.Name] = artifact.Observer
 	}
+
 	for _, requirement := range protocol.RequiredEvidence {
 		if !observers[requirement.Observer] || found[requirement.Name] != requirement.Observer {
 			return fmt.Errorf("missing required evidence %s", requirement.Name)
 		}
 	}
+
 	return nil
 }
 
@@ -66,20 +73,26 @@ func validateObservers(protocol dsl.Protocol, statuses []ObserverStatus) (map[st
 	if len(protocol.Observers) == 0 || len(protocol.RequiredEvidence) == 0 {
 		return nil, errors.New("protocol has no required evidence")
 	}
+
 	observers := map[string]bool{}
+
 	for _, status := range statuses {
 		if status.Name == "" {
 			return nil, errors.New("empty observer")
 		}
+
 		if _, exists := observers[status.Name]; exists {
 			return nil, errors.New("duplicate observer status")
 		}
+
 		observers[status.Name] = status.Complete && status.LostEvents == 0
 	}
+
 	for _, required := range protocol.Observers {
 		if required.Required && !observers[required.Name] {
 			return nil, fmt.Errorf("required observer %s incomplete or lossy", required.Name)
 		}
 	}
+
 	return observers, nil
 }

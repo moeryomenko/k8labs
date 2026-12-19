@@ -95,10 +95,12 @@ func TestKernelImagePipelineContracts(t *testing.T) {
 					t.Errorf("missing %q", required)
 				}
 			}
+
 			if tc.path == "packer/scripts/04-uki.sh" {
 				if strings.Count(source, "sbverify --cert") < 2 || strings.Count(source, "|| fail") < 2 {
 					t.Error("signature checks missing")
 				}
+
 				if strings.LastIndex(source, "sync") < strings.Index(source, "sbverify --cert") {
 					t.Error("sync missing after signature verification")
 				}

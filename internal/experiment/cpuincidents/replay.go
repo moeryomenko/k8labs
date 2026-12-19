@@ -144,22 +144,27 @@ func Replay(raw []byte) (ReplayReport, error) {
 	if err := evidencefile.ValidateJSON(raw, 16<<20); err != nil {
 		return ReplayReport{}, err
 	}
+
 	var input historical
 	if err := parseIncidentEvidence(raw, &input); err != nil {
 		return ReplayReport{}, err
 	}
+
 	out := ReplayReport{
 		Format: "k8labs.cpu-incident-replay/v1",
 		Scope:  "offline supplied historical observations; provenance and collection completeness are unverified",
 		Error:  input.Error,
 	}
 	seen := map[string]bool{}
+
 	for i := range input.Scenarios {
 		s := &input.Scenarios[i]
 		if invalidIncidentScenario(seen, s) {
 			return ReplayReport{}, errors.New("duplicate scenario or invalid status")
 		}
+
 		seen[s.Scenario] = true
+
 		item := ReplayScenario{
 			Name:             s.Scenario,
 			Status:           s.Status,
@@ -183,23 +188,29 @@ func Replay(raw []byte) (ReplayReport, error) {
 		if err := validateRecoveryMeasurements(&input, s, &item); err != nil {
 			return ReplayReport{}, err
 		}
+
 		arms, armsErr := collectIncidentArms(s, &item)
 		if armsErr != nil {
 			return ReplayReport{}, armsErr
 		}
+
 		if s.Status == "ok" && len(arms) == 0 {
 			item.Complete = false
 		}
+
 		armNames := map[string]bool{}
 		expectedPlan, _ := BuildPlan([]string{s.Scenario}, false)
+
 		expectedWindows := expectedPlan.Scenarios[0].Windows
 		if err := replayIncidentArms(s, &item, arms, armNames, expectedWindows); err != nil {
 			return ReplayReport{}, err
 		}
+
 		markMissingIncidentArms(s, &item, armNames)
 		markIncompleteRecovery(s, &item)
 		out.Scenarios = append(out.Scenarios, item)
 	}
+
 	return out, nil
 }
 
@@ -214,27 +225,35 @@ func replayIncidentArms(
 		if invalidIncidentArm(s, armNames, arm) {
 			return errors.New("invalid incident arm")
 		}
+
 		armNames[arm.Arm] = true
+
 		windows := arm.Windows
 		if s.Scenario == rampLabel {
 			windows = arm.Steps
 		}
+
 		expected := 3
 		if s.Scenario == rampLabel {
 			expected = 7
 		}
+
 		if s.Scenario == commandDrain {
 			expected = 2
 		}
+
 		a := ReplayArm{Name: arm.Arm, Status: arm.Status, Error: arm.Error, Reason: arm.Reason}
 		if arm.Status != "ok" || len(windows) != expected {
 			item.Complete = false
 		}
+
 		if err := replayIncidentWindows(s, item, expectedWindows, arm, windows, &a); err != nil {
 			return err
 		}
+
 		item.Arms = append(item.Arms, a)
 	}
+
 	return nil
 }
 
@@ -248,6 +267,7 @@ func replayIncidentWindows(
 ) error {
 	for index := range windows {
 		w := &windows[index]
+
 		rw := ReplayWindow{
 			Phase:              w.Phase,
 			OfferedRPS:         w.Offered,
@@ -262,33 +282,43 @@ func replayIncidentWindows(
 		if err := validateIncidentWindow(s, item, arm, w, &rw); err != nil {
 			return err
 		}
+
 		if w.Load == nil {
 			if rw.MissingReason == "" {
 				rw.MissingReason = "load measurement missing"
 			}
+
 			item.Complete = false
+
 			a.Windows = append(a.Windows, rw)
+
 			continue
 		}
+
 		l, lErr := matchExpectedWindow(s, item, expectedWindows, index, w, &rw)
 		if lErr != nil {
 			return lErr
 		}
+
 		rw.AchievedRPS = l.Achieved
 		rw.P99MS = l.P99
 		rw.Dispatched = l.Dispatched
 		rw.Completed = l.Completed
+
 		rw.Errors = l.Errors
 		if err := validateObservedRequestCounts(item, l); err != nil {
 			return err
 		}
+
 		rw.P50MS = l.P50
 		rw.P999MS = l.P999
 		rw.MaxMS = l.Max
+
 		rw.ErrorKinds = l.ErrorKinds
 		if err := validateReplayMeasurements(rw); err != nil {
 			return err
 		}
+
 		if missingLoadMeasurements(&rw, l) {
 			item.Complete = false
 		} else {
@@ -296,10 +326,13 @@ func replayIncidentWindows(
 				v := float64(*l.Errors) / float64(*l.Dispatched)
 				rw.ErrorRate = &v
 			}
+
 			recordRampKnee(s, a, &rw, l)
 		}
+
 		a.Windows = append(a.Windows, rw)
 	}
+
 	return nil
 }
 
@@ -313,14 +346,18 @@ func validateIncidentWindow(
 	if err := validateWindowStatus(s, item, w, rw); err != nil {
 		return err
 	}
+
 	markMissingHPAMeasurements(item, arm, w)
+
 	if err := validateHistoricalWindowMeasurements(w); err != nil {
 		return err
 	}
+
 	if w.Error != nil && *w.Error != "" {
 		rw.MissingReason = *w.Error
 		item.Complete = false
 	}
+
 	return nil
 }
 
@@ -332,9 +369,11 @@ func parseIncidentEvidence(raw []byte, input *historical) error {
 	if err := json.Unmarshal(raw, input); err != nil {
 		return err
 	}
+
 	if input.Test != valueIncidents || input.Topic != version77 || len(input.Scenarios) == 0 || len(input.Scenarios) > 4 {
 		return errors.New("invalid incident evidence")
 	}
+
 	return nil
 }
 
@@ -343,9 +382,11 @@ func validateObservedRequestCounts(item *ReplayScenario, l *historicalLoad) erro
 		((l.Completed != nil && *l.Completed > *l.Dispatched) || (l.Errors != nil && *l.Errors > *l.Dispatched)) {
 		return errors.New("invalid request counts")
 	}
+
 	if err := validateRequestCounts(item, l); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -385,13 +426,16 @@ func matchExpectedWindow(
 	if w.Offered != nil && l.Offered != nil && *w.Offered != *l.Offered {
 		return nil, errors.New("contradictory offered rates")
 	}
+
 	if rw.OfferedRPS == nil {
 		rw.OfferedRPS = l.Offered
 	}
+
 	if index >= len(expectedWindows) || rw.OfferedRPS == nil || *rw.OfferedRPS != float64(expectedWindows[index].Rate) ||
 		(s.Scenario != rampLabel && w.Phase != expectedWindows[index].Phase) {
 		item.Complete = false
 	}
+
 	return l, nil
 }
 
@@ -400,19 +444,23 @@ func validateWindowStatus(s *historicalScenario, item *ReplayScenario, w *histor
 		if *w.Status != "ok" && *w.Status != statusFailed {
 			return errors.New("invalid window status")
 		}
+
 		if *w.Status == statusFailed {
 			item.Complete = false
 			rw.MissingReason = "measurement marked failed"
 		}
 	}
+
 	if s.Scenario == evictionLabel && w.ReadyEndpoints == nil {
 		item.Complete = false
 	}
+
 	return nil
 }
 
 func collectIncidentArms(s *historicalScenario, item *ReplayScenario) ([]historicalArm, error) {
 	var arms []historicalArm
+
 	switch s.Scenario {
 	case spikeLabel, rampLabel:
 		arms = append(arms, s.Arms...)
@@ -420,8 +468,10 @@ func collectIncidentArms(s *historicalScenario, item *ReplayScenario) ([]histori
 			if s.HPA.Status != "ok" && s.HPA.Status != statusFailed && s.HPA.Status != valueSkipped {
 				return nil, errors.New("invalid HPA status")
 			}
+
 			item.HPAStatus = &s.HPA.Status
 			item.HPAError = s.HPA.Error
+
 			item.HPAReason = s.HPA.Reason
 			if s.HPA.Status == "ok" {
 				arms = append(arms, historicalArm{Arm: hpaLabel, Status: "ok", Steps: s.HPA.Timeline})
@@ -432,6 +482,7 @@ func collectIncidentArms(s *historicalScenario, item *ReplayScenario) ([]histori
 	default:
 		return nil, fmt.Errorf("unknown incident %q", s.Scenario)
 	}
+
 	return arms, nil
 }
 
@@ -440,10 +491,12 @@ func validateRequestCounts(item *ReplayScenario, l *historicalLoad) error {
 		if *l.Completed > *l.Dispatched || *l.Errors > *l.Dispatched-*l.Completed {
 			return errors.New("invalid request counts")
 		}
+
 		if *l.Dispatched == 0 || *l.Errors < *l.Dispatched-*l.Completed {
 			item.Complete = false
 		}
 	}
+
 	return nil
 }
 
@@ -453,6 +506,7 @@ func markMissingIncidentArms(s *historicalScenario, item *ReplayScenario, armNam
 			item.Complete = false
 		}
 	}
+
 	if s.Scenario == rampLabel && (s.HPA == nil || s.HPA.Status != "ok") {
 		item.Complete = false
 	}
@@ -462,11 +516,13 @@ func validateRecoveryMeasurements(input *historical, s *historicalScenario, item
 	if (input.Error != nil && *input.Error != "") || (s.Error != nil && *s.Error != "") {
 		item.Complete = false
 	}
+
 	for _, v := range []*float64{s.SecondsToRecover, s.DrainSeconds} {
 		if v != nil && (!finite(*v) || *v < 0) {
 			return errors.New("invalid recovery duration")
 		}
 	}
+
 	return nil
 }
 
@@ -474,6 +530,7 @@ func markIncompleteRecovery(s *historicalScenario, item *ReplayScenario) {
 	if s.Scenario == evictionLabel && (s.Recovered == nil || !*s.Recovered) {
 		item.Complete = false
 	}
+
 	if s.Scenario == commandDrain && incompleteDrain(s) {
 		item.Complete = false
 	}
@@ -498,6 +555,7 @@ func validateReplayMeasurements(rw ReplayWindow) error {
 			return errors.New("invalid recorded measurement")
 		}
 	}
+
 	return nil
 }
 
@@ -505,14 +563,17 @@ func validateHistoricalWindowMeasurements(w *historicalWindow) error {
 	if w.ReadyEndpoints != nil && *w.ReadyEndpoints < 0 {
 		return errors.New("invalid ready endpoint count")
 	}
+
 	if w.Duration != nil && (!finite(*w.Duration) || *w.Duration <= 0) {
 		return errors.New("invalid window duration")
 	}
+
 	for _, v := range []*float64{w.Offered, w.ElapsedSinceKill, w.ElapsedSinceCordon} {
 		if v != nil && (!finite(*v) || *v < 0) {
 			return errors.New("invalid recorded measurement")
 		}
 	}
+
 	return nil
 }
 func finite(value float64) bool { return !math.IsNaN(value) && !math.IsInf(value, 0) }

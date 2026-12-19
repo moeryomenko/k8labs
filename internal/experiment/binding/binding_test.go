@@ -21,17 +21,22 @@ func TestFreezeDeterminismAndDrift(t *testing.T) {
 		ClockSource:    "pod",
 		ClockPrecision: "1s",
 	}
+
 	raw, d, e := Freeze(b)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	b.Workers[0], b.Workers[1] = b.Workers[1], b.Workers[0]
+
 	raw2, d2, e := Freeze(b)
 	if e != nil || !bytes.Equal(raw, raw2) || d != d2 {
 		t.Fatal("unstable binding", e)
 	}
+
 	other := b
 	other.Workers = append([]Worker(nil), b.Workers...)
+
 	other.Workers[0].BootID = "different"
 	if Check(b, other) == nil {
 		t.Fatal("boot drift accepted")

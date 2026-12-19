@@ -34,20 +34,25 @@ func readTraceInput(path string) (traceInput, []traceRow, error) {
 	if err != nil {
 		return traceInput{}, nil, err
 	}
+
 	var input traceInput
 	if err := json.Unmarshal(raw, &input); err != nil {
 		return traceInput{}, nil, err
 	}
+
 	if input.Protocol != "cpu-limits-v1" || len(input.Rows) == 0 || string(input.Rows) == "null" {
 		return traceInput{}, nil, errors.New("trace requires protocol and rows")
 	}
+
 	var rows []traceRow
 	if err := json.Unmarshal(input.Rows, &rows); err != nil {
 		return traceInput{}, nil, err
 	}
+
 	if len(rows) > 1000000 {
 		return traceInput{}, nil, errors.New("too many trace rows")
 	}
+
 	return input, rows, nil
 }
 
@@ -56,9 +61,11 @@ func traceRowBlock(r traceRow) (string, error) {
 	if block == "" {
 		block = r.BlockID
 	}
+
 	if r.Block != "" && r.BlockID != "" && r.Block != r.BlockID {
 		return "", errors.New("ambiguous trace block")
 	}
+
 	return block, nil
 }
 
@@ -77,10 +84,12 @@ func validateTraceRows(rows []traceRow, known map[traceKey]bool) error {
 		if err != nil {
 			return err
 		}
+
 		if !validTraceRow(r, block, known) {
 			return fmt.Errorf("trace row has unknown or incomplete identity")
 		}
 	}
+
 	return nil
 }
 
@@ -91,17 +100,21 @@ func attachTrace(path string, cells []analysis.Cell, summary map[string]json.Raw
 	if err != nil {
 		return err
 	}
+
 	known := map[traceKey]bool{}
 	if err := collectTraceIdentities(cells, known); err != nil {
 		return err
 	}
+
 	if err := validateTraceRows(rows, known); err != nil {
 		return err
 	}
+
 	summary["trace_rows"] = input.Rows
 	summary["trace_qualification"] = json.RawMessage(
 		`"UNQUALIFIED: PID binding, loss and continuous ownership are not established by this join"`,
 	)
+
 	return nil
 }
 
@@ -112,7 +125,9 @@ func collectTraceIdentities(cells []analysis.Cell, known map[traceKey]bool) erro
 			!traceIdentity.MatchString(c.CellID) {
 			return errors.New("invalid cell identity")
 		}
+
 		known[traceKey{c.RunID, c.BlockID, c.CellID}] = true
 	}
+
 	return nil
 }

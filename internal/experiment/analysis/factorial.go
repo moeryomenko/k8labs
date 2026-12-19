@@ -25,22 +25,29 @@ type FactorialRow struct {
 
 func (r *FactorialRow) UnmarshalJSON(data []byte) error {
 	type row FactorialRow
+
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
+
 	for _, key := range []string{"phase", "synthetic"} {
 		if v, ok := fields[key]; ok && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
 			return fmt.Errorf("null %s provenance", key)
 		}
 	}
+
 	var parsed row
+
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
+
 	if err := decoder.Decode(&parsed); err != nil {
 		return err
 	}
+
 	*r = FactorialRow(parsed)
+
 	return nil
 }
 
@@ -64,10 +71,12 @@ type FactorialVerdict struct {
 
 func (v FactorialVerdict) MarshalJSON() ([]byte, error) {
 	type fields FactorialVerdict
+
 	var policy *string
 	if v.Policy != "" {
 		policy = &v.Policy
 	}
+
 	return json.Marshal(struct {
 		fields
 		Policy *string `json:"policy"`
@@ -103,6 +112,7 @@ func tCritical(p float64, df int) float64 {
 	z3 := z * z2
 	z5 := z3 * z2
 	z7 := z5 * z2
+
 	return z + (z3+z)/(4*d) + (5*z5+16*z3+3*z)/(96*d*d) + (3*z7+19*z5+17*z3-15*z)/(384*d*d*d)
 }
 
@@ -110,12 +120,15 @@ func score(n, se float64) float64 {
 	if se > 0 {
 		return n / se
 	}
+
 	if n > 0 {
 		return math.Inf(1)
 	}
+
 	if n < 0 {
 		return math.Inf(-1)
 	}
+
 	return 0
 }
 
@@ -134,6 +147,7 @@ func AnalyzeHistoricalFactorial(rows []FactorialRow, required map[[2]string]int)
 			return FactorialResult{}, errors.New("invalid frozen count")
 		}
 	}
+
 	return analyzeFactorial(rows, required, true)
 }
 
@@ -154,6 +168,7 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 	if groupsErr != nil {
 		return FactorialResult{}, groupsErr
 	}
+
 	a := &factorialAnalyzer{
 		historical: historical,
 		required:   required,
@@ -169,12 +184,15 @@ func analyzeFactorial(rows []FactorialRow, required map[[2]string]int, historica
 			return a.result, err
 		}
 	}
+
 	if err := a.applyFamilySizes(); err != nil {
 		return FactorialResult{}, err
 	}
+
 	for i := range a.comparisons {
 		a.result.Verdicts = append(a.result.Verdicts, a.comparisons[i].FactorialVerdict)
 	}
+
 	return a.result, nil
 }
 
@@ -183,12 +201,15 @@ func sortedFactorialKeys(groups map[groupKey]map[string]map[string]map[string]fl
 	for k := range groups {
 		keys = append(keys, k)
 	}
+
 	sort.Slice(keys, func(i, j int) bool {
 		if keys[i].workload == keys[j].workload {
 			return keys[i].metric < keys[j].metric
 		}
+
 		return keys[i].workload < keys[j].workload
 	})
+
 	return keys
 }
 
@@ -198,19 +219,24 @@ func (a *factorialAnalyzer) analyzeGroup(k groupKey, byArm map[string]map[string
 		if !a.historical {
 			return fmt.Errorf("missing control for %s", k.workload)
 		}
+
 		a.result.Skipped = append(
 			a.result.Skipped,
 			FactorialSkip{Workload: k.workload, Metric: k.metric, Reason: "no control arm"},
 		)
+
 		return nil
 	}
+
 	arms := factorialArms(byArm)
 	lower := lowerIsBetter(k, k.direction == "lower-is-better")
 	throttle := strings.Contains(strings.ToLower(k.metric), "throttl")
+
 	allPolicies := factorialPolicies(byArm)
 	for _, arm := range arms {
 		a.analyzeArm(k, arm, byArm[arm], control, allPolicies, lower, throttle)
 	}
+
 	return nil
 }
 
@@ -221,17 +247,21 @@ func factorialArms(byArm map[string]map[string]map[string]float64) []string {
 			arms = append(arms, arm)
 		}
 	}
+
 	sort.Strings(arms)
+
 	return arms
 }
 
 func factorialPolicies(byArm map[string]map[string]map[string]float64) map[string]bool {
 	allPolicies := map[string]bool{}
+
 	for _, p := range byArm {
 		for name := range p {
 			allPolicies[name] = true
 		}
 	}
+
 	return allPolicies
 }
 
@@ -248,8 +278,10 @@ func (a *factorialAnalyzer) analyzeArm(
 			a.result.Skipped,
 			FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "scheduler cannot honour cpu.max"},
 		)
+
 		return
 	}
+
 	for _, mode := range factorialModes(a.historical, control, policies, allPolicies, capable, throttle) {
 		a.analyzeMode(k, arm, mode, policies, control, lower)
 	}
@@ -265,6 +297,7 @@ func factorialModes(
 		policy := selectHistoricalPolicy(historical, allPolicies, modeLimited)
 		return []factorialMode{{policy, fieldThrottling, fieldThrottling, 0.1}}
 	}
+
 	modes := []factorialMode{}
 	if !historical || (control[modeUnlimited] != nil && policies[modeUnlimited] != nil) {
 		modes = append(modes, factorialMode{modeUnlimited, "performance", schedulerUnlimitedLabel, 0.05})
@@ -273,9 +306,11 @@ func factorialModes(
 			modes = append(modes, factorialMode{name, "performance", schedulerUnlimitedLabel, .05})
 		}
 	}
+
 	if supportsBandwidthComparison(historical, control, policies, capable) {
 		modes = append(modes, factorialMode{"", performanceInteractionLabel, "quota_interaction", 0.05})
 	}
+
 	return modes
 }
 
@@ -284,7 +319,9 @@ func sortedPolicyNames(m map[string]map[string]float64) []string {
 	for name := range m {
 		names = append(names, name)
 	}
+
 	sort.Strings(names)
+
 	return names
 }
 
@@ -293,7 +330,9 @@ func sortedBlockNames(m map[string]float64) []string {
 	for name := range m {
 		names = append(names, name)
 	}
+
 	sort.Strings(names)
+
 	return names
 }
 
@@ -308,24 +347,33 @@ func (a *factorialAnalyzer) analyzeMode(
 	if mode.contrast == performanceInteractionLabel {
 		policy = modeUnlimited
 	}
+
 	names := sortedBlockNames(control[policy])
+
 	logs := factorialLogs(names, mode, policies, control, lower)
 	if len(logs) < 3 {
 		skip := FactorialSkip{Workload: k.workload, Metric: k.metric, Scheduler: arm, Reason: "fewer than 3 paired blocks"}
+
 		if a.historical {
 			n := len(logs)
 			skip.SharedBlocks = &n
 		}
+
 		a.result.Skipped = append(a.result.Skipped, skip)
+
 		return
 	}
+
 	n := len(logs)
+
 	c := buildFactorialComparison(k, arm, mode, logs)
 	if a.required[[2]string{k.workload, k.metric}] > n {
 		c.Decision = "incomplete"
 		a.result.Verdicts = append(a.result.Verdicts, c.FactorialVerdict)
+
 		return
 	}
+
 	c.scores = [3]float64{
 		score(c.mean, c.se),
 		score(c.mean-math.Log(1-mode.effect), c.se),
@@ -334,6 +382,7 @@ func (a *factorialAnalyzer) analyzeMode(
 	if c.Descriptive {
 		c.Decision = modeDescriptive
 	}
+
 	a.comparisons = append(a.comparisons, c)
 }
 
@@ -344,19 +393,25 @@ func factorialLogs(
 	lower bool,
 ) []float64 {
 	logs := []float64{}
+
 	for _, name := range names {
-		var x float64
-		var ok bool
+		var (
+			x  float64
+			ok bool
+		)
 		if mode.contrast == performanceInteractionLabel {
 			x, ok = interactionLog(name, policies, control, lower)
 		} else {
 			x, ok = contrastLog(name, mode.policy, policies, control, lower)
 		}
+
 		if !ok {
 			continue
 		}
+
 		logs = append(logs, x)
 	}
+
 	return logs
 }
 
@@ -364,41 +419,51 @@ func interactionLog(name string, policies, control map[string]map[string]float64
 	cu, cok := control[modeUnlimited][name]
 	cl, lok := control[modeLimited][name]
 	au, aok := policies[modeUnlimited][name]
+
 	al, bok := policies[modeLimited][name]
 	if !cok || !lok || !aok || !bok {
 		return 0, false
 	}
+
 	x := math.Log(al/cl) - math.Log(au/cu)
 	if lower {
 		x = -x
 	}
+
 	return x, true
 }
 
 func contrastLog(name, policy string, policies, control map[string]map[string]float64, lower bool) (float64, bool) {
 	a, ok := policies[policy][name]
+
 	c, cok := control[policy][name]
 	if !ok || !cok {
 		return 0, false
 	}
+
 	x := math.Log(a / c)
 	if lower {
 		x = -x
 	}
+
 	return x, true
 }
 
 func buildFactorialComparison(k groupKey, arm string, mode factorialMode, logs []float64) comparison {
 	n := len(logs)
+
 	mean := 0.0
 	for _, v := range logs {
 		mean += v
 	}
+
 	mean /= float64(n)
+
 	variance := 0.0
 	for _, v := range logs {
 		variance += (v - mean) * (v - mean)
 	}
+
 	se := math.Sqrt(variance / float64(n-1) / float64(n))
 	half := tCritical(0.975, n-1) * se
 	rng := newPythonRandom(20261015)
@@ -407,6 +472,7 @@ func buildFactorialComparison(k groupKey, arm string, mode factorialMode, logs [
 	sort.Float64s(resamples)
 	bootLow := math.Exp(resamples[249])
 	bootHigh := math.Exp(resamples[9749])
+
 	return comparison{
 		FactorialVerdict: FactorialVerdict{
 			Workload:      k.workload,
@@ -438,6 +504,7 @@ func (a *factorialAnalyzer) applyFamilySizes() error {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -446,25 +513,30 @@ func applyFamilyDecisions(cs []comparison, family string, size int) error {
 	if len(indices) > size {
 		return fmt.Errorf("more contrasts than declared family %s", family)
 	}
+
 	for _, equiv := range []bool{false, true} {
 		sortFamilyIndices(cs, indices, equiv)
+
 		for pos, index := range indices {
 			if applyFamilyDecision(&cs[index], equiv, size, pos) {
 				break
 			}
 		}
 	}
+
 	return nil
 }
 
 func factorialFamilyIndices(cs []comparison, family string) []int {
 	indices := []int{}
+
 	for i := range cs {
 		c := &cs[i]
 		if c.Family == family && !c.Descriptive && c.Decision != "incomplete" {
 			indices = append(indices, i)
 		}
 	}
+
 	return indices
 }
 
@@ -474,6 +546,7 @@ func sortFamilyIndices(cs []comparison, indices []int, equiv bool) {
 		if equiv {
 			return math.Min(a.scores[1], -a.scores[2]) > math.Min(b.scores[1], -b.scores[2])
 		}
+
 		return math.Abs(a.scores[0]) > math.Abs(b.scores[0])
 	})
 }
@@ -481,13 +554,16 @@ func sortFamilyIndices(cs []comparison, indices []int, equiv bool) {
 func applyFamilyDecision(c *comparison, equiv bool, size, pos int) bool {
 	value := math.Abs(c.scores[0])
 	sided := 2.0
+
 	if equiv {
 		value = math.Min(c.scores[1], -c.scores[2])
 		sided = 1
 	}
+
 	if value < tCritical(1-0.05/(sided*float64(size-pos)), c.df) {
 		return true
 	}
+
 	switch {
 	case equiv:
 		if c.Decision == statusInconclusive {
@@ -498,6 +574,7 @@ func applyFamilyDecision(c *comparison, equiv bool, size, pos int) bool {
 	case c.mean <= -math.Log(1+c.Effect):
 		c.Decision = "regression"
 	}
+
 	return false
 }
 
@@ -507,6 +584,7 @@ func resampleFactorialLogs(logs []float64, n int, rng *pythonRandom, resamples [
 		for range n {
 			sum += logs[rng.below(n)]
 		}
+
 		resamples[i] = sum / float64(n)
 	}
 }
@@ -526,6 +604,7 @@ func lowerIsBetter(k groupKey, lower bool) bool {
 			lower = true
 		}
 	}
+
 	return lower
 }
 
@@ -536,6 +615,7 @@ func selectHistoricalPolicy(historical bool, allPolicies map[string]bool, policy
 			policy = modeUnlimited
 		}
 	}
+
 	return policy
 }
 
@@ -546,20 +626,25 @@ func groupFactorialObservations(
 	if len(rows) == 0 {
 		return nil, errors.New("missing factorial rows")
 	}
+
 	groups := map[groupKey]map[string]map[string]map[string]float64{}
+
 	for i := range rows {
 		r := &rows[i]
 		if err := validateFactorialMetadata(historical, r); err != nil {
 			return nil, err
 		}
+
 		value, valueErr := parseFactorialObservation(r)
 		if valueErr != nil {
 			return nil, valueErr
 		}
+
 		if err := recordFactorialObservation(groups, r, value); err != nil {
 			return nil, err
 		}
 	}
+
 	return groups, nil
 }
 
@@ -572,10 +657,12 @@ func validateFactorialMetadata(historical bool, r *FactorialRow) error {
 	if err := validateFactorialProvenance(historical, r); err != nil {
 		return err
 	}
+
 	if (r.Policy != modeUnlimited && r.Policy != modeLimited && (!historical || r.Policy != "")) ||
 		(r.Direction != "lower-is-better" && r.Direction != "higher-is-better" && (!historical || r.Direction != "")) {
 		return errors.New("unsupported policy or direction")
 	}
+
 	return nil
 }
 
@@ -585,6 +672,7 @@ func supportsBandwidthControl(historical bool, arm string) bool {
 		normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(arm)), "scx_")
 		capable = normalized == "lavd" || normalized == "mavd"
 	}
+
 	return capable
 }
 
@@ -597,17 +685,22 @@ func recordFactorialObservation(
 	if groups[k] == nil {
 		groups[k] = map[string]map[string]map[string]float64{}
 	}
+
 	if groups[k][r.Scheduler] == nil {
 		groups[k][r.Scheduler] = map[string]map[string]float64{}
 	}
+
 	if groups[k][r.Scheduler][r.Policy] == nil {
 		groups[k][r.Scheduler][r.Policy] = map[string]float64{}
 	}
+
 	p := groups[k][r.Scheduler][r.Policy]
 	if _, ok := p[r.Block]; ok {
 		return errors.New("duplicate factorial observation")
 	}
+
 	p[r.Block] = value
+
 	return nil
 }
 
@@ -615,9 +708,11 @@ func validateFactorialProvenance(historical bool, r *FactorialRow) error {
 	if r.Phase != "" && r.Phase != modeConfirmatory {
 		return errors.New("non-confirmatory factorial observation")
 	}
+
 	if r.Synthetic != nil && !*r.Synthetic {
 		return errors.New("non-synthetic observation in synthetic factorial evidence")
 	}
+
 	if !historical {
 		switch r.Scheduler {
 		case "eevdf", "scx_bpfland", "scx_lavd", "scx_mavd", "scx_mlfq", "scx_nitosis":
@@ -625,6 +720,7 @@ func validateFactorialProvenance(historical bool, r *FactorialRow) error {
 			return errors.New("unknown scheduler arm")
 		}
 	}
+
 	return nil
 }
 
@@ -635,5 +731,6 @@ func parseFactorialObservation(r *FactorialRow) (float64, error) {
 		r.Scheduler == "" {
 		return 0, errors.New("invalid factorial row")
 	}
+
 	return value, nil
 }

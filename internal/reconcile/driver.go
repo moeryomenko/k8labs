@@ -41,12 +41,15 @@ func (o *LabOperation) DeepCopyObject() runtime.Object {
 	if o == nil {
 		return nil
 	}
+
 	out := *o
 	o.DeepCopyInto(&out.ObjectMeta)
+
 	if o.Facts != nil {
 		out.Facts = make(map[string]string, len(o.Facts))
 		maps.Copy(out.Facts, o.Facts)
 	}
+
 	return &out
 }
 
@@ -89,22 +92,28 @@ func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
 	if err := validateReconcileRun(&d, ctx, goal, digest); err != nil {
 		return err
 	}
+
 	selected := ""
+
 	graph, ids, retrySafe, err := buildActionGraph(d.Actions, &selected)
 	if err != nil {
 		return err
 	}
+
 	if err := graph.Validate(validation.WithRecursive(ctx)); err != nil {
 		return fmt.Errorf("validate graph: %w", err)
 	}
+
 	release, err := d.Lock(ctx)
 	if err != nil {
 		return err
 	}
+
 	if release == nil {
 		return errors.New("lease has no release function")
 	}
 	defer release()
+
 	state := &runState{
 		driver:    d,
 		goal:      goal,
@@ -117,6 +126,7 @@ func (d Driver) Run(ctx context.Context, goal Goal, digest string) error {
 	if state.wait == nil {
 		state.wait = waitTimer
 	}
+
 	return state.run(ctx, graph)
 }
 
@@ -127,10 +137,12 @@ func buildActionGraph(
 	ids = map[string]bool{}
 	retrySafe = map[string]bool{}
 	graph = r.Sequence[*LabOperation]{}
+
 	for _, a := range actions {
 		if a.Measurement || a.ID == "" || a.Run == nil || ids[a.ID] {
 			return nil, nil, nil, fmt.Errorf("invalid or duplicate action %q", a.ID)
 		}
+
 		ids[a.ID] = true
 		retrySafe[a.ID] = a.RetrySafe
 		action := a
@@ -143,6 +155,7 @@ func buildActionGraph(
 			},
 		)
 	}
+
 	return graph, ids, retrySafe, nil
 }
 
@@ -164,6 +177,7 @@ func (s *runState) run(ctx context.Context, graph r.Sequence[*LabOperation]) err
 		if err != nil {
 			return err
 		}
+
 		if stop {
 			return nil
 		}
@@ -174,22 +188,28 @@ func (s *runState) step(ctx context.Context, graph r.Sequence[*LabOperation]) (b
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+
 	obs, observed, err := s.observe(ctx)
 	if err != nil {
 		return false, err
 	}
+
 	if !observed {
 		return false, nil
 	}
+
 	if obs.Done {
 		return true, nil
 	}
+
 	if !s.ids[obs.Selected] {
 		return false, fmt.Errorf("unknown selected action %q", obs.Selected)
 	}
+
 	if s.previous != nil && reflect.DeepEqual(*s.previous, obs) {
 		return false, errors.New("reconciliation stalled without progress or wait")
 	}
+
 	return false, s.act(ctx, graph, obs)
 }
 
@@ -199,9 +219,12 @@ func (s *runState) observe(ctx context.Context) (Observation, bool, error) {
 		if e := s.retry(ctx, err); e != nil {
 			return Observation{}, false, e
 		}
+
 		s.previous = nil
+
 		return Observation{}, false, nil
 	}
+
 	return obs, true, nil
 }
 
@@ -209,7 +232,9 @@ func (s *runState) retry(ctx context.Context, err error) error {
 	if s.driver.Retry == nil || !s.driver.Retry(err) || s.retries >= s.driver.MaxRetries || s.driver.RetryDelay <= 0 {
 		return err
 	}
+
 	s.retries++
+
 	return s.wait(ctx, s.driver.RetryDelay)
 }
 
@@ -218,18 +243,24 @@ func (s *runState) act(ctx context.Context, graph r.Sequence[*LabOperation], obs
 	maps.Copy(facts, obs.Facts)
 	*s.selected = obs.Selected
 	op := &LabOperation{Goal: s.goal, PlanDigest: s.digest, Facts: facts, Selected: obs.Selected}
+
 	result, err := graph.Reconcile(r.WithStash(ctx), op)
 	if err != nil {
 		if !s.retrySafe[*s.selected] {
 			return err
 		}
+
 		if e := s.retry(ctx, err); e != nil {
 			return e
 		}
+
 		s.previous = nil
+
 		return nil
 	}
+
 	s.retries = 0
+
 	return s.handleResult(ctx, obs, result)
 }
 
@@ -237,19 +268,25 @@ func (s *runState) handleResult(ctx context.Context, obs Observation, result Res
 	if result.RequeueAfter < 0 {
 		return errors.New("negative requeue delay")
 	}
+
 	if result.RequeueAfter > 0 {
 		if err := s.wait(ctx, result.RequeueAfter); err != nil {
 			return err
 		}
+
 		s.previous = nil
+
 		return nil
 	}
+
 	copyObs := obs
 	if obs.Facts != nil {
 		copyObs.Facts = make(map[string]string, len(obs.Facts))
 		maps.Copy(copyObs.Facts, obs.Facts)
 	}
+
 	s.previous = &copyObs
+
 	return nil
 }
 
@@ -259,18 +296,22 @@ func validateReconcileRun(d *Driver, ctx context.Context, goal Goal, digest stri
 	default:
 		return fmt.Errorf("unknown goal %q", goal)
 	}
+
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("reconciliation requires a deadline")
 	}
+
 	if digest == "" || d.Observe == nil || d.Lock == nil {
 		return errors.New("missing digest, observer, or lease")
 	}
+
 	return nil
 }
 
 func waitTimer(ctx context.Context, delay time.Duration) error {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
+
 	select {
 	case <-ctx.Done():
 		return ctx.Err()

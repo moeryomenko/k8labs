@@ -25,19 +25,24 @@ func check(root string) result {
 
 func main() {
 	root := flag.String("root", ".", "repository root")
+
 	flag.Parse()
+
 	if flag.NArg() != 0 {
 		fmt.Fprintln(os.Stderr, "unexpected arguments")
 		os.Exit(2)
 	}
+
 	r := check(*root)
 	if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+
 	if !r.Manifest || !r.Validator {
 		fmt.Fprintln(os.Stderr, "observer gate: missing inputs")
 		os.Exit(1)
 	}
+
 	fmt.Println("observer gate OK")
 }

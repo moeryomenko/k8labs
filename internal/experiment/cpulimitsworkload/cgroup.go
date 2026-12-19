@@ -25,20 +25,26 @@ func CounterDeltas(before, after Probe) ([]CgroupLevel, error) {
 	if probeIdentityMismatch(before, after) || before.PodUID == "" || before.PodUID != after.PodUID {
 		return nil, fmt.Errorf("mismatched probe identity")
 	}
+
 	if len(before.Levels) == 0 || len(before.Levels) != len(after.Levels) {
 		return nil, fmt.Errorf("missing cgroup levels")
 	}
+
 	requiredCounters := []string{"usage_usec", "nr_periods", "nr_throttled", "throttled_usec"}
+
 	old := make(map[string]CgroupLevel, len(before.Levels))
 	for _, level := range before.Levels {
 		if level.Path == "" || level.Kind == "" {
 			return nil, fmt.Errorf("missing level identity")
 		}
+
 		if _, exists := old[level.Path]; exists {
 			return nil, fmt.Errorf("duplicate cgroup path")
 		}
+
 		old[level.Path] = level
 	}
+
 	return calculateLevelDeltas(after, requiredCounters, old)
 }
 
@@ -60,20 +66,27 @@ func calculateLevelDeltas(after Probe, requiredCounters []string, old map[string
 		if !ok || level.Kind != prior.Kind {
 			return nil, fmt.Errorf("cgroup identity changed")
 		}
+
 		delete(old, level.Path)
+
 		counters := make(map[string]uint64, len(requiredCounters))
 		for _, key := range requiredCounters {
 			a, aok := prior.CPUStat[key]
+
 			b, bok := level.CPUStat[key]
 			if !aok || !bok || b < a {
 				return nil, fmt.Errorf("missing or reset cgroup counter %s", key)
 			}
+
 			counters[key] = b - a
 		}
+
 		out = append(out, CgroupLevel{Kind: level.Kind, Path: level.Path, CPUStat: counters})
 	}
+
 	if len(old) != 0 {
 		return nil, fmt.Errorf("missing cgroup levels")
 	}
+
 	return out, nil
 }

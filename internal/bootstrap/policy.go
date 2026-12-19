@@ -12,10 +12,12 @@ func ManagerNetworkPolicy(agentAddress, hostAddress string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	host, err := safeAddress(hostAddress)
 	if err != nil {
 		return nil, err
 	}
+
 	policy := map[string]any{
 		apiVersionKey: "networking.k8s.io/v1",
 		fieldKind:     "NetworkPolicy",
@@ -56,6 +58,7 @@ func ManagerNetworkPolicy(agentAddress, hostAddress string) ([]byte, error) {
 			},
 		},
 	}
+
 	return json.Marshal(policy)
 }
 
@@ -63,16 +66,20 @@ func ManagerNetworkPolicy(agentAddress, hostAddress string) ([]byte, error) {
 func FilterRelease(raw []byte) ([]byte, error) {
 	lines := strings.Split(string(raw), "\n")
 	found := 0
+
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
 		if strings.TrimSpace(line) == "- ../agent" {
 			found++
 			continue
 		}
+
 		out = append(out, line)
 	}
+
 	if found != 1 {
 		return nil, errors.New("expected one agent resource in provider release")
 	}
+
 	return []byte(strings.Join(out, "\n")), nil
 }

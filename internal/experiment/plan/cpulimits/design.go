@@ -27,11 +27,13 @@ func Cells() []Cell {
 		fit, low int
 	}{{"cpu-bound", 2000, 500}, {"io-bound", 1000, 250}, {"memory-bound", 1000, 500}, {"hybrid", 1000, 500}}
 	result := make([]Cell, 0, 36)
+
 	for _, condition := range []string{"solo", "contention"} {
 		policies := []string{fitLabel, "best-effort", valueRequestLow, workloadBurstableLow}
 		if condition == "contention" {
 			policies = []string{fitLabel, valueRequestLow, "request-high", "guaranteed-low", workloadBurstableLow}
 		}
+
 		for _, w := range workloads {
 			for _, policy := range policies {
 				c := Cell{ID: condition + "-" + w.name + "-" + policy, Workload: w.name, Policy: policy, Condition: condition}
@@ -47,10 +49,12 @@ func Cells() []Cell {
 				case workloadBurstableLow:
 					c.Request, c.Limit = new(100), new(w.low)
 				}
+
 				result = append(result, c)
 			}
 		}
 	}
+
 	return result
 }
 
@@ -59,19 +63,24 @@ func Schedule(blocks int, seed int64) ([]Block, error) {
 	if blocks < 1 || blocks > 100000 {
 		return nil, fmt.Errorf("invalid block count")
 	}
+
 	result := make([]Block, blocks)
 	for b := range result {
 		cells := Cells()
 		sort.Slice(cells, func(i, j int) bool {
 			a := sha256.Sum256([]byte(fmt.Sprintf("cpu-limits-order/v1:%d:%d:%s", seed, b, cells[i].ID)))
 			z := sha256.Sum256([]byte(fmt.Sprintf("cpu-limits-order/v1:%d:%d:%s", seed, b, cells[j].ID)))
+
 			return string(a[:]) < string(z[:])
 		})
+
 		blockID := fmt.Sprintf("b%03d", b+1)
 		for i := range cells {
 			cells[i].InstanceID = blockID + "-" + cells[i].ID
 		}
+
 		result[b] = Block{ID: blockID, Cells: cells}
 	}
+
 	return result, nil
 }

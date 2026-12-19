@@ -55,8 +55,10 @@ func ordered(values []string, seed int64, block int, namespace string) []string 
 	sort.Slice(out, func(i, j int) bool {
 		a := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d:%s", namespace, seed, block, out[i])))
 		b := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d:%s", namespace, seed, block, out[j])))
+
 		return string(a[:]) < string(b[:])
 	})
+
 	return out
 }
 
@@ -71,6 +73,7 @@ func preview(
 	if repetitions < 1 || repetitions > 100000 {
 		return Preview{}, fmt.Errorf("invalid repetitions")
 	}
+
 	p := Preview{
 		Phase:      "preview",
 		Seed:       seed,
@@ -91,14 +94,17 @@ func preview(
 	if caseID == "sched-core-delta/steal" {
 		p.Claims = append(p.Claims, "host-affinity", "host-governor")
 	}
+
 	for i := range repetitions {
 		b := Block{ID: fmt.Sprintf("b%03d", i+1)}
+
 		armOrder := ordered(arms, seed, i, caseID)
 		if alternate && i%2 == 0 {
 			armOrder = append([]string(nil), arms...)
 		} else if alternate {
 			armOrder = []string{arms[1], arms[0]}
 		}
+
 		for _, arm := range armOrder {
 			for _, scenario := range scenarios {
 				id := fmt.Sprintf("%s-p%02d", b.ID, len(b.Cells)+1)
@@ -108,8 +114,10 @@ func preview(
 				)
 			}
 		}
+
 		p.Blocks = append(p.Blocks, b)
 	}
+
 	return p, nil
 }
 
@@ -149,6 +157,7 @@ func Modes(repetitions int, seed int64) (Preview, error) {
 			},
 		},
 	}
+
 	return preview(
 		"sched-core-modes/matrix",
 		[]string{"up", "smp", "concur", "max", "tasks"},
@@ -189,6 +198,7 @@ func Delta(repetitions int, seed int64) (Preview, error) {
 			{Name: "open", Kind: groupKind, Weight: 100, Workload: workloadCPU, Threads: 2},
 		},
 	}
+
 	return preview(
 		"sched-core-delta/kernel",
 		[]string{"stock", "custom"},
@@ -207,6 +217,7 @@ func Steal(repetitions int, seed int64) (Preview, error) {
 			{Name: "burn", Kind: groupKind, Weight: 100, Workload: workloadCPU, Threads: 2},
 		},
 	}
+
 	return preview(
 		"sched-core-delta/steal",
 		[]string{"custom-nogov", "custom-gov"},

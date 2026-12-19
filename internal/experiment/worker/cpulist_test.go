@@ -15,6 +15,7 @@ func TestCPUListRanges(t *testing.T) {
 			t.Fatalf("%q: %v %v", tc.input, got, err)
 		}
 	}
+
 	for _, input := range []string{"1-0", "1,1", "-1", "0-1048576", "1,,2"} {
 		if _, err := ParseCPUList(input); err == nil {
 			t.Fatalf("accepted %q", input)

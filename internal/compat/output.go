@@ -24,7 +24,9 @@ func (v *outputValue) Set(s string) error {
 	if s != tableFormat && s != jsonFormat {
 		return outputError{s}
 	}
+
 	*v = outputValue(s)
+
 	return nil
 }
 func (*outputValue) Type() string { return "string" }
@@ -35,6 +37,7 @@ func installOutputErrors(root *cobra.Command) {
 		if invalid, ok := errors.AsType[outputError](err); ok {
 			return previous(c, invalid)
 		}
+
 		return previous(c, err)
 	})
 }

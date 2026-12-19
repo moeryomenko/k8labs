@@ -25,6 +25,7 @@ func healthy() Observation {
 
 func TestVerdict(t *testing.T) {
 	slo := SLO{100, 47.5, 0, .99}
+
 	for _, tc := range []struct {
 		name   string
 		edit   func(*Observation)
@@ -57,15 +58,18 @@ func TestVerdict(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			o := healthy()
 			tc.edit(&o)
+
 			got, reason, err := Verdict(o, slo, nil, .5)
 			if err != nil || got != tc.want || !strings.Contains(reason, tc.reason) {
 				t.Fatalf("got %s %q %v", got, reason, err)
 			}
 		})
 	}
+
 	if _, _, err := Verdict(healthy(), slo, nil, 1.5); err == nil {
 		t.Fatal("accepted bad threshold")
 	}
+
 	if _, _, err := Verdict(healthy(), slo, []string{"unknown"}, .5); err == nil {
 		t.Fatal("accepted unknown field")
 	}

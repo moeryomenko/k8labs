@@ -26,10 +26,12 @@ func ParseReportedFPS(text string) (float64, error) {
 	if len(text) > 16<<20 {
 		return 0, errors.New("metric artifact too large")
 	}
+
 	rows := fps.FindAllStringSubmatch(text, -1)
 	if len(rows) == 0 {
 		return 0, errors.New("missing FFmpeg fps")
 	}
+
 	return number(rows[len(rows)-1][1])
 }
 
@@ -45,6 +47,7 @@ func number(s string) (float64, error) {
 	if e != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
 		return 0, errors.New("invalid metric")
 	}
+
 	return f, nil
 }
 
@@ -56,17 +59,21 @@ func ParseMetric(source, text string, duration, warmup float64) (Metric, error) 
 	if err := validateMetricInput(text, duration, warmup); err != nil {
 		return Metric{}, err
 	}
+
 	parsed, err := parseMetricSource(source, text, duration, warmup)
 	if err != nil {
 		return Metric{}, err
 	}
+
 	out := Metric{Source: source, Value: parsed.value, Unit: parsed.unit}
 	if !parsed.matched {
 		return Metric{}, fmt.Errorf("missing %s metric", source)
 	}
+
 	if parsed.err != nil || math.IsNaN(out.Value) || math.IsInf(out.Value, 0) {
 		return Metric{}, errors.New("invalid metric value")
 	}
+
 	return out, nil
 }
 
@@ -99,13 +106,16 @@ func parseWrkMetric(text string) metricResult {
 	if m == nil {
 		return metricResult{unit: "ms"}
 	}
+
 	value, err := number(m[1])
 	if m[2] == "us" {
 		value /= 1000
 	}
+
 	if m[2] == "s" {
 		value *= 1000
 	}
+
 	return metricResult{value: value, unit: "ms", matched: true, err: err}
 }
 
@@ -114,7 +124,9 @@ func parsePgMetric(text string) metricResult {
 	if m == nil {
 		return metricResult{unit: "transactions/s"}
 	}
+
 	value, err := number(m[1])
+
 	return metricResult{value: value, unit: "transactions/s", matched: true, err: err}
 }
 
@@ -123,7 +135,9 @@ func parseStressMetric(text string) metricResult {
 	if m == nil {
 		return metricResult{unit: "bogo-ops/s"}
 	}
+
 	value, err := number(m[1])
+
 	return metricResult{value: value, unit: "bogo-ops/s", matched: true, err: err}
 }
 
@@ -132,13 +146,16 @@ func parseFFmpegFPSMetric(text string, duration float64) metricResult {
 	if len(rows) == 0 {
 		return metricResult{unit: metricFramesUnit}
 	}
+
 	m := rows[len(rows)-1]
+
 	value, err := number(m[1])
 	if duration > 0 {
 		value /= duration
 	} else {
 		err = errors.New("invalid duration")
 	}
+
 	return metricResult{value: value, unit: metricFramesUnit, matched: true, err: err}
 }
 
@@ -147,17 +164,21 @@ func parseFFmpegWindowMetric(text string, duration, warmup float64) (metricResul
 	if len(rows) == 0 {
 		return metricResult{unit: metricFramesUnit}, nil
 	}
+
 	if duration <= 0 || warmup < 0 || math.IsNaN(duration) || math.IsInf(duration, 0) {
 		return metricResult{}, errors.New("invalid measurement window")
 	}
+
 	windowEnd := warmup + duration
 	if math.IsInf(windowEnd, 0) {
 		return metricResult{}, errors.New("invalid measurement window")
 	}
+
 	value, err := reduceFFmpegWindowRows(rows, warmup, windowEnd, duration)
 	if err != nil {
 		return metricResult{}, err
 	}
+
 	return metricResult{value: value, unit: metricFramesUnit, matched: true}, nil
 }
 
@@ -168,9 +189,11 @@ func reduceFFmpegWindowRows(rows [][]string, warmup, windowEnd, duration float64
 			return 0, err
 		}
 	}
+
 	if !state.haveStart || !state.haveEnd || state.lastAt < windowEnd {
 		return 0, errors.New("insufficient FFmpeg window coverage")
 	}
+
 	return (state.end - state.start) / duration, nil
 }
 
@@ -184,22 +207,27 @@ func (s *ffmpegWindowState) apply(index int, row []string, warmup, windowEnd flo
 	if err != nil {
 		return err
 	}
+
 	if index > 0 && at < s.lastAt {
 		return errors.New("FFmpeg elapsed time reset")
 	}
+
 	s.lastAt = at
 	if index > 0 && f < s.last {
 		return errors.New("FFmpeg frame counter reset")
 	}
+
 	s.last = f
 	if at <= warmup {
 		s.start = f
 		s.haveStart = true
 	}
+
 	if at > warmup && at <= windowEnd {
 		s.end = f
 		s.haveEnd = true
 	}
+
 	return nil
 }
 
@@ -208,12 +236,15 @@ func parseFFmpegProgressRow(row []string) (frame, at float64, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+
 	h, _ := number(row[2])
 	minimum, _ := number(row[3])
+
 	sec, _ := number(row[4])
 	if minimum >= 60 || sec >= 60 {
 		return 0, 0, errors.New("invalid FFmpeg elapsed time")
 	}
+
 	return f, h*3600 + minimum*60 + sec, nil
 }
 
@@ -221,9 +252,11 @@ func validateMetricInput(text string, duration, warmup float64) error {
 	if len(text) > 16<<20 {
 		return errors.New("metric artifact too large")
 	}
+
 	if math.IsNaN(duration) || math.IsInf(duration, 0) || math.IsNaN(warmup) || math.IsInf(warmup, 0) || duration <= 0 ||
 		warmup < 0 {
 		return errors.New("invalid measurement window")
 	}
+
 	return nil
 }

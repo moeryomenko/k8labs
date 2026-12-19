@@ -43,22 +43,28 @@ func (s *SystemSampler) read(ctx context.Context) (timedSnapshot, error) {
 	if err != nil {
 		return timedSnapshot{}, err
 	}
+
 	if math.IsNaN(v.Pressure) || math.IsInf(v.Pressure, 0) || v.Pressure < 0 {
 		return timedSnapshot{}, errors.New("invalid pressure")
 	}
+
 	if !v.PreferredSupported && v.Preferred != "" {
 		return timedSnapshot{}, errors.New("unsupported preferred mask has value")
 	}
+
 	if v.PreferredSupported {
 		if _, err = ParseCPUList(v.Preferred); err != nil {
 			return timedSnapshot{}, err
 		}
 	}
+
 	cpus := make(map[int]collector.CPUTimes, len(v.Stat.CPUs))
 	for id, value := range v.Stat.CPUs {
 		cpus[id] = value
 	}
+
 	v.Stat.CPUs = cpus
+
 	return timedSnapshot{at: time.Now(), value: v}, nil
 }
 
@@ -67,7 +73,9 @@ func (s *SystemSampler) Start(ctx context.Context) error {
 	if firstErr != nil {
 		return firstErr
 	}
+
 	sampleCtx, cancel := context.WithCancel(ctx)
+
 	s.mu.Lock()
 	s.samples = []timedSnapshot{first}
 	s.err = nil
@@ -75,10 +83,13 @@ func (s *SystemSampler) Start(ctx context.Context) error {
 	s.done = make(chan struct{})
 	done := s.done
 	s.mu.Unlock()
+
 	go func() {
 		defer close(done)
+
 		ticker := time.NewTicker(s.Interval)
 		defer ticker.Stop()
+
 		for {
 			select {
 			case <-sampleCtx.Done():
@@ -89,17 +100,21 @@ func (s *SystemSampler) Start(ctx context.Context) error {
 					if sampleCtx.Err() != nil {
 						return
 					}
+
 					s.mu.Lock()
 					s.err = e
 					s.mu.Unlock()
+
 					return
 				}
+
 				s.mu.Lock()
 				s.samples = append(s.samples, v)
 				s.mu.Unlock()
 			}
 		}
 	}()
+
 	return nil
 }
 
@@ -107,23 +122,29 @@ func beginSampling(s *SystemSampler, ctx context.Context) (timedSnapshot, error)
 	if _, ok := ctx.Deadline(); !ok {
 		return timedSnapshot{}, errors.New("sampler requires deadline")
 	}
+
 	if nilValue(s.Source) || s.Interval < 10*time.Millisecond || s.Interval > time.Second {
 		return timedSnapshot{}, errors.New("invalid sampler")
 	}
+
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()
 		return timedSnapshot{}, errors.New("sampler already started")
 	}
+
 	s.started = true
 	s.mu.Unlock()
+
 	first, err := s.read(ctx)
 	if err != nil {
 		s.mu.Lock()
 		s.started = false
 		s.mu.Unlock()
+
 		return timedSnapshot{}, err
 	}
+
 	return first, nil
 }
 
@@ -133,9 +154,11 @@ func (s *SystemSampler) join(ctx context.Context) error {
 		s.mu.Unlock()
 		return errors.New("sampler not started")
 	}
+
 	cancel, done := s.cancel, s.done
 	s.mu.Unlock()
 	cancel()
+
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -148,9 +171,11 @@ func (s *SystemSampler) Abort(ctx context.Context) error {
 	if err := s.join(ctx); err != nil {
 		return err
 	}
+
 	s.mu.Lock()
 	s.started = false
 	s.mu.Unlock()
+
 	return nil
 }
 
@@ -158,35 +183,44 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 	if err := s.join(ctx); err != nil {
 		return nil, err
 	}
+
 	last, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.err != nil {
 		return nil, s.err
 	}
+
 	samples := append(append([]timedSnapshot(nil), s.samples...), last)
 	if len(samples) < 2 {
 		return nil, errors.New("insufficient system observations")
 	}
+
 	first := samples[0]
 	if first.value.PreferredSupported != last.value.PreferredSupported {
 		return nil, errors.New("preferred CPU support changed")
 	}
+
 	elapsed := last.at.Sub(first.at).Seconds()
 	if elapsed <= 0 {
 		return nil, errors.New("invalid sampler elapsed time")
 	}
+
 	delta, err := collector.ReduceProcStat(first.value.Stat, last.value.Stat)
 	if err != nil {
 		return nil, err
 	}
+
 	summary, err := summarizeSamples(samples)
 	if err != nil {
 		return nil, err
 	}
+
 	out := buildSystemSummary(
 		len(samples),
 		elapsed,
@@ -200,6 +234,7 @@ func (s *SystemSampler) Stop(ctx context.Context) (map[string]any, error) {
 		summary.changes,
 	)
 	s.started = false
+
 	return out, nil
 }
 
@@ -219,20 +254,25 @@ func summarizeSamples(samples []timedSnapshot) (sampleSummary, error) {
 		maxCount:    -1,
 		changes:     0,
 	}
+
 	previous := samples[0].value.Preferred
 	for i, sample := range samples {
 		if sample.value.PreferredSupported != samples[0].value.PreferredSupported {
 			return sampleSummary{}, errors.New("preferred CPU support changed")
 		}
+
 		if sample.value.Pressure > summary.maxPressure {
 			summary.maxPressure = sample.value.Pressure
 		}
+
 		if sample.value.PreferredSupported {
 			cpus, e := ParseCPUList(sample.value.Preferred)
 			if e != nil {
 				return sampleSummary{}, e
 			}
+
 			n := len(cpus)
+
 			summary.minCount, summary.maxCount = updatePreferredCounts(summary.minCount, summary.maxCount, n)
 			if preferredChanged(i, sample.value.Preferred, previous) {
 				summary.changes++
@@ -245,9 +285,11 @@ func summarizeSamples(samples []timedSnapshot) (sampleSummary, error) {
 					},
 				)
 			}
+
 			previous = sample.value.Preferred
 		}
 	}
+
 	return summary, nil
 }
 
@@ -255,9 +297,11 @@ func updatePreferredCounts(minCount, maxCount, n int) (minResult, maxResult int)
 	if minCount < 0 || n < minCount {
 		minCount = n
 	}
+
 	if n > maxCount {
 		maxCount = n
 	}
+
 	return minCount, maxCount
 }
 
@@ -278,6 +322,7 @@ func buildSystemSummary(
 	for _, v := range delta.PerCPU {
 		perCPU = append(perCPU, map[string]any{fieldCpu: v.CPU, "steal_pct": v.StealPct})
 	}
+
 	out := map[string]any{
 		"samples":               sampleCount,
 		"sample_elapsed_s":      elapsed,
@@ -300,5 +345,6 @@ func buildSystemSummary(
 		out["preferred_min"] = nil
 		out["preferred_max"] = nil
 	}
+
 	return out
 }

@@ -36,16 +36,20 @@ func (e Executor) Run(ctx context.Context, goal Goal) error {
 	if err := validateLabExecutor(&e); err != nil {
 		return err
 	}
+
 	rg, err := reconcileGoal(goal)
 	if err != nil {
 		return err
 	}
+
 	driver := e.newDriver(goal)
+
 	return driver.Run(ctx, rg, e.PlanDigest)
 }
 
 func reconcileGoal(goal Goal) (reconcile.Goal, error) {
 	var zero reconcile.Goal
+
 	switch goal {
 	case Up:
 		return reconcile.Up, nil
@@ -65,10 +69,12 @@ func (e Executor) newDriver(goal Goal) reconcile.Driver {
 			return e.observe(ctx, goal)
 		},
 	}
+
 	for _, decision := range []Decision{Create, Publish, Release, Recover} {
 		decision := decision
 		driver.Actions = append(driver.Actions, e.actionFor(goal, decision))
 	}
+
 	return driver
 }
 
@@ -87,17 +93,21 @@ func (e Executor) observe(ctx context.Context, goal Goal) (reconcile.Observation
 	if err := validateLabJournal(&e); err != nil {
 		return reconcile.Observation{}, err
 	}
+
 	o, err := e.Adapter.Observe(ctx, goal)
 	if err != nil {
 		return reconcile.Observation{}, err
 	}
+
 	if err := validateObservation(goal, e.Owner, e.PlanDigest, o); err != nil {
 		return reconcile.Observation{}, err
 	}
+
 	d, err := Decide(goal, e.Owner, o)
 	if err != nil {
 		return reconcile.Observation{}, err
 	}
+
 	return observationForDecision(d)
 }
 
@@ -105,9 +115,11 @@ func validateObservation(goal Goal, owner ownership.Identity, planDigest string,
 	if goal == Restore || goal == Up && o.NamedSnapshot != "" {
 		return ValidateRestore(owner, o)
 	}
+
 	if goal == Down && (o.SnapshotPublished || o.DisksReleased) {
 		return ValidatePublication(owner, planDigest, o)
 	}
+
 	return nil
 }
 
@@ -138,9 +150,11 @@ func (e Executor) runAction(ctx context.Context, goal Goal, decision Decision) (
 	if err != nil {
 		return reconcile.Result{}, err
 	}
+
 	if err := stepLabEffect(ctx, effect); err != nil {
 		return reconcile.Result{}, err
 	}
+
 	return reconcile.Result{}, nil
 }
 
@@ -152,13 +166,16 @@ func (e Executor) actionEffect(
 	if err := e.verifyActionDecision(ctx, goal, decision); err != nil {
 		return reconcile.OwnedEffect{}, err
 	}
+
 	before, conditions, err := e.Adapter.Intent(ctx, decision)
 	if err != nil {
 		return reconcile.OwnedEffect{}, err
 	}
+
 	if !nonEmptyObject(before) || !nonEmptyObject(conditions) {
 		return reconcile.OwnedEffect{}, fmt.Errorf("invalid before-image or preconditions")
 	}
+
 	wrapped, err := json.Marshal(struct {
 		PlanDigest string             `json:"plan_sha256"`
 		Owner      ownership.Identity `json:"owner"`
@@ -167,6 +184,7 @@ func (e Executor) actionEffect(
 	if err != nil {
 		return reconcile.OwnedEffect{}, err
 	}
+
 	return e.ownedEffect(decision, before, wrapped), nil
 }
 
@@ -175,16 +193,20 @@ func (e Executor) verifyActionDecision(ctx context.Context, goal Goal, decision 
 	if err != nil {
 		return err
 	}
+
 	if err := validateObservation(goal, e.Owner, e.PlanDigest, fresh); err != nil {
 		return err
 	}
+
 	now, err := Decide(goal, e.Owner, fresh)
 	if err != nil {
 		return err
 	}
+
 	if now != decision {
 		return fmt.Errorf("lifecycle decision changed before effect")
 	}
+
 	return nil
 }
 
@@ -212,16 +234,20 @@ func stepLabEffect(ctx context.Context, effect reconcile.OwnedEffect) error {
 	if err != nil {
 		return err
 	}
+
 	if done {
 		return nil
 	}
+
 	done, err = effect.Step(ctx)
 	if err != nil {
 		return err
 	}
+
 	if !done {
 		return fmt.Errorf("effect not verified")
 	}
+
 	return nil
 }
 
@@ -230,15 +256,18 @@ func validateLabJournal(e *Executor) error {
 	if readErr != nil {
 		return readErr
 	}
+
 	if dirty {
 		return fmt.Errorf("lab journal is dirty")
 	}
+
 	for i := range records {
 		record := &records[i]
 		if record.State != ownership.Verified && record.Cleanup != "verified" {
 			return fmt.Errorf("unfinished journal requires recovery")
 		}
 	}
+
 	return nil
 }
 
@@ -249,10 +278,12 @@ func validateLabExecutor(e *Executor) error {
 		e.OperationKey == "" {
 		return fmt.Errorf("missing lifecycle inputs")
 	}
+
 	digest, err := hex.DecodeString(e.PlanDigest)
 	if err != nil || len(digest) != 32 {
 		return fmt.Errorf("invalid plan digest")
 	}
+
 	return nil
 }
 
@@ -267,9 +298,11 @@ func (e Executor) Recover(ctx context.Context, adapter ownership.RecoveryAdapter
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("recovery requires a deadline")
 	}
+
 	if adapter == nil || !filepath.IsAbs(e.LeaseDir) || !filepath.IsAbs(e.JournalPath) || e.PlanDigest == "" {
 		return fmt.Errorf("missing recovery inputs")
 	}
+
 	return recoverOwnedOperations(e, ctx, adapter)
 }
 
@@ -286,16 +319,20 @@ func recoverOwnedOperations(e Executor, ctx context.Context, adapter ownership.R
 		return err
 	}
 	defer release()
+
 	store := ownership.Store{Path: e.JournalPath}
+
 	records, _, err := store.Read()
 	if err != nil {
 		return err
 	}
+
 	for i := range records {
 		r := &records[i]
 		if err = e.Owner.Match(r.Owner); err != nil {
 			return fmt.Errorf("recovery owner mismatch: %w", err)
 		}
+
 		var p struct {
 			PlanDigest string `json:"plan_sha256"`
 		}
@@ -303,5 +340,6 @@ func recoverOwnedOperations(e Executor, ctx context.Context, adapter ownership.R
 			return fmt.Errorf("recovery plan digest mismatch")
 		}
 	}
+
 	return store.Recover(ctx, adapter)
 }

@@ -22,19 +22,24 @@ func RenderQuadlet(in QuadletInputs) (string, error) {
 	if at < 1 || strings.ContainsAny(in.Image, " \t\r\n\x00%\\\"") {
 		return "", errors.New("invalid image reference")
 	}
+
 	digest := in.Image[at+8:]
+
 	b, err := hex.DecodeString(digest)
 	if err != nil || len(b) != 32 || hex.EncodeToString(b) != digest {
 		return "", errors.New("image must be digest pinned")
 	}
+
 	if net.ParseIP(in.Address) == nil {
 		return "", errors.New("invalid agent address")
 	}
+
 	for _, p := range []string{in.Root, in.RuntimeDir, in.UnitDir, in.CloudHypervisor} {
 		if !safePath(p) {
 			return "", errors.New("invalid quadlet path")
 		}
 	}
+
 	tls := filepath.Join(in.Root, "tls")
 	state := filepath.Join(in.Root, "state")
 	images := filepath.Join(state, "images")
@@ -44,6 +49,7 @@ func RenderQuadlet(in QuadletInputs) (string, error) {
 	dbus := filepath.Join(in.RuntimeDir, "bus")
 	network := filepath.Join(in.RuntimeDir, "k8snet")
 	socket := filepath.Join(network, "control.sock")
+
 	return fmt.Sprintf(`[Unit]
 Description=k8labs Hypervisor HostAgent
 After=network-online.target

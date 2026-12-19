@@ -51,6 +51,7 @@ func CompileFactorialBlocks(p dsl.Protocol, seed int64, blocks int) ([]byte, err
 	if blocks < 12 || blocks%12 != 0 || blocks > 12000 {
 		return nil, fmt.Errorf("invalid frozen confirmatory block count")
 	}
+
 	return compileFactorial(p, seed, blocks)
 }
 
@@ -58,10 +59,12 @@ func compileFactorial(p dsl.Protocol, seed int64, blockCount int) ([]byte, error
 	if invalidFactorialProtocol(&p) {
 		return nil, fmt.Errorf("invalid scheduler protocol")
 	}
+
 	if len(p.Factors[0].Values) == 0 || len(p.Factors[1].Values) != 2 || p.Factors[1].Values[0] != "unlimited" ||
 		p.Factors[1].Values[1] != "limited" {
 		return nil, fmt.Errorf("invalid scheduler or policy values")
 	}
+
 	return buildFactorialPreview(&p, seed, blockCount)
 }
 
@@ -70,20 +73,26 @@ func buildFactorialPreview(p *dsl.Protocol, seed int64, blockCount int) ([]byte,
 		name string
 		key  [32]byte
 	}
+
 	arms := make([]ranked, 0, len(p.Factors[0].Values))
+
 	seen := map[string]bool{}
 	for _, name := range p.Factors[0].Values {
 		if name == "" || seen[name] {
 			return nil, fmt.Errorf("duplicate scheduler")
 		}
+
 		seen[name] = true
 		arms = append(arms, ranked{name, sha256.Sum256([]byte(fmt.Sprintf("k8labs.scheduler-order/v1:%d:%s", seed, name)))})
 	}
+
 	sort.Slice(arms, func(i, j int) bool { return string(arms[i].key[:]) < string(arms[j].key[:]) })
+
 	blocks := make([]FactorialBlock, 0, blockCount)
 	for i := range blockCount {
 		blockID := fmt.Sprintf("b%03d", i+1)
 		block := FactorialBlock{ID: blockID}
+
 		for j := range arms {
 			arm := arms[(i+j)%len(arms)]
 			for _, policy := range p.Factors[1].Values {
@@ -98,6 +107,7 @@ func buildFactorialPreview(p *dsl.Protocol, seed int64, blockCount int) ([]byte,
 				)
 			}
 		}
+
 		blocks = append(blocks, block)
 	}
 
@@ -118,10 +128,12 @@ func buildFactorialPreview(p *dsl.Protocol, seed int64, blockCount int) ([]byte,
 		Blocks:     blocks,
 		Cost:       CostEstimate{Cells: len(blocks) * len(blocks[0].OrderedCells)},
 	}
+
 	b, e := json.MarshalIndent(d, "", "  ")
 	if e != nil {
 		return nil, e
 	}
+
 	return append(b, '\n'), nil
 }
 
@@ -137,5 +149,6 @@ func validUnit(unit string) bool {
 	case "ms", "frames/s", "transactions/s", "bogo-ops/s":
 		return true
 	}
+
 	return false
 }

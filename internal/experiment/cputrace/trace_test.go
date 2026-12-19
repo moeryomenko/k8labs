@@ -13,17 +13,21 @@ func TestPairedIntervalsAndNormalizedHeader(t *testing.T) {
 230,sched_wakeup,0,77,waker,,123,worker,,1
 260,sched_switch,0,77,waker,0,123,worker,,1
 `
+
 	events, err := ParseCSV([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if events[0].Value("ts_ns") != "100" || events[0].Value("target_pid") != "123" {
 		t.Fatal("wrong normalization")
 	}
+
 	s, err := Summarize(events, []uint64{123})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(s.Delays) != 2 || s.Delays[0].Delay != 60 || s.Delays[1].Delay != 30 || len(s.OnCPU) != 1 ||
 		s.OnCPU[0].Duration != 50 ||
 		len(s.OffCPU) != 1 ||
@@ -31,6 +35,7 @@ func TestPairedIntervalsAndNormalizedHeader(t *testing.T) {
 		s.Switches["123"] != 2 {
 		t.Fatalf("%+v", s)
 	}
+
 	if !strings.Contains(s.Qualification, "unqualified") && !strings.Contains(s.Qualification, "Unqualified") {
 		t.Fatal("missing qualification")
 	}
@@ -42,6 +47,7 @@ func TestRejectsMalformedAndAmbiguousTrace(t *testing.T) {
 			t.Fatalf("accepted %q", raw)
 		}
 	}
+
 	events := []Event{
 		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)},
 		{Kind: "sched_switch", Timestamp: 100, PID: 1, Target: ptr(123)},
@@ -57,10 +63,12 @@ func TestDuplicateWakeupDoesNotInventLatency(t *testing.T) {
 		{Kind: schedWakeupLabel, Timestamp: 120, PID: 1, Target: ptr(123)},
 		{Kind: "sched_switch", Timestamp: 160, PID: 1, Target: ptr(123)},
 	}
+
 	s, err := Summarize(events, []uint64{123})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(s.Delays) != 0 || s.AmbiguousWakeups != 1 || s.UnmatchedSwitches != 1 {
 		t.Fatalf("%+v", s)
 	}
@@ -74,10 +82,12 @@ other:999 | 3.000 ms | 5 | 0.600 ms | 1.200 ms |
 	hist := `1.000000 [001] worker:123 0.100 ms 0.200 ms 0.300 ms
 2.000000 [001] other:999 0.400 ms 0.500 ms 0.600 ms
 `
+
 	l, err := PerfLatencyRows(lat, map[uint64]bool{123: true})
 	if err != nil || len(l) != 1 || l[0].Runtime != 2000000 || l[0].Average != 500000 {
 		t.Fatalf("%+v %v", l, err)
 	}
+
 	h, err := PerfTimehistRows(hist, map[uint64]bool{123: true})
 	if err != nil || len(h) != 1 || h[0].Wait != 100000 || h[0].Delay != 200000 || h[0].Run != 300000 {
 		t.Fatalf("%+v %v", h, err)

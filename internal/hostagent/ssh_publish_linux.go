@@ -16,6 +16,7 @@ func PublishSSHKey(ctx context.Context, parent string, privateKey, publicKey []b
 	if err := validateSSHKey(privateKey, publicKey); err != nil {
 		return "", err
 	}
+
 	return publishPrivateDirectory(
 		ctx,
 		parent,
@@ -30,14 +31,17 @@ func validateSSHKey(privateKey, publicKey []byte) error {
 	if len(privateKey) == 0 || len(privateKey) > 65536 || len(publicKey) == 0 || len(publicKey) > 65536 {
 		return errors.New("invalid SSH key size")
 	}
+
 	signer, err := ssh.ParsePrivateKey(privateKey)
 	if err != nil {
 		return errors.New("invalid SSH private key")
 	}
+
 	public, _, _, rest, err := ssh.ParseAuthorizedKey(publicKey)
 	if err != nil || len(bytes.TrimSpace(rest)) != 0 || public.Type() != ssh.KeyAlgoED25519 ||
 		!bytes.Equal(public.Marshal(), signer.PublicKey().Marshal()) {
 		return errors.New("SSH key pair mismatch")
 	}
+
 	return nil
 }

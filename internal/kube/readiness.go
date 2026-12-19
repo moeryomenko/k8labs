@@ -26,16 +26,19 @@ func DiscoveryReady(d Discovery, requirements []RequiredResource) (bool, error) 
 	if d == nil || len(requirements) == 0 {
 		return false, errors.New("missing discovery requirements")
 	}
+
 	cache := map[string]*metav1.APIResourceList{}
 	for _, need := range requirements {
 		ready, err := discoveryRequirementReady(d, cache, need)
 		if err != nil {
 			return false, err
 		}
+
 		if !ready {
 			return false, nil
 		}
 	}
+
 	return true, nil
 }
 
@@ -47,22 +50,29 @@ func discoveryRequirementReady(
 	if need.Resource.Version == "" || need.Resource.Resource == "" {
 		return false, errors.New("invalid discovery requirement")
 	}
+
 	gv := need.Resource.GroupVersion().String()
+
 	list, ok := cache[gv]
 	if !ok {
 		var err error
+
 		list, err = d.ServerResourcesForGroupVersion(gv)
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
+
 		if err != nil {
 			return false, err
 		}
+
 		if list == nil {
 			return false, errors.New("empty discovery response")
 		}
+
 		cache[gv] = list
 	}
+
 	return apiResourceSupports(list, need), nil
 }
 
@@ -72,17 +82,21 @@ func apiResourceSupports(list *metav1.APIResourceList, need RequiredResource) bo
 		if item.Name != need.Resource.Resource {
 			continue
 		}
+
 		verbs := map[string]bool{}
 		for _, v := range item.Verbs {
 			verbs[v] = true
 		}
+
 		for _, v := range need.Verbs {
 			if !verbs[v] {
 				return false
 			}
 		}
+
 		return true
 	}
+
 	return false
 }
 
@@ -92,16 +106,20 @@ func DeploymentReady(ctx context.Context, reader client.Reader, cluster Identity
 	if reader == nil || key.Name == "" || key.Namespace == "" {
 		return false, errors.New("missing deployment identity")
 	}
+
 	if err := verify(ctx, reader, cluster); err != nil {
 		return false, err
 	}
+
 	var d appsv1.Deployment
 	if err := reader.Get(ctx, key, &d); err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
+
 		return false, err
 	}
+
 	return deploymentReadiness(&d)
 }
 
@@ -109,21 +127,26 @@ func deploymentReadiness(d *appsv1.Deployment) (bool, error) {
 	if d.UID == "" || d.Generation < 1 {
 		return false, errors.New("unknown deployment identity")
 	}
+
 	replicas := int32(1)
 	if d.Spec.Replicas != nil {
 		replicas = *d.Spec.Replicas
 	}
+
 	if replicas < 1 {
 		return false, errors.New("deployment has no desired replicas")
 	}
+
 	if d.Status.ObservedGeneration < d.Generation || d.Status.ReadyReplicas < replicas ||
 		d.Status.AvailableReplicas < replicas {
 		return false, nil
 	}
+
 	for _, condition := range d.Status.Conditions {
 		if condition.Type == appsv1.DeploymentAvailable {
 			return condition.Status == "True", nil
 		}
 	}
+
 	return false, nil
 }

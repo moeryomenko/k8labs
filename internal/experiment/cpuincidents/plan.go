@@ -39,6 +39,7 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 	if len(names) == 0 {
 		return Plan{}, errors.New("at least one scenario required")
 	}
+
 	p := Plan{
 		Format:  "k8labs.cpu-incident-plan/v1",
 		Scope:   "offline preview; live operations are not qualified",
@@ -55,12 +56,16 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 		{rampLabel, 2200, 8},
 		{rampLabel, 3000, 8},
 	}
+
 	for _, name := range names {
 		if seen[name] {
 			return Plan{}, fmt.Errorf("duplicate scenario %q", name)
 		}
+
 		seen[name] = true
+
 		var s Scenario
+
 		switch name {
 		case spikeLabel:
 			s = Scenario{
@@ -83,6 +88,7 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 			}
 		case commandDrain:
 			s = Scenario{Name: name, Replicas: 3, Windows: []Window{{baselineLabel, 1000, 10}, {"during-recovery", 1000, 25}}}
+
 			if pdb {
 				v := 2
 				s.PDBMinimum = &v
@@ -90,7 +96,9 @@ func BuildPlan(names []string, pdb bool) (Plan, error) {
 		default:
 			return Plan{}, fmt.Errorf("unknown scenario %q", name)
 		}
+
 		p.Scenarios = append(p.Scenarios, s)
 	}
+
 	return p, nil
 }

@@ -16,17 +16,21 @@ func (r *Registry) Register(p dsl.Protocol) error {
 	if p.Kind == "" {
 		p.Kind = modeFactorial
 	}
+
 	switch p.Kind {
 	case modeFactorial, modeClassic, placementLabel, "topology", "modes", "delta", "steal", qosLabel, "cpu", "phase8":
 	default:
 		return fmt.Errorf("unsupported protocol kind")
 	}
+
 	if p.ID == "" || p.Revision <= 0 || len(p.Factors) == 0 {
 		return fmt.Errorf("invalid protocol identity or factors")
 	}
+
 	if err := checkProtocolIdentity(r, &p); err != nil {
 		return err
 	}
+
 	return registerValidatedProtocol(r, p)
 }
 
@@ -34,14 +38,18 @@ func registerValidatedProtocol(r *Registry, p dsl.Protocol) error {
 	if p.Metric.Name == "" || p.Metric.Unit == "" || p.Metric.Source == "" {
 		return fmt.Errorf("missing metric or unit")
 	}
+
 	if err := validateMetadata(p); err != nil {
 		return err
 	}
+
 	cloned, err := clone(p)
 	if err != nil {
 		return err
 	}
+
 	r.protocols[p.ID] = cloned
+
 	return nil
 }
 
@@ -49,20 +57,25 @@ func checkProtocolIdentity(r *Registry, p *dsl.Protocol) error {
 	if _, ok := r.protocols[p.ID]; ok {
 		return fmt.Errorf("duplicate protocol %q", p.ID)
 	}
+
 	seen := map[string]bool{}
 	for _, f := range p.Factors {
 		if f.Name == "" || seen[f.Name] || len(f.Values) == 0 {
 			return fmt.Errorf("invalid factor %q", f.Name)
 		}
+
 		seen[f.Name] = true
+
 		values := map[string]bool{}
 		for _, v := range f.Values {
 			if v == "" || values[v] {
 				return fmt.Errorf("invalid factor value %q", v)
 			}
+
 			values[v] = true
 		}
 	}
+
 	return nil
 }
 
@@ -71,8 +84,11 @@ func clone(p dsl.Protocol) (dsl.Protocol, error) {
 	if e != nil {
 		return dsl.Protocol{}, e
 	}
+
 	var out dsl.Protocol
+
 	e = json.Unmarshal(b, &out)
+
 	return out, e
 }
 
@@ -81,10 +97,12 @@ func (r *Registry) Get(id string) (dsl.Protocol, bool) {
 	if !ok {
 		return dsl.Protocol{}, false
 	}
+
 	c, e := clone(p)
 	if e != nil {
 		return dsl.Protocol{}, false
 	}
+
 	return c, true
 }
 
@@ -93,7 +111,9 @@ func (r *Registry) IDs() []string {
 	for id := range r.protocols {
 		ids = append(ids, id)
 	}
+
 	sort.Strings(ids)
+
 	return ids
 }
 
@@ -114,6 +134,7 @@ func QuotaHTTP() dsl.Protocol {
 // Builtins returns a registry populated with the available factorial protocols.
 func Builtins() *Registry {
 	registry := NewRegistry()
+
 	variants := []struct {
 		name   string
 		metric dsl.Metric
@@ -135,10 +156,12 @@ func Builtins() *Registry {
 		p.ID = "linux-sched/quota-v3/" + v.name
 		p.Metric = v.metric
 		enrich(&p)
+
 		if err := registry.Register(p); err != nil {
 			panic(err)
 		}
 	}
+
 	for _, v := range variants {
 		p := QuotaHTTP()
 		p.ID = "linux-sched/classic/" + v.name
@@ -148,11 +171,14 @@ func Builtins() *Registry {
 		p.Factors[0].Values = []string{modeEevdf, "scx_bpfland", "scx_lavd"}
 		p.Metric = v.metric
 		enrich(&p)
+
 		if err := registry.Register(p); err != nil {
 			panic(err)
 		}
 	}
+
 	placement := Definitions()[0]
+
 	protocols := []dsl.Protocol{
 		{
 			ID:        placement.ID,
@@ -215,19 +241,23 @@ func Builtins() *Registry {
 	}
 	for i := range protocols {
 		enrich(&protocols[i])
+
 		if err := registry.Register(protocols[i]); err != nil {
 			panic(err)
 		}
 	}
+
 	return registry
 }
 
 func enrich(p *dsl.Protocol) {
 	p.Prerequisites = []string{"exclusive lease", "verified binding"}
+
 	p.Replacement = dsl.ReplacementRule{Allowed: false, Unit: "whole-block"}
 	switch p.Kind {
 	case modeClassic, modeFactorial:
 		p.WorkloadKind = "linux-scheduler-workload"
+
 		p.FrozenInputs = []dsl.FrozenInput{
 			{Name: "sample_count", Unit: fieldCount, Required: true},
 			{Name: "measurement_duration", Unit: "ms", Required: true},
@@ -235,6 +265,7 @@ func enrich(p *dsl.Protocol) {
 		if p.Kind == modeFactorial {
 			p.FrozenInputs = append(p.FrozenInputs, dsl.FrozenInput{Name: "cpu_quota", Unit: "millicores", Required: true})
 		}
+
 		p.Windows = []dsl.Window{{Name: "measurement", FrozenInput: "measurement_duration"}}
 		p.Observers = []dsl.Observer{
 			{Name: p.Metric.Source, Required: true},
@@ -273,22 +304,28 @@ func validateMetadata(p dsl.Protocol) error {
 		"percent":           true,
 		"MiB":               true,
 	}
+
 	inputs, err := validateMetricAndInputs(p, units)
 	if err != nil {
 		return err
 	}
+
 	if err := validateWindows(p, inputs); err != nil {
 		return err
 	}
+
 	if err := validateObservers(p); err != nil {
 		return err
 	}
+
 	if err := validateOutcomes(p, units); err != nil {
 		return err
 	}
+
 	if p.Replacement.Allowed && p.Replacement.Unit != "whole-block" {
 		return fmt.Errorf("invalid replacement unit")
 	}
+
 	return nil
 }
 
@@ -296,16 +333,20 @@ func validateMetricAndInputs(p dsl.Protocol, units map[string]bool) (map[string]
 	if p.Metric.Direction != "" && p.Metric.Direction != lowerLabel && p.Metric.Direction != higherLabel {
 		return nil, fmt.Errorf("invalid metric direction")
 	}
+
 	if !units[p.Metric.Unit] {
 		return nil, fmt.Errorf("invalid metric unit %q", p.Metric.Unit)
 	}
+
 	inputs := map[string]bool{}
 	for _, v := range p.FrozenInputs {
 		if v.Name == "" || inputs[v.Name] || !units[v.Unit] {
 			return nil, fmt.Errorf("invalid frozen input")
 		}
+
 		inputs[v.Name] = true
 	}
+
 	return inputs, nil
 }
 
@@ -316,8 +357,10 @@ func validateWindows(p dsl.Protocol, inputs map[string]bool) error {
 			w.FrozenInput != "" && !inputs[w.FrozenInput] {
 			return fmt.Errorf("invalid window")
 		}
+
 		windows[w.Name] = true
 	}
+
 	return nil
 }
 
@@ -327,15 +370,19 @@ func validateObservers(p dsl.Protocol) error {
 		if o.Name == "" || observers[o.Name] {
 			return fmt.Errorf("invalid observer")
 		}
+
 		observers[o.Name] = true
 	}
+
 	evidence := map[string]bool{}
 	for _, e := range p.RequiredEvidence {
 		if e.Name == "" || evidence[e.Name] || !observers[e.Observer] {
 			return fmt.Errorf("invalid evidence")
 		}
+
 		evidence[e.Name] = true
 	}
+
 	return nil
 }
 
@@ -345,12 +392,15 @@ func validateOutcomes(p dsl.Protocol, units map[string]bool) error {
 		if o.Name == "" || o.Source == "" || outcomes[o.Name] || !units[o.Unit] {
 			return fmt.Errorf("invalid outcome")
 		}
+
 		outcomes[o.Name] = true
 	}
+
 	for _, e := range p.Estimators {
 		if e.Name == "" || !outcomes[e.Outcome] || !units[e.Unit] {
 			return fmt.Errorf("invalid estimator")
 		}
 	}
+
 	return nil
 }

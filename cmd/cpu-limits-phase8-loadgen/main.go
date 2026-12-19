@@ -25,7 +25,9 @@ func validLoadgenFlags(f *flag.FlagSet, duration, warmup, timeout int) bool {
 func parseLoadgenArgs(args []string, errout io.Writer) (config loadgen.Config, output string, ok bool) {
 	f := flag.NewFlagSet("cpu-limits-phase8-loadgen", flag.ContinueOnError)
 	f.SetOutput(errout)
+
 	var duration, warmup, timeout int
+
 	f.StringVar(&config.URL, "url", "", "target base URL")
 	f.StringVar(&config.Mode, "mode", "open", "open or closed")
 	f.StringVar(&config.Mix, "mix", "balanced", "request mix")
@@ -35,17 +37,21 @@ func parseLoadgenArgs(args []string, errout io.Writer) (config loadgen.Config, o
 	f.IntVar(&warmup, "warmup-secs", 10, "warmup seconds")
 	f.IntVar(&timeout, "timeout-ms", 5000, "request timeout")
 	f.StringVar(&output, "output", "", "optional new report file")
+
 	if err := f.Parse(args); err != nil || !validLoadgenFlags(f, duration, warmup, timeout) {
 		_, _ = fmt.Fprintln(errout, "invalid flags or duration")
 		return loadgen.Config{}, "", false
 	}
+
 	config.Duration = time.Duration(duration) * time.Second
 	config.Warmup = time.Duration(warmup) * time.Second
+
 	config.Timeout = time.Duration(timeout) * time.Millisecond
 	if err := config.Validate(); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return loadgen.Config{}, "", false
 	}
+
 	return config, output, true
 }
 
@@ -53,7 +59,9 @@ func loadgenOutputAvailable(path string) bool {
 	if path == "" {
 		return true
 	}
+
 	_, err := os.Lstat(path)
+
 	return os.IsNotExist(err)
 }
 
@@ -66,10 +74,12 @@ func collectLoadgenReport(ctx context.Context, config loadgen.Config) (data []by
 	if err != nil {
 		return nil, false, err
 	}
+
 	data, err = json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return nil, false, err
 	}
+
 	return append(data, '\n'), report.Valid, nil
 }
 
@@ -79,12 +89,15 @@ func writeLoadgenReportFile(path string, data []byte, errout io.Writer) bool {
 		_, _ = fmt.Fprintln(errout, err)
 		return false
 	}
+
 	_, writeErr := dst.Write(data)
+
 	closeErr := dst.Close()
 	if writeErr != nil || closeErr != nil {
 		_, _ = fmt.Fprintln(errout, "cannot write report:", writeErr, closeErr)
 		return false
 	}
+
 	return true
 }
 
@@ -93,25 +106,31 @@ func run(ctx context.Context, args []string, out, errout io.Writer) int {
 	if !ok {
 		return 2
 	}
+
 	if !loadgenOutputAvailable(output) {
 		_, _ = fmt.Fprintln(errout, "report destination already exists or is inaccessible")
 		return 1
 	}
+
 	data, valid, err := collectLoadgenReport(ctx, config)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
+
 	if output != "" && !writeLoadgenReportFile(output, data, errout) {
 		return 1
 	}
+
 	if _, err = out.Write(data); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
+
 	if !valid {
 		return 3
 	}
+
 	return 0
 }
 func main() { os.Exit(mainExit()) }
@@ -119,5 +138,6 @@ func main() { os.Exit(mainExit()) }
 func mainExit() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
 	return run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 }

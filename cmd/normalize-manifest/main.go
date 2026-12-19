@@ -21,14 +21,17 @@ func main() {
 	if err == nil && !utf8.Valid(data) {
 		err = fmt.Errorf("invalid UTF-8 input")
 	}
+
 	if err == nil {
 		// #nosec G703 -- DESTINATION is the exact output path chosen by the caller.
 		err = os.MkdirAll(filepath.Dir(os.Args[2]), 0o755)
 	}
+
 	if err == nil {
 		// #nosec G703 -- DESTINATION is the exact output path chosen by the caller.
 		err = os.WriteFile(os.Args[2], normalize(data), 0o600)
 	}
+
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

@@ -29,31 +29,38 @@ func (v canonicalFloat) MarshalJSON() ([]byte, error) {
 	if !strings.Contains(s, ".") {
 		s += ".0"
 	}
+
 	return []byte(s), nil
 }
 
 func build(data []byte) (map[string]any, error) {
 	workloads := []string{"http", "ffmpeg", "postgres", "stress-ng", "mixed-http-ffmpeg"}
 	r := csv.NewReader(bytes.NewReader(data))
+
 	header, err := r.Read()
 	if err != nil {
 		return nil, err
 	}
+
 	columns, err := calibrationColumns(header)
 	if err != nil {
 		return nil, err
 	}
+
 	rows, err := parseCalibrationRows(r, columns)
 	if err != nil {
 		return nil, err
 	}
+
 	if len(rows) != len(workloads) {
 		return nil, fmt.Errorf("incomplete or unknown workload set")
 	}
+
 	q, err := freezeCalibrationQuotas(rows, workloads)
 	if err != nil {
 		return nil, err
 	}
+
 	quotas := make([]map[string]any, 0, len(q.Quotas))
 	for _, v := range q.Quotas {
 		quotas = append(
@@ -65,6 +72,7 @@ func build(data []byte) (map[string]any, error) {
 			},
 		)
 	}
+
 	return map[string]any{
 		"schema_version":                 1,
 		"kind":                           "frozen-cpu-quotas",
@@ -81,36 +89,45 @@ func calibrationColumns(header []string) (map[string]int, error) {
 		if _, exists := columns[k]; exists {
 			return nil, fmt.Errorf("duplicate column %s", k)
 		}
+
 		columns[k] = i
 	}
+
 	for _, k := range []string{"workload", "cpu_limit", "throttled_period_ratio", "healthy"} {
 		if _, ok := columns[k]; !ok {
 			return nil, fmt.Errorf("missing column %s", k)
 		}
 	}
+
 	return columns, nil
 }
 
 func parseCalibrationRows(r *csv.Reader, columns map[string]int) (map[string]freeze.Quota, error) {
 	rows := map[string]freeze.Quota{}
+
 	for {
 		row, err := r.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
+
 		if err != nil {
 			return nil, err
 		}
+
 		name := strings.TrimSpace(row[columns["workload"]])
 		if _, ok := rows[name]; ok {
 			return nil, fmt.Errorf("duplicate calibration row %s", name)
 		}
+
 		quota, err := parseCalibrationQuota(columns, row, name)
 		if err != nil {
 			return nil, err
 		}
+
 		rows[name] = quota
 	}
+
 	return rows, nil
 }
 
@@ -119,10 +136,12 @@ func parseCalibrationQuota(columns map[string]int, row []string, name string) (f
 	if healthy != "true" && healthy != "yes" && healthy != "y" && healthy != "1" {
 		return freeze.Quota{}, fmt.Errorf("unhealthy or invalid health: %s", name)
 	}
+
 	ratio, err := strconv.ParseFloat(strings.TrimSpace(row[columns["throttled_period_ratio"]]), 64)
 	if err != nil || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
 		return freeze.Quota{}, fmt.Errorf("invalid ratio: %s", name)
 	}
+
 	return freeze.Quota{
 		Workload:      name,
 		CPULimit:      strings.TrimSpace(row[columns["cpu_limit"]]),
@@ -132,16 +151,20 @@ func parseCalibrationQuota(columns map[string]int, row []string, name string) (f
 
 func freezeCalibrationQuotas(rows map[string]freeze.Quota, workloads []string) (freeze.Quotas, error) {
 	q := freeze.Quotas{SchemaVersion: 1, Kind: "frozen-cpu-quotas", ControlScheduler: "eevdf"}
+
 	for _, name := range workloads {
 		v, ok := rows[name]
 		if !ok {
 			return freeze.Quotas{}, fmt.Errorf("missing workload %s", name)
 		}
+
 		q.Quotas = append(q.Quotas, v)
 	}
+
 	if err := freeze.ValidateQuota(q); err != nil {
 		return freeze.Quotas{}, err
 	}
+
 	return q, nil
 }
 
@@ -149,13 +172,16 @@ func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("linux-sched-freeze-quota", flag.ContinueOnError)
 	in := f.String("calibrations", "", "calibration CSV")
 	output := f.String("output", "", "output file")
+
 	asJSON := f.Bool("json", false, "write JSON")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if *in == "" || *output == "" || f.NArg() != 0 {
 		return fmt.Errorf("calibrations and output are required")
 	}
+
 	return publishQuotaPlan(out, *in, *output, *asJSON)
 }
 
@@ -164,15 +190,19 @@ func publishQuotaPlan(out io.Writer, in, output string, asJSON bool) error {
 	if err != nil {
 		return err
 	}
+
 	record, err := build(data)
 	if err != nil {
 		return err
 	}
+
 	canonical, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
+
 	digest := sha256.Sum256(canonical)
+
 	var result []byte
 	if asJSON {
 		result, err = json.MarshalIndent(record, "", "  ")
@@ -180,16 +210,21 @@ func publishQuotaPlan(out io.Writer, in, output string, asJSON bool) error {
 	} else {
 		result, err = yaml.Marshal(record)
 	}
+
 	if err != nil {
 		return err
 	}
+
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return err
 	}
+
 	if err := evidencefile.Publish(output, result, in); err != nil {
 		return err
 	}
+
 	_, err = fmt.Fprintf(out, "frozen quotas: %s\nmanifest sha256: %x\n", output, digest)
+
 	return err
 }
 

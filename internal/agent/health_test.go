@@ -21,6 +21,7 @@ func TestHealthCapabilityValidation(t *testing.T) {
 	if err := ValidateCapabilities(&valid); err != nil {
 		t.Fatal(err)
 	}
+
 	tests := map[string]func(*agentv1.Capabilities){
 		"protocol":          func(c *agentv1.Capabilities) { c.ProtocolMajor++ },
 		"node":              func(c *agentv1.Capabilities) { c.NodeId = "other" },
@@ -36,11 +37,13 @@ func TestHealthCapabilityValidation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			candidate := proto.Clone(&valid).(*agentv1.Capabilities)
 			change(candidate)
+
 			if err := ValidateCapabilities(candidate); err == nil {
 				t.Fatal("accepted incompatible capability")
 			}
 		})
 	}
+
 	if ValidateCapabilities(nil) == nil {
 		t.Fatal("accepted missing capabilities")
 	}
@@ -52,6 +55,7 @@ func TestHealthRejectsInvalidEndpointAndTLSBeforeDial(t *testing.T) {
 			t.Fatalf("accepted %q", address)
 		}
 	}
+
 	if _, err := Health(context.Background(), "127.0.0.1:9444", nil); err == nil {
 		t.Fatal("accepted nil TLS")
 	}

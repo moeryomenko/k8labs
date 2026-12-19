@@ -21,12 +21,15 @@ func (w Workload) Command() ([]string, error) {
 	if err := validateWorkloadPathsAndTiming(w); err != nil {
 		return nil, err
 	}
+
 	args, err := w.commandArguments()
 	if err != nil {
 		return nil, err
 	}
+
 	base := make([]string, 0, 3+len(args))
 	base = append(base, w.Binary)
+
 	return append(append(base, args...), "--output", w.Output), nil
 }
 
@@ -55,6 +58,7 @@ func (w Workload) cpuArguments() ([]string, error) {
 	if w.Threads < 1 {
 		return nil, errors.New("invalid CPU threads")
 	}
+
 	return []string{
 		valueThreads,
 		strconv.Itoa(w.Threads),
@@ -69,6 +73,7 @@ func (w Workload) wakeupArguments() ([]string, error) {
 	if w.IntervalUS < 1 {
 		return nil, errors.New("invalid wakeup interval")
 	}
+
 	return []string{
 		durationFlag,
 		formatArgumentFloat(w.Duration),
@@ -83,6 +88,7 @@ func (w Workload) periodicArguments() ([]string, error) {
 	if w.Threads < 1 || w.PeriodUS < 1 || w.BurnUS < 1 || w.BurnUS > w.PeriodUS {
 		return nil, errors.New("invalid periodic workload")
 	}
+
 	return []string{
 		valueThreads,
 		strconv.Itoa(w.Threads),
@@ -101,6 +107,7 @@ func (w Workload) churnArguments() ([]string, error) {
 	if w.Rate < 1 || w.WorkUS < 1 {
 		return nil, errors.New("invalid churn workload")
 	}
+
 	return []string{
 		"--rate",
 		strconv.Itoa(w.Rate),
@@ -117,10 +124,12 @@ func (w Workload) pingpongArguments() ([]string, error) {
 	if w.BurnUS < 0 {
 		return nil, errors.New("invalid pingpong burn")
 	}
+
 	pin := "0"
 	if w.CPUs >= 2 {
 		pin = "1"
 	}
+
 	return []string{
 		durationFlag,
 		formatArgumentFloat(w.Duration),
@@ -141,9 +150,11 @@ func validateWorkloadPathsAndTiming(w Workload) error {
 			return errors.New("workload paths must be canonical absolute paths")
 		}
 	}
+
 	if invalidWorkloadTimingOrCPU(w) {
 		return errors.New("invalid workload timing or CPU count")
 	}
+
 	return nil
 }
 

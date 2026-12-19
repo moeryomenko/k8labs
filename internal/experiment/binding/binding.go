@@ -34,7 +34,9 @@ func validDigest(s string) bool {
 	if len(s) != 64 {
 		return false
 	}
+
 	_, err := hex.DecodeString(s)
+
 	return err == nil
 }
 
@@ -43,38 +45,47 @@ func Freeze(input Binding) (resultBytes []byte, resultDigest string, resultErr e
 	if invalidBindingIdentity(&input) {
 		return nil, "", errors.New("incomplete binding")
 	}
+
 	if err := normalizeAndValidateBinding(&input); err != nil {
 		return nil, "", err
 	}
+
 	b, err := json.Marshal(input)
 	if err != nil {
 		return nil, "", err
 	}
+
 	b = append(b, '\n')
 	h := sha256.Sum256(b)
+
 	return b, hex.EncodeToString(h[:]), nil
 }
 
 func normalizeAndValidateBinding(input *Binding) error {
 	input.Workers = append([]Worker(nil), input.Workers...)
 	sort.Slice(input.Workers, func(i, j int) bool { return input.Workers[i].Name < input.Workers[j].Name })
+
 	names, uids := map[string]bool{}, map[string]bool{}
 	for _, w := range input.Workers {
 		if invalidWorkerBinding(names, uids, w) {
 			return errors.New("invalid worker identity")
 		}
+
 		names[w.Name], uids[w.UID] = true, true
 	}
+
 	for name, digest := range input.Images {
 		if name == "" || !validDigest(digest) {
 			return fmt.Errorf("invalid image identity %q", name)
 		}
 	}
+
 	for name, digest := range input.Tools {
 		if name == "" || !validDigest(digest) {
 			return fmt.Errorf("invalid tool identity %q", name)
 		}
 	}
+
 	return nil
 }
 
@@ -98,13 +109,16 @@ func Check(frozen, observed Binding) error {
 	if err != nil {
 		return err
 	}
+
 	b, _, err := Freeze(observed)
 	if err != nil {
 		return err
 	}
+
 	if !bytes.Equal(a, b) {
 		return errors.New("binding drift")
 	}
+
 	return nil
 }
 
@@ -131,5 +145,6 @@ func Simulated(designDigest, fixtureDigest string, workers []string) Binding {
 			},
 		)
 	}
+
 	return b
 }

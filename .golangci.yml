@@ -21,6 +21,7 @@ linters:
     - mirror
     - nolintlint
     - prealloc
+    - wsl_v5
   disable:
     - asciicheck
     - bodyclose

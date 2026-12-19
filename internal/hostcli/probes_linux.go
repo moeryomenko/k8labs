@@ -35,29 +35,36 @@ func load(o Options) (config.Config, string, error) {
 	if err != nil {
 		return config.Config{}, "", err
 	}
+
 	c, _, err := config.Discover(o.ConfigPath, cwd)
 	if err != nil {
 		return c, cwd, err
 	}
+
 	name := o.Cluster
 	if name == "" && o.ClusterExplicit {
 		return c, cwd, errors.New("validation error: explicit cluster is empty")
 	}
+
 	if name == "" {
 		name = c.DefaultCluster
 	}
+
 	if _, ok := c.Clusters[name]; !ok {
 		names := make([]string, 0, len(c.Clusters))
 		for n := range c.Clusters {
 			names = append(names, n)
 		}
+
 		sort.Strings(names)
+
 		return c, cwd, fmt.Errorf(
 			"validation error: unknown cluster %q; defined clusters: %s",
 			name,
 			strings.Join(names, ", "),
 		)
 	}
+
 	return c, cwd, nil
 }
 
@@ -65,10 +72,12 @@ func (s systemProbes) executable(name string) (string, error) {
 	if s.LookPath != nil {
 		return s.LookPath(name)
 	}
+
 	path, err := exec.LookPath(name)
 	if err != nil {
 		return "", err
 	}
+
 	return filepath.Abs(path)
 }
 
@@ -76,8 +85,10 @@ func (s systemProbes) run(ctx context.Context, path string, args ...string) (exe
 	if s.Run != nil {
 		return s.Run(ctx, path, args...)
 	}
+
 	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+
 	return execx.Run(bounded, execx.Request{Path: path, Args: args, Env: os.Environ(), OutputLimit: 1 << 20})
 }
 
@@ -98,18 +109,22 @@ type settings struct {
 
 func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error) {
 	var r AgentReport
+
 	c, cwd, err := load(o)
 	if err != nil {
 		return r, err
 	}
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return r, err
 	}
+
 	root := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
 	if root == "/" || !filepath.IsAbs(root) {
 		return r, errors.New("invalid HostAgent root")
 	}
+
 	f, err := os.Open(filepath.Join(root, "settings.json"))
 	if err != nil {
 		return r, fmt.Errorf(
@@ -117,11 +132,14 @@ func (s systemProbes) Agent(ctx context.Context, o Options) (AgentReport, error)
 			filepath.Join(root, "settings.json"),
 		)
 	}
+
 	data, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
 	_ = f.Close()
+
 	if err != nil {
 		return r, err
 	}
+
 	return inspectAgentSettings(&s, ctx, r, &c, root, data)
 }
 
@@ -136,14 +154,17 @@ func inspectAgentSettings(
 	if len(data) > 1<<20 {
 		return r, errors.New("HostAgent settings too large")
 	}
+
 	var cfgSettings settings
 	if err := parseAgentSettings(data, &cfgSettings); err != nil {
 		return r, err
 	}
+
 	r.Address = cfgSettings.Address
 	r.Unit = &cfgSettings.Unit
 	r.Problems = []string{}
 	r.Certificate = true
+
 	for _, name := range []string{"ca.crt", "server.crt", "server.key"} {
 		path := filepath.Join(root, "tls", name)
 		if !regular(path) {
@@ -151,6 +172,7 @@ func inspectAgentSettings(
 			r.Problems = append(r.Problems, "missing HostAgent input: "+path)
 		}
 	}
+
 	if st, e := os.Stat(cfgSettings.SocketRoot); e != nil || !st.IsDir() {
 		r.Problems = append(
 			r.Problems,
@@ -160,12 +182,15 @@ func inspectAgentSettings(
 			),
 		)
 	}
+
 	manifest := filepath.Join(root, "state", "manifest.json")
 	e := agent.VerifyStaged(ctx, filepath.Join(root, "state"))
+
 	r.Manifest = e == nil
 	if !r.Manifest {
 		r.Problems = append(r.Problems, "missing HostAgent input: "+manifest)
 	}
+
 	tool, e := s.executable(c.Global.Tools.Systemctl)
 	if e == nil {
 		state, probeErr := host.InspectAgent(
@@ -180,6 +205,7 @@ func inspectAgentSettings(
 			e = probeErr
 		}
 	}
+
 	return finalizeAgentHealth(ctx, r, e)
 }
 
@@ -187,14 +213,17 @@ func parseAgentSettings(data []byte, cfgSettings *settings) error {
 	if err := json.Unmarshal(data, cfgSettings); err != nil {
 		return err
 	}
+
 	if cfgSettings.Address == "" || cfgSettings.ServerName == "" || cfgSettings.Manager == "" || cfgSettings.Unit == "" ||
 		cfgSettings.TLSDir == "" ||
 		cfgSettings.SSHKey == "" {
 		return errors.New("agent error: invalid HostAgent settings")
 	}
+
 	if cfgSettings.SocketRoot == "" {
 		cfgSettings.SocketRoot = "/tmp/ch-capi"
 	}
+
 	return nil
 }
 
@@ -202,13 +231,17 @@ func finalizeAgentHealth(ctx context.Context, r AgentReport, e error) (AgentRepo
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
+
 	if !r.Active {
 		if e == nil {
 			e = errors.New("inactive")
 		}
+
 		r.Problems = append(r.Problems, fmt.Sprintf("k8labs-hypervisor-agent is not active: %v", e))
 	}
+
 	r.Healthy = r.Active && r.Certificate && r.Manifest && len(r.Problems) == 0
+
 	return r, nil
 }
 
@@ -216,10 +249,12 @@ func (s systemProbes) Logs(ctx context.Context, o Options, lines int) ([]byte, e
 	if _, _, err := load(o); err != nil {
 		return nil, err
 	}
+
 	path, err := s.executable("journalctl")
 	if err != nil {
 		return nil, err
 	}
+
 	result, err := s.run(
 		ctx,
 		path,
@@ -233,47 +268,59 @@ func (s systemProbes) Logs(ctx context.Context, o Options, lines int) ([]byte, e
 	if err != nil {
 		return nil, fmt.Errorf("failed to read k8labs-hypervisor-agent logs: %w", err)
 	}
+
 	return result.Stdout, nil
 }
 
 func (s systemProbes) Network(ctx context.Context, o Options) (NetworkReport, error) {
 	var r NetworkReport
+
 	c, _, err := load(o)
 	if err != nil {
 		return r, err
 	}
+
 	name := o.Cluster
 	if name == "" {
 		name = c.DefaultCluster
 	}
+
 	cl, ok := c.Clusters[name]
 	if !ok {
 		return r, fmt.Errorf("unknown cluster %q", name)
 	}
+
 	n := cl.Network
+
 	prefix, err := netip.ParsePrefix(n.CIDR)
 	if err != nil {
 		return r, err
 	}
+
 	r.Bridge = n.BridgeName
 	r.Gateway = fmt.Sprintf("%s/%d", n.Gateway, prefix.Bits())
 	r.Attached = []string{}
+
 	sysroot := s.SysClassNet
 	if sysroot == "" {
 		sysroot = "/sys/class/net"
 	}
+
 	r.Present, r.Attached, err = inspectNetworkBridge(sysroot, n.BridgeName, r.Attached)
 	if err != nil {
 		return r, err
 	}
+
 	if !r.Present {
 		r.Attached, err = s.attachFromIP(ctx, n.BridgeName, r.Attached)
 		if err != nil {
 			return r, err
 		}
 	}
+
 	finalizeAttachedInterfaces(&r)
 	r.NAT = s.natLoaded(ctx, n.NATTable)
+
 	return finishNetworkReport(&s, ctx, r, &c)
 }
 
@@ -287,6 +334,7 @@ func inspectNetworkBridge(
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return present, attached, e
 	}
+
 	entries, e := os.ReadDir(filepath.Join(bridgePath, "brif"))
 	if e == nil {
 		for _, entry := range entries {
@@ -295,6 +343,7 @@ func inspectNetworkBridge(
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return present, attached, e
 	}
+
 	return present, attached, nil
 }
 
@@ -303,14 +352,17 @@ func (s systemProbes) attachFromIP(ctx context.Context, bridgeName string, attac
 	if err != nil {
 		return attached, err
 	}
+
 	result, err := s.run(ctx, ip, "link", "show", "master", bridgeName)
 	if err != nil {
 		msg := string(result.Stderr)
 		if !strings.Contains(msg, "Device does not exist") && !strings.Contains(msg, "Cannot find device") {
 			return attached, err
 		}
+
 		return attached, nil
 	}
+
 	return appendIPMembers(attached, string(result.Stdout)), nil
 }
 
@@ -320,11 +372,13 @@ func appendIPMembers(attached []string, stdout string) []string {
 		if !ok {
 			continue
 		}
+
 		member, _, _ := strings.Cut(strings.SplitN(rest, "@", 2)[0], ":")
 		if member != "" && !strings.HasPrefix(member, "master ") {
 			attached = append(attached, strings.TrimSpace(member))
 		}
 	}
+
 	return attached
 }
 
@@ -337,11 +391,14 @@ func (s systemProbes) natLoaded(ctx context.Context, table string) bool {
 	if table == "" {
 		return false
 	}
+
 	nft, err := s.executable("nft")
 	if err != nil {
 		return false
 	}
+
 	_, err = s.run(ctx, nft, "list", "table", "inet", table)
+
 	return err == nil
 }
 
@@ -354,6 +411,7 @@ func finishNetworkReport(
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
+
 	return inspectNetworkServices(s, ctx, r, c)
 }
 
@@ -367,14 +425,18 @@ func inspectNetworkServices(
 	if runtimeRoot == "" {
 		runtimeRoot = os.Getenv("XDG_RUNTIME_DIR")
 	}
+
 	if runtimeRoot == "" {
 		runtimeRoot = fmt.Sprintf("/run/user/%d", os.Getuid())
 	}
+
 	r.K8netdUnit = host.K8netdService
+
 	r.K8netdSocket = filepath.Join(runtimeRoot, "k8snet", "control.sock")
 	if info, e := os.Stat(r.K8netdSocket); e == nil { // #nosec G703 -- runtime root is explicitly selected by the caller or environment.
 		r.K8netdSocketPresent = info.Mode()&os.ModeSocket != 0
 	}
+
 	if tool, e := s.executable(c.Global.Tools.Systemctl); e == nil {
 		state, e := host.InspectK8netd(
 			ctx,
@@ -387,9 +449,12 @@ func inspectNetworkServices(
 			r.K8netdActive = state.Service.ActiveState == "active"
 		}
 	}
+
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
+
 	r.Healthy = r.Present && r.NAT && r.K8netdActive && r.K8netdSocketPresent
+
 	return r, nil
 }

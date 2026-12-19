@@ -14,18 +14,23 @@ func TestOfflinePilotCLI(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "input.json")
 	out := filepath.Join(dir, "out.json")
+
 	if err := os.WriteFile(input, []byte(fixture), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	var stderr bytes.Buffer
+
 	args := []string{inputFlag, input, outFlag, out}
 	if status := run(args, &stderr); status != 0 {
 		t.Fatalf("status %d: %s", status, stderr.String())
 	}
+
 	data, err := os.ReadFile(out)
 	if err != nil || !strings.Contains(string(data), `"passing_millicores": 100`) {
 		t.Fatalf("%s %v", data, err)
 	}
+
 	if status := run(args, &stderr); status != 1 {
 		t.Fatal("overwrote output")
 	}
@@ -35,16 +40,20 @@ func TestPilotRejectsMissingEvidenceAndLiveDispatch(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "input.json")
 	out := filepath.Join(dir, "out.json")
+
 	if err := os.WriteFile(input, []byte(strings.Replace(fixture, `"nr_throttled":1,`, "", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	var stderr bytes.Buffer
 	if status := run([]string{inputFlag, input, outFlag, out}, &stderr); status != 2 {
 		t.Fatalf("status %d", status)
 	}
+
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatal("invalid evidence wrote output")
 	}
+
 	if status := run([]string{inputFlag, input, outFlag, out, "--kubeconfig", "anything"}, &stderr); status != 2 {
 		t.Fatal("accepted live dispatch")
 	}

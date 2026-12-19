@@ -52,9 +52,11 @@ func TestParseLoad(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if len(got) != len(tt.want) {
 				t.Fatalf("got %v", got)
 			}
+
 			for key, want := range tt.want {
 				if got[key] != want {
 					t.Fatalf("%s got %v want %v", key, got[key], want)
@@ -62,6 +64,7 @@ func TestParseLoad(t *testing.T) {
 			}
 		})
 	}
+
 	for _, tt := range []struct{ source, text string }{{workloadWrk2, "Requests/sec: 10\n50% 1ms\n"}, {workloadWrk2, "0.5 0.5 10 2\nRequests/sec: 10\n"}, {workloadWrk2, "1.0 0.5 10 2\n0.5 0.99 20 100\nRequests/sec: 10\n"}, {workloadStressNg, "no values"}, {"ffmpeg", "fps=.."}, {invalidInput, ""}} {
 		if _, err := ParseLoad(tt.source, tt.text); err == nil {
 			t.Fatalf("accepted %q %q", tt.source, tt.text)

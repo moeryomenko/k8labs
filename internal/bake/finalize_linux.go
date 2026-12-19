@@ -24,13 +24,16 @@ func encodeRaw(ctx context.Context, raw string, dst io.Writer) (rawDigest, encod
 		return "", "", err
 	}
 	defer func() { _ = f.Close() }()
+
 	rawHash, encodedHash := sha256.New(), sha256.New()
 	if err := qcow.Encode(ctx, io.TeeReader(f, rawHash), info.Size(), io.MultiWriter(dst, encodedHash)); err != nil {
 		return "", "", err
 	}
+
 	if err := unchanged(f, info, raw); err != nil {
 		return "", "", err
 	}
+
 	return hex.EncodeToString(rawHash.Sum(nil)), hex.EncodeToString(encodedHash.Sum(nil)), nil
 }
 
@@ -39,27 +42,35 @@ func finalizeRaw(ctx context.Context, raw, output string) (rawDigest, encodedDig
 	if err != nil {
 		return "", "", err
 	}
+
 	f := os.NewFile(uintptr(fd), output)
+
 	rawHash, expected, err := encodeRaw(ctx, raw, f)
 	if err == nil {
 		err = f.Sync()
 	}
+
 	closeErr := f.Close()
 	if err == nil {
 		err = closeErr
 	}
+
 	if err != nil {
 		return "", "", err
 	}
+
 	if err := syncDir(filepath.Dir(output)); err != nil {
 		return "", "", err
 	}
+
 	observed, err := outputHash(ctx, output, false)
 	if err != nil {
 		return "", "", err
 	}
+
 	if observed != expected {
 		return "", "", errors.New("encoded output differs from raw")
 	}
+
 	return rawHash, expected, nil
 }

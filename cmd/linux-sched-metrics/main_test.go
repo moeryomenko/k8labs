@@ -12,15 +12,18 @@ import (
 
 func TestOfflineMetrics(t *testing.T) {
 	dir := t.TempDir()
+
 	p := filepath.Join(dir, "raw")
 	if err := os.WriteFile(p, []byte("tps = 2490.123456 (without initial connection time)\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	var out bytes.Buffer
 	if err := run([]string{"--metric-command", "pgbench-tps", "--raw", p, "--duration-s", "180", "--json"}, &out); err != nil ||
 		!strings.Contains(out.String(), "2490.123456") {
 		t.Fatal(out.String(), err)
 	}
+
 	if err := run([]string{"--metric-command", "unknown", "--raw", p, "--duration-s", "180"}, &out); err == nil {
 		t.Fatal("unknown metric accepted")
 	}
@@ -51,10 +54,12 @@ func TestLegacyMetricExamples(t *testing.T) {
 			t.Errorf("%s: %v %v", tc.source, got, err)
 		}
 	}
+
 	if got, err := collector.ParseReportedFPS("frame= 120 fps= 30 q=28.0\nframe= 5400 fps= 31 q=28.0\n"); err != nil ||
 		got != 31 {
 		t.Fatal(got, err)
 	}
+
 	for _, text := range []string{"frame= 354 elapsed=0:00:00.50 frame= 639 elapsed=0:00:01.00", "frame= 639 elapsed=0:00:01.00 frame= 4320 elapsed=0:00:08.18"} {
 		if _, err := collector.ParseMetric("ffmpeg-fps-window", text, .5, .75); err == nil {
 			t.Fatal("accepted incomplete boundary coverage")

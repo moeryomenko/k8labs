@@ -55,10 +55,12 @@ func validateCostInput(reference string, nodes int, hourly float64) (float64, er
 	if reference == "" || nodes < 1 || math.IsNaN(hourly) || math.IsInf(hourly, 0) || hourly <= 0 {
 		return 0, errors.New("explicit reference, positive node count and hourly cost required")
 	}
+
 	monthly := float64(nodes) * hourly * 730
 	if math.IsInf(monthly, 0) {
 		return 0, errors.New("cost overflow")
 	}
+
 	return monthly, nil
 }
 
@@ -67,31 +69,39 @@ func parseCostRow(path string) (evidence, error) {
 	if err != nil {
 		return evidence{}, err
 	}
+
 	var r evidence
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return evidence{}, fmt.Errorf("%s: %w", path, err)
 	}
+
 	if r.ID == "" || r.Config.Name == "" || r.Config.Limit == "" || r.Exit == nil || *r.Exit != 0 ||
 		r.Performance == nil ||
 		r.Performance.Rate == nil {
 		return evidence{}, fmt.Errorf("%s: incomplete run", path)
 	}
+
 	return r, nil
 }
 
 func costPeriodDeltas(r evidence) (map[string]uint64, error) {
 	d := map[string]uint64{}
+
 	for _, key := range []string{"nr_periods", "nr_throttled"} {
 		a, aok := r.Before[key]
+
 		b, bok := r.After[key]
 		if !aok || !bok || b < a {
 			return nil, fmt.Errorf("%s: missing or reset %s", r.ID, key)
 		}
+
 		d[key] = b - a
 	}
+
 	if d["nr_periods"] == 0 || d["nr_throttled"] > d["nr_periods"] {
 		return nil, errors.New("invalid period counts")
 	}
+
 	return d, nil
 }
 
@@ -99,16 +109,21 @@ func costScenarioFromRow(r evidence, seen map[string]bool, monthly float64) (sce
 	if seen[r.ID] {
 		return scenario{}, 0, errors.New("duplicate run identity")
 	}
+
 	seen[r.ID] = true
+
 	rate := *r.Performance.Rate
 	if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
 		return scenario{}, 0, errors.New("invalid throughput")
 	}
+
 	d, err := costPeriodDeltas(r)
 	if err != nil {
 		return scenario{}, 0, err
 	}
+
 	ratio := float64(d["nr_throttled"]) / float64(d["nr_periods"])
+
 	return scenario{
 		ID:              r.ID,
 		Config:          r.Config.Name,
@@ -128,45 +143,57 @@ func applyCostPerformanceChanges(rows []scenario, base float64) error {
 			return errors.New("performance comparison overflow")
 		}
 	}
+
 	return nil
 }
 
 func calculate(dir, reference string, nodes int, hourly float64) (model, error) {
 	var out model
+
 	monthly, err := validateCostInput(reference, nodes, hourly)
 	if err != nil {
 		return out, err
 	}
+
 	paths, err := filepath.Glob(filepath.Join(dir, "cpu-bound-*-throttle-*.json"))
 	if err != nil {
 		return out, err
 	}
+
 	if len(paths) == 0 {
 		return out, errors.New("no Phase 4 evidence")
 	}
+
 	seen := map[string]bool{}
 	rates := map[string]float64{}
 	rows := []scenario{}
+
 	for _, path := range paths {
 		r, err := parseCostRow(path)
 		if err != nil {
 			return out, err
 		}
+
 		row, rate, err := costScenarioFromRow(r, seen, monthly)
 		if err != nil {
 			return out, err
 		}
+
 		rows = append(rows, row)
 		rates[r.ID] = rate
 	}
+
 	base, ok := rates[reference]
 	if !ok {
 		return out, errors.New("reference run not present")
 	}
+
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+
 	if err := applyCostPerformanceChanges(rows, base); err != nil {
 		return out, err
 	}
+
 	return model{
 		Reference:          reference,
 		NodeCount:          nodes,
@@ -186,17 +213,21 @@ func applyCostEconomics(m *model, rps, revenue float64) error {
 	if rps == 0 && revenue == 0 {
 		return nil
 	}
+
 	if !validCostEconomics(rps, revenue) {
 		return errors.New("both economics inputs must be positive finite values")
 	}
+
 	m.BaselineRPS, m.RevenuePerRequest = &rps, &revenue
 	for i := range m.Scenarios {
 		value := m.Scenarios[i].PerformanceChange * rps * revenue * 3600 * 730
 		if math.IsInf(value, 0) || math.IsNaN(value) {
 			return errors.New("revenue scenario overflow")
 		}
+
 		m.Scenarios[i].RevenueChange = &value
 	}
+
 	return nil
 }
 
@@ -208,22 +239,28 @@ func run(args []string, out io.Writer) error {
 	nodes := f.Int("nodes", 0, "")
 	hourly := f.Float64("hourly-node-cost", 0, "")
 	rps := f.Float64("baseline-rps", 0, "")
+
 	revenue := f.Float64("revenue-per-request", 0, "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
 	}
+
 	m, err := calculate(*dir, *reference, *nodes, *hourly)
 	if err != nil {
 		return err
 	}
+
 	if err := applyCostEconomics(&m, *rps, *revenue); err != nil {
 		return err
 	}
+
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
+
 	return enc.Encode(m)
 }
 

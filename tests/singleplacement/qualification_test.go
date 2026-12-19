@@ -39,6 +39,7 @@ func TestQualification(t *testing.T) {
 		os.Getenv("K8LABS_FAKE_GINKGO_PREFLIGHT") != "1" {
 		t.Skip("explicit disposable Kind qualification not enabled")
 	}
+
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "Single-cluster placement qualification")
 }
@@ -48,6 +49,7 @@ func TestQualificationFlagsFailBeforeClusterAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	cmd := exec.Command(
 		self,
 		"-test.run=^TestQualification$",
@@ -69,6 +71,7 @@ func TestQualificationFlagsFailBeforeClusterAccess(t *testing.T) {
 		"--worker=k8labs-single-worker2=w2",
 		"--worker=k8labs-single-worker3=w3",
 	)
+
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "/nonexistent") || strings.Contains(string(out), "flag redefined") ||
 		strings.Contains(string(out), "flag provided but not defined") {
@@ -81,6 +84,7 @@ func ref(raw string) (preflight.WorkerRef, error) {
 	if !ok || name == "" || uid == "" {
 		return preflight.WorkerRef{}, fmt.Errorf("invalid NAME=UID")
 	}
+
 	return preflight.WorkerRef{Name: name, UID: types.UID(uid)}, nil
 }
 
@@ -107,21 +111,27 @@ func explicitSettings(ctx context.Context, opts qualificationOptions) (qual.Sett
 		*opts.image != qual.PauseImage {
 		return qual.Settings{}, fmt.Errorf("qualification context, namespace, scheduler or image not approved")
 	}
+
 	if !filepath.IsAbs(*opts.kubeconfig) || filepath.Clean(*opts.kubeconfig) != *opts.kubeconfig {
 		return qual.Settings{}, fmt.Errorf("absolute explicit kubeconfig required")
 	}
+
 	raw, err := clientcmd.LoadFromFile(*opts.kubeconfig)
 	if err != nil {
 		return qual.Settings{}, err
 	}
+
 	if raw.CurrentContext != *opts.contextName {
 		return qual.Settings{}, fmt.Errorf("kubeconfig current context mismatch")
 	}
+
 	selected := raw.Contexts[*opts.contextName]
 	if selected == nil {
 		return qual.Settings{}, fmt.Errorf("missing explicit context")
 	}
+
 	cluster := raw.Clusters[selected.Cluster]
+
 	auth := raw.AuthInfos[selected.AuthInfo]
 	if cluster == nil || auth == nil || cluster.InsecureSkipTLSVerify || cluster.ProxyURL != "" ||
 		len(cluster.CertificateAuthorityData) == 0 ||
@@ -134,54 +144,69 @@ func explicitSettings(ctx context.Context, opts qualificationOptions) (qual.Sett
 		auth.Impersonate != "" {
 		return qual.Settings{}, fmt.Errorf("unsupported kubeconfig credentials")
 	}
+
 	endpoint, err := url.Parse(cluster.Server)
 	if err != nil || endpoint.Scheme != "https" || endpoint.User != nil || endpoint.RawQuery != "" ||
 		endpoint.Fragment != "" ||
 		(endpoint.Path != "" && endpoint.Path != "/") {
 		return qual.Settings{}, fmt.Errorf("invalid API endpoint")
 	}
+
 	ip := net.ParseIP(endpoint.Hostname())
 	if ip == nil || !ip.IsLoopback() {
 		return qual.Settings{}, fmt.Errorf("disposable API must use loopback")
 	}
+
 	clientConfig := clientcmd.NewNonInteractiveClientConfig(*raw, *opts.contextName, &clientcmd.ConfigOverrides{}, nil)
+
 	config, err := clientConfig.ClientConfig()
 	if err != nil {
 		return qual.Settings{}, err
 	}
+
 	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {
 		return qual.Settings{}, err
 	}
+
 	scheme := runtime.NewScheme()
 	if err := corev1.AddToScheme(scheme); err != nil {
 		return qual.Settings{}, err
 	}
+
 	reader, err := crclient.New(config, crclient.Options{Scheme: scheme})
 	if err != nil {
 		return qual.Settings{}, err
 	}
+
 	bound, err := kube.BindWorkload(ctx, reader, reader, kube.Identity{SystemNamespaceUID: types.UID(*opts.clusterUID)})
 	if err != nil {
 		return qual.Settings{}, err
 	}
+
 	cp, err := ref(*opts.controlPlane)
 	if err != nil || cp.Name != "k8labs-single-control-plane" {
 		return qual.Settings{}, fmt.Errorf("invalid control-plane binding")
 	}
+
 	want := map[string]bool{"k8labs-single-worker": true, "k8labs-single-worker2": true, "k8labs-single-worker3": true}
+
 	if len(*opts.workers) != 3 {
 		return qual.Settings{}, fmt.Errorf("three worker bindings required")
 	}
+
 	var refs []preflight.WorkerRef
+
 	for _, v := range *opts.workers {
 		worker, e := ref(v)
 		if e != nil || !want[worker.Name] {
 			return qual.Settings{}, fmt.Errorf("invalid worker binding")
 		}
+
 		delete(want, worker.Name)
 		refs = append(refs, worker)
 	}
+
 	return qual.Settings{
 		Client:          clientset,
 		Workload:        bound,
@@ -225,21 +250,27 @@ func TestMain(m *testing.M) {
 		It("measures both disposable scheduler profiles", Serial, SpecTimeout(5*time.Minute), func(ctx SpecContext) {
 			bounded, cancel := context.WithTimeout(ctx, 4*time.Minute+30*time.Second)
 			defer cancel()
+
 			if !*optIn && os.Getenv("K8LABS_FAKE_GINKGO_PREFLIGHT") == "1" {
 				exerciseFakePreflight(bounded)
 				return
 			}
+
 			settings, err := explicitSettings(bounded, opts)
 			if err != nil {
 				err = errors.Join(err, qual.WriteFailure(*artifactDir, "settings"))
 			}
+
 			Expect(err).NotTo(HaveOccurred())
+
 			session, err := qual.NewSession(settings)
 			if err != nil {
 				err = errors.Join(err, qual.WriteFailure(*artifactDir, "session"))
 			}
+
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(func(_ SpecContext) { Expect(session.Close()).To(Succeed()) }, NodeTimeout(time.Minute))
+
 			summary, err := session.Execute(bounded)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(summary.CleanupVerified).To(BeTrue())

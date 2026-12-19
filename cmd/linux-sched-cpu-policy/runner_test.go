@@ -42,6 +42,7 @@ func TestQuotaRunnerWiring(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		for _, text := range required {
 			if !strings.Contains(string(data), text) {
 				t.Errorf("%s: missing %q", path, text)
@@ -55,30 +56,37 @@ func TestBandwidthFlagIsGuarded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, v := range []string{"kernel_cgroup_bw_supported()", "bpftool btf dump", "cgroup_set_bandwidth"} {
 		if !strings.Contains(string(lib), v) {
 			t.Errorf("missing probe %q", v)
 		}
 	}
+
 	b, err := os.ReadFile("../../research/linux-sched/experiments/run-block.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	runner := string(b)
+
 	_, branch, ok := strings.Cut(runner, "scx_lavd|scx_mavd)")
 	if !ok {
 		t.Fatal("missing supported arms")
 	}
+
 	branch, _, _ = strings.Cut(branch, ";;")
 	for _, v := range []string{"kernel_cgroup_bw_supported", "bw_args+=(--enable-cpu-bw)"} {
 		if !strings.Contains(branch, v) {
 			t.Errorf("missing guard %q", v)
 		}
 	}
+
 	_, branch, ok = strings.Cut(runner, "scx_bpfland|scx_mlfq)")
 	if !ok {
 		t.Fatal("missing unsupported arms")
 	}
+
 	branch, _, _ = strings.Cut(branch, ";;")
 	if strings.Contains(branch, "--enable-cpu-bw") {
 		t.Fatal("unsupported arm receives bandwidth flag")

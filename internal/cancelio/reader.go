@@ -21,5 +21,6 @@ func (r reader) Read(p []byte) (int, error) {
 	if err := r.check(); err != nil {
 		return 0, err
 	}
+
 	return r.source.Read(p)
 }

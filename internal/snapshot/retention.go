@@ -32,18 +32,23 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 	if err := validateRetentionScope(ctx, p); err != nil {
 		return nil, err
 	}
+
 	resolved, err := filepath.EvalSymlinks(p.Store)
 	if err != nil {
 		return nil, err
 	}
+
 	if resolved != filepath.Clean(p.Store) {
 		return nil, fmt.Errorf("snapshot store contains symlink")
 	}
+
 	root, err := os.OpenRoot(p.Store)
 	if err != nil {
 		return nil, err
 	}
+
 	defer func() { result = errors.Join(result, root.Close()) }()
+
 	return planRetentionAtRoot(ctx, p, root)
 }
 
@@ -51,6 +56,7 @@ func planRetentionAtRoot(ctx context.Context, p RetentionRequest, root *os.Root)
 	if err := validateRetentionDirectories(p, root); err != nil {
 		return nil, err
 	}
+
 	release, err := ownership.Acquire(
 		ctx,
 		p.LeaseDir,
@@ -63,26 +69,33 @@ func planRetentionAtRoot(ctx context.Context, p RetentionRequest, root *os.Root)
 		return nil, err
 	}
 	defer release()
+
 	if err := verifyRetentionOwnerAndFence(ctx, p); err != nil {
 		return nil, err
 	}
+
 	pinned, err := observeRetentionPinned(ctx, p)
 	if err != nil {
 		return nil, err
 	}
+
 	current, err := readRetentionCurrent(root, p.Cluster)
 	if err != nil {
 		return nil, err
 	}
+
 	dir, err := root.OpenRoot(filepath.Join(p.Cluster, "snapshots"))
 	if err != nil {
 		return nil, err
 	}
+
 	defer func() { result = errors.Join(result, dir.Close()) }()
+
 	snapshots, err := scanRetentionSnapshots(p, dir, pinned, current)
 	if err != nil {
 		return nil, err
 	}
+
 	return validateRetentionReferences(p, pinned, current, snapshots)
 }
 
@@ -92,10 +105,12 @@ func validateRetentionDirectories(p RetentionRequest, root *os.Root) error {
 		if err != nil {
 			return err
 		}
+
 		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("invalid snapshot directory")
 		}
 	}
+
 	return nil
 }
 
@@ -104,9 +119,11 @@ func verifyRetentionOwnerAndFence(ctx context.Context, p RetentionRequest) error
 	if err != nil {
 		return err
 	}
+
 	if err := p.Owner.Match(actual); err != nil {
 		return err
 	}
+
 	return p.Fence(ctx)
 }
 
@@ -115,32 +132,40 @@ func observeRetentionPinned(ctx context.Context, p RetentionRequest) (map[string
 	if err != nil {
 		return nil, err
 	}
+
 	pinned := map[string]bool{}
 	for _, id := range pins {
 		pinned[id] = true
 	}
+
 	return pinned, nil
 }
 
 func readRetentionCurrent(root *os.Root, cluster string) (string, error) {
 	name := filepath.Join(cluster, "current")
+
 	st, err := root.Lstat(name)
 	if os.IsNotExist(err) {
 		return "", nil
 	}
+
 	if err != nil {
 		return "", err
 	}
+
 	if st.Mode()&os.ModeSymlink == 0 {
 		return "", fmt.Errorf("current is not a symlink")
 	}
+
 	target, err := root.Readlink(name)
 	if err != nil {
 		return "", err
 	}
+
 	if err := validCurrentTarget(target); err != nil {
 		return "", err
 	}
+
 	return filepath.Base(target), nil
 }
 
@@ -154,16 +179,22 @@ func scanRetentionSnapshots(
 	if err != nil {
 		return nil, err
 	}
+
 	var snapshots []lab.Snapshot
+
 	for _, entry := range entries {
 		id := entry.Name()
+
 		item, err := readRetentionSnapshot(p, dir, id, pinned, current)
 		if err != nil {
 			return nil, err
 		}
+
 		snapshots = append(snapshots, item)
+
 		delete(pinned, id)
 	}
+
 	return snapshots, nil
 }
 
@@ -172,11 +203,14 @@ func readRetentionEntries(dir *os.Root) ([]os.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	entries, err := f.ReadDir(-1)
+
 	err = errors.Join(err, f.Close())
 	if err != nil {
 		return nil, err
 	}
+
 	return entries, nil
 }
 
@@ -190,24 +224,30 @@ func readRetentionSnapshot(
 	if _, err := time.Parse("2006-01-02T15-04-05Z", id); err != nil {
 		return lab.Snapshot{}, fmt.Errorf("unknown snapshot entry %s", id)
 	}
+
 	st, err := dir.Lstat(id)
 	if err != nil {
 		return lab.Snapshot{}, err
 	}
+
 	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 		return lab.Snapshot{}, fmt.Errorf("snapshot is not a real directory")
 	}
+
 	snap, err := dir.OpenRoot(id)
 	if err != nil {
 		return lab.Snapshot{}, err
 	}
+
 	metadata, err := readRetentionSnapshotMetadata(p, snap, id)
 	if err != nil {
 		return lab.Snapshot{}, err
 	}
+
 	if _, err := readRetentionSnapshotJournal(p, snap, id, metadata); err != nil {
 		return lab.Snapshot{}, err
 	}
+
 	return readSnapshotDependencies(pinned, current, id, snap, &metadata)
 }
 
@@ -216,22 +256,28 @@ func readRetentionSnapshotMetadata(p RetentionRequest, snap *os.Root, id string)
 	if err != nil {
 		return Metadata{}, err
 	}
+
 	var metadata Metadata
 	if err = decode(raw, &metadata); err != nil {
 		return Metadata{}, errors.Join(err, snap.Close())
 	}
+
 	if !validRetentionMetadata(p, id, metadata) {
 		return Metadata{}, errors.Join(fmt.Errorf("snapshot identity or status mismatch"), snap.Close())
 	}
+
 	if err = validateNested(metadata); err != nil {
 		return Metadata{}, errors.Join(err, snap.Close())
 	}
+
 	if err = verifyRoot(snap, metadata); err != nil {
 		return Metadata{}, errors.Join(err, snap.Close())
 	}
+
 	if err = checkPublishedFiles(snap, metadata); err != nil {
 		return Metadata{}, errors.Join(err, snap.Close())
 	}
+
 	return metadata, nil
 }
 
@@ -240,15 +286,19 @@ func readRetentionMetadataDocument(snap *os.Root) ([]byte, error) {
 	if err != nil {
 		return nil, errors.Join(err, snap.Close())
 	}
+
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.Join(fmt.Errorf("invalid metadata file"), err, file.Close(), snap.Close())
 	}
+
 	raw, err := io.ReadAll(io.LimitReader(file, (4<<20)+1))
+
 	err = errors.Join(err, file.Close())
 	if err != nil || len(raw) > 4<<20 {
 		return nil, errors.Join(fmt.Errorf("invalid metadata size"), err, snap.Close())
 	}
+
 	return raw, nil
 }
 
@@ -271,15 +321,19 @@ func readRetentionSnapshotJournal(
 	if err != nil {
 		return Journal{}, errors.Join(err, snap.Close())
 	}
+
 	journalData, err := io.ReadAll(io.LimitReader(journalFile, (4<<20)+1))
+
 	err = errors.Join(err, journalFile.Close())
 	if err != nil || len(journalData) > 4<<20 {
 		return Journal{}, errors.Join(fmt.Errorf("invalid snapshot journal"), err, snap.Close())
 	}
+
 	var journal Journal
 	if err = decode(journalData, &journal); err != nil || !validRetentionJournal(p, id, journal) {
 		return Journal{}, errors.Join(fmt.Errorf("snapshot journal incomplete"), err, snap.Close())
 	}
+
 	return journal, nil
 }
 
@@ -292,9 +346,11 @@ func validateRetentionScope(ctx context.Context, p RetentionRequest) error {
 	if err := validateRetentionRequest(ctx, p); err != nil {
 		return err
 	}
+
 	if p.Cluster == "" || p.Cluster == "." || p.Cluster == ".." || filepath.Base(p.Cluster) != p.Cluster {
 		return fmt.Errorf("invalid cluster")
 	}
+
 	return nil
 }
 
@@ -307,6 +363,7 @@ func readSnapshotDependencies(
 	if e := snap.Close(); e != nil {
 		return lab.Snapshot{}, e
 	}
+
 	var dependencies []struct {
 		Machine  string `json:"machine"`
 		Overlay  string `json:"overlay"`
@@ -317,13 +374,17 @@ func readSnapshotDependencies(
 			return lab.Snapshot{}, e
 		}
 	}
+
 	item := lab.Snapshot{ID: id, Complete: true, Current: id == current, Pinned: pinned[id]}
+
 	for _, d := range dependencies {
 		if d.Machine == "" || d.Overlay == "" || d.Snapshot == "" {
 			return lab.Snapshot{}, fmt.Errorf("invalid snapshot dependency")
 		}
+
 		item.Dependencies = append(item.Dependencies, d.Snapshot)
 	}
+
 	return item, nil
 }
 
@@ -336,15 +397,18 @@ func validateRetentionReferences(
 	if len(pinned) != 0 {
 		return nil, fmt.Errorf("inventory references unknown snapshot")
 	}
+
 	if current != "" {
 		found := false
 		for _, s := range snapshots {
 			found = found || s.Current
 		}
+
 		if !found {
 			return nil, fmt.Errorf("current references unknown snapshot")
 		}
 	}
+
 	return lab.Retain(snapshots, p.Keep, true)
 }
 
@@ -352,9 +416,11 @@ func validateRetentionRequest(ctx context.Context, p RetentionRequest) error {
 	if _, ok := ctx.Deadline(); !ok {
 		return fmt.Errorf("retention requires deadline")
 	}
+
 	if !filepath.IsAbs(p.Store) || !filepath.IsAbs(p.LeaseDir) || p.Keep < 1 || p.ObserveOwner == nil || p.Fence == nil ||
 		p.ObservePinned == nil {
 		return fmt.Errorf("missing retention inputs")
 	}
+
 	return nil
 }

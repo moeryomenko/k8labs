@@ -58,20 +58,25 @@ type Manifest struct {
 func Hash(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
 func ReadDescriptor(path string) (Descriptor, error) {
 	var d Descriptor
+
 	b, e := os.ReadFile(path)
 	if e != nil {
 		return d, e
 	}
+
 	e = json.Unmarshal(b, &d)
 	if e != nil {
 		return d, e
 	}
+
 	if e := release.Verify(d.Release); e != nil {
 		return d, e
 	}
+
 	if invalidSimulationDescriptor(&d) {
 		return d, fmt.Errorf("invalid descriptor")
 	}
+
 	return d, nil
 }
 
@@ -87,41 +92,52 @@ func WriteJSON(path string, v any) error {
 	if e != nil {
 		return e
 	}
+
 	return WriteBytes(path, append(b, 10))
 }
 
 // WriteBytes publishes a complete file and syncs its directory.
 func WriteBytes(path string, b []byte) error {
 	dir := filepath.Dir(path)
+
 	f, e := os.CreateTemp(dir, ".evidence-*")
 	if e != nil {
 		return e
 	}
+
 	name := f.Name()
 	defer func() { _ = os.Remove(name) }()
+
 	if e = f.Chmod(0o600); e != nil {
 		_ = f.Close()
 		return e
 	}
+
 	if _, e = f.Write(b); e != nil {
 		_ = f.Close()
 		return e
 	}
+
 	if e = f.Sync(); e != nil {
 		_ = f.Close()
 		return e
 	}
+
 	if e := f.Close(); e != nil {
 		return e
 	}
+
 	if e := os.Rename(name, path); e != nil {
 		return e
 	}
+
 	d, e := os.Open(dir)
 	if e != nil {
 		return e
 	}
+
 	defer func() { _ = d.Close() }()
+
 	return d.Sync()
 }
 
@@ -141,34 +157,44 @@ func StartDescriptor(d Descriptor, cell Cell) ([]byte, error) {
 // WriteNewBytes publishes immutable content without replacing any destination.
 func WriteNewBytes(path string, b []byte) error {
 	dir := filepath.Dir(path)
+
 	f, err := os.CreateTemp(dir, ".freeze-*")
 	if err != nil {
 		return err
 	}
+
 	tmp := f.Name()
 	defer func() { _ = os.Remove(tmp) }()
+
 	if err = f.Chmod(0o600); err != nil {
 		_ = f.Close()
 		return err
 	}
+
 	if _, err = f.Write(b); err != nil {
 		_ = f.Close()
 		return err
 	}
+
 	if err = f.Sync(); err != nil {
 		_ = f.Close()
 		return err
 	}
+
 	if err := f.Close(); err != nil {
 		return err
 	}
+
 	if err := os.Link(tmp, path); err != nil {
 		return err
 	}
+
 	d, err := os.Open(dir)
 	if err != nil {
 		return err
 	}
+
 	defer func() { _ = d.Close() }()
+
 	return d.Sync()
 }

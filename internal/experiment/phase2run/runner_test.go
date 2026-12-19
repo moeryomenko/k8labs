@@ -21,6 +21,7 @@ func (f *fake) Begin(context.Context, Request) error {
 	if f.beginErr {
 		return errors.New("lost reply")
 	}
+
 	return nil
 }
 
@@ -29,6 +30,7 @@ func (f *fake) Fence(context.Context, Identity) error {
 	if f.fences == f.failAt {
 		return errors.New("fence denied")
 	}
+
 	return nil
 }
 
@@ -46,6 +48,7 @@ func (f *fake) Cleanup(context.Context, Identity) (bool, error) {
 func fixture() (Request, []Snapshot) {
 	id := Identity{RunID: "run", PodUID: uidKey, PodName: "pod", Node: "node", Container: "app"}
 	r := Request{ExperimentID: "exp", WorkloadName: "workload", WorkloadType: "cpu-bound", QoS: "Burstable", Identity: id}
+
 	rows := []Snapshot{}
 	for i := 1; i <= 3; i++ {
 		rows = append(
@@ -69,29 +72,37 @@ func fixture() (Request, []Snapshot) {
 			},
 		)
 	}
+
 	return r, rows
 }
 
 func TestCollectFixtureAndFenceFailures(t *testing.T) {
 	req, rows := fixture()
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	f := &fake{rows: rows}
+
 	result, err := Collect(ctx, req, 3, f)
 	if err != nil || result.Qualification != "UNQUALIFIED" || len(result.Samples) != 3 || result.Duration != 2 ||
 		!f.cleaned {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
+
 	for _, stage := range []int{1, 2, 3, 6, 7} {
 		f = &fake{rows: rows, failAt: stage}
+
 		result, err := Collect(ctx, req, 3, f)
 		if err == nil || result.ExperimentID != "" || !f.cleaned {
 			t.Fatalf("fence %d accepted: %+v %v", stage, result, err)
 		}
 	}
+
 	for _, mode := range []string{uidKey, "counter", "cleanup", "begin", "cpu-max", "cpu-drift", "node-missing", "node-regression"} {
 		_, rows = fixture()
 		f = &fake{rows: rows}
+
 		switch mode {
 		case uidKey:
 			f.rows[1].Identity.PodUID = "other"
@@ -110,6 +121,7 @@ func TestCollectFixtureAndFenceFailures(t *testing.T) {
 		case "node-regression":
 			f.rows[1].NodeCPU["user"] = 0
 		}
+
 		result, err := Collect(ctx, req, 3, f)
 		if err == nil || result.ExperimentID != "" || !f.cleaned {
 			t.Fatalf("%s accepted: %+v %v", mode, result, err)

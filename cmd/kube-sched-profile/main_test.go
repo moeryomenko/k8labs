@@ -25,6 +25,7 @@ func TestValidate(t *testing.T) {
 	if err := validate([]byte("apiVersion: kubescheduler.config.k8s.io/v1\nkind: KubeSchedulerConfiguration\nprofiles:\n- schedulerName: default-scheduler\n")); err != nil {
 		t.Fatal(err)
 	}
+
 	for _, s := range []string{"kind: Pod\nprofiles: [x]\n", "apiVersion: kubescheduler.config.k8s.io/v1\nkind: KubeSchedulerConfiguration\nprofiles: []\n", "["} {
 		if validate([]byte(s)) == nil {
 			t.Fatalf("accepted %q", s)

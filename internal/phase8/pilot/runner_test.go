@@ -35,6 +35,7 @@ func (f *fakeBackend) Warm(context.Context, Cell, Identity) (bool, error) {
 func (f *fakeBackend) Sample(ctx context.Context, _ Identity) (CgroupSample, error) {
 	f.calls = append(f.calls, "sample")
 	f.sample++
+
 	return CgroupSample{AtSeconds: float64(f.sample), UsageUsec: uint64(f.sample) * 1000}, ctx.Err()
 }
 
@@ -44,6 +45,7 @@ func (f *fakeBackend) Load(ctx context.Context, _ Cell, _ Identity) (LoadReport,
 		f.cancel()
 		return LoadReport{}, ctx.Err()
 	}
+
 	return LoadReport{
 		P50LatencyMS:    number(5),
 		P99LatencyMS:    number(40),
@@ -56,19 +58,24 @@ func (f *fakeBackend) Load(ctx context.Context, _ Cell, _ Identity) (LoadReport,
 
 func (f *fakeBackend) Cleanup(ctx context.Context, _ Cell) error {
 	f.calls = append(f.calls, "cleanup")
+
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("cleanup lacks deadline")
 	}
+
 	return f.cleanupErr
 }
 
 func TestMeasureWithInjectedBackend(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	f := new(fakeBackend)
+
 	got, err := Measure(
 		ctx,
 		f,
@@ -85,7 +92,9 @@ func TestMeasureWithInjectedBackend(t *testing.T) {
 func TestMeasureCancellationAndCleanupFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	f := &fakeBackend{cancel: cancel, cleanupErr: errors.New("cleanup failure")}
+
 	_, err := Measure(
 		ctx,
 		f,
@@ -96,6 +105,7 @@ func TestMeasureCancellationAndCleanupFailure(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || err == nil || f.calls[len(f.calls)-1] != "cleanup" {
 		t.Fatalf("%v %v", err, f.calls)
 	}
+
 	f = new(fakeBackend)
 	if _, err = Measure(context.Background(), f, Cell{ID: fieldCell, LimitMillicores: 500, RequestMillicores: 100, Mix: httpProtocol}, SLO{100, 40, 0, .99}, .5); err == nil ||
 		len(f.calls) > 0 {

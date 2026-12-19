@@ -44,22 +44,27 @@ func printManifest(cmd *cobra.Command, report manifestReport) error {
 	if !report.OK {
 		status = "invalid"
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Manifests %s: %s\n", status, report.Cluster); err != nil {
 		return err
 	}
+
 	for _, file := range report.Files {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  file: %s\n", file); err != nil {
 			return err
 		}
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %d object(s) checked\n", report.Objects); err != nil {
 		return err
 	}
+
 	for _, problem := range report.Problems {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", problem); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -68,13 +73,16 @@ func printJSON(cmd *cobra.Command, value any) error {
 	if err != nil {
 		return err
 	}
+
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(b))
+
 	return err
 }
 
 func wantsJSON(cmd *cobra.Command) bool {
 	output, _ := cmd.Flags().GetString("output")
 	global, _ := cmd.Flags().GetBool(jsonFormat)
+
 	return output == jsonFormat || global
 }
 
@@ -83,7 +91,9 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 	if quiet {
 		return
 	}
+
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
+
 	global, _ := cmd.Flags().GetBool(jsonFormat)
 	if global {
 		var fields any
@@ -99,6 +109,7 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 				Config  string `json:"config"`
 			}{message, path}
 		}
+
 		b, _ := json.Marshal(struct {
 			Timestamp string `json:"timestamp"`
 			Level     string `json:"level"`
@@ -106,8 +117,10 @@ func validationLog(cmd *cobra.Command, message, cluster, path string) {
 			Target    string `json:"target"`
 		}{stamp, infoLevel, fields, "k8labs::dispatch"})
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
+
 		return
 	}
+
 	if cluster != "" {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO %s cluster=%q manifest=%s\n", stamp, message, cluster, path)
 	} else {
@@ -120,7 +133,9 @@ func validationClusterLog(cmd *cobra.Command, message, cluster string) {
 	if quiet {
 		return
 	}
+
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
+
 	global, _ := cmd.Flags().GetBool(jsonFormat)
 	if global {
 		fields := struct {
@@ -134,8 +149,10 @@ func validationClusterLog(cmd *cobra.Command, message, cluster string) {
 			Target    string `json:"target"`
 		}{stamp, infoLevel, fields, "k8labs::dispatch"})
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), string(b))
+
 		return
 	}
+
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s  INFO %s cluster=%q\n", stamp, message, cluster)
 }
 
@@ -153,14 +170,17 @@ func legacyOSError(err error) string {
 	if errors.As(err, &pathErr) {
 		err = pathErr.Err
 	}
+
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		message := errno.Error()
 		if message != "" {
 			message = strings.ToUpper(message[:1]) + message[1:]
 		}
+
 		return fmt.Sprintf("%s (os error %d)", message, int(errno))
 	}
+
 	return err.Error()
 }
 
@@ -174,6 +194,7 @@ func legacyIOFromError(err error) error {
 	if !errors.As(err, &pathErr) {
 		return err
 	}
+
 	return legacyIOError{path: pathErr.Path, cause: pathErr.Err}
 }
 
@@ -181,10 +202,12 @@ func expandLegacyPath(path string) (string, error) {
 	if !strings.HasPrefix(path, "~") {
 		return path, nil
 	}
+
 	home := os.Getenv("HOME")
 	if home == "" {
 		return "", fmt.Errorf("validation error: cannot expand %q: HOME is not set", path)
 	}
+
 	return config.ExpandPath(path, "", home), nil
 }
 
@@ -193,9 +216,11 @@ func resolveLegacyPath(path, base string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	if filepath.IsAbs(expanded) {
 		return expanded, nil
 	}
+
 	return config.JoinPath(base, expanded), nil
 }
 
@@ -203,6 +228,7 @@ func lockPathForConfig(lockFile, configPath string) string {
 	if filepath.IsAbs(lockFile) {
 		return lockFile
 	}
+
 	return config.JoinPath(config.ParentPath(configPath), lockFile)
 }
 
@@ -211,9 +237,11 @@ func validationImageRoot(baseImage, base string) string {
 	if err != nil {
 		return ""
 	}
+
 	if !filepath.IsAbs(expanded) {
 		expanded = config.JoinPath(base, expanded)
 	}
+
 	return config.ParentPath(expanded)
 }
 
@@ -221,19 +249,23 @@ func validationImageRoot(baseImage, base string) string {
 func validateConfigured(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, commandValidate, started)
+
 	v, err := loadConfiguredValidation(cmd)
 	if err != nil {
 		return err
 	}
+
 	override, _ := cmd.Flags().GetString("manifest")
 	deep, _ := cmd.Flags().GetBool("deep")
 	imageRoot := validationImageRoot(v.config.Global.BaseImage, v.cwd)
 	names := sortedClusterNames(v.config.Clusters)
 	env := validationEnvironment{config: v.config, haveConfig: true, base: v.cwd}
+
 	problems, reports, err := gatherConfiguredReports(cmd, v, env, names, override, imageRoot, deep)
 	if err != nil {
 		return err
 	}
+
 	allManifestProblems := manifestReportProblems(reports)
 	report := validationReport{
 		len(problems) == 0 && len(allManifestProblems) == 0,
@@ -246,6 +278,7 @@ func validateConfigured(cmd *cobra.Command, args []string) error {
 		reports,
 		problems,
 	}
+
 	return reportValidation(cmd, report)
 }
 
@@ -259,31 +292,38 @@ func gatherConfiguredReports(
 ) (problems []string, reports []manifestReport, resultErr error) {
 	problems = make([]string, 0)
 	reports = make([]manifestReport, 0)
+
 	for _, name := range names {
 		report, problem, err := validateConfiguredCluster(cmd, v, env, name, override, imageRoot, deep)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		if problem != "" {
 			problems = append(problems, problem)
 			continue
 		}
+
 		if report != nil {
 			reports = append(reports, *report)
 		}
 	}
+
 	if override != "" {
 		report, problem, err := validateManifestOverride(cmd, v, env, override, imageRoot, deep)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		if problem != "" {
 			problems = append(problems, problem)
 		}
+
 		if report != nil {
 			reports = append(reports, *report)
 		}
 	}
+
 	return problems, reports, nil
 }
 
@@ -302,23 +342,30 @@ type validationEnvironment struct {
 
 func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, error) {
 	var v configuredValidationContext
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return v, err
 	}
+
 	explicit, _ := cmd.Flags().GetString("config")
+
 	c, configPath, err := config.Discover(explicit, cwd)
 	if err != nil {
 		return v, err
 	}
+
 	if _, err := selectedValidationCluster(cmd, c); err != nil {
 		return v, err
 	}
+
 	lockPath := lockPathForConfig(c.Management.LockFile, configPath)
+
 	raw, inventory, err := loadValidationLock(lockPath)
 	if err != nil {
 		return v, err
 	}
+
 	v = configuredValidationContext{
 		config:     c,
 		cwd:        cwd,
@@ -326,6 +373,7 @@ func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, 
 		lock:       raw,
 		inventory:  inventory,
 	}
+
 	return v, nil
 }
 
@@ -334,6 +382,7 @@ func selectedValidationCluster(cmd *cobra.Command, c config.Config) (string, err
 	if cmd.Flags().Changed(commandCluster) {
 		selector, _ = cmd.Flags().GetString(commandCluster)
 	}
+
 	if _, ok := c.Clusters[selector]; !ok {
 		return "", fmt.Errorf(
 			"validation error: unknown cluster %q; defined clusters: %s",
@@ -341,6 +390,7 @@ func selectedValidationCluster(cmd *cobra.Command, c config.Config) (string, err
 			strings.Join(sortedClusterNames(c.Clusters), ", "),
 		)
 	}
+
 	return selector, nil
 }
 
@@ -349,7 +399,9 @@ func sortedClusterNames(clusters map[string]config.Cluster) []string {
 	for name := range clusters {
 		names = append(names, name)
 	}
+
 	sort.Strings(names)
+
 	return names
 }
 
@@ -361,27 +413,35 @@ func validateConfiguredCluster(
 	deep bool,
 ) (*manifestReport, string, error) {
 	cl := v.config.Clusters[name]
+
 	path, err := resolveLegacyPath(cl.Manifest, v.cwd)
 	if err != nil {
 		return nil, "", err
 	}
+
 	if !isRegularFile(path) {
 		if override != "" {
 			validationClusterLog(cmd, "skipping manifest check in favour of --manifest", name)
 			return nil, "", nil
 		}
+
 		return nil, fmt.Sprintf("clusters.%s.manifest does not exist: %s", name, path), nil
 	}
+
 	validationLog(cmd, "cluster manifest found", name, path)
+
 	addon, err := validatorAddons(cmd, env, name)
 	if err != nil {
 		return nil, "", err
 	}
+
 	expected := name
 	if cl.CAPIName != "" {
 		expected = cl.CAPIName
 	}
+
 	paths := []string{path}
+
 	checkErr := checkConfiguredSet(
 		paths,
 		name,
@@ -396,7 +456,9 @@ func validateConfiguredCluster(
 	if isPathIOError(checkErr) {
 		return nil, legacyIOFromError(checkErr).Error(), nil
 	}
+
 	report := makeManifestReport(name, paths, checkErr)
+
 	return &report, "", nil
 }
 
@@ -411,19 +473,25 @@ func validateManifestOverride(
 	if err != nil {
 		return nil, "", err
 	}
+
 	if !isRegularFile(path) {
 		return nil, "--manifest does not exist: " + path, nil
 	}
+
 	addon, err := validatorAddons(cmd, env, "")
 	if err != nil {
 		return nil, "", err
 	}
+
 	paths := []string{path}
+
 	checkErr := checkManifestSet(paths, addon, imageRoot, "", deep)
 	if isPathIOError(checkErr) {
 		return nil, legacyIOFromError(checkErr).Error(), nil
 	}
+
 	report := makeManifestReport("--manifest", paths, checkErr)
+
 	return &report, "", nil
 }
 
@@ -440,17 +508,21 @@ func validatorAddons(
 	if !env.haveConfig {
 		return "", nil
 	}
+
 	addon, _ := cmd.Flags().GetString("addons-dir")
 	if addon != "" || cmd.Flags().Changed("addons-dir") {
 		return resolveLegacyPath(addon, env.base)
 	}
+
 	if cluster == "" {
 		return "", nil
 	}
+
 	cl, ok := env.config.Clusters[cluster]
 	if !ok {
 		return "", nil
 	}
+
 	candidate, err := resolveLegacyPath(
 		config.JoinPath(config.ParentPath(cl.Manifest), "addons"),
 		env.base,
@@ -458,9 +530,11 @@ func validatorAddons(
 	if err != nil {
 		return "", err
 	}
+
 	if st, err := os.Stat(candidate); err == nil && st.IsDir() {
 		return candidate, nil
 	}
+
 	return "", nil
 }
 
@@ -477,6 +551,7 @@ func checkConfiguredSet(
 		checkErr,
 		validation.CheckTopology(paths, name, cl, lock),
 	)
+
 	checkErr = mergeValidationIssues(
 		checkErr,
 		validation.CheckTemplates(paths, name, cl, baseImage, lock),
@@ -484,6 +559,7 @@ func checkConfiguredSet(
 	if deep {
 		checkErr = mergeValidationIssues(checkErr, validation.CheckImageFiles(paths, imageRoot))
 	}
+
 	return checkErr
 }
 
@@ -492,6 +568,7 @@ func checkManifestSet(paths []string, addon, imageRoot, expected string, deep bo
 	if deep {
 		checkErr = mergeValidationIssues(checkErr, validation.CheckImageFiles(paths, imageRoot))
 	}
+
 	return checkErr
 }
 
@@ -500,16 +577,20 @@ func checkManifestCore(paths []string, addon, expected string) error {
 	if err != nil {
 		return err
 	}
+
 	if err := checkSupportedManifestKinds(objects); err != nil {
 		return err
 	}
+
 	issues := make(validation.ManifestError, 0, len(duplicates))
 	if err := accumulateValidationIssues(&issues, validation.CheckSchemas(paths)); err != nil {
 		return err
 	}
+
 	if err := accumulateValidationIssues(&issues, validation.CheckReferences(paths)); err != nil {
 		return err
 	}
+
 	issues = append(issues, duplicates...)
 	if err := accumulateValidationIssues(
 		&issues,
@@ -517,12 +598,15 @@ func checkManifestCore(paths []string, addon, expected string) error {
 	); err != nil {
 		return err
 	}
+
 	if err := accumulateValidationIssues(&issues, validation.CheckAddons(paths, addon)); err != nil {
 		return err
 	}
+
 	if len(issues) != 0 {
 		return issues
 	}
+
 	return nil
 }
 
@@ -530,11 +614,13 @@ func accumulateValidationIssues(issues *validation.ManifestError, err error) err
 	if err == nil {
 		return nil
 	}
+
 	var found validation.ManifestError
 	if errors.As(err, &found) {
 		*issues = append(*issues, found...)
 		return nil
 	}
+
 	return err
 }
 
@@ -554,6 +640,7 @@ func checkSupportedManifestKinds(objects []validation.Object) error {
 			return fmt.Errorf("unsupported manifest kind %s", object.Kind)
 		}
 	}
+
 	return nil
 }
 
@@ -562,6 +649,7 @@ func manifestReportProblems(reports []manifestReport) []string {
 	for _, r := range reports {
 		problems = append(problems, r.Problems...)
 	}
+
 	return problems
 }
 
@@ -569,6 +657,7 @@ func validationProblems(report validationReport) []string {
 	problems := make([]string, 0, len(report.Problems))
 	problems = append(problems, report.Problems...)
 	problems = append(problems, manifestReportProblems(report.Manifests)...)
+
 	return problems
 }
 
@@ -578,6 +667,7 @@ func configurationOK(problems []string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -589,6 +679,7 @@ func reportValidation(cmd *cobra.Command, report validationReport) error {
 			strings.Join(validationProblems(report), "; "),
 		)
 	}
+
 	if wantsJSON(cmd) {
 		if err := printJSON(cmd, report); err != nil {
 			return errors.Join(reportErr, err)
@@ -609,16 +700,20 @@ func reportValidation(cmd *cobra.Command, report validationReport) error {
 				return errors.Join(reportErr, err)
 			}
 		}
+
 		for _, r := range report.Manifests {
 			if err := printManifest(cmd, r); err != nil {
 				return errors.Join(reportErr, err)
 			}
 		}
 	}
+
 	if !report.OK {
 		return reportErr
 	}
+
 	validationLog(cmd, "validation succeeded", "", report.Config)
+
 	return nil
 }
 
@@ -626,30 +721,37 @@ func mergeValidationIssues(first, second error) error {
 	if first == nil {
 		return second
 	}
+
 	if second == nil {
 		return first
 	}
+
 	var a, b validation.ManifestError
 	if errors.As(first, &a) && errors.As(second, &b) {
 		return append(a, b...)
 	}
+
 	return first
 }
 
 func legacyPathKey(path string) string {
 	absolute := strings.HasPrefix(path, "/")
 	parts := strings.Split(path, "/")
+
 	kept := make([]string, 0, len(parts))
 	for _, part := range parts {
 		if part == "" || part == "." {
 			continue
 		}
+
 		kept = append(kept, part)
 	}
+
 	key := strings.Join(kept, "/")
 	if absolute {
 		return "/" + key
 	}
+
 	return key
 }
 
@@ -657,22 +759,28 @@ func dedupeLegacyPaths(paths []string) []string {
 	if len(paths) < 2 {
 		return paths
 	}
+
 	seen := make(map[string]bool, len(paths))
+
 	unique := make([]string, 0, len(paths))
 	for _, path := range paths {
 		key := legacyPathKey(path)
 		if seen[key] {
 			continue
 		}
+
 		seen[key] = true
+
 		unique = append(unique, path)
 	}
+
 	return unique
 }
 
 func makeManifestReport(label string, paths []string, checkErr error) manifestReport {
 	paths = dedupeLegacyPaths(paths)
 	objects, _, _ := validation.ParseManifestSet(paths)
+
 	report := manifestReport{label, paths, len(objects), checkErr == nil, []string{}}
 	if checkErr != nil {
 		if issues, ok := errors.AsType[validation.ManifestError](checkErr); ok {
@@ -682,9 +790,11 @@ func makeManifestReport(label string, paths []string, checkErr error) manifestRe
 			if len(paths) != 0 && !strings.HasPrefix(issue, paths[0]+":") {
 				issue = paths[0] + ": " + issue
 			}
+
 			report.Problems = append(report.Problems, issue)
 		}
 	}
+
 	return report
 }
 
@@ -697,6 +807,7 @@ func reportManifestValidation(cmd *cobra.Command, report manifestReport) error {
 			strings.Join(report.Problems, "\n  - "),
 		)
 	}
+
 	if wantsJSON(cmd) {
 		if err := printJSON(cmd, report); err != nil {
 			return errors.Join(reportErr, err)
@@ -704,9 +815,11 @@ func reportManifestValidation(cmd *cobra.Command, report manifestReport) error {
 	} else if err := printManifest(cmd, report); err != nil {
 		return errors.Join(reportErr, err)
 	}
+
 	if !report.OK {
 		return reportErr
 	}
+
 	return nil
 }
 
@@ -728,24 +841,30 @@ type manifestSelection struct {
 func validateManifests(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "validate manifests", started)
+
 	inv, err := loadManifestInvocation(cmd)
 	if err != nil {
 		return err
 	}
+
 	selection, err := resolveManifestSelection(cmd, inv, args)
 	if err != nil {
 		return err
 	}
+
 	env := validationEnvironment{
 		config:     inv.config,
 		haveConfig: inv.haveConfig,
 		base:       inv.configBase,
 	}
+
 	addon, err := validatorAddons(cmd, env, selection.cluster)
 	if err != nil {
 		return err
 	}
+
 	deep, _ := cmd.Flags().GetBool("deep")
+
 	var checkErr error
 	if inv.haveConfig {
 		checkErr, err = validateConfiguredManifests(inv, selection, addon, deep)
@@ -755,13 +874,16 @@ func validateManifests(cmd *cobra.Command, args []string) error {
 	} else {
 		checkErr = checkManifestSet(selection.paths, addon, manifestImageSearchRoot(inv), "", deep)
 	}
+
 	if isPathIOError(checkErr) {
 		return legacyIOFromError(checkErr)
 	}
+
 	label := selection.cluster
 	if label == "" {
 		label = "manifests"
 	}
+
 	return reportManifestValidation(cmd, makeManifestReport(label, selection.paths, checkErr))
 }
 
@@ -775,21 +897,26 @@ func validateConfiguredManifests(
 	if err != nil {
 		return nil, err
 	}
+
 	raw, _, err := loadValidationLock(lockPath)
 	if err != nil {
 		return nil, err
 	}
+
 	cl := inv.config.Clusters[selection.cluster]
+
 	expected := selection.cluster
 	if cl.CAPIName != "" {
 		expected = cl.CAPIName
 	}
+
 	paths := selection.paths
 	checkErr = checkManifestCore(paths, addon, expected)
 	checkErr = mergeValidationIssues(
 		checkErr,
 		validation.CheckTopology(paths, selection.cluster, cl, raw),
 	)
+
 	checkErr = mergeValidationIssues(
 		checkErr,
 		validation.CheckTemplates(paths, selection.cluster, cl, inv.config.Global.BaseImage, raw),
@@ -800,6 +927,7 @@ func validateConfiguredManifests(
 			validation.CheckImageFiles(paths, manifestImageSearchRoot(inv)),
 		)
 	}
+
 	return checkErr, nil
 }
 
@@ -810,6 +938,7 @@ func configuredManifestLockPath(
 	if selection.explicitPaths {
 		return resolveLegacyPath(inv.config.Management.LockFile, inv.configBase)
 	}
+
 	return lockPathForConfig(inv.config.Management.LockFile, inv.configPath), nil
 }
 
@@ -817,6 +946,7 @@ func manifestImageSearchRoot(inv manifestInvocation) string {
 	if !inv.haveConfig {
 		return ""
 	}
+
 	return validationImageRoot(inv.config.Global.BaseImage, inv.configBase)
 }
 
@@ -825,12 +955,14 @@ func loadManifestInvocation(cmd *cobra.Command) (manifestInvocation, error) {
 	if err != nil {
 		return manifestInvocation{}, err
 	}
+
 	explicit, _ := cmd.Flags().GetString("config")
 	if explicit != "" {
 		c, path, err := config.Discover(explicit, cwd)
 		if err != nil {
 			return manifestInvocation{}, err
 		}
+
 		return manifestInvocation{
 			config:     c,
 			haveConfig: true,
@@ -839,13 +971,16 @@ func loadManifestInvocation(cmd *cobra.Command) (manifestInvocation, error) {
 			cwd:        cwd,
 		}, nil
 	}
+
 	c, path, err := config.Discover("", cwd)
 	if err != nil {
 		return manifestInvocation{cwd: cwd}, nil
 	}
+
 	if _, ok := c.Clusters[c.DefaultCluster]; !ok || c.DefaultCluster == "" {
 		return manifestInvocation{cwd: cwd}, nil
 	}
+
 	return manifestInvocation{
 		config:     c,
 		haveConfig: true,
@@ -864,27 +999,34 @@ func resolveManifestSelection(
 	if err := selectManifestCluster(cmd, inv, &selection); err != nil {
 		return selection, err
 	}
+
 	for _, p := range args {
 		resolved, err := resolveLegacyPath(p, inv.cwd)
 		if err != nil {
 			return selection, err
 		}
+
 		selection.paths = append(selection.paths, resolved)
 	}
+
 	selection.explicitPaths = len(selection.paths) != 0
+
 	selection.paths = dedupeLegacyPaths(selection.paths)
 	if inv.haveConfig && !selection.explicitPaths {
 		paths, err := configuredManifestPaths(inv, selection.cluster)
 		if err != nil {
 			return selection, err
 		}
+
 		selection.paths = paths
 	}
+
 	if !inv.haveConfig && !selection.explicitPaths {
 		return selection, fmt.Errorf(
 			"validation error: no manifest paths given and no k8labs.yaml found to name one",
 		)
 	}
+
 	return selection, nil
 }
 
@@ -892,11 +1034,14 @@ func selectManifestCluster(cmd *cobra.Command, inv manifestInvocation, selection
 	if !inv.haveConfig {
 		return nil
 	}
+
 	selector, err := selectedValidationCluster(cmd, inv.config)
 	if err != nil {
 		return err
 	}
+
 	selection.cluster = selector
+
 	return nil
 }
 
@@ -905,26 +1050,32 @@ func configuredManifestPaths(inv manifestInvocation, cluster string) ([]string, 
 	if err != nil {
 		return nil, err
 	}
+
 	paths := []string{selected}
 	seen := map[string]bool{legacyPathKey(selected): true}
+
 	names := make([]string, 0, len(inv.config.Clusters))
 	for name := range inv.config.Clusters {
 		if name != cluster {
 			names = append(names, name)
 		}
 	}
+
 	sort.Strings(names)
+
 	for _, name := range names {
 		path, err := resolveLegacyPath(inv.config.Clusters[name].Manifest, inv.configBase)
 		if err != nil {
 			return nil, err
 		}
+
 		key := legacyPathKey(path)
 		if !seen[key] && isRegularFile(path) {
 			paths = append(paths, path)
 			seen[key] = true
 		}
 	}
+
 	return paths, nil
 }
 
@@ -933,14 +1084,17 @@ func loadValidationLock(path string) ([]byte, cache.Inventory, error) {
 	if err != nil {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: failed to read %s", path)
 	}
+
 	var node yaml.Node
 	if err := yaml.Unmarshal(raw, &node); err != nil {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: failed to parse %s", path)
 	}
+
 	problems, schemaInvalid := validateLegacyLockDocument(raw)
 	if schemaInvalid {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: invalid %s", path)
 	}
+
 	if len(problems) != 0 {
 		return nil, cache.Inventory{}, fmt.Errorf(
 			"lock file error: invalid %s\n  - %s",
@@ -948,13 +1102,16 @@ func loadValidationLock(path string) ([]byte, cache.Inventory, error) {
 			strings.Join(problems, "\n  - "),
 		)
 	}
+
 	inventory, err := cache.ReadInventory(raw)
 	if err != nil {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: invalid %s", path)
 	}
+
 	if err := lockfile.Validate(raw); err != nil {
 		return nil, cache.Inventory{}, fmt.Errorf("lock file error: invalid %s", path)
 	}
+
 	return raw, inventory, nil
 }
 
@@ -991,19 +1148,24 @@ func validateLegacyLockDocument(raw []byte) ([]string, bool) {
 	if err := yaml.Unmarshal(raw, &value); err != nil {
 		return nil, true
 	}
+
 	document, ok := value.(map[string]any)
 	if !ok {
 		return nil, true
 	}
+
 	fields, ok := requiredLegacyLockFields(document)
 	if !ok {
 		return nil, true
 	}
+
 	extras, ok := decodeLegacyLockExtras(raw)
 	if !ok {
 		return nil, true
 	}
+
 	problems := validateLegacyLockProblems(fields, extras)
+
 	return problems, false
 }
 
@@ -1012,9 +1174,11 @@ func requiredLegacyLockFields(document map[string]any) (legacyLockFields, bool) 
 	if !ok {
 		return fields, false
 	}
+
 	if !readLockToolFields(document, &fields) {
 		return fields, false
 	}
+
 	return fields, true
 }
 
@@ -1023,32 +1187,39 @@ func requiredLegacyLockCore(document map[string]any) (legacyLockFields, bool) {
 	if !readLockUint(document, "schema_version", &fields.schemaVersion) {
 		return fields, false
 	}
+
 	if !readLockGroup(document, "fedora", map[string]*string{
 		"release": &fields.fedoraRelease,
 		"kernel":  &fields.fedoraKernel,
 	}) {
 		return fields, false
 	}
+
 	if !readLockKubernetes(document, &fields) {
 		return fields, false
 	}
+
 	if !readLockGroup(document, "cilium", map[string]*string{
 		lockVersionField: &fields.ciliumVersion,
 		"gateway_api":    &fields.ciliumGateway,
 	}) {
 		return fields, false
 	}
+
 	if !readLockGroup(document, "cluster_api", map[string]*string{
 		lockVersionField: &fields.clusterAPIVer,
 	}) {
 		return fields, false
 	}
+
 	if !readLockCertManager(document, &fields) {
 		return fields, false
 	}
+
 	if !readLockProvider(document, &fields) {
 		return fields, false
 	}
+
 	return fields, true
 }
 
@@ -1059,11 +1230,13 @@ func readLockToolFields(document map[string]any, fields *legacyLockFields) bool 
 	}) {
 		return false
 	}
+
 	if !readLockGroup(document, "packer", map[string]*string{
 		lockVersionField: &fields.packerVersion,
 	}) {
 		return false
 	}
+
 	return readLockGroup(document, "cloud_hypervisor", map[string]*string{
 		lockVersionField: &fields.cloudVersion,
 	})
@@ -1079,6 +1252,7 @@ func readLockKubernetes(document map[string]any, fields *legacyLockFields) bool 
 	if !ok {
 		return false
 	}
+
 	return readLockStrings(kubernetes, map[string]*string{
 		lockVersionField: &fields.kubeVersion,
 		"cri_o":          &fields.kubeCRIO,
@@ -1092,7 +1266,9 @@ func readLockCertManager(document map[string]any, fields *legacyLockFields) bool
 	if !ok || !readLockStrings(certManager, map[string]*string{lockVersionField: &fields.certVersion}) {
 		return false
 	}
+
 	manifest, ok := lockMap(certManager, "manifest")
+
 	return ok && readLockStrings(manifest, map[string]*string{
 		"url":    &fields.certURL,
 		"sha256": &fields.certSHA,
@@ -1107,6 +1283,7 @@ func readLockProvider(document map[string]any, fields *legacyLockFields) bool {
 	}) {
 		return false
 	}
+
 	source, ok := lockMap(provider, "source")
 	if !ok || !readLockStrings(source, map[string]*string{
 		"url":    &fields.providerURL,
@@ -1114,7 +1291,9 @@ func readLockProvider(document map[string]any, fields *legacyLockFields) bool {
 	}) {
 		return false
 	}
+
 	image, ok := lockMap(provider, "image")
+
 	return ok && readLockStrings(image, map[string]*string{
 		"reference": &fields.providerImage,
 		"platform":  &fields.providerPlat,
@@ -1131,18 +1310,23 @@ func readLockUint(document map[string]any, key string, target *uint64) bool {
 	if !ok {
 		return false
 	}
+
 	switch number := value.(type) {
 	case int:
 		if number < 0 {
 			return false
 		}
+
 		*target = uint64(number)
+
 		return true
 	case int64:
 		if number < 0 {
 			return false
 		}
+
 		*target = uint64(number)
+
 		return true
 	case uint64:
 		*target = number
@@ -1158,8 +1342,10 @@ func readLockStrings(document map[string]any, targets map[string]*string) bool {
 		if !ok {
 			return false
 		}
+
 		*target = value
 	}
+
 	return true
 }
 
@@ -1171,6 +1357,7 @@ func validateLegacyLockProblems(fields legacyLockFields, extras legacyLockExtras
 			fields.schemaVersion,
 		))
 	}
+
 	problems = appendNonEmptyLockStrings(problems, fields)
 	problems = appendLockDigestProblems(problems, fields)
 	problems = appendLockReferenceProblems(problems, fields)
@@ -1185,6 +1372,7 @@ func validateLegacyLockProblems(fields legacyLockFields, extras legacyLockExtras
 	)
 	problems = appendUpgradeStageProblems(problems, extras.matrix, artifactIDs)
 	problems = appendKernelComparisonProblems(problems, extras.kernel)
+
 	return problems
 }
 
@@ -1208,6 +1396,7 @@ func appendNonEmptyLockStrings(problems []string, fields legacyLockFields) []str
 			problems = append(problems, entry.location+" must be a non-empty string")
 		}
 	}
+
 	return problems
 }
 
@@ -1218,15 +1407,18 @@ func appendLockDigestProblems(problems []string, fields legacyLockFields) []stri
 		"cluster_api_hypervisor.image.reference",
 		fields.providerImage,
 	)
+
 	return problems
 }
 
 func appendLockDigestReference(problems []string, location, reference string) []string {
 	const marker = "@sha256:"
+
 	index := strings.LastIndex(reference, marker)
 	if index < 0 {
 		return append(problems, location+" must be pinned by a sha256 digest")
 	}
+
 	return appendLockSHA256(problems, location+" digest", reference[index+len(marker):])
 }
 
@@ -1234,6 +1426,7 @@ func appendLockSHA256(problems []string, location, digest string) []string {
 	if len(digest) != 64 || !lowerHex(digest) {
 		return append(problems, location+" must be a lowercase hexadecimal SHA-256 digest")
 	}
+
 	return problems
 }
 
@@ -1243,6 +1436,7 @@ func lowerHex(value string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -1253,9 +1447,11 @@ func appendLockReferenceProblems(problems []string, fields legacyLockFields) []s
 			"cluster_api_hypervisor.commit must be a full lowercase 40-character Git commit",
 		)
 	}
+
 	if !strings.HasPrefix(fields.providerURL, "https://") || len(fields.providerURL) <= len("https://") {
 		problems = append(problems, "cluster_api_hypervisor.source.url must use HTTPS")
 	}
+
 	problems = appendLockSHA256(
 		problems,
 		"cluster_api_hypervisor.source.sha256",
@@ -1267,10 +1463,13 @@ func appendLockReferenceProblems(problems []string, fields legacyLockFields) []s
 			"cluster_api_hypervisor.image.platform must be linux/amd64",
 		)
 	}
+
 	if !strings.HasPrefix(fields.certURL, "https://") || len(fields.certURL) <= len("https://") {
 		problems = append(problems, "cert_manager.manifest.url must use HTTPS")
 	}
+
 	problems = appendLockSHA256(problems, "cert_manager.manifest.sha256", fields.certSHA)
+
 	return problems
 }
 
@@ -1345,9 +1544,11 @@ func decodeLegacyLockExtras(raw []byte) (legacyLockExtras, bool) {
 	if err := yaml.Unmarshal(raw, &document); err != nil {
 		return legacyLockExtras{}, false
 	}
+
 	if !validLegacyLockExtras(&document) {
 		return legacyLockExtras{}, false
 	}
+
 	return legacyLockExtras{
 		kernel:         document.KernelComparison,
 		images:         document.OCIImages,
@@ -1361,22 +1562,26 @@ func validLegacyLockExtras(document *legacyLockExtrasDoc) bool {
 	if !validKernelComparison(document.KernelComparison) {
 		return false
 	}
+
 	for index := range document.OCIImages {
 		image := &document.OCIImages[index]
 		if !allLockStringsPresent(image.ID, image.CachePath, image.Reference, image.Platform) {
 			return false
 		}
 	}
+
 	for index := range document.Artifacts {
 		if !validArtifactDoc(&document.Artifacts[index]) {
 			return false
 		}
 	}
+
 	for index := range document.GuestUpgradeArtifacts {
 		if !validArtifactDoc(&document.GuestUpgradeArtifacts[index]) {
 			return false
 		}
 	}
+
 	for index := range document.KubernetesUpgradeMatrix {
 		stage := &document.KubernetesUpgradeMatrix[index]
 		if !allLockStringsPresent(
@@ -1389,6 +1594,7 @@ func validLegacyLockExtras(document *legacyLockExtrasDoc) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -1405,10 +1611,13 @@ func validKernelComparison(kernel *legacyKernelDoc) bool {
 	if kernel == nil {
 		return true
 	}
+
 	if kernel.Stock == nil || kernel.Custom == nil {
 		return false
 	}
+
 	stock := kernel.Stock
+
 	custom := kernel.Custom
 	if !allLockStringsPresent(stock.Version, stock.Source) ||
 		!allLockStringsPresent(
@@ -1421,12 +1630,14 @@ func validKernelComparison(kernel *legacyKernelDoc) bool {
 		) {
 		return false
 	}
+
 	for index := range stock.RPMs {
 		rpm := &stock.RPMs[index]
 		if !allLockStringsPresent(rpm.ID, rpm.URL, rpm.SHA256) {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -1436,25 +1647,32 @@ func allLockStringsPresent(values ...*string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
 func appendOCIImageProblems(problems []string, images []legacyOCIDoc) []string {
 	seen := map[string]bool{}
+
 	for index := range images {
 		image := &images[index]
+
 		id := *image.ID
 		if seen[id] {
 			problems = append(problems, "duplicate OCI image id: "+id)
 		}
+
 		seen[id] = true
 		location := fmt.Sprintf("oci_images[%d]", index)
+
 		problems = appendLockDigestReference(problems, location+".reference", *image.Reference)
 		if *image.Platform != "linux/amd64" {
 			problems = append(problems, location+".platform must be linux/amd64")
 		}
+
 		problems = appendLockRelativePath(problems, location+".cache_path", *image.CachePath)
 	}
+
 	return problems
 }
 
@@ -1465,6 +1683,7 @@ func appendLockRelativePath(problems []string, location, path string) []string {
 			location+" must be a non-empty relative path that stays inside the cache",
 		)
 	}
+
 	return problems
 }
 
@@ -1474,6 +1693,7 @@ func containsParentComponent(path string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -1484,9 +1704,11 @@ func appendArtifactProblems(
 	seenIDs map[string]bool,
 ) []string {
 	seenPaths := map[string]bool{}
+
 	for index := range artifacts {
 		artifact := &artifacts[index]
 		location := fmt.Sprintf("%s[%d]", group, index)
+
 		id := *artifact.ID
 		switch {
 		case strings.TrimSpace(id) == "":
@@ -1496,15 +1718,18 @@ func appendArtifactProblems(
 		default:
 			seenIDs[id] = true
 		}
+
 		cachePath := *artifact.CachePath
 		if seenPaths[cachePath] {
 			problems = append(problems, "duplicate artifact cache path: "+cachePath)
 		}
+
 		seenPaths[cachePath] = true
 		problems = appendLockRelativePath(problems, location+".cache_path", cachePath)
 		problems = appendLockSHA256(problems, location+".sha256", *artifact.SHA256)
 		problems = appendLockURL(problems, location+".url", *artifact.URL)
 	}
+
 	return problems
 }
 
@@ -1512,6 +1737,7 @@ func appendLockURL(problems []string, location, value string) []string {
 	if !strings.HasPrefix(value, "https://") || len(value) <= len("https://") {
 		return append(problems, location+" must use HTTPS")
 	}
+
 	return problems
 }
 
@@ -1523,6 +1749,7 @@ func appendUpgradeStageProblems(
 	for index := range stages {
 		stage := &stages[index]
 		location := fmt.Sprintf("kubernetes_upgrade_matrix[%d]", index)
+
 		for _, reference := range []struct {
 			field string
 			value string
@@ -1538,6 +1765,7 @@ func appendUpgradeStageProblems(
 				)
 			}
 		}
+
 		if strings.TrimSpace(*stage.Kubernetes) == "" || strings.TrimSpace(*stage.CRIO) == "" {
 			problems = append(
 				problems,
@@ -1545,6 +1773,7 @@ func appendUpgradeStageProblems(
 			)
 		}
 	}
+
 	return problems
 }
 
@@ -1552,11 +1781,13 @@ func appendKernelComparisonProblems(problems []string, kernel *legacyKernelDoc) 
 	if kernel == nil || kernel.Stock == nil {
 		return problems
 	}
+
 	for index := range kernel.Stock.RPMs {
 		rpm := &kernel.Stock.RPMs[index]
 		location := fmt.Sprintf("kernel_comparison.stock.rpms[%d]", index)
 		problems = appendLockURL(problems, location+".url", *rpm.URL)
 		problems = appendLockSHA256(problems, location+".sha256", *rpm.SHA256)
 	}
+
 	return problems
 }

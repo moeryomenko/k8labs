@@ -20,10 +20,12 @@ import (
 func uid(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
 func writeJSON(t *testing.T, dir, path string, v any) {
 	t.Helper()
+
 	raw, e := json.Marshal(v)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	if e = os.WriteFile(filepath.Join(dir, path), append(raw, '\n'), 0o600); e != nil {
 		t.Fatal(e)
 	}
@@ -31,15 +33,19 @@ func writeJSON(t *testing.T, dir, path string, v any) {
 
 func checksum(t *testing.T, dir string) {
 	t.Helper()
+
 	var out strings.Builder
+
 	for _, p := range artifactPaths() {
 		raw, e := os.ReadFile(filepath.Join(dir, p))
 		if e != nil {
 			t.Fatal(e)
 		}
+
 		sum := sha256.Sum256(raw)
 		fmt.Fprintf(&out, "%x  %s\n", sum, p)
 	}
+
 	if e := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(out.String()), 0o600); e != nil {
 		t.Fatal(e)
 	}
@@ -47,12 +53,14 @@ func checksum(t *testing.T, dir string) {
 
 func fixture(t *testing.T) string {
 	t.Helper()
+
 	dir := t.TempDir()
 	for _, p := range []string{leastLabel, mostLabel} {
 		if e := os.Mkdir(filepath.Join(dir, p), 0o700); e != nil {
 			t.Fatal(e)
 		}
 	}
+
 	boot := uid(1)
 	names := []string{"k8labs-single-worker", "k8labs-single-worker2", "k8labs-single-worker3"}
 	b := binding{
@@ -71,6 +79,7 @@ func fixture(t *testing.T) string {
 		Scheduler:    qual.SchedulerDigest,
 	}
 	b.Default.UID = uid(5)
+
 	b.Default.SpecDigest = strings.Repeat("a", 64)
 	for i, n := range names {
 		b.Workers = append(b.Workers, preflight.WorkerRef{Name: n, UID: types.UID(uid(6 + i))})
@@ -80,11 +89,14 @@ func fixture(t *testing.T) string {
 			preflight.SlotEvidence{Worker: n, CPUMillicores: 2000, MemoryBytes: 4 << 30, PodSlots: 100, ConservativeSlots: 4},
 		)
 	}
+
 	writeJSON(t, dir, "binding.json", b)
+
 	raw, err := os.ReadFile(filepath.Join(dir, "binding.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	hash := sha256.Sum256(raw)
 	writeJSON(
 		t,
@@ -107,6 +119,7 @@ func fixture(t *testing.T) string {
 			ExternalSchedulerStopped:  true,
 		},
 	)
+
 	for pi, p := range []string{leastLabel, mostLabel} {
 		j := journal{
 			Namespace:    b.Namespace,
@@ -117,16 +130,21 @@ func fixture(t *testing.T) string {
 		}
 		readyMap := map[string]ready{}
 		pods := []placement.Pod{}
+
 		for i := 0; i < 15; i++ {
 			name := fmt.Sprintf("placement-%02d", i+1)
 			id := uid(20 + pi*15 + i)
+
 			j.Planned = append(j.Planned, name)
 			j.Names = append(j.Names, name)
 			j.Created[name] = id
+
 			var pod placement.Pod
+
 			pod.Metadata.Name = name
 			pod.Metadata.UID = id
 			pod.Metadata.Creation = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
 			c := struct {
 				Type       string    `json:"type"`
 				Status     string    `json:"status"`
@@ -150,27 +168,34 @@ func fixture(t *testing.T) string {
 				c.Reason = "Unschedulable"
 				c.Message = "0/4 nodes are available: 3 Insufficient cpu, 1 node(s) didn't satisfy plugin(s) [NodeAffinity]."
 			}
+
 			pod.Status.Conditions = append(pod.Status.Conditions, c)
 			pods = append(pods, pod)
 		}
+
 		intent := j
 		intent.Names = []string{}
 		intent.Created = map[string]string{}
 		writeJSON(t, dir, p+"/pods-intent.json", intent)
+
 		j.Clean = true
 		writeJSON(t, dir, p+"/pods-journal.json", j)
 		writeJSON(t, dir, p+"/ready.json", readyMap)
+
 		snapshots := []placement.Observation{}
 		for i := 0; i <= 10; i++ {
 			snapshots = append(snapshots, placement.Observation{At: time.Duration(i) * time.Second, Pods: pods})
 		}
+
 		result, e := placement.WatchWithControlPlane(j.Created, names, snapshots, true)
 		if e != nil {
 			t.Fatal(e)
 		}
+
 		result.Simulated = false
 		writeJSON(t, dir, p+"/observations.json", observed{Snapshots: snapshots, Result: result})
 	}
+
 	markers := fmt.Sprintf(
 		"SINGLE-INFO boot=%s kernel=example\nSINGLE-PASS tools\nSINGLE-PASS private-docker\nSINGLE-PASS cluster-created\nSINGLE-PASS four-ready-nodes\nSINGLE-INFO run=%s namespace=%s\nSINGLE-INFO namespace-uid=%s kube-system-uid=%s\n",
 		boot,
@@ -182,6 +207,7 @@ func fixture(t *testing.T) string {
 	for _, w := range b.Workers {
 		markers += fmt.Sprintf("SINGLE-INFO worker=%s uid=%s\n", w.Name, w.UID)
 	}
+
 	markers += fmt.Sprintf(
 		"SINGLE-INFO control-plane=k8labs-single-control-plane uid=%s\nSINGLE-PASS qualification-child\nSINGLE-PASS cluster-deleted\nSINGLE-PASS artifact-export\nSINGLE-PASS complete\n",
 		b.Control.UID,
@@ -189,10 +215,13 @@ func fixture(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, "markers.log"), []byte(markers), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(filepath.Join(dir, "result.txt"), []byte("mode=cluster\nstatus=0\nbase_sha256=28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f\ntest_sha256="+strings.Repeat("a", 64)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	checksum(t, dir)
+
 	return dir
 }
 
@@ -205,14 +234,17 @@ func TestValidSyntheticExport(t *testing.T) {
 
 func mutate(t *testing.T, dir, path string, fn func(map[string]any)) {
 	t.Helper()
+
 	raw, e := os.ReadFile(filepath.Join(dir, path))
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	var v map[string]any
 	if e = json.Unmarshal(raw, &v); e != nil {
 		t.Fatal(e)
 	}
+
 	fn(v)
 	writeJSON(t, dir, path, v)
 	checksum(t, dir)
@@ -230,9 +262,11 @@ func TestRejectTamperedEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if _, err = fmt.Fprintln(f, "SINGLE-ERROR qualification-failed"); err != nil {
 				t.Fatal(err)
 			}
+
 			if err = f.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -286,15 +320,18 @@ func TestRejectTamperedEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if err = os.WriteFile(filepath.Join(d, mostLabel, "pods-journal.json"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			checksum(t, d)
 		},
 		"symlink": func(t *testing.T, d string) {
 			if err := os.Remove(filepath.Join(d, leastLabel, "ready.json")); err != nil {
 				t.Fatal(err)
 			}
+
 			if err := os.Symlink("../most/ready.json", filepath.Join(d, leastLabel, "ready.json")); err != nil {
 				t.Fatal(err)
 			}
@@ -304,10 +341,12 @@ func TestRejectTamperedEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			raw = append([]byte("{\"format\":\"x\","), raw[1:]...)
 			if err = os.WriteFile(filepath.Join(d, "result.json"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			checksum(t, d)
 		},
 	}
@@ -315,6 +354,7 @@ func TestRejectTamperedEvidence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := fixture(t)
 			change(t, dir)
+
 			if err := verify(dir); err == nil {
 				t.Fatal("accepted invalid evidence")
 			}

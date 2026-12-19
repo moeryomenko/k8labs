@@ -12,8 +12,10 @@ func TestQuadletMatchesLegacyFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	digest := strings.Repeat("0", 64)
 	want := strings.Replace(string(raw), "@sha256:abc", "@sha256:"+digest, 1)
+
 	actual, err := RenderQuadlet(
 		QuadletInputs{
 			Image:           "ghcr.io/example/cluster-api-hypervisor:v0.3.17@sha256:" + digest,
@@ -27,9 +29,11 @@ func TestQuadletMatchesLegacyFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if actual != want {
 		t.Fatalf("quadlet differs from legacy fixture\ngot:\n%s\nwant:\n%s", actual, want)
 	}
+
 	_, err = RenderQuadlet(
 		QuadletInputs{
 			Image:           "x@sha256:" + digest,

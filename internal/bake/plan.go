@@ -44,26 +44,33 @@ func fileHash(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
+
 	h := sha256.New()
 	buf := make([]byte, 128*1024)
+
 	for {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
+
 		n, e := f.Read(buf)
 		if n > 0 {
 			h.Write(buf[:n])
 		}
+
 		if e == io.EOF {
 			break
 		}
+
 		if e != nil {
 			return "", e
 		}
 	}
+
 	if err := unchanged(f, info, path); err != nil {
 		return "", err
 	}
+
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
@@ -78,33 +85,43 @@ func PlanInputs(ctx context.Context, root string, o Options) (Plan, error) {
 	if err := validatePlanOptions(root, o); err != nil {
 		return p, err
 	}
+
 	if err := validatePlanInputDigests(o); err != nil {
 		return p, err
 	}
+
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return p, err
 	}
+
 	p = Plan{Version: 1, Image: o.BakeImage, ImageID: o.ImageID, VarFile: o.VarFile, Only: o.Only, source: resolvedRoot}
+
 	approved := approvedBakeInputs(o)
 	if err := validateApprovedBakeInputs(approved); err != nil {
 		return Plan{}, err
 	}
+
 	if err := checkComponents(resolvedRoot, filepath.Join(packerName, o.VarFile)); err != nil {
 		return Plan{}, err
 	}
+
 	vars, err := readSmall(filepath.Join(resolvedRoot, packerName, o.VarFile), 1<<20)
 	if err != nil {
 		return Plan{}, err
 	}
+
 	if err := validateVars(vars, o.SourceSHA256); err != nil {
 		return Plan{}, err
 	}
+
 	files, err := capturePlanFiles(ctx, resolvedRoot, o, approved)
 	if err != nil {
 		return Plan{}, err
 	}
+
 	p.Files = files
+
 	return withPlanID(p)
 }
 
@@ -113,6 +130,7 @@ func capturePlanFiles(ctx context.Context, root string, o Options, approved map[
 	if err != nil {
 		return nil, err
 	}
+
 	return collectPlanInputs(ctx, root, o, approved, names)
 }
 
@@ -121,8 +139,10 @@ func withPlanID(p Plan) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
+
 	sum := sha256.Sum256(b)
 	p.ID = hex.EncodeToString(sum[:])
+
 	return p, nil
 }
 
@@ -133,6 +153,7 @@ func validatePlanOptions(root string, o Options) error {
 		strings.ContainsAny(o.BakeImage, " \t\r\n\x00") {
 		return errors.New("invalid bake inputs")
 	}
+
 	return nil
 }
 
@@ -140,12 +161,15 @@ func validatePlanInputDigests(o Options) error {
 	if !strings.HasPrefix(o.ImageID, "sha256:") {
 		return errors.New("missing approved bake image ID")
 	}
+
 	if !validApprovedSHA256(o.SourceSHA256) {
 		return errors.New("missing or invalid approved source image SHA256")
 	}
+
 	if !validApprovedSHA256(strings.TrimPrefix(o.ImageID, "sha256:")) {
 		return errors.New("invalid approved bake image ID")
 	}
+
 	return nil
 }
 
@@ -169,6 +193,7 @@ func validateApprovedBakeInputs(approved map[string]string) error {
 			return errors.New("missing or invalid independently approved input digest")
 		}
 	}
+
 	return nil
 }
 
@@ -185,6 +210,7 @@ func collectBakeNames(root string) ([]string, error) {
 			return nil, err
 		}
 	}
+
 	return names, nil
 }
 
@@ -193,20 +219,26 @@ func appendBakeWalkPaths(root, dir string, names *[]string) error {
 		if e != nil {
 			return e
 		}
+
 		if d.Type()&os.ModeSymlink != 0 {
 			return errors.New("symlinked bake input")
 		}
+
 		if d.IsDir() {
 			return nil
 		}
+
 		if !d.Type().IsRegular() {
 			return errors.New("unsupported bake input")
 		}
+
 		rel, e := filepath.Rel(root, path)
 		if e != nil {
 			return e
 		}
+
 		*names = append(*names, rel)
+
 		return nil
 	})
 }
@@ -219,27 +251,37 @@ func collectPlanInputs(
 	names []string,
 ) ([]File, error) {
 	sort.Strings(names)
+
 	seen := map[string]bool{}
 	foundVars := false
+
 	var files []File
+
 	varsPath := filepath.Join(packerName, o.VarFile)
+
 	for _, name := range names {
 		if !validRelative(name) || seen[name] {
 			return nil, errors.New("duplicate or invalid bake input")
 		}
+
 		seen[name] = true
+
 		file, err := prepareBakeInput(ctx, root, name, approved)
 		if err != nil {
 			return nil, err
 		}
+
 		files = append(files, file)
+
 		if name == varsPath {
 			foundVars = true
 		}
 	}
+
 	if !foundVars {
 		return nil, fmt.Errorf("variables file not found: %s", o.VarFile)
 	}
+
 	return files, nil
 }
 
@@ -251,17 +293,21 @@ func prepareBakeInput(
 	if err := checkComponents(root, name); err != nil {
 		return File{}, err
 	}
+
 	info, err := os.Lstat(filepath.Join(root, name))
 	if err := validateBakeInput(approved, name, info, err); err != nil {
 		return File{}, err
 	}
+
 	h, err := fileHash(ctx, filepath.Join(root, name))
 	if err != nil {
 		return File{}, err
 	}
+
 	if expected, ok := approved[name]; ok && h != expected {
 		return File{}, fmt.Errorf("approved input digest mismatch: %s", name)
 	}
+
 	return File{Path: filepath.ToSlash(name), SHA256: h}, nil
 }
 
@@ -269,15 +315,19 @@ func validateBakeInput(approved map[string]string, name string, info os.FileInfo
 	if e != nil {
 		return e
 	}
+
 	if !info.Mode().IsRegular() {
 		return errors.New("invalid bake input type")
 	}
+
 	if _, ok := approved[name]; ok && info.Size() == 0 {
 		return fmt.Errorf("empty approved input: %s", name)
 	}
+
 	if name == buildFedoraCloudBaseRawPath && (info.Size() > 64<<30 || info.Size()%512 != 0) {
 		return errors.New("raw input must be sector-aligned and at most 64 GiB")
 	}
+
 	return nil
 }
 
@@ -293,24 +343,30 @@ func validateVars(data []byte, source string) error {
 		"cloudinit_disk_path":  "../build/cloudinit.img",
 	}
 	seen := map[string]bool{}
+
 	for _, line := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
+
 		key, _, _ := strings.Cut(trimmed, "=")
+
 		key = strings.TrimSpace(key)
 		if expected, ok := want[key]; ok {
 			m := varLine.FindStringSubmatch(line)
 			if len(m) != 3 || seen[key] || m[2] != expected {
 				return fmt.Errorf("invalid Packer variable %s", key)
 			}
+
 			seen[key] = true
 		}
 	}
+
 	if len(seen) != len(want) {
 		return errors.New("missing required Packer variables")
 	}
+
 	return nil
 }
 
@@ -318,14 +374,17 @@ func checkComponents(root, rel string) error {
 	p := root
 	for part := range strings.SplitSeq(filepath.FromSlash(rel), string(os.PathSeparator)) {
 		p = filepath.Join(p, part)
+
 		info, err := os.Lstat(p)
 		if err != nil {
 			return err
 		}
+
 		if info.Mode()&os.ModeSymlink != 0 {
 			return errors.New("symlinked bake input")
 		}
 	}
+
 	return nil
 }
 
@@ -333,15 +392,19 @@ func (p Plan) validate() error {
 	if p.Version != 1 || p.ID == "" || !filepath.IsAbs(p.source) {
 		return errors.New("invalid bake plan")
 	}
+
 	saved := p.ID
 	p.ID = ""
+
 	b, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
+
 	sum := sha256.Sum256(b)
 	if hex.EncodeToString(sum[:]) != saved {
 		return errors.New("bake plan changed")
 	}
+
 	return nil
 }

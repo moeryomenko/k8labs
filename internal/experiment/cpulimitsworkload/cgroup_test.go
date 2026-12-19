@@ -22,10 +22,12 @@ func TestCounterDeltas(t *testing.T) {
 	}
 	before, after := probe(), probe()
 	after.Levels[0].CPUStat["usage_usec"] = 25
+
 	got, err := CounterDeltas(before, after)
 	if err != nil || len(got) != 1 || got[0].CPUStat["usage_usec"] != 15 {
 		t.Fatalf("delta %v, %v", got, err)
 	}
+
 	tests := []struct {
 		name   string
 		mutate func(*Probe)
@@ -42,6 +44,7 @@ func TestCounterDeltas(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, a := probe(), probe()
 			tt.mutate(&a)
+
 			if _, err := CounterDeltas(b, a); err == nil {
 				t.Fatal("expected rejection")
 			}

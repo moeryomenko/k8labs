@@ -36,14 +36,17 @@ func PlanLimits(minimum, capacity int, growth float64, maxCells int) ([]int, err
 		growth <= 1 {
 		return nil, errors.New("invalid pilot bounds")
 	}
+
 	return buildLimitSeries(minimum, capacity, growth, maxCells)
 }
 
 func buildLimitSeries(minimum, capacity int, growth float64, maxCells int) ([]int, error) {
 	limits := make([]int, 0, maxCells)
 	current := float64(minimum)
+
 	for len(limits) < maxCells {
 		var limit int
+
 		switch {
 		case current >= float64(capacity):
 			limit = capacity
@@ -52,21 +55,27 @@ func buildLimitSeries(minimum, capacity int, growth float64, maxCells int) ([]in
 		default:
 			limit = int(current + 0.5)
 		}
+
 		if limit < minimum {
 			limit = minimum
 		}
+
 		if limit > capacity {
 			limit = capacity
 		}
+
 		if len(limits) > 0 && limit <= limits[len(limits)-1] {
 			break
 		}
+
 		limits = append(limits, limit)
 		if limit == capacity {
 			break
 		}
+
 		current *= growth
 	}
+
 	return limits, nil
 }
 
@@ -75,35 +84,43 @@ func EvaluateTrials(trials []Trial, capacity int) (Bracket, error) {
 	if len(trials) == 0 || capacity < 1 {
 		return Bracket{}, errors.New("no admissible trials")
 	}
+
 	return evaluateOrderedTrials(trials, capacity)
 }
 
 func evaluateOrderedTrials(trials []Trial, capacity int) (Bracket, error) {
 	var failing *int
+
 	passing := 0
+
 	previousLimit := 0
 	for _, trial := range trials {
 		if err := validateTrial(trial, capacity, previousLimit); err != nil {
 			return Bracket{}, err
 		}
+
 		previousLimit = trial.LimitMillicores
 		if passing == 0 {
 			if trial.Outcome == MeetsSLO {
 				passing = trial.LimitMillicores
 			}
+
 			if trial.Outcome == BreachesSLO {
 				v := trial.LimitMillicores
 				failing = &v
 			}
 		}
 	}
+
 	if passing == 0 {
 		return Bracket{}, errors.New("no admissible limit met the SLO")
 	}
+
 	stop := "meets-slo"
 	if passing == capacity {
 		stop = "capacity-reached"
 	}
+
 	return Bracket{
 		PassingMillicores:      passing,
 		FailingBelowMillicores: failing,
@@ -118,8 +135,10 @@ func validateTrial(trial Trial, capacity, previousLimit int) error {
 		(previousLimit > 0 && trial.LimitMillicores <= previousLimit) {
 		return fmt.Errorf("invalid trial limit %d", trial.LimitMillicores)
 	}
+
 	if trial.Outcome != MeetsSLO && trial.Outcome != BreachesSLO && trial.Outcome != Invalid {
 		return errors.New("unknown trial outcome")
 	}
+
 	return nil
 }

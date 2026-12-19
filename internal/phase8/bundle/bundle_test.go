@@ -23,36 +23,46 @@ func TestBuildValidateAndTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !strings.Contains(
 		string(raw),
 		`"model_hash":"sha256:0cadc60f9f80e6053717ffe5b12e17373ce0e52ef17db2de7edd330314bf951f"`,
 	) {
 		t.Fatal("legacy canonical hash differs")
 	}
+
 	if err := Validate(raw); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := Validate([]byte(strings.Replace(string(raw), "mixed-http-v1", "other", 1))); err == nil {
 		t.Fatal("tampering accepted")
 	}
+
 	doc, err := Decode(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	doc["response"].([]any)[0].(map[string]any)["samples"] = json.Number("0")
+
 	doc["model_hash"], err = modelHash(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	bad, err := CanonicalJSON(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if err := Validate(bad); err == nil || !strings.Contains(err.Error(), "samples") {
 		t.Fatalf("invalid samples: %v", err)
 	}
+
 	doc["unexpected"] = true
 	doc["model_hash"], _ = modelHash(doc)
+
 	bad, _ = CanonicalJSON(doc)
 	if err := Validate(bad); err == nil {
 		t.Fatal("unknown field accepted")
@@ -64,14 +74,17 @@ func TestCanonicalLegacyEncodingAndInvalidJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	got, err := CanonicalJSON(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	want := `{"a":[1.0,1e-07,1000000.0,-0.0],"z":"\u00e9\ud83d\ude03"}`
 	if string(got) != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
+
 	for _, raw := range []string{`{"x":1,"x":2}`, `{} {}`, `[]`, `{"x":1e999}`, `{"x":"\ud800"}`, `{"x":"\udc00"}`} {
 		doc, err := Decode([]byte(raw))
 		if err == nil {
@@ -87,6 +100,7 @@ func TestBundleRejectsInvalidMetadataAndMeasurements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	cases := map[string]func(map[string]any){
 		"missing workload":        func(m map[string]any) { delete(m, "workload") },
 		"inconsistent provenance": func(m map[string]any) { m["provenance"].(map[string]any)["trials_usable"] = json.Number("2") },
@@ -107,15 +121,19 @@ func TestBundleRejectsInvalidMetadataAndMeasurements(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			change(doc)
+
 			doc["model_hash"], err = modelHash(doc)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			data, err := CanonicalJSON(doc)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if err := Validate(data); err == nil {
 				t.Fatal("invalid bundle accepted")
 			}

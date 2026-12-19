@@ -23,10 +23,13 @@ func port(r io.Reader) (string, error) {
 	if err := json.NewDecoder(r).Decode(&top); err != nil {
 		return "", err
 	}
+
 	if len(top.Publish.Entries) == 0 {
 		return "", nil
 	}
+
 	d := json.NewDecoder(bytes.NewReader(top.Publish.Entries))
+
 	return decodePort(d)
 }
 
@@ -35,26 +38,32 @@ func decodePort(d *json.Decoder) (string, error) {
 	if e != nil {
 		return "", e
 	}
+
 	if tok != json.Delim('{') {
 		return "", errors.New("invalid publish table")
 	}
+
 	for d.More() {
 		key, e := d.Token()
 		if e != nil {
 			return "", e
 		}
+
 		var ports map[string]any
 		if e := d.Decode(&ports); e != nil {
 			return "", e
 		}
+
 		name, ok := key.(string)
 		if !ok {
 			return "", errors.New("invalid entry")
 		}
+
 		if p, ok := ports["22"]; ok && !strings.Contains(name, "-md-") {
 			return fmt.Sprint(p), nil
 		}
 	}
+
 	return "", nil
 }
 
@@ -62,10 +71,12 @@ func number(s string, integer bool) (any, error) {
 	if integer {
 		return strconv.Atoi(s)
 	}
+
 	v, e := strconv.ParseFloat(s, 64)
 	if e != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return nil, errors.New("invalid finite number")
 	}
+
 	return v, nil
 }
 
@@ -74,9 +85,14 @@ func metadata(kind string, args []string) (metadataName string, metadataValues m
 	if len(args) != expected[kind] || expected[kind] == 0 {
 		return "", nil, errors.New("invalid metadata arguments")
 	}
+
 	path := args[0]
-	var keys []string
-	var nums map[string]bool
+
+	var (
+		keys []string
+		nums map[string]bool
+	)
+
 	switch kind {
 	case modesLabel:
 		keys = []string{
@@ -148,6 +164,7 @@ func metadata(kind string, args []string) (metadataName string, metadataValues m
 			lowThresholdField:    true,
 		}
 	}
+
 	return collectMetadata(kind, args, path, keys, nums)
 }
 
@@ -161,16 +178,20 @@ func collectMetadata(
 	if len(keys) != len(args)-1 {
 		return "", nil, errors.New("invalid metadata argument count")
 	}
+
 	m := map[string]any{}
+
 	values := args[1:]
 	for len(keys) > 0 && len(values) > 0 {
 		k, v := keys[0], values[0]
 		keys, values = keys[1:], values[1:]
+
 		if integer, ok := nums[k]; ok {
 			n, e := number(v, integer)
 			if e != nil {
 				return "", nil, fmt.Errorf("%s: %w", k, e)
 			}
+
 			m[k] = n
 		} else if k == scenariosLabel || k == modesLabel {
 			m[k] = strings.Split(v, ",")
@@ -178,6 +199,7 @@ func collectMetadata(
 			m[k] = v
 		}
 	}
+
 	if kind == stealLabel {
 		m["profile"] = stealLabel
 		m[scenariosLabel] = stealLabel
@@ -191,6 +213,7 @@ func collectMetadata(
 		delete(m, fieldHighThreshold)
 		delete(m, lowThresholdField)
 	}
+
 	return path, m, nil
 }
 
@@ -198,6 +221,7 @@ func run(args []string) error {
 	if len(args) == 0 {
 		return errors.New("missing operation")
 	}
+
 	if args[0] == "port" {
 		if len(args) != 2 {
 			return errors.New("port requires state JSON")
@@ -208,16 +232,20 @@ func run(args []string) error {
 			return e
 		}
 		defer func() { _ = f.Close() }()
+
 		v, e := port(f)
 		if e == nil && v != "" {
 			fmt.Println(v)
 		}
+
 		return e
 	}
+
 	path, m, e := metadata(args[0], args[1:])
 	if e != nil {
 		return e
 	}
+
 	raw, e := json.MarshalIndent(m, "", "  ")
 	if e != nil {
 		return e

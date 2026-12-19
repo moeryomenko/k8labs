@@ -51,10 +51,12 @@ func DeltaGroups(name string) ([]DeltaGroup, error) {
 	if err := json.Unmarshal(deltaJSON, &all); err != nil {
 		return nil, err
 	}
+
 	groups, ok := all[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown scenario %q", name)
 	}
+
 	return groups, nil
 }
 
@@ -63,6 +65,7 @@ func DeltaMetrics() ([]DeltaMetric, error) {
 	if err := json.Unmarshal(deltaMetricsJSON, &specs); err != nil {
 		return nil, err
 	}
+
 	return specs, nil
 }
 
@@ -70,8 +73,10 @@ func DeltaContrast(name string) (controlPolicy, treatmentPolicy string, resultEr
 	if _, err := DeltaGroups(name); err != nil {
 		return "", "", err
 	}
+
 	if name == stealLabel {
 		return "custom-nogov", "custom-gov", nil
 	}
+
 	return "stock", "custom", nil
 }

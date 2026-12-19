@@ -26,6 +26,7 @@ func NewSystemdBackend(runner SystemdRunner, guard UnitGuard) (*SystemdBackend, 
 	if runner == nil || guard == nil {
 		return nil, errors.New("systemd runner and owned-unit guard required")
 	}
+
 	return &SystemdBackend{runner: runner, guard: guard}, nil
 }
 
@@ -33,6 +34,7 @@ func (b *SystemdBackend) Check(ctx context.Context, plan InstallPlan) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	return b.guard.Check(ctx, plan)
 }
 
@@ -40,6 +42,7 @@ func (b *SystemdBackend) run(ctx context.Context, plan InstallPlan, args ...stri
 	if err := b.Check(ctx, plan); err != nil {
 		return err
 	}
+
 	return b.runner.Run(ctx, append([]string{userFlag}, args...))
 }
 

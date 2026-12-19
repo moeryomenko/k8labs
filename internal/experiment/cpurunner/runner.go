@@ -53,27 +53,36 @@ func run(ctx context.Context, req Request, adapter Adapter, cleanupTimeout time.
 	if err := validateRunnerRequest(ctx, adapter, req); err != nil {
 		return fail, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return fail, err
 	}
+
 	if err := adapter.Preflight(ctx, req); err != nil {
 		return fail, fmt.Errorf("preflight: %w", err)
 	}
+
 	if err := ctx.Err(); err != nil {
 		return fail, err
 	}
+
 	reservation, err := adapter.Reserve(ctx, req)
 	if err != nil {
 		return fail, fmt.Errorf("reserve: %w", err)
 	}
+
 	if reservation.ID == "" {
 		return fail, errors.New("empty reservation")
 	}
+
 	target, evidence, runErr := createAndMeasureRunner(ctx, req, adapter, reservation)
+
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
+
 	runErr = cleanupRunner(cleanupCtx, ctx, req, adapter, reservation, runErr)
 	result, evidence := buildRunnerResult(fail, target, runErr, evidence)
+
 	return publishRunnerResult(ctx, cleanupCtx, req, adapter, reservation, result, evidence, runErr, fail)
 }
 
@@ -85,12 +94,15 @@ func validateRunnerRequest(ctx context.Context, adapter Adapter, req Request) er
 	if !validRunnerRequestIdentity(ctx, adapter, req) {
 		return errors.New("missing runner identity or adapter")
 	}
+
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("runner requires a deadline")
 	}
+
 	if !knownDesignCell(req.CellID) {
 		return errors.New("unknown design cell")
 	}
+
 	return nil
 }
 
@@ -100,6 +112,7 @@ func knownDesignCell(cellID string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -113,18 +126,23 @@ func createAndMeasureRunner(
 	if runErr == nil {
 		target, runErr = adapter.Create(ctx, req, reservation)
 	}
+
 	if err := ctx.Err(); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
+
 	if runErr == nil && invalidRunnerTarget(target, req) {
 		runErr = errors.New("target identity mismatch")
 	}
+
 	if runErr == nil {
 		evidence, runErr = measureRunnerTarget(ctx, req, adapter, reservation, target)
 	}
+
 	if err := ctx.Err(); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
+
 	return target, evidence, runErr
 }
 
@@ -143,10 +161,12 @@ func measureRunnerTarget(
 	if e != nil {
 		return nil, e
 	}
+
 	if measured.UID != target.UID || measured.Node != target.Node || measured.CellID != target.CellID ||
 		len(measured.Payload) == 0 {
 		return nil, errors.New("measurement identity mismatch")
 	}
+
 	return &measured, nil
 }
 
@@ -163,23 +183,29 @@ func cleanupRunner(
 	} else if !cleaned {
 		runErr = errors.Join(runErr, errors.New("cleanup not verified"))
 	}
+
 	if err := ctx.Err(); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
+
 	if err := cleanupCtx.Err(); err != nil {
 		runErr = errors.Join(runErr, fmt.Errorf("cleanup deadline: %w", err))
 	}
+
 	return runErr
 }
 
 func buildRunnerResult(fail Result, target Target, runErr error, evidence *Evidence) (Result, *Evidence) {
 	result := fail
+
 	result.TargetUID = target.UID
 	if runErr == nil {
 		result.Status = statusComplete
 		return result, evidence
 	}
+
 	result.Failure = runErr.Error()
+
 	return result, nil
 }
 
@@ -196,18 +222,24 @@ func publishRunnerResult(
 	publishCtx := cleanupCtx
 	if runErr == nil {
 		deadline, _ := cleanupCtx.Deadline()
+
 		var cancelPublish context.CancelFunc
+
 		publishCtx, cancelPublish = context.WithDeadline(ctx, deadline)
 		defer cancelPublish()
 	}
+
 	if err := adapter.Publish(publishCtx, req, reservation, result, evidence); err != nil {
 		return fail, errors.Join(runErr, fmt.Errorf("publish: %w", err))
 	}
+
 	if err := cleanupCtx.Err(); err != nil {
 		return fail, errors.Join(runErr, err)
 	}
+
 	if err := ctx.Err(); err != nil {
 		return fail, errors.Join(runErr, err)
 	}
+
 	return result, runErr
 }

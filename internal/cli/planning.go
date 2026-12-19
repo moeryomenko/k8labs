@@ -31,9 +31,12 @@ func registerPlanning(experiment *cobra.Command) {
 				return err
 			}
 		}
+
 		return nil
 	}})
+
 	var options planFlags
+
 	p := &cobra.Command{Use: "plan CASE", Args: args(1), RunE: func(c *cobra.Command, arguments []string) error {
 		return runPlanCommand(c, arguments[0], options)
 	}}
@@ -53,17 +56,21 @@ func runPlanCommand(c *cobra.Command, name string, o planFlags) error {
 	if o.savedOrder != "" {
 		return importSavedPlan(c, name, o)
 	}
+
 	if protocol, ok := catalog.Builtins().Get(name); ok && protocol.Kind == "phase8" {
 		return compilePhase8Plan(c, o)
 	}
+
 	lock, err := readLock()
 	if err != nil {
 		return err
 	}
+
 	b, err := plan.Compile(name, o.phase, o.seed, lock)
 	if err != nil {
 		return err
 	}
+
 	return writePlanBytes(c, o.output, b)
 }
 
@@ -72,15 +79,19 @@ func importSavedPlan(c *cobra.Command, name string, o planFlags) error {
 	if err != nil {
 		return err
 	}
+
 	imported, err := historical.Read(name, b)
 	if err != nil {
 		return err
 	}
+
 	b, err = json.MarshalIndent(imported, "", "  ")
 	if err != nil {
 		return err
 	}
+
 	b = append(b, '\n')
+
 	return writePlanBytes(c, o.output, b)
 }
 
@@ -88,23 +99,29 @@ func compilePhase8Plan(c *cobra.Command, o planFlags) error {
 	if o.factorsPath == "" {
 		return UsageError{fmt.Errorf("--factors is required for Phase 8")}
 	}
+
 	raw, err := os.ReadFile(o.factorsPath)
 	if err != nil {
 		return err
 	}
+
 	var input map[string][]int
 	if err = json.Unmarshal(raw, &input); err != nil {
 		return UsageError{fmt.Errorf("invalid factors: %w", err)}
 	}
+
 	names := make([]string, 0, len(input))
 	for name := range input {
 		names = append(names, name)
 	}
+
 	sort.Strings(names)
+
 	factors := make([]phase8.Factor, 0, len(names))
 	for _, name := range names {
 		factors = append(factors, phase8.Factor{Name: name, Levels: input[name]})
 	}
+
 	result, err := phase8.Compile(
 		factors,
 		phase8.Config{
@@ -121,13 +138,17 @@ func compilePhase8Plan(c *cobra.Command, o planFlags) error {
 		if errors.Is(err, phase8.ErrBudget) {
 			return UsageError{err}
 		}
+
 		return err
 	}
+
 	b, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		return err
 	}
+
 	b = append(b, '\n')
+
 	return writePlanBytes(c, o.output, b)
 }
 
@@ -136,5 +157,6 @@ func writePlanBytes(c *cobra.Command, output string, b []byte) error {
 		_, err := c.OutOrStdout().Write(b)
 		return err
 	}
+
 	return evidence.WriteNewBytes(output, b)
 }

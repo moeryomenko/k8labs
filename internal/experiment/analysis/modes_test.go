@@ -32,21 +32,26 @@ func TestModesNestedSharesDoNotDoubleCount(t *testing.T) {
 			},
 		)
 	}
+
 	result, e := ModeShares(rows)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	for _, r := range result {
 		if r.Group == "guaranteed" && math.Abs(r.Share-.25) > 1e-12 {
 			t.Fatal("parents double counted")
 		}
+
 		if r.Group == "a" && math.Abs(r.Share-1.0/3) > 1e-12 {
 			t.Fatal("child share wrong")
 		}
+
 		if r.RelativeToSMP == nil || math.Abs(*r.RelativeToSMP-1) > 1e-12 {
 			t.Fatal("baseline ratio wrong")
 		}
 	}
+
 	if _, e = ModeShares(rows[4:]); e == nil {
 		t.Fatal("missing baseline accepted")
 	}

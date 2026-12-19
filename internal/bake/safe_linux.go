@@ -18,17 +18,21 @@ func openRegular(path string) (*os.File, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+
 	f := os.NewFile(uintptr(fd), path)
+
 	info, err := f.Stat()
 	if err != nil {
 		_ = f.Close()
 		return nil, nil, err
 	}
+
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !info.Mode().IsRegular() || !ok || st.Nlink != 1 {
 		_ = f.Close()
 		return nil, nil, errors.New("file is not an unlinked regular file")
 	}
+
 	return f, info, nil
 }
 
@@ -37,17 +41,21 @@ func unchanged(f *os.File, before os.FileInfo, path string) error {
 	if err != nil {
 		return err
 	}
+
 	current, err := os.Lstat(path)
 	if err != nil {
 		return err
 	}
+
 	a, aok := before.Sys().(*syscall.Stat_t)
 	b, bok := after.Sys().(*syscall.Stat_t)
+
 	c, cok := current.Sys().(*syscall.Stat_t)
 	if identityChanged(before, after, current, aok, bok, cok) || a.Ctim != b.Ctim || b.Ctim != c.Ctim || b.Nlink != 1 ||
 		c.Nlink != 1 {
 		return errors.New("file changed while reading")
 	}
+
 	return nil
 }
 
@@ -65,15 +73,19 @@ func readSmall(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err
 	}
+
 	if int64(len(raw)) > limit {
 		return nil, errors.New("file too large")
 	}
+
 	if err := unchanged(f, info, path); err != nil {
 		return nil, err
 	}
+
 	return raw, nil
 }

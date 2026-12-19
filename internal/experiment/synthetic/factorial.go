@@ -34,12 +34,15 @@ func Analyze(raw []byte, digest string) (Result, error) {
 	if err := json.Unmarshal(raw, &input); err != nil {
 		return Result{}, err
 	}
+
 	if !input.Synthetic || len(input.Rows) == 0 {
 		return Result{}, errors.New("synthetic observations required")
 	}
+
 	result, err := analysis.AnalyzeFactorial(input.Rows)
 	if err != nil {
 		return Result{}, err
 	}
+
 	return Result{Format: "k8labs.synthetic-factorial/v1", Synthetic: true, FixtureHash: digest, Analysis: result}, nil
 }

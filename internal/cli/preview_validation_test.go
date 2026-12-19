@@ -27,18 +27,24 @@ func TestValidateEveryRegisteredPlan(t *testing.T) {
 	if len(ids) != 18 {
 		t.Fatalf("got %d cases, want 18", len(ids))
 	}
+
 	lock, err := readLock()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			phase := "preview"
 			if id == capacityCaseID {
 				phase = modeSmoke
 			}
-			var data []byte
-			var err error
+
+			var (
+				data []byte
+				err  error
+			)
+
 			if id == phase8CaseID {
 				p, e := phase8.Compile(
 					[]phase8.Factor{{Name: "threads", Levels: []int{1, 2}}},
@@ -47,33 +53,42 @@ func TestValidateEveryRegisteredPlan(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
+
 				data, err = json.Marshal(p)
 			} else {
 				data, err = plan.Compile(id, phase, 17, lock)
 			}
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			path := filepath.Join(t.TempDir(), "design.json")
 			if err = os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			gotID, gotPhase, err := validateAnyPlan(path)
 			if err != nil || gotID != id || gotPhase != phase {
 				t.Fatalf("validation: %s %s %v", gotID, gotPhase, err)
 			}
+
 			var object map[string]any
 			if err = json.Unmarshal(data, &object); err != nil {
 				t.Fatal(err)
 			}
+
 			object["unexpected"] = true
+
 			data, err = json.Marshal(object)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if err = os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			if _, _, err = validateAnyPlan(path); err == nil {
 				t.Fatal("altered design accepted")
 			}

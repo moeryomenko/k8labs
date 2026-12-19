@@ -78,28 +78,36 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		return Result{}, err
 	}
+
 	if err := validateSmokeScope(meta); err != nil {
 		return Result{}, err
 	}
+
 	if err := validateSmokeProvenance(meta); err != nil {
 		return Result{}, err
 	}
+
 	planned, err := kernel.Modes(1, 17)
 	if err != nil {
 		return Result{}, err
 	}
+
 	expected := expectedSmokeRows(planned)
+
 	rows, pairCount, err := parseSmokeRows(raw, meta, expected)
 	if err != nil {
 		return Result{}, err
 	}
+
 	if pairCount != 20 {
 		return Result{}, errors.New("incomplete 20-cell smoke")
 	}
+
 	result, err := Analyze(rows, meta.Meta)
 	if err != nil {
 		return Result{}, err
 	}
+
 	result.Synthetic = false
 	result.Scope = "disposable-kvm-guest-smoke (self-reported)"
 	result.CampaignEligible = false
@@ -112,6 +120,7 @@ func AnalyzeSmoke(raw, metaRaw []byte) (Result, error) {
 		WakeupSHA256:  meta.WakeupSHA256,
 		SelfReported:  true,
 	}
+
 	return result, nil
 }
 
@@ -119,6 +128,7 @@ func validateSmokeScope(meta smokeMeta) error {
 	if !smokeFlagsValid(meta) || !smokeIdentityValid(meta) || !smokeDurationValid(meta) || !smokeScheduleValid(meta) {
 		return errors.New("invalid isolated smoke scope")
 	}
+
 	return nil
 }
 
@@ -146,51 +156,64 @@ func validateSmokeProvenance(meta smokeMeta) error {
 		!validDigest(meta.WakeupSHA256) {
 		return errors.New("missing or inconsistent smoke provenance")
 	}
+
 	return nil
 }
 
 func expectedSmokeRows(planned kernel.Preview) []expectedSmokeRow {
 	var expected []expectedSmokeRow
+
 	for _, cell := range planned.Blocks[0].Cells {
 		for i := range cell.Groups {
 			expected = append(expected, expectedSmokeRow{cell: cell, group: cell.Groups[i]})
 		}
 	}
+
 	return expected
 }
 
 func parseSmokeRows(raw []byte, meta smokeMeta, expected []expectedSmokeRow) ([]Row, int, error) {
 	var rows []Row
+
 	pairIDs, idPairs := map[string]string{}, map[string]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 4096), 1<<20)
+
 	for scanner.Scan() {
 		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
 			continue
 		}
+
 		identity, err := readSmokeIdentity(line, meta.BootID)
 		if err != nil {
 			return nil, 0, err
 		}
+
 		if len(rows) >= len(expected) {
 			return nil, 0, errors.New("extra smoke row")
 		}
+
 		if err := validateSmokeRowAgainstPlan(identity, expected[len(rows)]); err != nil {
 			return nil, 0, err
 		}
+
 		if err := recordSmokePair(pairIDs, idPairs, identity); err != nil {
 			return nil, 0, err
 		}
+
 		row, err := parseSmokePlanRow(line)
 		if err != nil {
 			return nil, 0, err
 		}
+
 		rows = append(rows, row)
 	}
+
 	if err := scanner.Err(); err != nil {
 		return nil, 0, err
 	}
+
 	return rows, len(pairIDs), nil
 }
 
@@ -199,11 +222,13 @@ func readSmokeIdentity(line []byte, bootID string) (smokeRowIdentity, error) {
 	if err := json.Unmarshal(line, &identity); err != nil {
 		return identity, err
 	}
+
 	if identity.Smoke == nil || !*identity.Smoke || identity.RunID != "disposable-modes-smoke" ||
 		identity.BootID != bootID ||
 		!smokeCell.MatchString(identity.CellID) {
 		return smokeRowIdentity{}, errors.New("smoke row identity mismatch")
 	}
+
 	return identity, nil
 }
 
@@ -212,9 +237,11 @@ func validateSmokeRowAgainstPlan(identity smokeRowIdentity, want expectedSmokeRo
 	if cpuMax == "" {
 		cpuMax = "max 100000"
 	}
+
 	if !smokeRowMatchesPlan(identity, want, cpuMax) {
 		return errors.New("smoke row differs from planned cell or cgroup readback")
 	}
+
 	return nil
 }
 
@@ -237,10 +264,13 @@ func recordSmokePair(pairIDs, idPairs map[string]string, identity smokeRowIdenti
 	if old := pairIDs[pair]; old != "" && old != identity.CellID {
 		return fmt.Errorf("multiple cell IDs for %s", pair)
 	}
+
 	if old := idPairs[identity.CellID]; old != "" && old != pair {
 		return errors.New("cell ID reused across modes or scenarios")
 	}
+
 	pairIDs[pair], idPairs[identity.CellID] = identity.CellID, pair
+
 	return nil
 }
 
@@ -249,14 +279,17 @@ func parseSmokePlanRow(line []byte) (Row, error) {
 	if err := json.Unmarshal(line, &fields); err != nil {
 		return Row{}, err
 	}
+
 	for _, key := range []string{"scenario", "mode", fieldGroup, "kind", "rep", "usage_usec", "elapsed_s", "weight", "threads", fieldCpus} {
 		if v, ok := fields[key]; !ok || string(v) == nullText {
 			return Row{}, fmt.Errorf("missing row %s", key)
 		}
 	}
+
 	var row Row
 	if err := json.Unmarshal(line, &row); err != nil {
 		return Row{}, err
 	}
+
 	return row, nil
 }

@@ -19,6 +19,7 @@ func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
 	pod := filepath.Join(qos, "kubepods-burstable-pod"+strings.ReplaceAll(testUID, "-", "_")+".slice")
 	scope := filepath.Join(pod, "crio-"+id+".scope")
 	dirs := []string{qos, pod, scope, filepath.Join(scope, "container")}
+
 	files := map[string]string{
 		valueCpuWeight:         snapshotCPUWeight,
 		valueCpuMax:            snapshotCPUMax,
@@ -36,6 +37,7 @@ func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
 			}
 		}
 	}
+
 	identity := SnapshotIdentity{RunID: want.RunID, BlockID: 1, CellID: want.CellID, Node: workerNameA, PodUID: want.UID}
 	h := Handler{Root: root, Node: workerNameA, Inventory: func(ctx context.Context) (InventoryView, error) {
 		return KubernetesView(
@@ -50,13 +52,16 @@ func TestFakeKubernetesObserverSnapshotAndReplacement(t *testing.T) {
 	}}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, http.NoBody))
+
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"pod_uid":"`+want.UID+`"`) ||
 		!strings.Contains(w.Body.String(), `"usage_usec":1500000`) {
 		t.Fatalf("snapshot: %d %s", w.Code, w.Body.String())
 	}
+
 	p.UID = types.UID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/snapshot?uid="+want.UID, http.NoBody))
+
 	if w.Code != 503 || strings.Contains(w.Body.String(), "usage_usec") {
 		t.Fatal("replacement served stale evidence")
 	}

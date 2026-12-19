@@ -19,7 +19,9 @@ import (
 
 func validSnapshot(s string) bool {
 	const layout = "2006-01-02T15-04-05Z"
+
 	parsed, err := time.Parse(layout, s)
+
 	return err == nil && parsed.Format(layout) == s
 }
 
@@ -31,8 +33,10 @@ func Register(root *cobra.Command) {
 				return c
 			}
 		}
+
 		c := &cobra.Command{Use: name}
 		root.AddCommand(c)
+
 		return c
 	}
 	cluster, snapshot := group(commandCluster), group(commandSnapshot)
@@ -54,9 +58,11 @@ func Register(root *cobra.Command) {
 		if !validRestoreMode(mode) {
 			return errors.New(invalidRestoreModeError)
 		}
+
 		if err := validateRestoreFlags(c, mode); err != nil {
 			return err
 		}
+
 		return original(c, args)
 	}
 	down := add(
@@ -75,9 +81,11 @@ func Register(root *cobra.Command) {
 		if noSnap && c.Flags().Changed("keep") {
 			return errors.New("retention cannot be set when snapshots are disabled")
 		}
+
 		if err := validateKeepOverride(c); err != nil {
 			return err
 		}
+
 		return originalDown(c, args)
 	}
 	shutdown := add(
@@ -99,13 +107,16 @@ func validateRestoreFlags(c *cobra.Command, mode string) error {
 	fresh, _ := c.Flags().GetBool("force-fresh")
 	snap, _ := c.Flags().GetString("from-snapshot")
 	snapSet := c.Flags().Changed("from-snapshot") || snap != ""
+
 	restoreSet := c.Flags().Changed("restore")
 	if contradictoryRestoreFlags(fresh, snapSet, mode, restoreSet) {
 		return errors.New(contradictoryRestoreError)
 	}
+
 	if snapSet && !validSnapshot(snap) {
 		return errors.New(invalidSnapshotIDError)
 	}
+
 	return nil
 }
 
@@ -114,6 +125,7 @@ func contradictoryRestoreFlags(fresh, snapSet bool, mode string, restoreSet bool
 	if fresh && (snapSet || mode == restoreRestore || promptConflict) {
 		return true
 	}
+
 	return snapSet && (mode == restoreFresh || promptConflict)
 }
 
@@ -121,10 +133,12 @@ func validateKeepOverride(c *cobra.Command) error {
 	if !c.Flags().Changed("keep") {
 		return nil
 	}
+
 	keep, _ := c.Flags().GetUint("keep")
 	if keep == 0 {
 		return errors.New(zeroKeepError)
 	}
+
 	return nil
 }
 
@@ -134,9 +148,11 @@ func addLifecycleCommand(parent *cobra.Command, name string, args cobra.Position
 			return c
 		}
 	}
+
 	c := &cobra.Command{Use: name, Args: args}
 	c.RunE = func(c *cobra.Command, args []string) error { return runLifecycleCommand(parent, name, steps, c, args) }
 	parent.AddCommand(c)
+
 	return c
 }
 
@@ -144,38 +160,48 @@ func runLifecycleCommand(parent *cobra.Command, name, steps string, c *cobra.Com
 	if err := validatePreviewRequest(parent, name, c, args); err != nil {
 		return err
 	}
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
+
 	value := func(n string) string {
 		f := c.Root().PersistentFlags().Lookup(n)
 		if f == nil {
 			return ""
 		}
+
 		return f.Value.String()
 	}
+
 	cfg, path, err := config.Discover(value("config"), cwd)
 	if err != nil {
 		return err
 	}
+
 	clusterName, cluster, clusterNameErr := selectPreviewCluster(c, value(commandCluster), cfg)
 	if clusterNameErr != nil {
 		return clusterNameErr
 	}
+
 	workloadName := cluster.CAPIName
 	if workloadName == "" {
 		workloadName = clusterName
 	}
+
 	lockDigest, err := previewLockDigest(cfg.Management.LockFile, path)
 	if err != nil {
 		return err
 	}
+
 	workers := uint64(0)
 	for _, w := range cluster.Workers {
 		workers += uint64(w.Replicas)
 	}
+
 	flags := []string{}
+
 	c.LocalNonPersistentFlags().Visit(func(f *pflag.Flag) { flags = append(flags, "--"+f.Name+"="+f.Value.String()) })
 	decision := describeLifecycleDecision(parent, name, c, args, cfg, cluster)
 	_, err = fmt.Fprintf(
@@ -193,6 +219,7 @@ func runLifecycleCommand(parent *cobra.Command, name, steps string, c *cobra.Com
 		decision,
 		steps,
 	)
+
 	return err
 }
 
@@ -200,22 +227,28 @@ func previewLockDigest(lockPath, configPath string) (string, error) {
 	if !filepath.IsAbs(lockPath) {
 		lockPath = filepath.Join(filepath.Dir(configPath), lockPath)
 	}
+
 	lf, err := os.Open(lockPath)
 	if err != nil {
 		return "", fmt.Errorf("read versions lock: %w", err)
 	}
+
 	lock, err := io.ReadAll(io.LimitReader(lf, (1<<20)+1))
 	_ = lf.Close()
+
 	if err != nil {
 		return "", err
 	}
+
 	if len(lock) > 1<<20 {
 		return "", errors.New("versions lock too large")
 	}
+
 	digest, err := lockfile.Digest(lock)
 	if err != nil {
 		return "", fmt.Errorf("invalid versions lock: %w", err)
 	}
+
 	return digest, nil
 }
 
@@ -227,13 +260,16 @@ func selectPreviewCluster(
 	if err := rejectExplicitEmptyCluster(c); err != nil {
 		return "", config.Cluster{}, err
 	}
+
 	if clusterName == "" {
 		clusterName = cfg.DefaultCluster
 	}
+
 	cluster, ok := cfg.Clusters[clusterName]
 	if !ok {
 		return "", config.Cluster{}, fmt.Errorf("unknown cluster %q", clusterName)
 	}
+
 	return clusterName, cluster, nil
 }
 
@@ -246,6 +282,7 @@ func describeLifecycleDecision(
 	cluster config.Cluster,
 ) string {
 	decision := ""
+
 	switch parent.Name() + " " + name {
 	case "cluster up":
 		mode, _ := c.Flags().GetString("restore")
@@ -255,19 +292,23 @@ func describeLifecycleDecision(
 	case "cluster down":
 		mgmt, _ := c.Flags().GetBool("management-only")
 		noSnap, _ := c.Flags().GetBool("no-snapshot")
+
 		scope := "management and workload"
 		if mgmt {
 			scope = "management only"
 		}
+
 		take := cfg.Snapshots.OnDown == commandSnapshot && !noSnap
 		keep := previewRetention(c, cluster.Retention.Keep)
 		decision = fmt.Sprintf("Scope: %s; snapshot: %t; retention: %d", scope, take, keep)
 	case "snapshot restore":
 		path, _ := c.Flags().GetString("path")
+
 		id := "current"
 		if len(args) > 0 {
 			id = args[0]
 		}
+
 		decision = fmt.Sprintf("Snapshot: %s; strategy: %s", id, path)
 	case "snapshot delete":
 		decision = "Snapshot: " + args[0]
@@ -275,6 +316,7 @@ func describeLifecycleDecision(
 		keep := previewRetention(c, cluster.Retention.Keep)
 		decision = fmt.Sprintf("Retention: %d; eligible snapshots unknown until inventory", keep)
 	}
+
 	return decision
 }
 
@@ -283,6 +325,7 @@ func previewRetention(c *cobra.Command, configured uint64) uint64 {
 		value, _ := c.Flags().GetUint("keep")
 		return uint64(value)
 	}
+
 	return configured
 }
 
@@ -291,15 +334,19 @@ func validatePreviewRequest(parent *cobra.Command, name string, c *cobra.Command
 	if f != nil && f.Value.String() == trueText {
 		return errors.New(jsonPreviewUnavailable)
 	}
+
 	if err := rejectExplicitEmptyCluster(c); err != nil {
 		return err
 	}
+
 	if parent.Name() == commandSnapshot && len(args) > 0 && !validSnapshot(args[0]) {
 		return errors.New(invalidSnapshotIDError)
 	}
+
 	if !previewDryRun(c) {
 		return fmt.Errorf("%s %s requires a qualified lifecycle adapter", parent.Name(), name)
 	}
+
 	return nil
 }
 
@@ -308,12 +355,14 @@ func rejectExplicitEmptyCluster(c *cobra.Command) error {
 	if f != nil && f.Changed && f.Value.String() == "" {
 		return errors.New(explicitEmptyClusterError)
 	}
+
 	return nil
 }
 
 func previewDryRun(c *cobra.Command) bool {
 	local := c.Flags().Lookup("dry-run")
 	global := c.Root().PersistentFlags().Lookup("dry-run")
+
 	return (local != nil && local.Value.String() == trueText) ||
 		(global != nil && global.Value.String() == trueText)
 }
@@ -336,6 +385,7 @@ func registerInspectionCommands(
 		if stdout && c.Flags().Changed("path") {
 			return errors.New("stdout and path are mutually exclusive")
 		}
+
 		return originalKubeconfig(c, args)
 	}
 	restore := add(
@@ -352,6 +402,7 @@ func registerInspectionCommands(
 		if path != restorePathEtcd && path != restorePathCheck && path != restorePathKindRecreate {
 			return errors.New(invalidRestorePathError)
 		}
+
 		return originalRestore(c, args)
 	}
 	deleteCmd := add(
@@ -362,6 +413,7 @@ func registerInspectionCommands(
 	)
 	deleteCmd.Flags().BoolP("yes", "y", false, "skip confirmation")
 	deleteCmd.Flags().Bool("force", false, "allow dependent overlays")
+
 	prune := add(
 		snapshot,
 		pruneCommand,
@@ -375,6 +427,7 @@ func registerInspectionCommands(
 		if err := validatePruneRequest(c); err != nil {
 			return err
 		}
+
 		return originalPrune(c, args)
 	}
 }
@@ -384,8 +437,10 @@ func validatePruneRequest(c *cobra.Command) error {
 	if c.Flags().Changed("output") && output != outputTable && output != outputJSON {
 		return errors.New(invalidOutputFormatError)
 	}
+
 	if output == outputJSON {
 		return errors.New(jsonPreviewUnavailable)
 	}
+
 	return validateKeepOverride(c)
 }

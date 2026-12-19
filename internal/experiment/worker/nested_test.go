@@ -29,14 +29,17 @@ func (f *treeFixture) Create(_ context.Context, n string) error {
 	if _, ok := f.groups[n]; ok {
 		return errors.New("exists")
 	}
+
 	if p := f.parents[n]; p != "" {
 		v, ok := f.groups[p]
 		if !ok || !v.Subtree {
 			return errors.New("parent unavailable")
 		}
 	}
+
 	f.groups[n] = tuning.GroupConfig{Weight: 100, CPUMax: unlimitedCPUQuota}
 	f.events = append(f.events, "create/"+n)
+
 	return nil
 }
 
@@ -48,11 +51,14 @@ func (f *treeFixture) Remove(_ context.Context, n string) error {
 			}
 		}
 	}
+
 	if _, ok := f.groups[n]; !ok {
 		return errors.New("missing")
 	}
+
 	delete(f.groups, n)
 	f.events = append(f.events, "remove/"+n)
+
 	return nil
 }
 
@@ -61,6 +67,7 @@ func (f *treeFixture) ReadConfig(_ context.Context, n string) (tuning.GroupConfi
 	if !ok {
 		return v, errors.New("missing")
 	}
+
 	return v, nil
 }
 
@@ -68,13 +75,17 @@ func (f *treeFixture) WriteConfig(_ context.Context, n string, b, a tuning.Group
 	if f.groups[n] != b {
 		return errors.New("drift")
 	}
+
 	if f.partial {
 		a.Weight = 777
 		f.groups[n] = a
+
 		return errors.New("partial write")
 	}
+
 	f.groups[n] = a
 	f.events = append(f.events, "config/"+n)
+
 	return nil
 }
 
@@ -85,7 +96,9 @@ func (g *fakeGovernor) Switch(_ context.Context, b, a tuning.GovernorConfig, key
 	if g.state != b || key == "" {
 		return errors.New("governor drift")
 	}
+
 	g.state = a
+
 	return nil
 }
 
@@ -98,12 +111,14 @@ func (f *fakeModule) Read(context.Context) (tuning.GovernorConfig, error) { retu
 func (f *fakeModule) Load(_ context.Context, v tuning.GovernorConfig, key string) error {
 	f.ops = append(f.ops, key)
 	f.state = v
+
 	return nil
 }
 
 func (f *fakeModule) Unload(_ context.Context, key string) error {
 	f.ops = append(f.ops, key)
 	f.state = tuning.GovernorConfig{}
+
 	return nil
 }
 
@@ -112,17 +127,22 @@ func TestScopedGovernorTransition(t *testing.T) {
 	after := tuning.GovernorConfig{Loaded: true, IntervalMS: 1000, High: 600, Low: 200}
 	m := &fakeModule{state: before}
 	g := ScopedGovernorDriver{Module: m, Verify: func(context.Context) error { return nil }}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := g.Switch(ctx, before, after, "op"); err != nil {
 		t.Fatal(err)
 	}
+
 	if m.state != after || !reflect.DeepEqual(m.ops, []string{"op/unload", "op/load"}) {
 		t.Fatal(m)
 	}
+
 	if err := g.Switch(ctx, before, after, "wrong"); err == nil {
 		t.Fatal("stale before-image accepted")
 	}
+
 	if err := g.Switch(ctx, after, before, "restore"); err != nil || m.state != before {
 		t.Fatal(m, err)
 	}
@@ -147,21 +167,27 @@ func TestNestedGroupsGovernorAndCanceledRecovery(t *testing.T) {
 	}
 	original := gov.state
 	c.Governor = &tuning.GovernorConfig{Loaded: true, IntervalMS: 1000, High: 600, Low: 200}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	err := c.Run(ctx, func(context.Context, string) error {
 		if !tree.groups[statusOwned].Subtree || tree.groups[childLabel].CPUMax != "50000 100000" || gov.state != *c.Governor {
 			t.Fatal("fixture not prepared")
 		}
+
 		cancel()
+
 		return context.Canceled
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
+
 	if len(tree.groups) != 0 || gov.state != original || !base.fenced {
 		t.Fatal("fixture not restored")
 	}
+
 	want := []string{
 		"create/owned",
 		"config/owned",
@@ -189,12 +215,15 @@ func TestPartialControllerWriteLeavesDirtyBarrier(t *testing.T) {
 		Identity: identity,
 	}
 	c.Configs = map[string]tuning.GroupConfig{statusOwned: {Weight: 400, CPUMax: unlimitedCPUQuota}}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	calls := 0
 	if err := c.Run(ctx, func(context.Context, string) error { calls++; return nil }); err == nil || calls != 0 {
 		t.Fatal("partial write dispatched")
 	}
+
 	c.ID = "next"
 	if err := c.Run(ctx, func(context.Context, string) error { calls++; return nil }); err == nil || calls != 0 {
 		t.Fatal("dirty fixture dispatched")

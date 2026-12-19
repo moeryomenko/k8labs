@@ -55,20 +55,25 @@ func NewKubectlBackend(
 		len(certManager) > 32<<20 {
 		return nil, errors.New("explicit target, bounded cert-manager input, runner and guard required")
 	}
+
 	pins, err := lockedBootstrapPins(lock)
 	if err != nil {
 		return nil, err
 	}
+
 	hash := sha256.Sum256(certManager)
 	if hex.EncodeToString(hash[:]) != pins.cert {
 		return nil, errors.New("cert-manager digest mismatch")
 	}
+
 	if invalidPreparedPlan(plan, pins) {
 		return nil, errors.New("bootstrap plan differs from lock or was changed")
 	}
+
 	if _, err := BindReleaseTree(ctx, plan, plan.ReleaseTree); err != nil {
 		return nil, err
 	}
+
 	return &KubectlBackend{
 		contextName:    contextName,
 		certManager:    bytes.Clone(certManager),
@@ -94,11 +99,14 @@ func clonePrepared(plan Prepared) Prepared {
 	plan.ProviderWebhooks = bytes.Clone(plan.ProviderWebhooks)
 	plan.ProviderRelease = bytes.Clone(plan.ProviderRelease)
 	plan.NetworkPolicy = bytes.Clone(plan.NetworkPolicy)
+
 	secrets := make([][]byte, len(plan.Secrets))
 	for i, secret := range plan.Secrets {
 		secrets[i] = bytes.Clone(secret)
 	}
+
 	plan.Secrets = secrets
+
 	return plan
 }
 
@@ -108,6 +116,7 @@ func (b *KubectlBackend) Close() {
 	for _, secret := range b.approved.Secrets {
 		clear(secret)
 	}
+
 	b.closed = true
 }
 
@@ -146,28 +155,35 @@ func lockedBootstrapPins(raw []byte) (bootstrapPins, error) {
 	if err := lockfile.Validate(raw); err != nil {
 		return bootstrapPins{}, err
 	}
+
 	canonical, err := lockfile.Canonical(raw)
 	if err != nil {
 		return bootstrapPins{}, err
 	}
+
 	var lock bootstrapLock
 	if err := json.Unmarshal(canonical, &lock); err != nil {
 		return bootstrapPins{}, err
 	}
+
 	pins := collectArtifactPins(lock)
+
 	image, err := collectProviderImage(lock.Images)
 	if err != nil {
 		return bootstrapPins{}, err
 	}
+
 	pins.image = image
 	if !bootstrapPinsAgree(pins, lock) {
 		return bootstrapPins{}, errors.New("bootstrap lock entries do not agree")
 	}
+
 	return pins, nil
 }
 
 func collectArtifactPins(lock bootstrapLock) bootstrapPins {
 	pins := bootstrapPins{}
+
 	for _, artifact := range lock.Artifacts {
 		switch artifact.ID {
 		case "cert-manager-" + lock.CertManager.Version + "-manifest":
@@ -178,6 +194,7 @@ func collectArtifactPins(lock bootstrapLock) bootstrapPins {
 			pins.provider = artifact.SHA
 		}
 	}
+
 	return pins
 }
 
@@ -187,14 +204,17 @@ func collectProviderImage(images []struct {
 },
 ) (string, error) {
 	image := ""
+
 	for _, item := range images {
 		if item.ID == "cluster-api-hypervisor" {
 			if image != "" {
 				return "", errors.New("duplicate provider image")
 			}
+
 			image = item.Reference
 		}
 	}
+
 	return image, nil
 }
 
@@ -214,6 +234,7 @@ func (b *KubectlBackend) Check(ctx context.Context, plan Prepared) error {
 		plan.providerImage != b.providerImage {
 		return errors.New("bootstrap inputs differ from lock")
 	}
+
 	return b.checkTarget(ctx)
 }
 
@@ -221,13 +242,16 @@ func (b *KubectlBackend) checkTarget(ctx context.Context) error {
 	if b.closed {
 		return errors.New("bootstrap backend is closed")
 	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	hash := sha256.Sum256(b.certManager)
 	if hex.EncodeToString(hash[:]) != b.certDigest {
 		return errors.New("cert-manager input changed")
 	}
+
 	return b.guard.Check(ctx, b.contextName)
 }
 
@@ -235,6 +259,7 @@ func (b *KubectlBackend) command(ctx context.Context, input []byte, args ...stri
 	if err := b.checkTarget(ctx); err != nil {
 		return nil, err
 	}
+
 	return b.runner.Run(ctx, append([]string{"--context", b.contextName}, args...), input)
 }
 
@@ -242,10 +267,12 @@ func (b *KubectlBackend) DNS(ctx context.Context, desired string) error {
 	if desired != b.approved.Corefile {
 		return errors.New("CoreDNS input differs from approved plan")
 	}
+
 	raw, err := b.command(ctx, nil, "-n", "kube-system", "get", "configmap", "coredns", "-o", "json")
 	if err != nil {
 		return err
 	}
+
 	var current struct {
 		Metadata struct {
 			UID             string `json:"uid"`
@@ -260,9 +287,11 @@ func (b *KubectlBackend) DNS(ctx context.Context, desired string) error {
 		current.Metadata.ResourceVersion == "" {
 		return errors.New("invalid CoreDNS observation")
 	}
+
 	if current.Data.Corefile == desired {
 		return nil
 	}
+
 	patch, err := json.Marshal(
 		[]map[string]any{
 			{"op": testOperation, pathKey: "/metadata/uid", valueKey: current.Metadata.UID},
@@ -274,6 +303,7 @@ func (b *KubectlBackend) DNS(ctx context.Context, desired string) error {
 	if err != nil {
 		return err
 	}
+
 	_, err = b.command(
 		ctx,
 		nil,
@@ -286,6 +316,7 @@ func (b *KubectlBackend) DNS(ctx context.Context, desired string) error {
 		"--patch",
 		string(patch),
 	)
+
 	return err
 }
 
@@ -306,6 +337,7 @@ func (b *KubectlBackend) WaitCertManager(ctx context.Context) error {
 		"--all",
 		"--timeout=5m",
 	)
+
 	return err
 }
 
@@ -313,7 +345,9 @@ func (b *KubectlBackend) Core(ctx context.Context, raw []byte) error {
 	if !bytes.Equal(raw, b.approved.CoreComponents) {
 		return errors.New("core input differs from approved plan")
 	}
+
 	_, err := b.command(ctx, raw, "apply", "--server-side", "--force-conflicts", "-f", "-")
+
 	return err
 }
 
@@ -321,16 +355,19 @@ func (b *KubectlBackend) Credentials(ctx context.Context, objects [][]byte) erro
 	if len(objects) != 4 || len(objects) != len(b.approved.Secrets) {
 		return errors.New("expected four credential objects")
 	}
+
 	for i, object := range objects {
 		if !bytes.Equal(object, b.approved.Secrets[i]) {
 			return errors.New("credential input differs from approved plan")
 		}
 	}
+
 	for _, object := range objects {
 		if _, err := b.command(ctx, object, "apply", "--server-side", "-f", "-"); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -342,6 +379,7 @@ func (b *KubectlBackend) Provider(ctx context.Context, tree ReleaseTree) error {
 		tree.sourceDigest != b.providerDigest {
 		return errors.New("invalid provider release tree")
 	}
+
 	return verifyProviderTree(b, ctx, tree)
 }
 
@@ -350,18 +388,24 @@ func verifyProviderTree(b *KubectlBackend, ctx context.Context, tree ReleaseTree
 	if err != nil {
 		return err
 	}
+
 	fingerprint, hashErr := fingerprintRelease(ctx, root)
 	closeErr := root.Close()
+
 	if hashErr != nil {
 		return hashErr
 	}
+
 	if closeErr != nil {
 		return closeErr
 	}
+
 	if fingerprint != tree.fingerprint {
 		return errors.New("provider release tree changed")
 	}
+
 	_, err = b.command(ctx, nil, "apply", "--server-side", "--force-conflicts", "-k", tree.Kustomization)
+
 	return err
 }
 
@@ -369,7 +413,9 @@ func (b *KubectlBackend) Policy(ctx context.Context, raw []byte) error {
 	if !bytes.Equal(raw, b.approved.NetworkPolicy) {
 		return errors.New("policy input differs from approved plan")
 	}
+
 	_, err := b.command(ctx, raw, "apply", "--server-side", "-f", "-")
+
 	return err
 }
 
@@ -381,6 +427,7 @@ func (b *KubectlBackend) WaitManagement(ctx context.Context) error {
 			return fmt.Errorf("wait for %s: %w", crd, err)
 		}
 	}
+
 	_, err := b.command(
 		ctx,
 		nil,
@@ -391,5 +438,6 @@ func (b *KubectlBackend) WaitManagement(ctx context.Context) error {
 		"deployment/controller-manager",
 		"--timeout=5m",
 	)
+
 	return err
 }

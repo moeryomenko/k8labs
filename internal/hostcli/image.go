@@ -25,28 +25,35 @@ func RegisterImage(root *cobra.Command) { RegisterImageWith(root, nil, nil) }
 // RegisterImageWith injects an execution adapter and optional legacy timing.
 func RegisterImageWith(root *cobra.Command, builder ImageBuilder, timing TimingFunc) {
 	var image *cobra.Command
+
 	for _, c := range root.Commands() {
 		if c.Name() == commandImage {
 			image = c
 			break
 		}
 	}
+
 	if image == nil {
 		image = &cobra.Command{Use: commandImage}
 		root.AddCommand(image)
 	}
+
 	var opts ImageBuildOptions
+
 	build := &cobra.Command{Use: commandBuild, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		if timing != nil {
 			started := time.Now()
 			defer timing(c, "image build", started)
 		}
+
 		if flagBool(c, "dry-run") {
 			return preview(c)
 		}
+
 		if builder == nil {
 			return errors.New("image build requires a qualified fenced device supervisor")
 		}
+
 		return builder.Build(c.Context(), opts)
 	}}
 	build.Flags().BoolVar(&opts.KernelOnly, "kernel-only", false, "build only the custom kernel")

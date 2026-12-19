@@ -28,6 +28,7 @@ users:
   user:
     token: token
 `
+
 	cases := []struct{ name, doc string }{
 		{
 			"insecure",
@@ -54,11 +55,13 @@ users:
 			if err := os.WriteFile(path, []byte(tc.doc), 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			if _, err := ExplicitClient(path, "explicit", runtime.NewScheme()); err == nil {
 				t.Fatal("unsafe kubeconfig accepted")
 			}
 		})
 	}
+
 	if _, err := ExplicitClient("relative", "explicit", runtime.NewScheme()); err == nil {
 		t.Fatal("relative kubeconfig accepted")
 	}

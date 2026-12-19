@@ -25,7 +25,9 @@ func (r *recordingClient) Delete(ctx context.Context, obj client.Object, opts ..
 		*o.Preconditions.ResourceVersion != obj.GetResourceVersion() {
 		return errors.New("missing UID or version precondition")
 	}
+
 	r.deletes++
+
 	return r.Client.Delete(ctx, obj, opts...)
 }
 
@@ -34,6 +36,7 @@ func TestPodCleanupRequiresExactNamespaceAndUID(t *testing.T) {
 	if e := corev1.AddToScheme(scheme); e != nil {
 		t.Fatal(e)
 	}
+
 	labels := map[string]string{RunLabel: "run-1", OwnerLabel: "owner-1"}
 	system := &corev1.Namespace{Name: "kube-system", UID: "cluster"}
 	ns := &corev1.Namespace{Name: runNamespace, UID: "namespace", Labels: labels}
@@ -48,6 +51,7 @@ func TestPodCleanupRequiresExactNamespaceAndUID(t *testing.T) {
 	}
 	inner := fake.NewClientBuilder().WithScheme(scheme).WithObjects(system, ns, first, second, foreign).Build()
 	recorder := &recordingClient{Client: inner}
+
 	cleaner := PodCleaner{
 		Workload:     kube.Workload{Client: recorder, Reader: inner, Identity: kube.Identity{SystemNamespaceUID: "cluster"}},
 		Namespace:    runNamespace,
@@ -58,19 +62,24 @@ func TestPodCleanupRequiresExactNamespaceAndUID(t *testing.T) {
 	if e := cleaner.Cleanup(context.Background(), []PodRef{{Name: "a", UID: fixtureUID}, {Name: "b", UID: "wrong"}}); e == nil {
 		t.Fatal("replacement UID accepted")
 	}
+
 	if recorder.deletes != 0 {
 		t.Fatal("deleted before checking all UIDs")
 	}
+
 	if e := cleaner.Cleanup(context.Background(), []PodRef{{Name: "a", UID: fixtureUID}, {Name: "b", UID: "uid-b"}}); e != nil {
 		t.Fatal(e)
 	}
+
 	if recorder.deletes != 2 {
 		t.Fatal("expected owned deletes")
 	}
+
 	var kept corev1.Pod
 	if e := inner.Get(context.Background(), client.ObjectKey{Namespace: runNamespace, Name: otherLabel}, &kept); e != nil {
 		t.Fatal("foreign pod removed", e)
 	}
+
 	cleaner.NamespaceUID = "changed"
 	if e := cleaner.Cleanup(context.Background(), []PodRef{{Name: otherLabel, UID: foreignLabel}}); e == nil {
 		t.Fatal("changed namespace accepted")

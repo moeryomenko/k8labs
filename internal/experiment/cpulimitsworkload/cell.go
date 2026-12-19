@@ -20,6 +20,7 @@ func frozenCell(id string) (cpulimits.Cell, error) {
 			return c, nil
 		}
 	}
+
 	return cpulimits.Cell{}, errors.New("unknown frozen cell")
 }
 
@@ -30,26 +31,33 @@ func RenderCell(source []byte, cellID, node, runID, fit, low string) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
+
 	raw, err := Render(source, cell.Workload, cell.Policy, node, runID, fit, low)
 	if err != nil {
 		return nil, err
 	}
+
 	var doc map[string]any
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return nil, err
 	}
+
 	meta, ok := doc["metadata"].(map[string]any)
 	if !ok {
 		return nil, errors.New("missing Pod metadata")
 	}
+
 	labels, ok := meta["labels"].(map[string]any)
 	if !ok || labels["cpu-limits.k8labs.io/run-id"] != runID {
 		return nil, errors.New("missing or changed run label")
 	}
+
 	if existing, found := labels["cpu-limits.k8labs.io/cell-id"]; found && existing != cellID {
 		return nil, errors.New("conflicting cell label")
 	}
+
 	labels["cpu-limits.k8labs.io/cell-id"] = cellID
+
 	return yaml.Marshal(doc)
 }
 
@@ -60,16 +68,20 @@ func NoisePod(cellID, node, runID string) (*corev1.Pod, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	if cell.Condition != "contention" {
 		return nil, errors.New("noise Pod requires a contention cell")
 	}
+
 	if len(validation.IsDNS1123Subdomain(node)) != 0 || runID == "" || len(validation.IsValidLabelValue(runID)) != 0 {
 		return nil, errors.New("invalid node or run ID")
 	}
+
 	name := podName("noise", cell.ID, runID)
 	if len(validation.IsDNS1123Subdomain(name)) != 0 {
 		return nil, fmt.Errorf("invalid generated name")
 	}
+
 	return &corev1.Pod{
 		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"},
 		ObjectMeta: metav1.ObjectMeta{
@@ -103,5 +115,6 @@ func NoiseManifest(cellID, node, runID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return json.Marshal(pod)
 }

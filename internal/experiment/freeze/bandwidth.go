@@ -22,24 +22,32 @@ func ValidateBandwidth(evidence []BandwidthEvidence, millicores int64) error {
 	if millicores <= 0 {
 		return errors.New("missing frozen CPU quota")
 	}
+
 	seen := make(map[string]bool)
+
 	for _, e := range evidence {
 		if e.Scheduler != "scx_lavd" && e.Scheduler != "scx_mavd" {
 			return fmt.Errorf("unexpected bandwidth arm %q", e.Scheduler)
 		}
+
 		if invalidBandwidthProbe(seen, e) {
 			return fmt.Errorf("incomplete bandwidth evidence for %s", e.Scheduler)
 		}
+
 		left := new(big.Int).Mul(big.NewInt(*e.QuotaUS), big.NewInt(1000))
+
 		right := new(big.Int).Mul(big.NewInt(*e.PeriodUS), big.NewInt(millicores))
 		if left.Cmp(right) != 0 {
 			return fmt.Errorf("bandwidth readback differs for %s", e.Scheduler)
 		}
+
 		seen[e.Scheduler] = true
 	}
+
 	if len(seen) != 2 {
 		return errors.New("missing required bandwidth arm")
 	}
+
 	return nil
 }
 

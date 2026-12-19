@@ -27,13 +27,16 @@ func parseReportArgs(args []string) (reportInputs, error) {
 	sample := f.String("sample-size", "", "")
 	figures := f.String("figures-dir", "", "")
 	mapping := f.String("cgroup-mapping", "", "")
+
 	data := f.String("data-path", "campaign source CSVs", "")
 	if err := f.Parse(args); err != nil {
 		return reportInputs{}, err
 	}
+
 	if f.NArg() != 0 || *summary == "" || *textPath == "" || *output == "" {
 		return reportInputs{}, errors.New("report requires --summary-json, --summary-md and --output")
 	}
+
 	return reportInputs{
 		summary:  *summary,
 		textPath: *textPath,
@@ -52,6 +55,7 @@ func readEvidenceJSON(path string, dst any) error {
 	if err != nil {
 		return err
 	}
+
 	return json.Unmarshal(raw, dst)
 }
 
@@ -60,10 +64,12 @@ func readReportSources(opts reportInputs) (cpureport.ReportSummary, []byte, erro
 	if err := readEvidenceJSON(opts.summary, &s); err != nil {
 		return s, nil, err
 	}
+
 	md, err := evidencefile.Read(opts.textPath, 16<<20)
 	if err != nil {
 		return s, nil, err
 	}
+
 	return s, md, nil
 }
 
@@ -72,25 +78,32 @@ func reportCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+
 	s, md, err := readReportSources(opts)
 	if err != nil {
 		return err
 	}
+
 	o := cpureport.ReportOptions{SummaryText: string(md), DataPath: opts.data}
 	if err := loadReportEvidence(opts.gates, opts.env, opts.sample, opts.mapping, readEvidenceJSON, &o); err != nil {
 		return err
 	}
+
 	if err := loadReportFigures(opts.figures, &o); err != nil {
 		return err
 	}
+
 	rendered, err := cpureport.Render(s, o)
 	if err != nil {
 		return err
 	}
+
 	if err := publishFresh(opts.output, []byte(rendered)); err != nil {
 		return err
 	}
+
 	_, err = fmt.Fprintln(out, "wrote CPU-limits report")
+
 	return err
 }
 
@@ -104,23 +117,28 @@ func loadReportEvidence(
 		if err != nil {
 			return err
 		}
+
 		o.Gates = string(b)
 	}
+
 	if env != "" {
 		if err := readJSON(env, &o.Environment); err != nil {
 			return err
 		}
 	}
+
 	if sample != "" {
 		if err := readJSON(sample, &o.SampleSize); err != nil {
 			return err
 		}
 	}
+
 	if mapping != "" {
 		if err := readJSON(mapping, &o.Mapping); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -130,21 +148,26 @@ func loadReportFigures(figures string, o *cpureport.ReportOptions) error {
 		if err != nil {
 			return err
 		}
+
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return errors.New("figures directory must be a directory")
 		}
+
 		entries, err := os.ReadDir(figures)
 		if err != nil {
 			return err
 		}
+
 		if len(entries) > 10000 {
 			return errors.New("too many figures")
 		}
+
 		for _, entry := range entries {
 			if entry.Type().IsRegular() {
 				o.Figures = append(o.Figures, entry.Name())
 			}
 		}
 	}
+
 	return nil
 }

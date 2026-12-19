@@ -15,6 +15,7 @@ func TestHistoricalPilot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	s := r["scenarios"].([]scenario)[0]
 	if s.Raw != 3 || s.Floored != 5 || *s.Count != 6 || *s.Upper != 6 || len(s.Contrasts) != 2 ||
 		s.Contrasts[0].SD != .000291 ||
@@ -24,6 +25,7 @@ func TestHistoricalPilot(t *testing.T) {
 		s.Contrasts[1].RequiredUpper != 5 {
 		t.Fatalf("%+v", s)
 	}
+
 	d, err := build([]byte(strings.ReplaceAll(pilot, "http", "mixed-http-ffmpeg")))
 	if err != nil || d["scenarios"].([]scenario)[0].Count != nil {
 		t.Fatal(d, err)
@@ -40,17 +42,21 @@ func TestRejectInvalidPilot(t *testing.T) {
 
 func TestCLI(t *testing.T) {
 	d := t.TempDir()
+
 	in, out := filepath.Join(d, "pilot"), filepath.Join(d, "out")
 	if err := os.WriteFile(in, []byte(pilot), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	var buf bytes.Buffer
 	if err := run([]string{"--pilot-blocks", in, "--output", out}, &buf); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := os.Stat(out); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := run([]string{"--pilot-blocks", in, "--output", in}, &buf); err == nil {
 		t.Fatal("overwrote input")
 	}

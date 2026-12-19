@@ -14,18 +14,24 @@ import (
 
 func registerBootstrapPlan(root *cobra.Command) {
 	var cluster *cobra.Command
+
 	for _, command := range root.Commands() {
 		if command.Name() == "cluster" {
 			cluster = command
 			break
 		}
 	}
+
 	if cluster == nil {
 		cluster = &cobra.Command{Use: "cluster"}
 		root.AddCommand(cluster)
 	}
-	var in bootstrap.Inputs
-	var core, deployment, webhooks, release, corefile, ca, cert, key, ssh string
+
+	var (
+		in                                                                bootstrap.Inputs
+		core, deployment, webhooks, release, corefile, ca, cert, key, ssh string
+	)
+
 	command := &cobra.Command{
 		Use:   "bootstrap-plan",
 		Short: "Validate explicit offline management bootstrap inputs",
@@ -35,7 +41,9 @@ func registerBootstrapPlan(root *cobra.Command) {
 		if err := validateBootstrapFlags(c); err != nil {
 			return err
 		}
+
 		defer func() { clear(in.Material.ManagerKey); in.Material.ManagerKey = nil }()
+
 		inputs := []struct {
 			name, path  string
 			destination *[]byte
@@ -56,23 +64,29 @@ func registerBootstrapPlan(root *cobra.Command) {
 			if err != nil {
 				return fmt.Errorf("%s: %w", item.name, err)
 			}
+
 			*item.destination = raw
 		}
+
 		coreBytes, err := readPlanFile(corefile, 1<<20, false)
 		if err != nil {
 			return fmt.Errorf("CoreDNS: %w", err)
 		}
+
 		in.Corefile = string(coreBytes)
 		in.Material.ServerName, in.Material.ManagerIdentity = agent.HostAgentServerName, agent.ManagerIdentity
+
 		plan, err := bootstrap.Prepare(in)
 		if err != nil {
 			return err
 		}
+
 		defer func() {
 			for _, data := range plan.Secrets {
 				clear(data)
 			}
 		}()
+
 		_, err = fmt.Fprintf(
 			c.OutOrStdout(),
 			"Bootstrap inputs validated: agent %s; host endpoint %s; %d credential objects. Source lock, cluster identity and ownership remain unverified; no changes made.\n",
@@ -80,6 +94,7 @@ func registerBootstrapPlan(root *cobra.Command) {
 			in.HostEndpoint,
 			len(plan.Secrets),
 		)
+
 		return err
 	}
 	command.Flags().StringVar(&core, "core-components", "", "absolute core-components manifest path")
@@ -101,8 +116,10 @@ func validateBootstrapFlags(c *cobra.Command) error {
 	if flagBool(c, "dry-run") {
 		return errors.New("bootstrap-plan reads fixtures and cannot run with --dry-run")
 	}
+
 	if flagBool(c, jsonFormat) {
 		return errors.New("bootstrap-plan does not produce JSON")
 	}
+
 	return nil
 }

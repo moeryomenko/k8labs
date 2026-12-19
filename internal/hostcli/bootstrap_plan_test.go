@@ -17,17 +17,21 @@ func TestBootstrapPlanFromExplicitFixtures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	_, public, err := hostagent.NewSSHKey()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	dir := t.TempDir()
 	write := func(name string, data []byte) string {
 		t.Helper()
+
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		return path
 	}
 	deployment := []byte(
@@ -66,17 +70,21 @@ func TestBootstrapPlanFromExplicitFixtures(t *testing.T) {
 		"example/provider@sha256:" + strings.Repeat("a", 64),
 	}
 	probes := &fakeProbes{}
+
 	out, err := execute(t, probes, args...)
 	if err != nil || !strings.Contains(out, "4 credential objects") || strings.Contains(out, "PRIVATE KEY") ||
 		probes.calls != 0 {
 		t.Fatalf("out=%q calls=%d err=%v", out, probes.calls, err)
 	}
+
 	if err := os.Chmod(keyPath, 0o644); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := execute(t, probes, args...); err == nil {
 		t.Fatal("exposed private key accepted")
 	}
+
 	if _, err := execute(t, probes, dryRunFlag, "cluster", "bootstrap-plan"); err == nil {
 		t.Fatal("dry-run fixture read accepted")
 	}

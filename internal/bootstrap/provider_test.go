@@ -43,6 +43,7 @@ webhooks:
 
 func TestPatchProviderWithLockedIdentity(t *testing.T) {
 	image := "example/provider@sha256:" + strings.Repeat("a", 64)
+
 	deployment, webhooks, err := PatchProvider(
 		[]byte(deploymentFixture),
 		[]byte(webhookFixture),
@@ -53,15 +54,18 @@ func TestPatchProviderWithLockedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, want := range []string{image, "--agent-address=169.254.1.2:9444", "k8labs-manager-agent-client", "k8labs-host-agent-ca", "HYPERVISOR_SSH_PUBLIC_KEY_FILE"} {
 		if !strings.Contains(string(deployment), want) {
 			t.Fatalf("missing %s", want)
 		}
 	}
+
 	if !strings.Contains(string(webhooks), "hypervisor-system/hypervisor-webhook-serving") ||
 		!strings.Contains(string(webhooks), "namespace: hypervisor-system") {
 		t.Fatal("webhook not updated")
 	}
+
 	again, _, err := PatchProvider(deployment, webhooks, image, hostAgentIP, hypervisorAgentName)
 	if err != nil || strings.Count(string(again), "HYPERVISOR_SSH_PUBLIC_KEY_FILE") != 1 {
 		t.Fatalf("non-idempotent patch: %v", err)

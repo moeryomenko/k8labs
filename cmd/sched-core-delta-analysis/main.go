@@ -72,20 +72,25 @@ func systemMetricNames() []string {
 func systemTable(rows []map[string]any, blocks map[string]bool) []map[string]any {
 	names := systemMetricNames()
 	groups := collectSystemMetrics(rows, blocks, names)
+
 	keys := make([]systemKey, 0, len(groups))
 	for k := range groups {
 		keys = append(keys, k)
 	}
+
 	sort.Slice(keys, func(i, j int) bool {
 		if keys[i].arm == keys[j].arm {
 			return keys[i].scenario < keys[j].scenario
 		}
+
 		return keys[i].arm < keys[j].arm
 	})
+
 	out := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, buildSystemRow(k, groups[k], names))
 	}
+
 	return out
 }
 
@@ -95,13 +100,16 @@ func collectSystemMetrics(
 	names []string,
 ) map[systemKey]map[string][]float64 {
 	groups := map[systemKey]map[string][]float64{}
+
 	for _, row := range rows {
 		if !blocks[str(row, blockLabel)] {
 			continue
 		}
+
 		k := systemKey{str(row, fieldArm), str(row, scenarioLabel)}
 		appendSystemMetrics(groups, k, row, names)
 	}
+
 	return groups
 }
 
@@ -115,13 +123,16 @@ func appendSystemMetrics(
 		if strings.HasPrefix(name, "preferred") && str(row, "preferred_first") == "" {
 			continue
 		}
+
 		v, ok := row[name].(float64)
 		if !ok || math.IsNaN(v) || math.IsInf(v, 0) {
 			continue
 		}
+
 		if groups[k] == nil {
 			groups[k] = map[string][]float64{}
 		}
+
 		groups[k][name] = append(groups[k][name], v)
 	}
 }
@@ -131,6 +142,7 @@ func buildSystemRow(k systemKey, metrics map[string][]float64, names []string) m
 	for _, name := range names {
 		row[name] = medianValue(metrics[name])
 	}
+
 	return row
 }
 
@@ -138,11 +150,14 @@ func medianValue(values []float64) any {
 	if len(values) == 0 {
 		return nil
 	}
+
 	sort.Float64s(values)
+
 	mid := len(values) / 2
 	if len(values)%2 == 1 {
 		return values[mid]
 	}
+
 	return (values[mid-1] + values[mid]) / 2
 }
 
@@ -159,22 +174,30 @@ func load(dir string) ([]analysis.DeltaRow, []map[string]any, *facts, error) {
 	if e != nil {
 		return nil, nil, nil, e
 	}
+
 	sort.Strings(paths)
-	var rows []analysis.DeltaRow
-	var systems []map[string]any
+
+	var (
+		rows    []analysis.DeltaRow
+		systems []map[string]any
+	)
+
 	observed := &facts{profiles: map[string]bool{}, nodes: map[string]map[string]bool{}, kernels: map[string]bool{}}
 	for _, p := range paths {
 		arm, block, err := readRunMetadata(p, observed)
 		if err != nil {
 			return nil, nil, nil, err
 		}
+
 		fileRows, fileSystems, err := loadMatrixFile(p, arm, block, observed)
 		if err != nil {
 			return nil, nil, nil, err
 		}
+
 		rows = append(rows, fileRows...)
 		systems = append(systems, fileSystems...)
 	}
+
 	return rows, systems, observed, nil
 }
 
@@ -183,21 +206,26 @@ func readRunMetadata(path string, observed *facts) (resultArm, resultBlock strin
 	if e != nil {
 		return "", "", e
 	}
+
 	var meta map[string]any
 	if e := json.Unmarshal(data, &meta); e != nil {
 		return "", "", e
 	}
+
 	if profile := str(meta, "profile"); profile != "" {
 		observed.profiles[profile] = true
 	}
+
 	arm := str(meta, fieldArm)
 	if arm == "" {
 		arm = filepath.Base(filepath.Dir(path))
 	}
+
 	block := str(meta, blockLabel)
 	if block == "" {
 		block = strings.TrimPrefix(filepath.Base(filepath.Dir(filepath.Dir(path))), "block-")
 	}
+
 	return arm, block, nil
 }
 
@@ -209,38 +237,51 @@ func loadMatrixFile(
 	if e != nil {
 		return nil, nil, e
 	}
+
 	scan := bufio.NewScanner(f)
 	scan.Buffer(make([]byte, 4096), 1<<20)
-	var rows []analysis.DeltaRow
-	var systems []map[string]any
+
+	var (
+		rows    []analysis.DeltaRow
+		systems []map[string]any
+	)
+
 	for scan.Scan() {
 		if len(bytes.TrimSpace(scan.Bytes())) == 0 {
 			continue
 		}
+
 		row, err := parseMatrixRow(scan.Bytes())
 		if err != nil {
 			_ = f.Close()
 			return nil, nil, err
 		}
+
 		applyMatrixDefaults(row, arm, block)
+
 		if isSystemRow(row) {
 			systems = append(systems, row)
 			continue
 		}
+
 		r, err := convertDeltaRow(row, observed)
 		if err != nil {
 			_ = f.Close()
 			return nil, nil, err
 		}
+
 		rows = append(rows, r)
 	}
+
 	if e = scan.Err(); e != nil {
 		_ = f.Close()
 		return nil, nil, e
 	}
+
 	if e := f.Close(); e != nil {
 		return nil, nil, e
 	}
+
 	return rows, systems, nil
 }
 
@@ -249,6 +290,7 @@ func parseMatrixRow(data []byte) (map[string]any, error) {
 	if err := json.Unmarshal(data, &row); err != nil {
 		return nil, err
 	}
+
 	return row, nil
 }
 
@@ -256,6 +298,7 @@ func applyMatrixDefaults(row map[string]any, arm, block string) {
 	if str(row, fieldArm) == "" {
 		row[fieldArm] = arm
 	}
+
 	if str(row, blockLabel) == "" {
 		row[blockLabel] = block
 	}
@@ -270,12 +313,15 @@ func convertDeltaRow(row map[string]any, observed *facts) (analysis.DeltaRow, er
 	if observed.nodes[rowArm] == nil {
 		observed.nodes[rowArm] = map[string]bool{}
 	}
+
 	observed.nodes[rowArm][node] = true
 	observed.kernels[kernel] = true
+
 	rep, ok := row["rep"].(float64)
 	if !ok || rep < 1 || rep != math.Trunc(rep) {
 		return analysis.DeltaRow{}, errors.New("invalid repetition")
 	}
+
 	r := analysis.DeltaRow{
 		Block:      str(row, blockLabel),
 		Arm:        str(row, fieldArm),
@@ -289,6 +335,7 @@ func convertDeltaRow(row map[string]any, observed *facts) (analysis.DeltaRow, er
 			r.Metrics[key] = n
 		}
 	}
+
 	return r, nil
 }
 
@@ -296,6 +343,7 @@ func fmtNum(v *float64, n int) string {
 	if v == nil {
 		return "-"
 	}
+
 	return strconv.FormatFloat(*v, 102, n, 64)
 }
 
@@ -303,31 +351,40 @@ func run(dir, out string, resamples int, seed uint32) error {
 	if resamples < 1 || resamples > 1000000 {
 		return errors.New("invalid bootstrap count")
 	}
+
 	rows, systems, observed, e := load(dir)
 	if e != nil {
 		return e
 	}
+
 	if len(rows) == 0 {
 		return errors.New("no matrix rows")
 	}
+
 	id, e := loadCampaignID(dir)
 	if e != nil {
 		return e
 	}
+
 	specs, e := deltaSpecs()
 	if e != nil {
 		return e
 	}
+
 	names, blocks, scenariosList := collectBlocks(rows)
 	if len(names) == 0 {
 		return errors.New("no block identifiers")
 	}
+
 	s := buildSummary(id, names, observed, systems)
+
 	results, e := analyzeSpecs(specs, scenariosList, rows, names, observed, seed, resamples)
 	if e != nil {
 		return e
 	}
+
 	s.Results = results
+
 	return writeDeltaOutputs(out, &s, systems, blocks)
 }
 
@@ -338,10 +395,12 @@ func loadCampaignID(dir string) (string, error) {
 			return "", e
 		}
 	}
+
 	id := str(campaign, "run_id")
 	if id == "" {
 		id = filepath.Base(dir)
 	}
+
 	return id, nil
 }
 
@@ -350,6 +409,7 @@ func deltaSpecs() ([]spec, error) {
 	if e != nil {
 		return nil, e
 	}
+
 	specs := make([]spec, 0, len(catalog))
 	for i := range catalog {
 		m := &catalog[i]
@@ -369,6 +429,7 @@ func deltaSpecs() ([]spec, error) {
 			},
 		)
 	}
+
 	return specs, nil
 }
 
@@ -377,17 +438,21 @@ func collectBlocks(
 ) (sortedNames []string, blockSet, scenarioSet map[string]bool) {
 	scenariosList := map[string]bool{}
 	blocks := map[string]bool{}
+
 	for _, row := range rows {
 		scenariosList[row.Scenario] = true
 		blocks[row.Block] = true
 	}
+
 	names := make([]string, 0, len(blocks))
 	for b := range blocks {
 		if b != "" {
 			names = append(names, b)
 		}
 	}
+
 	sort.Strings(names)
+
 	return names, blocks, scenariosList
 }
 
@@ -408,18 +473,22 @@ func buildWarnings(names []string, observed *facts, systems []map[string]any) []
 	if len(names) < 3 {
 		warnings = append(warnings, "Pilot only: fewer than three blocks; no confirmatory verdict.")
 	}
+
 	if observed.profiles["pilot"] {
 		warnings = append(warnings, "Pilot profile: no verdict is claimed.")
 	}
+
 	if crossNodeMismatch(observed) {
 		warnings = append(warnings, "Cross-node campaign: kernel is confounded with VM identity and host placement.")
 	}
+
 	if stealTransitionMissing(systems) {
 		warnings = append(
 			warnings,
 			"The steal scenario did not observe a preferred-mask transition; the governor was not exercised.",
 		)
 	}
+
 	return warnings
 }
 
@@ -428,25 +497,30 @@ func crossNodeMismatch(observed *facts) bool {
 	if len(a) == 0 || len(b) == 0 {
 		return false
 	}
+
 	equal := len(a) == len(b)
 	for node := range a {
 		if !b[node] {
 			equal = false
 		}
 	}
+
 	return !equal
 }
 
 func stealTransitionMissing(systems []map[string]any) bool {
 	stealSeen, changed := false, false
+
 	for _, row := range systems {
 		if str(row, scenarioLabel) == "steal" {
 			stealSeen = true
+
 			if n, ok := row["preferred_changes"].(float64); ok && n > 0 {
 				changed = true
 			}
 		}
 	}
+
 	return stealSeen && !changed
 }
 
@@ -457,16 +531,21 @@ func metadataFor(observed *facts) map[string]string {
 			nodes[node] = true
 		}
 	}
+
 	kernels := make([]string, 0, len(observed.kernels))
 	for kernel := range observed.kernels {
 		kernels = append(kernels, kernel)
 	}
+
 	sort.Strings(kernels)
+
 	nodeNames := make([]string, 0, len(nodes))
 	for node := range nodes {
 		nodeNames = append(nodeNames, node)
 	}
+
 	sort.Strings(nodeNames)
+
 	return map[string]string{
 		"nodes":   strings.Join(nodeNames, ", "),
 		"kernels": strings.Join(kernels, ", "),
@@ -477,6 +556,7 @@ func normalizeSpec(sp *spec) {
 	if sp.Expected == "" {
 		sp.Expected = "descriptive"
 	}
+
 	if sp.Contrast == "" {
 		if sp.Scenario == "steal" {
 			sp.Contrast = "governor"
@@ -490,6 +570,7 @@ func contrastArms(sp *spec) (control, treatment string) {
 	if sp.Contrast == "governor" {
 		return "custom-nogov", modeCustomGov
 	}
+
 	return stockLabel, modeCustom
 }
 
@@ -500,6 +581,7 @@ func selectContrastRows(
 ) (selected []analysis.DeltaRow, presentBlocks map[string]bool) {
 	subset := make([]analysis.DeltaRow, 0, len(rows))
 	present := map[string]bool{}
+
 	for _, r := range rows {
 		if r.Arm == control || r.Arm == treatment {
 			subset = append(subset, r)
@@ -508,6 +590,7 @@ func selectContrastRows(
 			}
 		}
 	}
+
 	return subset, present
 }
 
@@ -533,6 +616,7 @@ func ensurePresentBlocks(
 			)
 		}
 	}
+
 	return subset
 }
 
@@ -548,14 +632,17 @@ func analyzeSpec(
 	control, treatment := contrastArms(sp)
 	subset, present := selectContrastRows(rows, sp, control, treatment)
 	subset = ensurePresentBlocks(subset, present, names, sp, control)
+
 	r, e := analysis.AnalyzeDeltaWithResamples(subset, sp.DeltaSpec, seed, resamples)
 	if e != nil {
 		return result{}, e
 	}
+
 	if observed.profiles["pilot"] && sp.Expected != "descriptive" {
 		r.Decision = "inconclusive"
 		r.Status = "INCONCLUSIVE"
 	}
+
 	return result{
 		Scenario:        sp.Scenario,
 		Group:           sp.Group,
@@ -589,17 +676,21 @@ func analyzeSpecs(
 	resamples int,
 ) ([]result, error) {
 	results := []result{}
+
 	for i := range specs {
 		sp := &specs[i]
 		if !scenariosList[sp.Scenario] {
 			continue
 		}
+
 		res, e := analyzeSpec(sp, rows, names, observed, seed, resamples)
 		if e != nil {
 			return nil, e
 		}
+
 		results = append(results, res)
 	}
+
 	return results, nil
 }
 
@@ -607,16 +698,20 @@ func writeDeltaOutputs(out string, s *summary, systems []map[string]any, blocks 
 	if e := os.MkdirAll(out, 0o755); e != nil {
 		return e
 	}
+
 	raw, e := json.MarshalIndent(s, "", "  ")
 	if e != nil {
 		return e
 	}
+
 	if e := os.WriteFile(filepath.Join(out, "summary.json"), append(raw, 10), 0o600); e != nil {
 		return e
 	}
+
 	if e := writeDeltaSummaryCSV(out, s.Results); e != nil {
 		return e
 	}
+
 	return writeDeltaSummaryMarkdown(out, s, systems, blocks)
 }
 
@@ -625,6 +720,7 @@ func writeDeltaSummaryCSV(out string, results []result) error {
 	if e != nil {
 		return e
 	}
+
 	w := csv.NewWriter(f)
 	e = w.Write(
 		[]string{
@@ -647,20 +743,27 @@ func writeDeltaSummaryCSV(out string, results []result) error {
 			"status",
 		},
 	)
+
 	for i := range results {
 		r := &results[i]
+
 		if e != nil {
 			break
 		}
+
 		e = w.Write(deltaCSVRow(r))
 	}
+
 	w.Flush()
+
 	if e == nil {
 		e = w.Error()
 	}
+
 	if ce := f.Close(); e == nil {
 		e = ce
 	}
+
 	return e
 }
 
@@ -694,24 +797,30 @@ func writeDeltaSummaryMarkdown(out string, s *summary, systems []map[string]any,
 		s.RunID,
 		strings.Join(s.Blocks, ", "),
 	)
+
 	for _, warning := range s.Warnings {
 		fmt.Fprintf(&md, "- %s\n", warning)
 	}
+
 	fmt.Fprintln(
 		&md,
 		"\n| scenario | group | metric | control | treatment | ratio | decision | status |\n|---|---|---|---:|---:|---:|---|---|",
 	)
+
 	for i := range s.Results {
 		writeDeltaMarkdownRow(&md, &s.Results[i])
 	}
+
 	fmt.Fprintln(
 		&md,
 		"\n## System observations\n\nMedians are descriptive and have not been independently verified; missing preferred-mask observations remain null.",
 	)
+
 	for _, r := range systemTable(systems, blocks) {
 		b, _ := json.Marshal(r)
 		fmt.Fprintf(&md, "\n- `%s`\n", b)
 	}
+
 	return os.WriteFile(filepath.Join(out, "summary.md"), []byte(md.String()), 0o600)
 }
 
@@ -734,6 +843,7 @@ func checkedSeed(seed uint) (uint32, error) {
 	if seed > math.MaxUint32 {
 		return 0, errors.New("seed exceeds uint32")
 	}
+
 	return uint32(seed), nil
 }
 
@@ -742,15 +852,19 @@ func main() {
 	out := flag.String("output-dir", "", "")
 	resamples := flag.Int("resamples", 10000, "")
 	seed := flag.Uint("seed", 20261024, "")
+
 	flag.Parse()
+
 	seedValue, seedErr := checkedSeed(*seed)
 	if *dir == "" || seedErr != nil {
 		fmt.Fprintln(os.Stderr, "invalid run directory or seed")
 		os.Exit(2)
 	}
+
 	if *out == "" {
 		*out = filepath.Join(*dir, "analysis")
 	}
+
 	if err := run(*dir, *out, *resamples, seedValue); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

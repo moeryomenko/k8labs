@@ -10,6 +10,7 @@ import (
 
 func TestDanglingReferenceIssueIncludesSourceAndLocation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "class.yaml")
+
 	source := `apiVersion: cluster.x-k8s.io/v1beta2
 kind: ClusterClass
 metadata: {name: demo, namespace: default}
@@ -35,7 +36,9 @@ metadata: {name: present, namespace: default}
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	err := CheckReferences([]string{path})
+
 	want := path + `: ClusterClass demo: spec.workers.machineDeployments[0].infrastructure.templateRef references HypervisorMachineTemplate "missing", which is not defined in this manifest set`
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want %q", err, want)
@@ -66,10 +69,12 @@ func TestTopologyReportsAllVersionAndReplicaMismatches(t *testing.T) {
 			path := parityFixture(tc.fixture)
 			cfg := parityConfigForManifest(t, path)
 			err := CheckTopology([]string{path}, "k8labs", cfg.Clusters["k8labs"], parityLock(t))
+
 			var issues ManifestError
 			if !errors.As(err, &issues) || len(issues) != len(tc.want) {
 				t.Fatalf("issues = %#v, err=%v", issues, err)
 			}
+
 			for index, want := range tc.want {
 				full := path + ": Cluster k8labs: " + want
 				if issues[index] != full {
@@ -83,6 +88,7 @@ func TestTopologyReportsAllVersionAndReplicaMismatches(t *testing.T) {
 func TestMissingSpecReportsSchemaAndConfiguredWorkerIssues(t *testing.T) {
 	path := parityFixture("missing-spec.yaml")
 	cfg := parityConfigForManifest(t, path)
+
 	err := CheckTopology([]string{path}, "k8labs", cfg.Clusters["k8labs"], parityLock(t))
 	for _, part := range []string{
 		`clusters.k8labs.workers[md-0] has no MachineDeployment named "md-0" in spec.topology.workers.machineDeployments`,
@@ -98,6 +104,7 @@ func TestMissingSpecReportsSchemaAndConfiguredWorkerIssues(t *testing.T) {
 func TestTemplateNetworkIssuesMatchLegacyWording(t *testing.T) {
 	path := parityFixture("bad-network.yaml")
 	cfg := parityConfigForManifest(t, path)
+
 	err := CheckTemplates(
 		[]string{path},
 		"k8labs",
@@ -108,6 +115,7 @@ func TestTemplateNetworkIssuesMatchLegacyWording(t *testing.T) {
 	if err == nil {
 		t.Fatal("bad network accepted")
 	}
+
 	text := err.Error()
 	for _, want := range []string{
 		"spec.template.spec.network.gateway 192.168.125.1 is outside spec.template.spec.network.cidr 192.168.124.0/24",
@@ -119,6 +127,7 @@ func TestTemplateNetworkIssuesMatchLegacyWording(t *testing.T) {
 			t.Errorf("error %q does not contain %q", text, want)
 		}
 	}
+
 	if strings.Contains(text, "(network ") {
 		t.Fatalf("legacy suffix leaked into error: %q", text)
 	}
@@ -127,6 +136,7 @@ func TestTemplateNetworkIssuesMatchLegacyWording(t *testing.T) {
 func TestAddonIssuesIncludeResourceSetSourceAndSecretDetail(t *testing.T) {
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "addons.yaml")
+
 	source := `apiVersion: cluster.x-k8s.io/v1beta2
 kind: Cluster
 metadata: {name: lab, namespace: default, labels: {app: lab}}
@@ -143,11 +153,14 @@ spec:
 	if err := os.WriteFile(manifest, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	addons := filepath.Join(dir, "addons")
 	if err := os.Mkdir(addons, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	err := CheckAddons([]string{manifest}, addons)
+
 	want := manifest + ": ClusterResourceSet addons: spec.resources references Secret missing-secret, " +
 		"which is neither declared in this manifest set nor defined by any Secret in " + addons +
 		"; the Secret must exist before the ClusterResourceSet is applied"
@@ -159,6 +172,7 @@ spec:
 	if selectorErr != nil {
 		t.Fatalf("matching selector reported %v", selectorErr)
 	}
+
 	mismatch := filepath.Join(dir, "mismatch.yaml")
 	if err := os.WriteFile(
 		mismatch,
@@ -167,6 +181,7 @@ spec:
 	); err != nil {
 		t.Fatal(err)
 	}
+
 	err = CheckAddons([]string{mismatch}, "")
 	if err == nil || !strings.Contains(
 		err.Error(),
@@ -178,14 +193,17 @@ spec:
 
 func TestParseManifestsReadsPathAndReportsDirectory(t *testing.T) {
 	dir := t.TempDir()
+
 	_, err := ParseManifests([]string{dir})
 	if err == nil || !strings.Contains(err.Error(), dir) {
 		t.Fatalf("directory error = %v", err)
 	}
+
 	malformed := filepath.Join(t.TempDir(), "bad.yaml")
 	if err := os.WriteFile(malformed, []byte("apiVersion: v1\nkind: Cluster\nmetadata: {name: x}\n  bad: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	_, err = ParseManifests([]string{malformed})
 	if err == nil || !strings.HasPrefix(err.Error(), malformed+": document 1: ") {
 		t.Fatalf("malformed error = %v", err)
@@ -197,21 +215,27 @@ func TestParseManifestSetReportsDuplicatesWithObjectCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	path := filepath.Join(t.TempDir(), "duplicate.yaml")
+
 	duplicated := append(append(append([]byte{}, raw...), []byte("---\n")...), raw...)
 	if err := os.WriteFile(path, duplicated, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := ParseManifests([]string{path}); err == nil {
 		t.Fatal("ParseManifests accepted duplicate")
 	}
+
 	objects, duplicates, err := ParseManifestSet([]string{path})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(objects) != 14 || len(duplicates) != 7 {
 		t.Fatalf("objects=%d duplicates=%d", len(objects), len(duplicates))
 	}
+
 	want := path + ": ClusterClass hypervisor-cluster-template: ClusterClass hypervisor-cluster-template " +
 		"is declared more than once in this manifest set; a duplicate apply would reown an object another document owns"
 	if duplicates[0] != want {

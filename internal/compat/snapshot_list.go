@@ -50,28 +50,36 @@ type snapshotListReport struct {
 func listSnapshots(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "snapshot list", started)
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
+
 	explicit, _ := cmd.Flags().GetString("config")
+
 	c, _, err := config.Discover(explicit, cwd)
 	if err != nil {
 		return err
 	}
+
 	name, err := selectedCluster(cmd, c)
 	if err != nil {
 		return err
 	}
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
+
 	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
+
 	report, err := buildSnapshotListReport(c, cwd, home, name, store)
 	if err != nil {
 		return err
 	}
+
 	return writeSnapshotListReport(cmd, report, store)
 }
 
@@ -81,14 +89,17 @@ func buildSnapshotListReport(
 ) (snapshotListReport, error) {
 	clusterDir := filepath.Join(store, name)
 	snapDir := filepath.Join(clusterDir, "snapshots")
+
 	ids, err := listPublishedSnapshotIDs(snapDir)
 	if err != nil {
 		return snapshotListReport{}, err
 	}
+
 	current, currentDesc, err := resolveCurrentSnapshot(clusterDir, snapDir, ids)
 	if err != nil {
 		return snapshotListReport{}, err
 	}
+
 	host := config.ExpandPath(c.Global.AgentConfigDir, cwd, home)
 	pins := snapshot.ScanPins(
 		snapDir,
@@ -96,12 +107,15 @@ func buildSnapshotListReport(
 		ids,
 	)
 	nowSeconds := time.Now().Unix()
+
 	entries, err := buildSnapshotEntries(name, store, ids, current, pins, nowSeconds)
 	if err != nil {
 		return snapshotListReport{}, err
 	}
+
 	summaries := snapshotListSummaries(entries)
 	dangling := snapshotDanglingWarnings(pins)
+
 	return snapshotListReport{name, current, currentDesc, summaries, entries, dangling, pins.Problems}, nil
 }
 
@@ -110,15 +124,19 @@ func listPublishedSnapshotIDs(snapDir string) (map[string]bool, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
+
 	ids := map[string]bool{}
+
 	for _, it := range items {
 		if _, err := time.Parse("2006-01-02T15-04-05Z", it.Name()); err == nil {
 			if !it.IsDir() || it.Type()&os.ModeSymlink != 0 {
 				return nil, fmt.Errorf("snapshot error: snapshot %s is not a real directory", it.Name())
 			}
+
 			ids[it.Name()] = true
 		}
 	}
+
 	return ids, nil
 }
 
@@ -127,6 +145,7 @@ func resolveCurrentSnapshot(
 	ids map[string]bool,
 ) (current *string, currentDesc string, resultErr error) {
 	currentDesc = "there is no `current` link"
+
 	link := filepath.Join(clusterDir, "current")
 	if info, e := os.Lstat(link); e == nil {
 		if info.Mode()&os.ModeSymlink == 0 {
@@ -136,6 +155,7 @@ func resolveCurrentSnapshot(
 			if e != nil {
 				return nil, "", e
 			}
+
 			id := filepath.Base(target)
 			if ids[id] && filepath.Clean(filepath.Join(clusterDir, target)) == filepath.Join(snapDir, id) {
 				current = &id
@@ -147,6 +167,7 @@ func resolveCurrentSnapshot(
 	} else if !os.IsNotExist(e) {
 		return nil, "", e
 	}
+
 	return current, currentDesc, nil
 }
 
@@ -160,20 +181,26 @@ func buildSnapshotEntries(
 	if nowSeconds < 0 {
 		return nil, fmt.Errorf("system time precedes Unix epoch")
 	}
+
 	now := uint64(nowSeconds)
+
 	entries := make([]snapshotEntry, 0, len(ids))
 	for id := range ids {
 		entry := newSnapshotEntry(id, current, pins)
 		t, _ := time.Parse("2006-01-02T15-04-05Z", id)
+
 		created := t.Unix()
 		if created < 0 {
 			return nil, fmt.Errorf("snapshot %s predates Unix epoch", id)
 		}
+
 		entry.Created = uint64(created)
 		entry = inspectPublishedSnapshot(name, store, now, id, entry)
 		entries = append(entries, entry)
 	}
+
 	sort.Slice(entries, func(i, j int) bool { return entries[i].ID > entries[j].ID })
+
 	return entries, nil
 }
 
@@ -181,6 +208,7 @@ func danglingCurrentDescription(clusterDir, snapDir, target, id string) string {
 	if _, err := time.Parse("2006-01-02T15-04-05Z", id); err != nil {
 		return fmt.Sprintf("`current` is dangling: %s (%q is not a snapshot id)", target, id)
 	}
+
 	info, err := os.Stat(filepath.Join(clusterDir, target))
 	switch {
 	case err == nil && !info.IsDir():
@@ -199,6 +227,7 @@ func newSnapshotEntry(id string, current *string, pins snapshot.PinScan) snapsho
 			entry.PinnedBy = append(entry.PinnedBy, pin.Overlay)
 		}
 	}
+
 	return entry
 }
 
@@ -207,6 +236,7 @@ func snapshotListSummaries(entries []snapshotEntry) []snapshotSummary {
 	for _, e := range entries {
 		summaries = append(summaries, snapshotSummary{e.ID, e.Created, e.Current, e.Size, e.Status, e.Problems})
 	}
+
 	return summaries
 }
 
@@ -215,18 +245,22 @@ func snapshotDanglingWarnings(pins snapshot.PinScan) []string {
 	for _, p := range pins.Dangling {
 		dangling = append(dangling, fmt.Sprintf("%s -> %s (no published snapshot)", p.Overlay, p.Backing))
 	}
+
 	return dangling
 }
 
 func writeSnapshotListReport(cmd *cobra.Command, report snapshotListReport, store string) error {
 	output, _ := cmd.Flags().GetString("output")
+
 	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
 	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
+
 	if output == jsonFormat || wantJSON {
 		return encodeSnapshotListReport(cmd, report)
 	}
+
 	return printSnapshotListReport(cmd, report, store)
 }
 
@@ -234,6 +268,7 @@ func encodeSnapshotListReport(cmd *cobra.Command, report snapshotListReport) err
 	encoder := json.NewEncoder(cmd.OutOrStdout())
 	encoder.SetIndent("", "  ")
 	encoder.SetEscapeHTML(false)
+
 	return encoder.Encode(report)
 }
 
@@ -241,19 +276,24 @@ func printSnapshotListReport(cmd *cobra.Command, report snapshotListReport, stor
 	if len(report.Entries) == 0 {
 		return printEmptySnapshotList(cmd, report, store)
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d snapshot(s) for %s under %s\n", len(report.Entries), report.Cluster, store); err != nil {
 		return err
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "    %-21s  %-18s  %10s  %10s  NOTES\n", "SNAPSHOT", "STATUS", "SIZE", "AGE"); err != nil {
 		return err
 	}
+
 	for _, e := range report.Entries {
 		status := "unreadable"
+
 		status = snapshotEntryStatus(e, status)
 		if err := printSnapshotEntry(cmd, e, status); err != nil {
 			return err
 		}
 	}
+
 	return printSnapshotListFooter(cmd, report)
 }
 
@@ -261,11 +301,13 @@ func printEmptySnapshotList(cmd *cobra.Command, report snapshotListReport, store
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "no snapshots for %s under %s\n", report.Cluster, store); err != nil {
 		return err
 	}
+
 	if report.Current != nil || report.CurrentLink != "there is no `current` link" {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: %s\n", report.CurrentLink); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -273,39 +315,49 @@ func printSnapshotListFooter(cmd *cobra.Command, report snapshotListReport) erro
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "* marks the restore point `current` names"); err != nil {
 		return err
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", report.CurrentLink); err != nil {
 		return err
 	}
+
 	for _, p := range append(report.Dangling, report.OverlayProblems...) {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  warning: overlay %s\n", p); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
 func inspectPublishedSnapshot(name, store string, now uint64, id string, entry snapshotEntry) snapshotEntry {
 	directory := filepath.Join(store, name, "snapshots", id)
+
 	root, err := os.OpenRoot(directory)
 	if err != nil {
 		entry.Problems = append(entry.Problems, err.Error())
 		return entry
 	}
+
 	defer func() { _ = root.Close() }()
+
 	if journal, problem := loadSnapshotJournal(root, filepath.Join(directory, snapshotJournalName), name, id); problem != "" {
 		entry.Problems = append(entry.Problems, "journal: "+problem)
 	} else {
 		phase := journal.Phase
 		entry.JournalPhase = &phase
+
 		entry.JournalComplete = snapshotJournalComplete(journal)
 		if !entry.JournalComplete {
 			entry.Problems = append(entry.Problems, journalIncompleteProblem(journal))
 		}
 	}
+
 	inspectSnapshotMetadata(name, store, id, root, directory, &entry)
+
 	if entry.Created < now {
 		entry.Age = now - entry.Created
 	}
+
 	return entry
 }
 
@@ -319,25 +371,33 @@ func inspectSnapshotMetadata(
 	if problem != "" {
 		entry.Problems = append(entry.Problems, problem)
 		entry.Size = snapshotFootprint(directory)
+
 		return
 	}
+
 	entry.Created = metadata.CreatedAt
 	status := metadata.Status
+
 	entry.Status = &status
 	for _, file := range metadata.Files {
 		entry.Size += file.Size
 	}
+
 	if metadata.Status != statusComplete {
 		entry.Problems = append(entry.Problems, fmt.Sprintf("metadata: status is %s, not complete", metadata.Status))
 	}
+
 	if metadata.ID != id {
 		entry.Problems = append(entry.Problems, fmt.Sprintf("metadata: id %s does not match %s", metadata.ID, id))
 	}
+
 	if metadata.Cluster != name {
 		entry.Problems = append(entry.Problems, fmt.Sprintf("metadata: cluster %s does not match %s", metadata.Cluster, name))
 	}
+
 	fileProblems := snapshotFileProblems(root, metadata)
 	entry.Problems = append(entry.Problems, fileProblems...)
+
 	entry.Verified = len(fileProblems) == 0
 	if len(metadata.Dependencies) > 0 && string(metadata.Dependencies) != "null" && string(metadata.Dependencies) != "[]" {
 		entry.Problems = append(entry.Problems, "metadata dependencies require separate pin review")
@@ -351,19 +411,24 @@ func snapshotEntryStatus(e snapshotEntry, status string) string {
 			status += " (untrusted)"
 		}
 	}
+
 	return status
 }
 
 func printSnapshotEntry(cmd *cobra.Command, e snapshotEntry, status string) error {
 	var notes []string
+
 	mark := " "
 	if e.Current {
 		mark = "*"
+
 		notes = append(notes, "current")
 	}
+
 	if len(e.PinnedBy) > 0 {
 		notes = append(notes, fmt.Sprintf("pinned by %d overlay(s)", len(e.PinnedBy)))
 	}
+
 	if !e.JournalComplete {
 		if e.JournalPhase == nil {
 			notes = append(notes, "journal unreadable")
@@ -371,14 +436,17 @@ func printSnapshotEntry(cmd *cobra.Command, e snapshotEntry, status string) erro
 			notes = append(notes, "journal "+*e.JournalPhase)
 		}
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s %-21s  %-18s  %10s  %10s  %s\n", mark, e.ID, status, formatBytes(e.Size), formatAge(e.Age), strings.Join(notes, ", ")); err != nil {
 		return err
 	}
+
 	for _, p := range e.Problems {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "        - %s\n", p); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -386,12 +454,15 @@ func formatAge(s uint64) string {
 	if s >= 86400 {
 		return fmt.Sprintf("%dd %dh", s/86400, (s%86400)/3600)
 	}
+
 	if s >= 3600 {
 		return fmt.Sprintf("%dh %dm", s/3600, (s%3600)/60)
 	}
+
 	if s >= 60 {
 		return fmt.Sprintf("%dm %ds", s/60, s%60)
 	}
+
 	return fmt.Sprintf("%ds", s)
 }
 
@@ -399,12 +470,15 @@ func formatBytes(n uint64) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)
 	}
+
 	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
 	v := float64(n)
+
 	i := 0
 	for v >= 1024 && i < len(units)-1 {
 		v /= 1024
 		i++
 	}
+
 	return fmt.Sprintf("%.1f %s", v, units[i])
 }

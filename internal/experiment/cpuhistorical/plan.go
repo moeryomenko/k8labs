@@ -55,6 +55,7 @@ end
 // identify old inputs only; this preview does not authorize an execution.
 func PlanWorkloads(kind string) (Plan, error) {
 	var workloads []Workload
+
 	switch kind {
 	case "phase4":
 		for _, v := range []struct{ name, request, limit string }{{valueHeavy, tenthCPU, halfCPU}, {"moderate", halfCPU, "1500m"}, {valueLight, oneCPU, value3000m}, {"no", value2000m, value4000m}} {
@@ -106,6 +107,7 @@ func PlanWorkloads(kind string) (Plan, error) {
 	default:
 		return Plan{}, fmt.Errorf("unknown historical workload set %q", kind)
 	}
+
 	return Plan{
 		Format:    "k8labs.cpu-historical-plan/v1",
 		Scope:     "offline preview; image tags and execution are not qualified",
@@ -120,16 +122,20 @@ func RenderManifest(kind, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	var w *Workload
+
 	for i := range p.Workloads {
 		if p.Workloads[i].Name == name {
 			w = &p.Workloads[i]
 			break
 		}
 	}
+
 	if w == nil {
 		return "", fmt.Errorf("unknown workload %q", name)
 	}
+
 	if kind == "phase6-nginx" {
 		return fmt.Sprintf(
 			"apiVersion: v1\nkind: Pod\nmetadata:\n  name: %s\n  labels:\n    app: nginx\n    config: %s\nspec:\n  containers:\n  - name: nginx\n    image: %s\n    ports:\n    - containerPort: 80\n    resources:\n      requests:\n        cpu: %q\n        memory: 256Mi\n      limits:\n        cpu: %q\n        memory: 512Mi\n",
@@ -140,6 +146,7 @@ func RenderManifest(kind, name string) (string, error) {
 			w.Limit,
 		), nil
 	}
+
 	if kind == workloadPhase5Nginx {
 		return fmt.Sprintf(
 			"apiVersion: v1\nkind: Pod\nmetadata:\n  name: %s\n  labels:\n    app: nginx-latency-test\n    test-type: %s\nspec:\n  containers:\n  - name: nginx\n    image: %s\n    ports:\n    - containerPort: 80\n    resources:\n      requests:\n        cpu: %q\n      limits:\n        cpu: %q\n    volumeMounts:\n    - name: nginx-config\n      mountPath: /etc/nginx/nginx.conf\n      subPath: nginx.conf\n  volumes:\n  - name: nginx-config\n    configMap:\n      name: nginx-latency-config\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: %s-svc\nspec:\n  selector:\n    test-type: %s\n  ports:\n  - port: 80\n    targetPort: 80\n  type: ClusterIP\n",
@@ -152,6 +159,7 @@ func RenderManifest(kind, name string) (string, error) {
 			w.Name,
 		), nil
 	}
+
 	if kind == "phase4" {
 		return fmt.Sprintf(
 			"apiVersion: v1\nkind: Pod\nmetadata:\n  name: %s\n  labels:\n    workload-type: cpu-bound\n    qos-class: burstable\n    experiment: phase4-throttling\nspec:\n  restartPolicy: Never\n  containers:\n  - name: workload\n    image: %s\n    command: [\"stress-ng\"]\n    args: [\"--cpu\", %q, \"--cpu-method\", \"ackermann\", \"--timeout\", %q, \"--metrics-brief\", \"--verbose\"]\n    resources:\n      requests:\n        cpu: %q\n        memory: 128Mi\n      limits:\n        cpu: %q\n        memory: 256Mi\n",
@@ -163,6 +171,7 @@ func RenderManifest(kind, name string) (string, error) {
 			w.Limit,
 		), nil
 	}
+
 	return fmt.Sprintf(
 		"apiVersion: v1\nkind: Pod\nmetadata:\n  name: %s\n  labels:\n    test-type: latency-test\n    config: %s\nspec:\n  restartPolicy: Never\n  containers:\n  - name: stress\n    image: %s\n    args: [\"--cpu\", %q, \"--cpu-method\", \"ackermann\", \"--timeout\", %q, \"--metrics-brief\"]\n    resources:\n      requests:\n        cpu: %q\n      limits:\n        cpu: %q\n",
 		w.Name,

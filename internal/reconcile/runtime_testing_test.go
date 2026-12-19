@@ -20,6 +20,7 @@ func TestR04RuntimeTestingLiveOwner(t *testing.T) {
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+
 	cached := &corev1.ConfigMap{Name: fixtureLabel, Namespace: defaultLabel, Labels: map[string]string{"owner": "ours"}}
 	live := cached.DeepCopy()
 	live.Labels["owner"] = "foreign"
@@ -40,10 +41,13 @@ func TestR04RuntimeTestingLiveOwner(t *testing.T) {
 					if err := c.APIReader.Get(ctx, types.NamespacedName{Name: fixtureLabel, Namespace: defaultLabel}, &obj); err != nil {
 						return err
 					}
+
 					if obj.Labels["owner"] != "ours" {
 						return errors.New("foreign owner")
 					}
+
 					t.Error("unexpected write path")
+
 					return nil
 				},
 			}
@@ -57,6 +61,7 @@ func TestR08RuntimeTestingSeparateClients(t *testing.T) {
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+
 	fixture := &corev1.ConfigMap{Name: fixtureLabel, Namespace: defaultLabel}
 	workload := &rt.ExpectConfig{Scheme: scheme, ExpectCreates: []client.Object{fixture}}
 	workloadConfig := workload.Config()
@@ -84,6 +89,7 @@ func TestRuntimeTestingReactorFailure(t *testing.T) {
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+
 	tc := rt.SubReconcilerTestCase[*corev1.ConfigMap]{
 		Resource:      &corev1.ConfigMap{Name: requestLabel, Namespace: defaultLabel},
 		WithReactors:  []rt.ReactionFunc{rt.InduceFailure("create", "ConfigMap")},

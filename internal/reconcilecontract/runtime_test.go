@@ -31,8 +31,10 @@ func (o *operation) DeepCopyObject() runtime.Object {
 	if o == nil {
 		return nil
 	}
+
 	out := *o
 	o.DeepCopyInto(&out.ObjectMeta)
+
 	return &out
 }
 
@@ -43,10 +45,12 @@ type (
 
 func pass(t *testing.T, g *graph, o *operation) (r.Result, error) {
 	t.Helper()
+
 	ctx := r.WithStash(t.Context())
 	if err := g.Validate(validation.WithRecursive(ctx)); err != nil {
 		t.Fatal(err)
 	}
+
 	return g.Reconcile(ctx, o)
 }
 
@@ -62,6 +66,7 @@ func TestRequeueDoesNotStopSequence(t *testing.T) {
 			return nil
 		}},
 	}
+
 	result, err := pass(t, g, &operation{})
 	if err != nil || !second || result.RequeueAfter != time.Second {
 		t.Fatalf("unexpected sequence semantics: second=%v result=%+v err=%v", second, result, err)
@@ -82,6 +87,7 @@ func only(name string, fn func(context.Context, *operation) (r.Result, error)) r
 // observe the real state, even after an apparently successful write.
 func TestOneEligibleStepPerPass(t *testing.T) {
 	var calls []string
+
 	g := &graph{
 		only(commandWait, func(context.Context, *operation) (r.Result, error) {
 			calls = append(calls, commandWait)
@@ -91,7 +97,9 @@ func TestOneEligibleStepPerPass(t *testing.T) {
 			if !op.Ready {
 				return r.Result{}, errors.New("stale prerequisite")
 			}
+
 			calls = append(calls, commandApply)
+
 			return r.Result{RequeueAfter: time.Second}, nil
 		}),
 	}
@@ -110,9 +118,11 @@ func TestOneEligibleStepPerPass(t *testing.T) {
 			t.Fatalf("pass %s: result=%+v err=%v", tc.selected, result, err)
 		}
 	}
+
 	if !reflect.DeepEqual(calls, []string{commandWait, commandWait, commandApply}) {
 		t.Fatalf("unexpected operations %v", calls)
 	}
+
 	if _, err := pass(t, g, &operation{Selected: commandApply}); err == nil || len(calls) != 3 {
 		t.Fatalf("a stale action may not mutate: calls=%v err=%v", calls, err)
 	}
@@ -120,6 +130,7 @@ func TestOneEligibleStepPerPass(t *testing.T) {
 
 func TestErrorStopsSequence(t *testing.T) {
 	conflict := errors.New("foreign owner")
+
 	g := &graph{
 		&step{Name: "check-owner", Sync: func(context.Context, *operation) error {
 			return conflict
@@ -136,6 +147,7 @@ func TestErrorStopsSequence(t *testing.T) {
 
 func TestDownIsExplicitIntent(t *testing.T) {
 	var synced, finalized bool
+
 	g := &graph{&step{
 		Name: "snapshot-before-stop",
 		Sync: func(context.Context, *operation) error {
@@ -147,6 +159,7 @@ func TestDownIsExplicitIntent(t *testing.T) {
 			return nil
 		},
 	}}
+
 	_, err := pass(t, g, &operation{Selected: "down"})
 	if err != nil || !synced || finalized {
 		t.Fatalf("down: sync=%v finalize=%v err=%v", synced, finalized, err)

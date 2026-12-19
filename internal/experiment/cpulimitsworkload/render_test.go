@@ -13,6 +13,7 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, w := range []string{workloadCpuBound, "io-bound", "memory-bound", modeHybrid} {
 		for _, p := range []string{fitLabel, "best-effort", "request-low", "request-high", "guaranteed-low", workloadBurstableLow} {
 			t.Run(w+"/"+p, func(t *testing.T) {
@@ -20,6 +21,7 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+
 				var pod struct {
 					Spec struct {
 						Node       string `yaml:"nodeName"`
@@ -31,11 +33,14 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 				if err := yaml.Unmarshal(out, &pod); err != nil {
 					t.Fatal(err)
 				}
+
 				if pod.Spec.Node != "worker-a" || len(pod.Spec.Containers) == 0 {
 					t.Fatal("wrong pod")
 				}
+
 				for _, c := range pod.Spec.Containers {
 					wantLimit, wantRequest := "", ""
+
 					switch p {
 					case fitLabel:
 						wantLimit, wantRequest = oneCPU, oneCPU
@@ -48,6 +53,7 @@ func TestRenderAllPoliciesAndWorkloads(t *testing.T) {
 					case workloadBurstableLow:
 						wantLimit, wantRequest = quarterCPU, tenthCPU
 					}
+
 					if c.Resources["limits"]["cpu"] != wantLimit || c.Resources["requests"]["cpu"] != wantRequest {
 						t.Fatalf("unexpected resources: %v", c.Resources)
 					}
@@ -62,6 +68,7 @@ func TestRejectInvalidInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	tests := []struct {
 		name                                  string
 		source                                []byte

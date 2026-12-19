@@ -19,10 +19,12 @@ func TestP07PreflightReadOnlyTwoWorkers(t *testing.T) {
 	if e := corev1.AddToScheme(scheme); e != nil {
 		t.Fatal(e)
 	}
+
 	ns := &corev1.Namespace{Name: "kube-system", UID: commandCluster}
 	objects := make([]client.Object, 1, 4)
 	objects[0] = ns
 	refs := make([]WorkerRef, 0, 3)
+
 	for _, name := range []string{"w1", "w2", "w3"} {
 		uid := types.UID(name)
 		refs = append(refs, WorkerRef{Name: name, UID: uid})
@@ -46,14 +48,18 @@ func TestP07PreflightReadOnlyTwoWorkers(t *testing.T) {
 			},
 		)
 	}
+
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+
 	workload := kube.Workload{Reader: reader, Identity: kube.Identity{SystemNamespaceUID: commandCluster}}
 	if e := Preflight(context.Background(), workload, refs[:2]); e == nil {
 		t.Fatal("two workers accepted")
 	}
+
 	if e := Preflight(context.Background(), workload, refs); e != nil {
 		t.Fatal(e)
 	}
+
 	refs[0].UID = "other"
 	if e := Preflight(context.Background(), workload, refs); e == nil {
 		t.Fatal("stale UID accepted")
@@ -65,8 +71,10 @@ func TestFreeSlotsAccountsForActivePods(t *testing.T) {
 	if e := corev1.AddToScheme(scheme); e != nil {
 		t.Fatal(e)
 	}
+
 	objects := make([]client.Object, 1, 5)
 	objects[0] = &corev1.Namespace{Name: "kube-system", UID: commandCluster}
+
 	refs := make([]WorkerRef, 0, 3)
 	for _, name := range []string{"w1", "w2", "w3"} {
 		refs = append(refs, WorkerRef{Name: name, UID: types.UID(name)})
@@ -91,6 +99,7 @@ func TestFreeSlotsAccountsForActivePods(t *testing.T) {
 			},
 		)
 	}
+
 	objects = append(
 		objects,
 		&corev1.Pod{
@@ -115,10 +124,12 @@ func TestFreeSlotsAccountsForActivePods(t *testing.T) {
 	)
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
 	workload := kube.Workload{Reader: reader, Identity: kube.Identity{SystemNamespaceUID: commandCluster}}
+
 	slots, e := FreeSlots(context.Background(), workload, refs)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	if slots[0].ConservativeSlots != 2 || slots[1].ConservativeSlots != 3 || slots[0].PodSlots != 109 {
 		t.Fatalf("unexpected slots: %+v", slots)
 	}
@@ -139,6 +150,7 @@ func TestPodRequestsWithRestartableInit(t *testing.T) {
 			Overhead: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("50m")},
 		},
 	}
+
 	cpu, _, e := podRequests(&pod)
 	if e != nil || cpu != 1150 {
 		t.Fatalf("cpu=%d err=%v", cpu, e)

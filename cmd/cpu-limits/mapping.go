@@ -25,25 +25,31 @@ func mappingCommand(args []string, out io.Writer) error {
 	cgroups := f.String("cgroups", "", "")
 	phase := f.String("phase", "", "")
 	output := f.String("output", "", "")
+
 	synthetic := f.Bool(modeSynthetic, false, "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || *blocks == "" || *cgroups == "" || *output == "" {
 		return errors.New("cgroup-mapping requires --blocks, --cgroups, --phase and --output")
 	}
+
 	b, err := evidencefile.Read(*blocks, 64<<20)
 	if err != nil {
 		return err
 	}
+
 	c, err := evidencefile.Read(*cgroups, 64<<20)
 	if err != nil {
 		return err
 	}
+
 	rows, err := analysis.MapCgroups(bytes.NewReader(b), bytes.NewReader(c), *phase, *synthetic)
 	if err != nil {
 		return err
 	}
+
 	return writeMapping(out, *output, rows)
 }
 
@@ -52,11 +58,14 @@ func writeMapping(out io.Writer, output string, rows []analysis.CgroupMapping) e
 	if err != nil {
 		return err
 	}
+
 	raw = append(raw, '\n')
 	if err := publishFresh(output, raw); err != nil {
 		return err
 	}
+
 	_, err = fmt.Fprintf(out, "wrote %d cgroup mapping rows\n", len(rows))
+
 	return err
 }
 
@@ -65,23 +74,31 @@ func publishFresh(output string, raw []byte) (result error) {
 	if err != nil {
 		return err
 	}
+
 	cleanup, err := tempfile.New(tmp.Name(), false)
 	if err != nil {
 		return errors.Join(err, tmp.Close())
 	}
+
 	defer func() { result = errors.Join(result, cleanup.Close()) }()
+
 	if _, err = tmp.Write(raw); err != nil {
 		return errors.Join(err, tmp.Close())
 	}
+
 	if err = tmp.Sync(); err != nil {
 		return errors.Join(err, tmp.Close())
 	}
+
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+
 	if err := unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, output, unix.RENAME_NOREPLACE); err != nil {
 		return err
 	}
+
 	cleanup.Published()
+
 	return nil
 }

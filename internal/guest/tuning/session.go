@@ -87,6 +87,7 @@ func valid(r Resource, v json.RawMessage) error {
 	if err := validateTuningResource(r, v); err != nil {
 		return err
 	}
+
 	return validateTuningKind(r.Kind, v)
 }
 
@@ -112,6 +113,7 @@ func validateMode(v json.RawMessage) error {
 	if json.Unmarshal(v, &x) != nil {
 		return errors.New("invalid mode")
 	}
+
 	switch x {
 	case "up", "smp", "concur", "max", "tasks":
 		return nil
@@ -125,6 +127,7 @@ func validateCPUMask(v json.RawMessage) error {
 	if json.Unmarshal(v, &x) != nil || !validCPUList(x) {
 		return errors.New("invalid CPU list")
 	}
+
 	return nil
 }
 
@@ -133,6 +136,7 @@ func validateCgroupState(v json.RawMessage) error {
 	if json.Unmarshal(v, &x) != nil || (x != "absent" && x != "present") {
 		return errors.New("invalid cgroup state")
 	}
+
 	return nil
 }
 
@@ -141,6 +145,7 @@ func validateCgroup(v json.RawMessage) error {
 	if err != nil {
 		return err
 	}
+
 	return validateCPUPeriod(parts)
 }
 
@@ -148,6 +153,7 @@ func validateTuningResource(r Resource, v json.RawMessage) error {
 	if !json.Valid(v) {
 		return errors.New("invalid tuning value")
 	}
+
 	if r.Kind == Cgroup || r.Kind == CgroupConfig {
 		if !groupName.MatchString(r.Name) {
 			return errors.New("invalid cgroup name")
@@ -155,6 +161,7 @@ func validateTuningResource(r Resource, v json.RawMessage) error {
 	} else if r.Name != "" {
 		return errors.New("unexpected resource name")
 	}
+
 	return nil
 }
 
@@ -163,20 +170,25 @@ func validateGovernorConfig(v json.RawMessage) error {
 	if json.Unmarshal(v, &x) != nil || x.Loaded && (x.IntervalMS <= 0 || x.High <= x.Low || x.Low < 0) {
 		return errors.New("invalid governor state")
 	}
+
 	return nil
 }
 
 func validateGroupConfig(v json.RawMessage) ([]string, error) {
 	var x GroupConfig
+
 	d := json.NewDecoder(bytes.NewReader(v))
 	d.DisallowUnknownFields()
+
 	if d.Decode(&x) != nil || x.Weight < 1 || x.Weight > 10000 || (x.CPUSet != "" && !validCPUList(x.CPUSet)) {
 		return nil, errors.New("invalid cgroup configuration")
 	}
+
 	parts := strings.Fields(x.CPUMax)
 	if len(parts) != 2 || strings.Join(parts, " ") != x.CPUMax {
 		return nil, errors.New("invalid cpu.max")
 	}
+
 	return parts, nil
 }
 
@@ -185,12 +197,14 @@ func validateCPUPeriod(parts []string) error {
 	if e != nil || period < 1000 || period > 1000000 {
 		return errors.New("invalid cpu.max period")
 	}
+
 	if parts[0] != "max" {
 		quota, e := strconv.ParseUint(parts[0], 10, 64)
 		if e != nil || quota < 1000 {
 			return errors.New("invalid cpu.max quota")
 		}
 	}
+
 	return nil
 }
 
@@ -198,13 +212,17 @@ func validCPUList(s string) bool {
 	if !cpuList.MatchString(s) {
 		return false
 	}
+
 	previous := -1
+
 	for p := range strings.SplitSeq(s, ",") {
 		parts := strings.Split(p, "-")
+
 		start, e := strconv.Atoi(parts[0])
 		if e != nil || start <= previous || start > 1048575 {
 			return false
 		}
+
 		end := start
 		if len(parts) == 2 {
 			end, e = strconv.Atoi(parts[1])
@@ -212,8 +230,10 @@ func validCPUList(s string) bool {
 				return false
 			}
 		}
+
 		previous = end
 	}
+
 	return true
 }
 
@@ -221,35 +241,45 @@ func (s Session) checked(ctx context.Context, r Resource) (Observed, error) {
 	if s.Env == nil || s.BootID == "" {
 		return Observed{}, errors.New("missing tuning dependencies")
 	}
+
 	o, err := s.Env.Inspect(ctx, r)
 	if err != nil {
 		return o, err
 	}
+
 	if err := s.Owner.Match(o.Owner); err != nil {
 		return o, err
 	}
+
 	if o.BootID != s.BootID {
 		return o, errors.New("boot identity changed")
 	}
+
 	if err := valid(r, o.Value); err != nil {
 		return o, err
 	}
+
 	return o, nil
 }
 
 func equal(a, b json.RawMessage) bool {
 	var x, y any
+
 	if !json.Valid(a) || !json.Valid(b) {
 		return false
 	}
+
 	da, db := json.NewDecoder(bytes.NewReader(a)), json.NewDecoder(bytes.NewReader(b))
 	da.UseNumber()
 	db.UseNumber()
+
 	if da.Decode(&x) != nil || db.Decode(&y) != nil {
 		return false
 	}
+
 	aa, _ := json.Marshal(x)
 	bb, _ := json.Marshal(y)
+
 	return bytes.Equal(aa, bb)
 }
 
@@ -259,29 +289,37 @@ func (s Session) Apply(ctx context.Context, key string, r Resource, desired json
 	if key == "" {
 		return errors.New("missing operation key")
 	}
+
 	if err := valid(r, desired); err != nil {
 		return err
 	}
+
 	obs, err := s.checked(ctx, r)
 	if err != nil {
 		return err
 	}
+
 	prior := before{Resource: r, BootID: s.BootID, Value: obs.Value}
 	conditions := preconditions{BootID: s.BootID, Desired: desired}
+
 	records, dirty, err := s.Store.Read()
 	if err != nil {
 		return err
 	}
+
 	if dirty {
 		return errors.New("journal is dirty")
 	}
+
 	if err := applyExistingRecord(records, key, r, s.BootID, desired, &prior); err != nil {
 		return err
 	}
+
 	effect, err := s.tuningEffect(r, key, prior, desired, conditions)
 	if err != nil {
 		return err
 	}
+
 	return stepTuningEffect(ctx, effect)
 }
 
@@ -298,18 +336,23 @@ func applyExistingRecord(
 		if record.Key != key {
 			continue
 		}
+
 		if err := json.Unmarshal(record.Before, prior); err != nil {
 			return err
 		}
+
 		var p preconditions
 		if err := json.Unmarshal(record.Preconditions, &p); err != nil {
 			return err
 		}
+
 		if prior.Resource != r || prior.BootID != bootID || p.BootID != bootID || !equal(p.Desired, desired) {
 			return errors.New("operation key changed")
 		}
+
 		break
 	}
+
 	return nil
 }
 
@@ -324,10 +367,12 @@ func (s Session) tuningEffect(
 	if err != nil {
 		return reconcile.OwnedEffect{}, err
 	}
+
 	preJSON, err := json.Marshal(conditions)
 	if err != nil {
 		return reconcile.OwnedEffect{}, err
 	}
+
 	return reconcile.OwnedEffect{
 		Journal: s.Store,
 		Record: ownership.Record{
@@ -342,6 +387,7 @@ func (s Session) tuningEffect(
 			if e != nil {
 				return ownership.Identity{}, false, nil, e
 			}
+
 			return v.Owner, equal(v.Value, desired), v.Value, nil
 		},
 		Apply: func(ctx context.Context, op string) (json.RawMessage, error) {
@@ -349,12 +395,15 @@ func (s Session) tuningEffect(
 			if e != nil {
 				return nil, e
 			}
+
 			if !equal(v.Value, prior.Value) {
 				return nil, errors.New("tuning precondition changed")
 			}
+
 			if e := s.Env.Write(ctx, r, v.Value, desired, op); e != nil {
 				return nil, e
 			}
+
 			return json.RawMessage(`{"applied":true}`), nil
 		},
 	}, nil
@@ -366,10 +415,12 @@ func stepTuningEffect(ctx context.Context, effect reconcile.OwnedEffect) error {
 		if err != nil {
 			return err
 		}
+
 		if done {
 			return nil
 		}
 	}
+
 	return errors.New("tuning postcondition not observed")
 }
 
@@ -383,6 +434,7 @@ func (r recovery) Fence(ctx context.Context) error {
 	if r.s.Env == nil {
 		return errors.New("missing environment")
 	}
+
 	return r.s.Env.Fence(ctx)
 }
 
@@ -394,6 +446,7 @@ func (r recovery) Inspect(
 	if err := json.Unmarshal(record.Before, &b); err != nil {
 		return ownership.Identity{}, false, nil, err
 	}
+
 	return inspectTuningRecord(r, ctx, &record, &b)
 }
 
@@ -406,21 +459,26 @@ func inspectTuningRecord(
 	if b.BootID != r.s.BootID || record.Action != "tuning/"+string(b.Resource.Kind) {
 		return ownership.Identity{}, false, nil, errors.New("invalid recovery record")
 	}
+
 	if err := valid(b.Resource, b.Value); err != nil {
 		return ownership.Identity{}, false, nil, err
 	}
+
 	o, err := r.s.checked(ctx, b.Resource)
 	if err != nil {
 		return ownership.Identity{}, false, nil, err
 	}
+
 	var p preconditions
 	if err = json.Unmarshal(record.Preconditions, &p); err != nil || p.BootID != b.BootID ||
 		valid(b.Resource, p.Desired) != nil {
 		return ownership.Identity{}, false, nil, errors.New("invalid recovery preconditions")
 	}
+
 	if !equal(o.Value, b.Value) && !equal(o.Value, p.Desired) {
 		return ownership.Identity{}, false, nil, errors.New("unexpected tuning drift")
 	}
+
 	return o.Owner, equal(o.Value, b.Value), o.Value, nil
 }
 
@@ -429,16 +487,20 @@ func (r recovery) Restore(ctx context.Context, record ownership.Record, key stri
 	if err := json.Unmarshal(record.Before, &b); err != nil {
 		return err
 	}
+
 	o, err := r.s.checked(ctx, b.Resource)
 	if err != nil {
 		return err
 	}
+
 	var p preconditions
 	if err = json.Unmarshal(record.Preconditions, &p); err != nil || !equal(o.Value, p.Desired) {
 		return errors.New("restore precondition changed")
 	}
+
 	if err := r.s.Env.Write(ctx, b.Resource, o.Value, b.Value, key); err != nil {
 		return fmt.Errorf("restore %s: %w", b.Resource.Kind, err)
 	}
+
 	return nil
 }

@@ -30,6 +30,7 @@ func observed(s string) (float64, error) {
 	if e != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
 		return 0, fmt.Errorf("invalid measurement %q", s)
 	}
+
 	return f, nil
 }
 
@@ -38,10 +39,12 @@ func ParseLoad(source, text string) (map[string]Measurement, error) {
 	if len(text) > 16<<20 {
 		return nil, fmt.Errorf("load output too large")
 	}
+
 	out := map[string]Measurement{}
 	if err := parseLoadSource(source, text, out); err != nil {
 		return nil, err
 	}
+
 	return out, nil
 }
 
@@ -63,11 +66,14 @@ func parseWrkLoad(text string, out map[string]Measurement) error {
 	if rate == nil {
 		return fmt.Errorf("missing requests/sec")
 	}
+
 	n, e := observed(rate[1])
 	if e != nil {
 		return e
 	}
+
 	out["requests_per_second"] = Measurement{n, "requests/s"}
+
 	a, b := named50.FindStringSubmatch(text), named99.FindStringSubmatch(text)
 	if a != nil && b != nil {
 		for i, m := range [][]string{a, b} {
@@ -75,12 +81,15 @@ func parseWrkLoad(text string, out map[string]Measurement) error {
 			if e != nil {
 				return e
 			}
+
 			n = convertWrkLatency(n, m[2])
 			key := []string{"latency_p50_ms", "latency_p99_ms"}[i]
 			out[key] = Measurement{n, "ms"}
 		}
+
 		return nil
 	}
+
 	return parseLatencyHistogram(text, out)
 }
 
@@ -100,14 +109,18 @@ func parseStressLoad(text string, out map[string]Measurement) error {
 	if m == nil {
 		m = bogoTable.FindStringSubmatch(text)
 	}
+
 	if m == nil {
 		return fmt.Errorf("missing bogo rate")
 	}
+
 	n, e := observed(m[1])
 	if e != nil {
 		return e
 	}
+
 	out["bogo_ops_per_second"] = Measurement{n, "ops/s"}
+
 	return nil
 }
 
@@ -116,11 +129,14 @@ func parseFFmpegLoad(text string, out map[string]Measurement) error {
 	if len(rows) == 0 {
 		return fmt.Errorf("missing fps")
 	}
+
 	n, e := observed(rows[len(rows)-1][1])
 	if e != nil {
 		return e
 	}
+
 	out["frames_per_second"] = Measurement{n, "frames/s"}
+
 	return nil
 }
 
@@ -129,38 +145,47 @@ func parseLatencyHistogram(text string, out map[string]Measurement) error {
 	if len(rows) == 0 {
 		return fmt.Errorf("missing latency histogram")
 	}
+
 	best := [2]float64{math.Inf(1), math.Inf(1)}
 	minPercentile, maxPercentile := 1.0, 0.0
+
 	lastPercentile, lastValue := -1.0, -1.0
 	for _, row := range rows {
 		val, percentile, err := readHistogramRow(row, lastPercentile, lastValue)
 		if err != nil {
 			return err
 		}
+
 		lastPercentile, lastValue = percentile, val
 		minPercentile = math.Min(minPercentile, percentile)
 		maxPercentile = math.Max(maxPercentile, percentile)
 		updateHistogramBest(out, &best, val, percentile)
 	}
+
 	if minPercentile > .5 || maxPercentile < .99 {
 		return fmt.Errorf("incomplete latency histogram")
 	}
+
 	return nil
 }
 
 func readHistogramRow(row []string, lastPercentile, lastValue float64) (val, percentile float64, err error) {
 	var e error
+
 	val, e = observed(row[1])
 	if e != nil {
 		return 0, 0, e
 	}
+
 	percentile, e = observed(row[2])
 	if e != nil || percentile > 1 {
 		return 0, 0, fmt.Errorf("invalid percentile")
 	}
+
 	if percentile < lastPercentile || val < lastValue {
 		return 0, 0, fmt.Errorf("nonmonotonic histogram")
 	}
+
 	return val, percentile, nil
 }
 

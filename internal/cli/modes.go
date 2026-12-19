@@ -18,6 +18,7 @@ type modesOptions struct {
 
 func registerModes(experiment *cobra.Command) {
 	var options modesOptions
+
 	cmd := &cobra.Command{Use: "modes-analyze", Args: args(0), RunE: func(c *cobra.Command, _ []string) error {
 		return runModesAnalyze(c, options)
 	}}
@@ -33,21 +34,26 @@ func runModesAnalyze(c *cobra.Command, o modesOptions) error {
 	if o.matrixPath == "" || o.metaPath == "" || o.synthetic == o.smoke {
 		return UsageError{fmt.Errorf("--matrix, --meta and exactly one of --synthetic or --isolated-smoke are required")}
 	}
+
 	matrix, err := os.ReadFile(o.matrixPath)
 	if err != nil {
 		return err
 	}
+
 	meta, err := os.ReadFile(o.metaPath)
 	if err != nil {
 		return err
 	}
+
 	result, err := analyzeModes(matrix, meta, o.smoke)
 	if err != nil {
 		return err
 	}
+
 	if o.smoke && o.format != jsonFormat {
 		return UsageError{fmt.Errorf("isolated smoke requires JSON provenance output")}
 	}
+
 	return writeModesOutput(c, result, o.format)
 }
 
@@ -55,14 +61,17 @@ func analyzeModes(matrix, meta []byte, smoke bool) (modes.Result, error) {
 	if smoke {
 		return modes.AnalyzeSmoke(matrix, meta)
 	}
+
 	rows, parsed, err := modes.Parse(matrix, meta)
 	if err != nil {
 		return modes.Result{}, err
 	}
+
 	result, err := modes.Analyze(rows, parsed)
 	if err != nil {
 		return modes.Result{}, err
 	}
+
 	return result, nil
 }
 
@@ -102,7 +111,9 @@ func writeModesCSVOutput(c *cobra.Command, result modes.Result, format string) e
 		"iterations_per_thread_s",
 		"iterations_per_thread_s_sd",
 	}
+
 	var records []any
+
 	if format == "metrics-csv" {
 		header = []string{
 			"scenario",
@@ -122,6 +133,7 @@ func writeModesCSVOutput(c *cobra.Command, result modes.Result, format string) e
 			"delta",
 			"note",
 		}
+
 		for i := range result.Metrics {
 			records = append(records, &result.Metrics[i])
 		}
@@ -130,6 +142,7 @@ func writeModesCSVOutput(c *cobra.Command, result modes.Result, format string) e
 			records = append(records, &result.Shares[i])
 		}
 	}
+
 	return writeModeCSV(c, header, records)
 }
 
@@ -138,25 +151,31 @@ func writeModeCSV(c *cobra.Command, header []string, records []any) error {
 	if err := writer.Write(header); err != nil {
 		return err
 	}
+
 	for _, record := range records {
 		b, e := json.Marshal(record)
 		if e != nil {
 			return e
 		}
+
 		var object map[string]any
 		if e := json.Unmarshal(b, &object); e != nil {
 			return e
 		}
+
 		values := make([]string, len(header))
 		for i, key := range header {
 			if object[key] != nil {
 				values[i] = fmt.Sprint(object[key])
 			}
 		}
+
 		if e := writer.Write(values); e != nil {
 			return e
 		}
 	}
+
 	writer.Flush()
+
 	return writer.Error()
 }

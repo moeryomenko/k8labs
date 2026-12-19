@@ -16,25 +16,31 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	marker := filepath.Join(dir, "kind-called")
+
 	kind := filepath.Join(dir, fieldKind)
 	if err = os.WriteFile(kind, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	data, err := os.ReadFile(filepath.Join(repo, "k8labs.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	config := strings.Replace(string(data), "    kind: kind", "    kind: "+kind, 1)
 	if config == string(data) {
 		t.Fatal("kind config fixture changed")
 	}
+
 	path := filepath.Join(dir, "k8labs.yaml")
 	if err = os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -49,11 +55,13 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
+
 			root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
 			root.SetOut(&out)
 			root.SetErr(&out)
 			Register(root)
 			root.SetArgs(append([]string{quietFlag, configFlag, path}, tc.args...))
+
 			err := root.Execute()
 			if tc.fail {
 				if err == nil || !strings.Contains(err.Error(), offlineFlag) || out.Len() != 0 {
@@ -62,6 +70,7 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
+
 			if tc.json {
 				var v struct {
 					Cluster, Observation, Reason string
@@ -75,6 +84,7 @@ func TestOfflineStatusNeverInvokesKind(t *testing.T) {
 					t.Fatalf("JSON=%q parsed=%+v err=%v", out.String(), v, err)
 				}
 			}
+
 			if _, err = os.Stat(marker); !os.IsNotExist(err) {
 				t.Fatalf("kind executed: %v", err)
 			}
@@ -87,8 +97,10 @@ func TestOfflineDryStatusRejectsInvalidOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, format := range []string{bogusInput, "table json", " json", "json "} {
 		root := &cobra.Command{Use: labName, SilenceErrors: true, SilenceUsage: true}
+
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(&out)
@@ -106,6 +118,7 @@ func TestOfflineDryStatusRejectsInvalidOutput(t *testing.T) {
 				format,
 			},
 		)
+
 		if err := root.Execute(); err == nil || out.Len() != 0 {
 			t.Fatalf("format=%q err=%v output=%q", format, err, out.String())
 		}

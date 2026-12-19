@@ -14,6 +14,7 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			var f struct {
 				Rows     []FactorialRow `json:"rows"`
 				Expected struct {
@@ -24,10 +25,12 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			if e = json.Unmarshal(b, &f); e != nil {
 				t.Fatal(e)
 			}
+
 			got, e := AnalyzeFactorial(f.Rows)
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			var reference struct {
 				Expected struct {
 					Verdicts []map[string]any `json:"verdicts"`
@@ -37,10 +40,12 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			if e = json.Unmarshal(b, &reference); e != nil {
 				t.Fatal(e)
 			}
+
 			encoded, e := json.Marshal(got)
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			var actual struct {
 				Verdicts []map[string]any `json:"verdicts"`
 				Skipped  []map[string]any `json:"skipped"`
@@ -48,15 +53,19 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			if e = json.Unmarshal(encoded, &actual); e != nil {
 				t.Fatal(e)
 			}
+
 			checkKeys := func(got, want []map[string]any) {
 				t.Helper()
+
 				if len(got) != len(want) {
 					t.Fatalf("row counts %d != %d", len(got), len(want))
 				}
+
 				for i := range want {
 					if len(got[i]) != len(want[i]) {
 						t.Fatalf("row %d keys: %v != %v", i, got[i], want[i])
 					}
+
 					for key, value := range want[i] {
 						actualValue, ok := got[i][key]
 						if !ok || (value == nil && actualValue != nil) {
@@ -67,6 +76,7 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 			}
 			checkKeys(actual.Verdicts, reference.Expected.Verdicts)
 			checkKeys(actual.Skipped, reference.Expected.Skipped)
+
 			if len(got.Verdicts) != len(f.Expected.Verdicts) || len(got.Skipped) != len(f.Expected.Skipped) {
 				t.Fatalf(
 					"verdicts %d/%d skips %d/%d",
@@ -76,11 +86,13 @@ func TestFactorialSyntheticCorpus(t *testing.T) {
 					len(f.Expected.Skipped),
 				)
 			}
+
 			for i, w := range f.Expected.Skipped {
 				if got.Skipped[i] != w {
 					t.Fatalf("skip %d: %+v != %+v", i, got.Skipped[i], w)
 				}
 			}
+
 			for i, w := range f.Expected.Verdicts {
 				g := got.Verdicts[i]
 				if g.Workload != w.Workload || g.Metric != w.Metric || g.Scheduler != w.Scheduler || g.Contrast != w.Contrast ||

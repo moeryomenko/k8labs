@@ -53,34 +53,45 @@ func optionalMetricsDefinition() map[string]dto.MetricType {
 // It does not establish source freshness, authorization or capture continuity.
 func ParseExposition(raw []byte, id MetricIdentity, at time.Time) ([]MetricRow, error) {
 	requiredMetrics, optionalMetrics := requiredMetricsDefinition(), optionalMetricsDefinition()
+
 	if err := validateExpositionInput(raw, at); err != nil {
 		return nil, err
 	}
+
 	expected, err := expectedMetricLabels(id)
 	if err != nil {
 		return nil, err
 	}
+
 	families, err := parseExpositionFamilies(raw)
 	if err != nil {
 		return nil, err
 	}
+
 	found := map[string]bool{}
+
 	var rows []MetricRow
+
 	for name, family := range families {
 		typ, known := expositionFamilyType(name, requiredMetrics, optionalMetrics)
 		if !known {
 			continue
 		}
+
 		familyRows, err := processExpositionFamily(name, family, typ, expected, found, at)
 		if err != nil {
 			return nil, err
 		}
+
 		rows = append(rows, familyRows...)
 	}
+
 	if err := validateRequiredExpositionMetrics(requiredMetrics, found); err != nil {
 		return nil, err
 	}
+
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Metric < rows[j].Metric })
+
 	return rows, nil
 }
 
@@ -88,6 +99,7 @@ func validateExpositionInput(raw []byte, at time.Time) error {
 	if len(raw) == 0 || len(raw) > 8<<20 || at.IsZero() {
 		return errors.New("invalid exposition or timestamp")
 	}
+
 	return nil
 }
 
@@ -107,15 +119,18 @@ func expectedMetricLabels(id MetricIdentity) (map[string]string, error) {
 			return nil, errors.New("incomplete metric identity")
 		}
 	}
+
 	return expected, nil
 }
 
 func parseExpositionFamilies(raw []byte) (map[string]*dto.MetricFamily, error) {
 	parser := expfmt.NewTextParser(model.LegacyValidation)
+
 	families, err := parser.TextToMetricFamilies(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("invalid exposition: %w", err)
 	}
+
 	return families, nil
 }
 
@@ -127,7 +142,9 @@ func expositionFamilyType(
 	if required {
 		return typ, true
 	}
+
 	typ, optional := optionalMetrics[name]
+
 	return typ, optional
 }
 
@@ -142,16 +159,20 @@ func processExpositionFamily(
 	if family.GetType() != typ {
 		return nil, fmt.Errorf("unexpected metric type for %s", name)
 	}
+
 	var rows []MetricRow
+
 	for _, sample := range family.Metric {
 		row, matched, err := processExpositionSample(name, typ, sample, expected, found, at)
 		if err != nil {
 			return nil, err
 		}
+
 		if matched {
 			rows = append(rows, row)
 		}
 	}
+
 	return rows, nil
 }
 
@@ -167,20 +188,25 @@ func processExpositionSample(
 	if err := collectMetricLabels(sample, labels); err != nil {
 		return MetricRow{}, false, err
 	}
+
 	if !metricLabelsMatch(labels, expected) {
 		return MetricRow{}, false, nil
 	}
+
 	if found[name] {
 		return MetricRow{}, false, fmt.Errorf("ambiguous metric %s", name)
 	}
+
 	value, valueErr := readMetricValue(name, typ, sample)
 	if valueErr != nil {
 		return MetricRow{}, false, valueErr
 	}
+
 	encoded, err := json.Marshal(labels)
 	if err != nil {
 		return MetricRow{}, false, err
 	}
+
 	row := MetricRow{
 		at.UTC().Format(time.RFC3339Nano),
 		"collector",
@@ -190,6 +216,7 @@ func processExpositionSample(
 		string(encoded),
 	}
 	found[name] = true
+
 	return row, true, nil
 }
 
@@ -199,11 +226,13 @@ func metricLabelsMatch(labels, expected map[string]string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
 func metricUnit(name string) string {
 	unit := "count"
+
 	switch name {
 	case "container_cpu_usage_seconds_total",
 		"container_cpu_cfs_throttled_seconds_total",
@@ -215,6 +244,7 @@ func metricUnit(name string) string {
 	case "k8labs_cgroup_cpu_max_quota", "k8labs_cgroup_cpu_max_period":
 		unit = "microseconds"
 	}
+
 	return unit
 }
 
@@ -224,6 +254,7 @@ func validateRequiredExpositionMetrics(requiredMetrics map[string]dto.MetricType
 			return fmt.Errorf("missing required metric %s", name)
 		}
 	}
+
 	return nil
 }
 
@@ -232,33 +263,41 @@ func collectMetricLabels(sample *dto.Metric, labels map[string]string) error {
 		if pair.Name == nil || pair.Value == nil {
 			return errors.New("invalid metric label")
 		}
+
 		key := pair.GetName()
 		if _, exists := labels[key]; exists {
 			return errors.New("duplicate metric label")
 		}
+
 		labels[key] = pair.GetValue()
 	}
+
 	return nil
 }
 
 func readMetricValue(name string, typ dto.MetricType, sample *dto.Metric) (float64, error) {
 	var value float64
+
 	switch typ {
 	case dto.MetricType_COUNTER:
 		if sample.Counter == nil || sample.Counter.Value == nil {
 			return 0, errors.New("missing counter value")
 		}
+
 		value = sample.Counter.GetValue()
 	case dto.MetricType_GAUGE:
 		if sample.Gauge == nil || sample.Gauge.Value == nil {
 			return 0, errors.New("missing gauge value")
 		}
+
 		value = sample.Gauge.GetValue()
 	default:
 		return 0, errors.New("unsupported metric type")
 	}
+
 	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 		return 0, fmt.Errorf("invalid metric value for %s", name)
 	}
+
 	return value, nil
 }

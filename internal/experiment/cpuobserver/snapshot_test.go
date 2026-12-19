@@ -32,18 +32,22 @@ func snapshotFixture(t *testing.T) (string, SnapshotIdentity, []Target) {
 		valueCgroupType:        snapshotCgroupType,
 		valueCgroupControllers: snapshotControllers,
 	}
+
 	for targetIndex := range targets {
 		target := &targets[targetIndex]
+
 		dir := filepath.Join(root, target.Path)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
+
 		for name, data := range files {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+
 	id := SnapshotIdentity{
 		RunID:         valueRun1,
 		BlockID:       1,
@@ -53,15 +57,18 @@ func snapshotFixture(t *testing.T) (string, SnapshotIdentity, []Target) {
 		CapturedAt:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		SchedulerName: cfsLabel,
 	}
+
 	return root, id, targets
 }
 
 func TestCaptureCompleteHierarchy(t *testing.T) {
 	root, id, targets := snapshotFixture(t)
+
 	got, err := Capture(root, id, targets)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if got.Protocol != "cpu-limits-v1" || len(got.Levels) != 3 || got.Levels[2].CPUStat["usage_usec"] != 1500000 ||
 		got.Levels[2].CPUQuota == nil ||
 		*got.Levels[2].CPUQuota != 50000 ||
@@ -75,15 +82,20 @@ func TestCaptureRejectsIncompleteHierarchy(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, targets[2].Path, valueMemoryPeak)); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := Capture(root, id, targets); err == nil {
 		t.Fatal("missing file accepted")
 	}
+
 	root, id, targets = snapshotFixture(t)
+
 	targets[2].Path = "outside.scope"
 	if _, err := Capture(root, id, targets); err == nil {
 		t.Fatal("scope outside pod accepted")
 	}
+
 	root, id, targets = snapshotFixture(t)
+
 	targets[2].CellID = otherLabel
 	if _, err := Capture(root, id, targets); err == nil {
 		t.Fatal("wrong cell accepted")

@@ -30,16 +30,20 @@ func CompileWithRegistry(registry *catalog.Registry, caseID, phase string, seed 
 	if registry == nil {
 		return nil, fmt.Errorf("missing registry")
 	}
+
 	protocol, ok := registry.Get(caseID)
 	if !ok {
 		return nil, fmt.Errorf("unsupported case %s", caseID)
 	}
+
 	if protocol.Kind == "placement" {
 		return compilePlacement(protocol, phase, seed, lock)
 	}
+
 	if phase != modePreview {
 		return nil, fmt.Errorf("unfrozen protocol permits preview only")
 	}
+
 	return compilePreview(protocol, seed)
 }
 
@@ -47,14 +51,17 @@ func compilePlacement(protocol dsl.Protocol, phase string, seed int64, lock []by
 	if phase != "smoke" || protocol.Placement == nil {
 		return nil, fmt.Errorf("unsupported placement phase")
 	}
+
 	d := protocol.Placement
 	if len(d.Profiles) != 2 {
 		return nil, fmt.Errorf("invalid profiles")
 	}
+
 	digest, err := lockfile.Digest(lock)
 	if err != nil {
 		return nil, err
 	}
+
 	doc := map[string]any{
 		"analysis":      map[string]any{"allow_verdict": false, "unit": "paired-burst-block"},
 		bindingLabel:    "required",
@@ -72,6 +79,7 @@ func compilePlacement(protocol dsl.Protocol, phase string, seed int64, lock []by
 		"source_commit": "5ac6e73eefbca7cbc8e2a3cbe3230c07e311fbed",
 		"workload":      d.Workload,
 	}
+
 	return marshal(doc)
 }
 
@@ -122,27 +130,34 @@ func compileKernelPreview(protocol dsl.Protocol, seed int64) ([]byte, error) {
 	case "qos":
 		p := kernel.QoS(seed)
 		p.Case = protocol.ID
+
 		return marshal(p)
 	case "modes":
 		p, err := kernel.Modes(1, seed)
 		if err != nil {
 			return nil, err
 		}
+
 		p.Case = protocol.ID
+
 		return marshal(p)
 	case "delta":
 		p, err := kernel.Delta(1, seed)
 		if err != nil {
 			return nil, err
 		}
+
 		p.Case = protocol.ID
+
 		return marshal(p)
 	default:
 		p, err := kernel.Steal(1, seed)
 		if err != nil {
 			return nil, err
 		}
+
 		p.Case = protocol.ID
+
 		return marshal(p)
 	}
 }
@@ -152,6 +167,7 @@ func compileCPULimitsPreview(protocol dsl.Protocol, seed int64) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
+
 	return marshal(
 		map[string]any{
 			valueFormat:  "k8labs.cpu-limits-preview/v1",
@@ -175,5 +191,6 @@ func marshal(v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return append(b, '\n'), nil
 }

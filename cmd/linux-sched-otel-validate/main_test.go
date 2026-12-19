@@ -10,19 +10,23 @@ import (
 func fixture(t *testing.T, files []string) string {
 	t.Helper()
 	root := t.TempDir()
+
 	for _, p := range files {
 		b, err := os.ReadFile(filepath.Join("..", "..", p))
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		out := filepath.Join(root, p)
 		if err = os.MkdirAll(filepath.Dir(out), 0o700); err != nil {
 			t.Fatal(err)
 		}
+
 		if err = os.WriteFile(out, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	return root
 }
 
@@ -37,9 +41,11 @@ func TestRealAndNegativeArtifacts(t *testing.T) {
 		"research/linux-sched/otel/host/provision-volume.sh",
 		"research/linux-sched/Taskfile.yml",
 	}
+
 	if err := check("../.."); err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct{ path, from, to string }{
 		{files[0], "          securityContext:", "          securityContext:\n            privileged: true"},
 		{files[0], "                - SYSLOG\n", ""},
@@ -52,16 +58,20 @@ func TestRealAndNegativeArtifacts(t *testing.T) {
 		t.Run(tc.path+tc.from, func(t *testing.T) {
 			root := fixture(t, files)
 			p := filepath.Join(root, tc.path)
+
 			b, err := os.ReadFile(p)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if !strings.Contains(string(b), tc.from) {
 				t.Fatal("fixture missing marker")
 			}
+
 			if err = os.WriteFile(p, []byte(strings.ReplaceAll(string(b), tc.from, tc.to)), 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			if err = check(root); err == nil {
 				t.Fatal("accepted mutated artifact")
 			}
@@ -74,7 +84,9 @@ func TestRejectInitPrivilegedAndMultipleDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	s := string(b)
+
 	bad := strings.Replace(
 		s,
 		"      containers:\n",
@@ -84,6 +96,7 @@ func TestRejectInitPrivilegedAndMultipleDocs(t *testing.T) {
 	if err = validateDaemonset(bad); err == nil {
 		t.Fatal("accepted unsafe init")
 	}
+
 	if err = validateDaemonset(s + "\n---\nkind: ConfigMap\n"); err == nil {
 		t.Fatal("accepted second document")
 	}

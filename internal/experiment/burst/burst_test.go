@@ -50,11 +50,14 @@ func (f *fakeAdapter) CreateOnce(context.Context) (map[string]string, error) {
 	if _, e := os.Stat(f.marker); e != nil {
 		return nil, errors.New("missing durable start")
 	}
+
 	f.trace = append(f.trace, "create")
+
 	m := map[string]string{}
 	for _, p := range f.pods {
 		m[p.Metadata.Name] = p.Metadata.UID
 	}
+
 	return m, nil
 }
 
@@ -63,6 +66,7 @@ func (f *fakeAdapter) Fence(context.Context) error {
 	if f.failFence {
 		return errors.New("fence failed")
 	}
+
 	return nil
 }
 
@@ -81,10 +85,12 @@ type fakeWatch struct{ f *fakeAdapter }
 
 func (w fakeWatch) Observe(_ context.Context, _ map[string]string) ([]placement.Observation, bool, error) {
 	w.f.trace = append(w.f.trace, "observe")
+
 	out := make([]placement.Observation, 11)
 	for i := range out {
 		out[i] = placement.Observation{At: time.Duration(i) * time.Second, Pods: w.f.pods}
 	}
+
 	return out, true, nil
 }
 func (w fakeWatch) Close() error { w.f.trace = append(w.f.trace, "close"); return nil }
@@ -93,6 +99,7 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	var fixture struct {
 		Capacity struct {
 			Observed []placement.Pod `json:"observed"`
@@ -101,6 +108,7 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 	if e = json.Unmarshal(b, &fixture); e != nil {
 		t.Fatal(e)
 	}
+
 	dir := t.TempDir()
 	h := strings.Repeat("a", 64)
 	bound := binding.Binding{
@@ -117,16 +125,21 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 		ClockSource:    "pod",
 		ClockPrecision: "1s",
 	}
+
 	_, digest, e := binding.Freeze(bound)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	marker := filepath.Join(dir, "p01.started")
+
 	lease, e := os.Create(filepath.Join(dir, "lease.lock"))
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	defer func() { _ = lease.Close() }()
+
 	a := &fakeAdapter{binding: bound, pods: fixture.Capacity.Observed, marker: marker}
 	in := Input{
 		Lease:            lease,
@@ -148,48 +161,62 @@ func TestWatchBeforeOneShotAndVerifiedCleanup(t *testing.T) {
 		Profile:      "least-allocated",
 		Workers:      []string{"w1", "w2", "w3"},
 	}
+
 	result, e := Run(context.Background(), in, a)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	if result.Bound != 12 || result.Rejected != 3 {
 		t.Fatalf("%+v", result)
 	}
+
 	want := []string{"binding", "prepare", "profile", "watch", "create", "observe", "close", "fence"}
 	if !reflect.DeepEqual(a.trace, want) {
 		t.Fatalf("order: %v", a.trace)
 	}
+
 	for _, bad := range [][]string{{"w1", "w2"}, {"w1", "w2", "foreign"}, {"w1", "w2", "w2"}} {
 		broken := in
+
 		broken.Workers = bad
 		if _, e := Run(context.Background(), broken, a); e == nil {
 			t.Fatal("invalid worker binding accepted")
 		}
+
 		if !reflect.DeepEqual(a.trace, want) {
 			t.Fatal("invalid binding caused effects")
 		}
 	}
+
 	if _, e = Run(context.Background(), in, a); e == nil {
 		t.Fatal("attempt dispatched twice")
 	}
+
 	if !reflect.DeepEqual(a.trace, want) {
 		t.Fatal("retry produced effects")
 	}
+
 	in.CellID = "p02"
 	a.marker = filepath.Join(dir, "p02.started")
+
 	a.failFence = true
 	if _, e = Run(context.Background(), in, a); e == nil {
 		t.Fatal("failed fencing accepted")
 	}
+
 	_, dirty, e := in.Journal.Read()
 	if e != nil || !dirty {
 		t.Fatalf("cleanup failure did not preserve dirty state: %v", e)
 	}
+
 	in.CellID = firstProfileID
+
 	previous := append([]string(nil), a.trace...)
 	if _, e = Run(context.Background(), in, a); e == nil {
 		t.Fatal("dirty run accepted")
 	}
+
 	if !reflect.DeepEqual(previous, a.trace) {
 		t.Fatal("dirty journal allowed effects")
 	}

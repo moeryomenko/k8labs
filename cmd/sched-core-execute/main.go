@@ -24,21 +24,27 @@ func run(args []string, out io.Writer) error {
 	arm := f.String("arm", "custom-gov", "delta arm")
 	block := f.String("block", "01", "delta block")
 	reps := f.Int("reps", 1, "synthetic repetitions (maximum 10)")
+
 	seed := f.Int64("seed", 20261024, "ordering seed")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if !*simulate || f.NArg() != 0 {
 		return errors.New("live matrix dispatch is unqualified; use --simulate")
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
 	split := func(v string) []string {
 		if v == "" {
 			return nil
 		}
+
 		return strings.Split(v, ",")
 	}
+
 	rows, err := matrix.SimulateSelected(
 		ctx,
 		matrix.Selection{
@@ -54,6 +60,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+
 	return json.NewEncoder(out).
 		Encode(map[string]any{"scope": "synthetic", "campaign_eligible": false, "family": *family, "synthetic_window_s": 0.001, "rows": rows})
 }
@@ -63,6 +70,7 @@ func main() {
 		if errors.Is(err, flag.ErrHelp) {
 			return
 		}
+
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

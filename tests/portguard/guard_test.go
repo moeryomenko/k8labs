@@ -12,13 +12,16 @@ func TestRepositoryHasNoRetiredEntryPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		t.Fatal(err)
 	}
+
 	found, err := scan(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(found) > 0 {
 		t.Fatalf("retired language inputs:\n%s", strings.Join(found, "\n"))
 	}
@@ -70,6 +73,7 @@ func TestForbiddenAndAllowedExamples(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if (len(got) > 0) != tt.bad {
 				t.Fatalf("violations=%v, want bad=%v", got, tt.bad)
 			}
@@ -91,6 +95,7 @@ func TestCompilersAndEmbeddedScripts(t *testing.T) {
 			t.Errorf("%s: violations=%v, error=%v", tt.body, got, err)
 		}
 	}
+
 	got, err := checkFile("firmware.yaml", 0o600, []byte("python: \"Python 3.14.8\"\n"))
 	if err != nil || len(got) != 0 {
 		t.Fatalf("version metadata: %v, %v", got, err)
@@ -104,6 +109,7 @@ func TestArchiveFallbackAndExclusions(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
 		}
+
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -113,10 +119,12 @@ func TestArchiveFallbackAndExclusions(t *testing.T) {
 	write(".agent/cache.rs", "x")
 	write("docs/history.md", "Legacy runner was old.py.\n")
 	write("scripts/new.sh", "#!/bin/sh\npython3 -m test\n")
+
 	got, err := scan(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(got) != 1 || !strings.Contains(got[0], "scripts/new.sh") {
 		t.Fatalf("unexpected: %v", got)
 	}

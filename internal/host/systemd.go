@@ -36,6 +36,7 @@ func inspectService(
 	if run == nil {
 		return state, errors.New("missing process runner")
 	}
+
 	res, err := run(
 		ctx,
 		execx.Request{
@@ -48,6 +49,7 @@ func inspectService(
 	if err != nil {
 		return state, err
 	}
+
 	return parseServiceState(state, res)
 }
 
@@ -55,12 +57,15 @@ func parseServiceState(state ServiceState, res execx.Result) (ServiceState, erro
 	if res.ExitCode != 0 {
 		return state, errors.New("systemctl failed")
 	}
+
 	seen := map[string]bool{}
+
 	for line := range strings.SplitSeq(strings.TrimSpace(string(res.Stdout)), "\n") {
 		key, value, ok := strings.Cut(line, "=")
 		if !ok || seen[key] || value == "" {
 			return state, errors.New("invalid systemd response")
 		}
+
 		seen[key] = true
 		switch key {
 		case "LoadState":
@@ -73,8 +78,10 @@ func parseServiceState(state ServiceState, res execx.Result) (ServiceState, erro
 			return state, errors.New("unexpected systemd property")
 		}
 	}
+
 	if len(seen) != 3 {
 		return state, errors.New("incomplete systemd response")
 	}
+
 	return state, nil
 }

@@ -14,14 +14,17 @@ import (
 
 func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 	root := t.TempDir()
+
 	id := fixtureSnapshotID
 	if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	lease := filepath.Join(root, "leases")
 	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	fenced := false
 	checks := 0
@@ -40,41 +43,53 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 			if !fenced {
 				return errors.New("not fenced")
 			}
+
 			checks++
+
 			return nil
 		},
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := SwitchCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
+
 	target, err := os.Readlink(filepath.Join(root, labLabel, "current"))
 	if err != nil || target != "snapshots/"+id || checks < 2 {
 		t.Fatalf("target %q checks %d: %v", target, checks, err)
 	}
+
 	if err := SwitchCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
+
 	records, dirty, err := (ownership.Store{Path: req.JournalPath}).Read()
 	if err != nil || dirty || len(records) != 1 || records[0].State != ownership.Verified {
 		t.Fatalf("journal %#v dirty %v error %v", records, dirty, err)
 	}
+
 	req.Fence = func(context.Context) error { return errors.New("fence failed") }
 	if err := RecoverCurrent(ctx, req); err == nil {
 		t.Fatal("failed recovery fence accepted")
 	}
+
 	_, dirty, err = (ownership.Store{Path: req.JournalPath}).Read()
 	if err != nil || !dirty {
 		t.Fatalf("failed recovery did not remain dirty: %v", err)
 	}
+
 	req.Fence = func(context.Context) error { return nil }
 	if err := RecoverCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := os.Lstat(filepath.Join(root, labLabel, "current")); !os.IsNotExist(err) {
 		t.Fatalf("current not restored: %v", err)
 	}
+
 	records, dirty, err = (ownership.Store{Path: req.JournalPath}).Read()
 	if err != nil || dirty || records[0].Cleanup != "verified" {
 		t.Fatalf("recovery not verified: %#v %v %v", records, dirty, err)
@@ -83,14 +98,17 @@ func TestCurrentSwitchRequiresFenceInventoryAndReadsBack(t *testing.T) {
 
 func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 	root := t.TempDir()
+
 	id := fixtureSnapshotID
 	if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	lease := filepath.Join(root, "leases")
 	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	called := false
 	req := CurrentRequest{
@@ -106,15 +124,19 @@ func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 		Fence:           func(context.Context) error { called = true; return nil },
 		VerifyInventory: func(context.Context, string) error { return errors.New("unknown inventory") },
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := SwitchCurrent(ctx, req); err == nil || called {
 		t.Fatalf("foreign owner: %v fence %v", err, called)
 	}
+
 	req.ObserveOwner = func(context.Context) (ownership.Identity, error) { return owner, nil }
 	if err := SwitchCurrent(ctx, req); err == nil {
 		t.Fatal("unknown inventory accepted")
 	}
+
 	if _, err := os.Lstat(filepath.Join(root, labLabel, "current")); !os.IsNotExist(err) {
 		t.Fatalf("current was changed: %v", err)
 	}
@@ -122,17 +144,21 @@ func TestCurrentSwitchRejectsForeignOwnerAndUnknownInventory(t *testing.T) {
 
 func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 	root := t.TempDir()
+
 	id := fixtureSnapshotID
 	if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	lease := filepath.Join(root, "leases")
 	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.Symlink("../../foreign", filepath.Join(root, labLabel, "current")); err != nil {
 		t.Fatal(err)
 	}
+
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	req := CurrentRequest{
 		Store:           root,
@@ -147,11 +173,14 @@ func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 		Fence:           func(context.Context) error { return nil },
 		VerifyInventory: func(context.Context, string) error { return nil },
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := SwitchCurrent(ctx, req); err == nil {
 		t.Fatal("foreign current target accepted")
 	}
+
 	if target, err := os.Readlink(filepath.Join(root, labLabel, "current")); err != nil || target != "../../foreign" {
 		t.Fatalf("current was changed: %q %v", target, err)
 	}
@@ -159,19 +188,23 @@ func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 
 func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 	root := t.TempDir()
+
 	oldID, newID := fixtureSnapshotID, "2026-10-15T12-00-01Z"
 	for _, id := range []string{oldID, newID} {
 		if err := os.MkdirAll(filepath.Join(root, labLabel, "snapshots", id), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	if err := os.Symlink("snapshots/"+oldID, filepath.Join(root, labLabel, "current")); err != nil {
 		t.Fatal(err)
 	}
+
 	lease := filepath.Join(root, "leases")
 	if err := os.Mkdir(lease, 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	checked := ""
 	req := CurrentRequest{
@@ -187,14 +220,18 @@ func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 		Fence:           func(context.Context) error { return nil },
 		VerifyInventory: func(_ context.Context, id string) error { checked = id; return nil },
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := SwitchCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := RecoverCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
+
 	if target, err := os.Readlink(filepath.Join(root, labLabel, "current")); err != nil || target != "snapshots/"+oldID ||
 		checked != oldID {
 		t.Fatalf("recovery target %q checked %q: %v", target, checked, err)

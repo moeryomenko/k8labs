@@ -54,25 +54,32 @@ func ValidateCapacityRejections(pods []Pod, eligibleWorkers int) error {
 	if eligibleWorkers < 1 {
 		return errors.New("missing eligible workers")
 	}
+
 	prefix := fmt.Sprintf("0/%d nodes are available: %d Insufficient cpu.", eligibleWorkers, eligibleWorkers)
 	rejections := 0
+
 	for _, pod := range pods {
 		if pod.Spec.Node != "" {
 			continue
 		}
+
 		if err := requireCapacityCondition(prefix, pod); err != nil {
 			return err
 		}
+
 		rejections++
 	}
+
 	if rejections != 3 {
 		return fmt.Errorf("expected three capacity rejections")
 	}
+
 	return nil
 }
 
 func requireCapacityCondition(prefix string, pod Pod) error {
 	found := false
+
 	for _, condition := range pod.Status.Conditions {
 		if condition.Type == valuePodScheduled && condition.Status == conditionFalse &&
 			condition.Reason == valueUnschedulable {
@@ -81,12 +88,15 @@ func requireCapacityCondition(prefix string, pod Pod) error {
 				(suffix != "" && !strings.HasPrefix(suffix, "preemption:")) {
 				return fmt.Errorf("non-capacity or mixed rejection for %s", pod.Metadata.Name)
 			}
+
 			found = true
 		}
 	}
+
 	if !found {
 		return fmt.Errorf("missing rejection for %s", pod.Metadata.Name)
 	}
+
 	return nil
 }
 
@@ -95,41 +105,52 @@ func requireCapacityCondition(prefix string, pod Pod) error {
 // predicate or a missing reason invalidates the observation.
 func ValidateCapacityRejectionsWithControlPlane(pods []Pod) error {
 	rejections := 0
+
 	for _, pod := range pods {
 		if pod.Spec.Node != "" {
 			continue
 		}
+
 		if err := validateControlPlaneRejectionPod(pod); err != nil {
 			return err
 		}
+
 		rejections++
 	}
+
 	if rejections != 3 {
 		return errors.New("expected three capacity rejections")
 	}
+
 	return nil
 }
 
 func validateControlPlaneRejectionPod(pod Pod) error {
 	found := false
+
 	for _, condition := range pod.Status.Conditions {
 		if condition.Type != valuePodScheduled || condition.Status != conditionFalse ||
 			condition.Reason != valueUnschedulable {
 			continue
 		}
+
 		if found {
 			return errors.New("duplicate rejection condition")
 		}
+
 		found = true
 		message, _, _ := strings.Cut(condition.Message, ". preemption:")
+
 		message = strings.TrimSuffix(message, ".")
 		if err := validateControlPlaneRejection(pod, message); err != nil {
 			return err
 		}
 	}
+
 	if !found {
 		return fmt.Errorf("missing rejection for %s", pod.Metadata.Name)
 	}
+
 	return nil
 }
 
@@ -138,13 +159,16 @@ func validateControlPlaneRejection(pod Pod, message string) error {
 	if !strings.HasPrefix(message, prefix) {
 		return fmt.Errorf("unexpected scheduler population for %s", pod.Metadata.Name)
 	}
+
 	cpu, excluded := false, false
+
 	for part := range strings.SplitSeq(strings.TrimPrefix(message, prefix), ", ") {
 		switch part {
 		case "3 Insufficient cpu":
 			if cpu {
 				return errors.New("duplicate CPU reason")
 			}
+
 			cpu = true
 		case "1 node(s) didn't match Pod's node affinity/selector",
 			"1 node(s) didn't satisfy plugin(s) [NodeAffinity]",
@@ -152,14 +176,17 @@ func validateControlPlaneRejection(pod Pod, message string) error {
 			if excluded {
 				return errors.New("duplicate control-plane exclusion")
 			}
+
 			excluded = true
 		default:
 			return fmt.Errorf("unexpected scheduler rejection %q", part)
 		}
 	}
+
 	if !cpu || !excluded {
 		return errors.New("capacity and control-plane exclusion not both verified")
 	}
+
 	return nil
 }
 
@@ -204,35 +231,44 @@ func reduce(
 	if len(workers) != 3 {
 		return r, errors.New("placement requires exactly three eligible workers")
 	}
+
 	eligible := map[string]bool{}
 	if err := validateObservationInputs(created, workers, snapshots, eligible); err != nil {
 		return r, err
 	}
+
 	if err := validateSnapshotContinuity(created, snapshots, elapsed); err != nil {
 		return r, err
 	}
+
 	states := map[string]string{}
+
 	hasRejectionMessage := hasManagedRejection(created, snapshots)
 	for _, snapshot := range snapshots {
 		if err := validateRejectionSnapshot(created, workers, knownControlPlane, hasRejectionMessage, snapshot); err != nil {
 			return r, err
 		}
+
 		for _, p := range snapshot {
 			uid, ok := created[p.Metadata.Name]
 			if !ok {
 				continue
 			}
+
 			state, scheduled, stateErr := classifyPodPlacement(eligible, p)
 			if stateErr != nil {
 				return r, stateErr
 			}
+
 			if err := validatePlacementState(states, p, uid, state); err != nil {
 				return r, err
 			}
+
 			states[uid] = state
 			_ = scheduled
 		}
 	}
+
 	return summarizeFinalPlacement(created, snapshots, capacityExhausted, r, states)
 }
 
@@ -248,17 +284,22 @@ func summarizeFinalPlacement(
 		if !ok {
 			continue
 		}
+
 		if states[uid] == statusRejected {
 			if !capacityExhausted {
 				return r, errors.New("capacity not established")
 			}
+
 			r.Rejected++
+
 			continue
 		}
+
 		t, tErr := scheduledTransition(p)
 		if tErr != nil {
 			return r, tErr
 		}
+
 		d := t.Sub(p.Metadata.Creation)
 		r.Bound++
 		r.Latencies = append(
@@ -274,6 +315,7 @@ func summarizeFinalPlacement(
 			},
 		)
 	}
+
 	return r, nil
 }
 
@@ -281,12 +323,15 @@ func validatePlacementState(states map[string]string, p Pod, uid, state string) 
 	if state == statusRejected && p.Spec.Node != "" {
 		return errors.New("inconsistent pod state")
 	}
+
 	if state == "" {
 		return errors.New("unresolved or unexpected pod condition")
 	}
+
 	if prev := states[uid]; prev != "" && prev != state {
 		return errors.New("unstable observation")
 	}
+
 	return nil
 }
 
@@ -303,16 +348,19 @@ func validateRejectionSnapshot(
 				managed = append(managed, pod)
 			}
 		}
+
 		var err error
 		if knownControlPlane {
 			err = ValidateCapacityRejectionsWithControlPlane(managed)
 		} else {
 			err = ValidateCapacityRejections(managed, len(workers))
 		}
+
 		if err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -322,6 +370,7 @@ func classifyPodPlacement(eligible map[string]bool, p Pod) (state string, schedu
 			if state != "" {
 				return "", time.Time{}, errors.New("duplicate scheduled condition")
 			}
+
 			if c.Status == "True" {
 				state = "bound"
 				scheduled = c.Transition
@@ -330,38 +379,47 @@ func classifyPodPlacement(eligible map[string]bool, p Pod) (state string, schedu
 			}
 		}
 	}
+
 	if state == "bound" && !eligible[p.Spec.Node] {
 		return "", time.Time{}, errors.New("bound to ineligible worker")
 	}
+
 	return state, scheduled, nil
 }
 
 func scheduledTransition(p Pod) (time.Time, error) {
 	var t time.Time
+
 	for _, c := range p.Status.Conditions {
 		if c.Type == valuePodScheduled && c.Status == "True" {
 			t = c.Transition
 		}
 	}
+
 	if t.IsZero() || p.Metadata.Creation.IsZero() || t.Before(p.Metadata.Creation) {
 		return time.Time{}, errors.New("invalid timestamps")
 	}
+
 	return t, nil
 }
 
 func validateSnapshotContinuity(created map[string]string, snapshots [][]Pod, elapsed time.Duration) error {
 	for _, snapshot := range snapshots {
 		seen := map[string]bool{}
+
 		for _, p := range snapshot {
 			uid, ok := created[p.Metadata.Name]
 			if !ok {
 				continue
 			}
+
 			if uid != p.Metadata.UID || seen[uid] {
 				return fmt.Errorf("UID mismatch or duplicate for %s", p.Metadata.Name)
 			}
+
 			seen[uid] = true
 		}
+
 		if len(seen) != len(created) {
 			return errors.New("missing managed UID")
 		}
@@ -370,6 +428,7 @@ func validateSnapshotContinuity(created map[string]string, snapshots [][]Pod, el
 	if elapsed < 10*time.Second || len(snapshots) < 2 {
 		return errors.New("insufficient continuous observation")
 	}
+
 	return nil
 }
 
@@ -383,18 +442,23 @@ func validateObservationInputs(
 		if w == "" || eligible[w] {
 			return errors.New("invalid worker binding")
 		}
+
 		eligible[w] = true
 	}
+
 	if len(created) == 0 || len(snapshots) == 0 {
 		return errors.New("missing creates or observations")
 	}
+
 	uids := map[string]bool{}
 	for name, uid := range created {
 		if name == "" || uid == "" || uids[uid] {
 			return errors.New("invalid create response")
 		}
+
 		uids[uid] = true
 	}
+
 	return nil
 }
 
@@ -404,6 +468,7 @@ func hasManagedRejection(created map[string]string, snapshots [][]Pod) bool {
 			if _, managed := created[pod.Metadata.Name]; !managed {
 				continue
 			}
+
 			for _, condition := range pod.Status.Conditions {
 				if condition.Type == valuePodScheduled && condition.Status == conditionFalse &&
 					condition.Reason == valueUnschedulable &&
@@ -413,6 +478,7 @@ func hasManagedRejection(created map[string]string, snapshots [][]Pod) bool {
 			}
 		}
 	}
+
 	return false
 }
 
@@ -431,15 +497,19 @@ func PrepareSimulation(data []byte) (Simulation, error) {
 	if err := json.Unmarshal(data, &f); err != nil {
 		return Simulation{}, err
 	}
+
 	if !f.Synthetic {
 		return Simulation{}, errors.New("fixture must be synthetic")
 	}
+
 	if len(f.Workers) != 3 {
 		return Simulation{}, errors.New("placement requires exactly three eligible workers")
 	}
+
 	if len(f.ExistingUsage) != 0 {
 		return Simulation{}, errors.New("unsupported existing usage evidence")
 	}
+
 	out := Simulation{
 		Workers:           []string{},
 		Slots:             map[string]int{},
@@ -449,21 +519,26 @@ func PrepareSimulation(data []byte) (Simulation, error) {
 	}
 	byName := map[string]string{}
 	counts := map[string]int{}
+
 	for _, p := range f.Capacity.Observed {
 		if _, exists := byName[p.Metadata.Name]; exists {
 			return Simulation{}, errors.New("duplicate pod name")
 		}
+
 		byName[p.Metadata.Name] = p.Metadata.UID
 		if p.Spec.Node != "" {
 			counts[p.Spec.Node]++
 		}
 	}
+
 	for _, name := range f.Capacity.Submitted {
 		if _, exists := out.Creates[name]; exists {
 			return Simulation{}, errors.New("duplicate submitted name")
 		}
+
 		out.Creates[name] = byName[name]
 	}
+
 	return calculateWorkerSlots(&f, out, counts)
 }
 
@@ -473,27 +548,34 @@ func calculateWorkerSlots(f *fixture, out Simulation, counts map[string]int) (Si
 		if name == "" {
 			return Simulation{}, errors.New("empty worker name")
 		}
+
 		if _, exists := out.Slots[name]; exists {
 			return Simulation{}, errors.New("duplicate worker name")
 		}
+
 		cpu, err := resource.ParseQuantity(w.Status.Allocatable["cpu"])
 		if err != nil {
 			return Simulation{}, fmt.Errorf("invalid CPU: %w", err)
 		}
+
 		mem, err := resource.ParseQuantity(w.Status.Allocatable["memory"])
 		if err != nil {
 			return Simulation{}, fmt.Errorf("invalid memory: %w", err)
 		}
+
 		n := cpu.MilliValue() / 500
 		if m := mem.Value() / (256 * 1024 * 1024); m < n {
 			n = m
 		}
+
 		if n <= 0 || int64(counts[name]) != n {
 			out.CapacityExhausted = false
 		}
+
 		out.Workers = append(out.Workers, name)
 		out.Slots[name] = int(n)
 	}
+
 	return out, nil
 }
 
@@ -503,24 +585,30 @@ func Replay(ctx context.Context, data []byte) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+
 	sim, err := PrepareSimulation(data)
 	if err != nil {
 		return Result{}, err
 	}
+
 	events := make([]Observation, 11)
 	for i := range events {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
+
 		events[i] = Observation{At: time.Duration(i) * time.Second, Pods: sim.Pods}
 	}
+
 	r, err := Watch(sim.Creates, sim.Workers, events, sim.CapacityExhausted)
 	if err != nil {
 		return r, err
 	}
+
 	if r.Bound != 12 || r.Rejected != 3 {
 		return Result{}, errors.New("capacity outcome must contain 12 bound and 3 rejected pods")
 	}
+
 	return r, nil
 }
 
@@ -558,16 +646,20 @@ func watch(
 	if len(events) < 2 {
 		return Result{}, errors.New("insufficient watch observations")
 	}
+
 	snapshots := make([][]Pod, 0, len(events))
 	for i, e := range events {
 		if e.Expired {
 			return Result{}, errors.New("watch expired; continuous evidence lost")
 		}
+
 		if i > 0 && (e.At <= events[i-1].At || e.At-events[i-1].At > time.Second) {
 			return Result{}, errors.New("watch observation gap")
 		}
+
 		snapshots = append(snapshots, e.Pods)
 	}
+
 	return reduce(created, workers, snapshots, events[len(events)-1].At-events[0].At, capacityExhausted, knownControlPlane)
 }
 
@@ -576,33 +668,41 @@ func CheckTopology(domains []string, counts map[string]int, maxSkew int) error {
 	if len(domains) == 0 || maxSkew < 0 {
 		return errors.New("invalid topology")
 	}
+
 	return validateTopologySkew(domains, counts, maxSkew)
 }
 
 func validateTopologySkew(domains []string, counts map[string]int, maxSkew int) error {
 	seen := map[string]bool{}
 	minimum, maximum := int(^uint(0)>>1), 0
+
 	for _, d := range domains {
 		if d == "" || seen[d] || counts[d] < 0 {
 			return errors.New("invalid topology domain")
 		}
+
 		seen[d] = true
+
 		n := counts[d]
 		if n < minimum {
 			minimum = n
 		}
+
 		if n > maximum {
 			maximum = n
 		}
 	}
+
 	for d := range counts {
 		if !seen[d] {
 			return errors.New("ineligible topology domain")
 		}
 	}
+
 	if maximum-minimum > maxSkew {
 		return errors.New("topology skew exceeds contract")
 	}
+
 	return nil
 }
 
@@ -611,5 +711,6 @@ func ValidateProfile(expected, observed string) error {
 	if expected == "" || observed != expected {
 		return errors.New("scheduler profile drift; restore baseline")
 	}
+
 	return nil
 }

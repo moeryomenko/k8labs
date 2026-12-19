@@ -15,13 +15,16 @@ func NewSSHKey() (privateKey, publicKey []byte, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+
 	block, err := ssh.MarshalPrivateKey(private, "k8labs-host-agent")
 	if err != nil {
 		return nil, nil, err
 	}
+
 	pub, err := ssh.NewPublicKey(public)
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return pem.EncodeToMemory(block), ssh.MarshalAuthorizedKey(pub), nil
 }

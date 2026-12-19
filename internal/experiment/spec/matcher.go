@@ -18,6 +18,7 @@ func (placementMatcher) Match(actual any) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	return evidence.ValidatePlacement(b) == nil, nil
 }
 

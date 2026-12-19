@@ -25,23 +25,30 @@ func CgroupsForUID(root, uid string, targets []Target) (output []Cgroup, retErr 
 	if !uidPattern.MatchString(uid) {
 		return result, errors.New("invalid pod UID")
 	}
+
 	if len(targets) > 1024 {
 		return result, errors.New("too many targets")
 	}
+
 	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return result, err
 	}
+
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
+
 	seen := map[string]bool{}
+
 	for i := range targets {
 		t := &targets[i]
 		if t.UID != uid {
 			continue
 		}
+
 		if err := recordTarget(seen, t); err != nil {
 			return nil, err
 		}
+
 		child, e := unix.Openat2(
 			fd,
 			t.Path,
@@ -53,17 +60,22 @@ func CgroupsForUID(root, uid string, targets []Target) (output []Cgroup, retErr 
 		if e != nil {
 			return nil, e
 		}
+
 		if e := unix.Close(child); e != nil {
 			return nil, e
 		}
+
 		result = append(result, Cgroup{t.Path, t.Level, t.Container, t.Namespace, t.Pod, t.QoS, t.CellID})
 	}
+
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Path != result[j].Path {
 			return result[i].Path < result[j].Path
 		}
+
 		return result[i].Level < result[j].Level
 	})
+
 	return result, nil
 }
 
@@ -71,10 +83,13 @@ func recordTarget(seen map[string]bool, t *Target) error {
 	if err := validateTarget(t); err != nil {
 		return err
 	}
+
 	key := t.Container + "\x00" + t.Level
 	if seen[key] {
 		return errors.New("duplicate metric identity")
 	}
+
 	seen[key] = true
+
 	return nil
 }

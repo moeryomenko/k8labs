@@ -9,6 +9,7 @@ import (
 
 func TestDeltaMediansPairedBootstrapAndStealContrast(t *testing.T) {
 	rows := []DeltaRow{}
+
 	for _, block := range []string{"b1", "b2", "b3"} {
 		for rep := 1; rep <= 3; rep++ {
 			rows = append(
@@ -32,6 +33,7 @@ func TestDeltaMediansPairedBootstrapAndStealContrast(t *testing.T) {
 			)
 		}
 	}
+
 	spec := DeltaSpec{
 		Scenario:  workloadWakeup,
 		Group:     valueProbe,
@@ -40,10 +42,12 @@ func TestDeltaMediansPairedBootstrapAndStealContrast(t *testing.T) {
 		Direction: "lower",
 		Expected:  "improve",
 	}
+
 	r, e := AnalyzeDelta(rows, spec, 20261024)
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	if len(r.Pairs) != 3 || r.Decision != "improved" || r.Status != "PASS" || r.Ratio == nil ||
 		math.Abs(*r.Ratio-.8) > 1e-12 ||
 		r.OrientedRatio == nil ||
@@ -51,9 +55,11 @@ func TestDeltaMediansPairedBootstrapAndStealContrast(t *testing.T) {
 		r.AttributionVerified {
 		t.Fatalf("%+v", r)
 	}
+
 	if _, e = AnalyzeDelta(rows, DeltaSpec{Scenario: "steal", Group: valueProbe, Metric: fieldLatency, Contrast: kernelLabel, Direction: "lower", Expected: "improve"}, 1); e == nil {
 		t.Fatal("wrong steal contrast accepted")
 	}
+
 	rows = append(rows, rows[0])
 	if _, e = AnalyzeDelta(rows, spec, 1); e == nil {
 		t.Fatal("duplicate repetition accepted")
@@ -65,6 +71,7 @@ func TestDeltaHistoricalReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var f struct {
 		Rows []struct {
 			Block, Arm, Scenario, Group string
@@ -83,6 +90,7 @@ func TestDeltaHistoricalReference(t *testing.T) {
 	if err = json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
+
 	rows := make([]DeltaRow, 0, len(f.Rows))
 	for _, r := range f.Rows {
 		rows = append(
@@ -97,10 +105,12 @@ func TestDeltaHistoricalReference(t *testing.T) {
 			},
 		)
 	}
+
 	got, err := AnalyzeDelta(rows, f.Spec, 20261024)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, pair := range []struct {
 		got  *float64
 		want float64
@@ -109,6 +119,7 @@ func TestDeltaHistoricalReference(t *testing.T) {
 			t.Fatalf("historical mismatch: %+v expected %+v", got, f.Expected)
 		}
 	}
+
 	if got.Decision != f.Expected.Decision || got.Status != f.Expected.Status {
 		t.Fatalf("historical verdict mismatch: %+v expected %+v", got, f.Expected)
 	}
@@ -139,8 +150,10 @@ func TestDeltaBlockFloorAndEquivalenceBand(t *testing.T) {
 				},
 			)
 		}
+
 		return rows
 	}
+
 	spec := DeltaSpec{
 		Scenario:  modeQuota,
 		Group:     modeLimited,
@@ -158,6 +171,7 @@ func TestDeltaBlockFloorAndEquivalenceBand(t *testing.T) {
 			t.Fatalf("result %+v, %v", r, err)
 		}
 	}
+
 	if _, err := AnalyzeDeltaWithResamples(nil, spec, 7, 0); err == nil {
 		t.Fatal("zero resamples accepted")
 	}

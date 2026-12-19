@@ -11,9 +11,11 @@ func TestSimulationAndLiveGate(t *testing.T) {
 	if err := run([]string{"--family", "modes"}, &out); err == nil {
 		t.Fatal("live dispatch accepted")
 	}
+
 	if err := run([]string{"--simulate", "--family", "modes"}, &out); err != nil {
 		t.Fatal(err)
 	}
+
 	var result struct {
 		Scope    string `json:"scope"`
 		Eligible bool   `json:"campaign_eligible"`

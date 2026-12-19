@@ -23,22 +23,27 @@ func TestFixtureCaptureAndDeltas(t *testing.T) {
 		"cgroup.type":        "domain\n",
 		"cgroup.controllers": "cpu memory\n",
 	}
+
 	for _, dir := range dirs {
 		p := filepath.Join(root, dir)
 		if err := os.MkdirAll(p, 0o700); err != nil {
 			t.Fatal(err)
 		}
+
 		for name, data := range files {
 			if err := os.WriteFile(filepath.Join(p, name), []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+
 	inv := filepath.Join(root, "inventory.json")
+
 	raw := `{"pods":[{"uid":"uid","namespace":"ns","pod":"pod","qos":"Burstable","cell_id":"cell","containers":[{"name":"","cgroups":{"qos_slice":"qos","pod_slice":"qos/pod"}},{"name":"app","cgroups":{"container_scope":"qos/pod/app.scope"}}]}]}`
 	if err := os.WriteFile(inv, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	args := make([]string, 0, 18)
 	args = append(
 		args,
@@ -59,10 +64,12 @@ func TestFixtureCaptureAndDeltas(t *testing.T) {
 		"--captured-at",
 		"2026-01-01T00:00:00Z",
 	)
+
 	var out bytes.Buffer
 	if err := run(args, &out); err != nil {
 		t.Fatal(err)
 	}
+
 	var first struct {
 		Qualification string               `json:"qualification"`
 		Snapshot      cpuobserver.Snapshot `json:"snapshot"`
@@ -71,33 +78,47 @@ func TestFixtureCaptureAndDeltas(t *testing.T) {
 		len(first.Snapshot.Levels) != 3 {
 		t.Fatalf("capture: %s %v", out.String(), err)
 	}
+
 	old := append([]byte(nil), out.Bytes()...)
+
 	var err error
+
 	prior := filepath.Join(root, "before.json")
 	if err = os.WriteFile(prior, old, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	args[len(args)-1] = "2026-01-01T00:00:01Z"
 	args = append(args, "--before", prior)
+
 	out.Reset()
+
 	if err = run(args, &out); err != nil {
 		t.Fatal(err)
 	}
+
 	if !bytes.Contains(out.Bytes(), []byte(`"usage_usec":0`)) {
 		t.Fatalf("missing delta: %s", out.String())
 	}
+
 	if err := os.WriteFile(prior, bytes.Replace(old, []byte(`"fixture-only"`), []byte(`"qualified"`), 1), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	out.Reset()
+
 	if err := run(args, &out); err == nil || out.Len() != 0 {
 		t.Fatal("accepted wrong qualification")
 	}
+
 	if err := os.WriteFile(prior, old, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	args[len(args)-3] = "2026-01-01T00:00:00Z"
+
 	out.Reset()
+
 	if err = run(args, &out); err == nil || out.Len() != 0 {
 		t.Fatal("accepted non-forward snapshot")
 	}

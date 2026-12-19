@@ -87,5 +87,6 @@ func QoS(seed int64) QoSPreview {
 		Unresolved: []string{"verified worker", "namespace and job ownership", "observer and cleanup binding"},
 	}
 	p.Blocks = []QoSBlock{{ID: p.BlockID, Jobs: append([]QoSJob(nil), p.Jobs...)}}
+
 	return p
 }

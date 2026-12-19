@@ -60,29 +60,37 @@ func Capture(root string, id SnapshotIdentity, targets []Target) (output Snapsho
 	if err := validateSnapshotIdentity(id, targets); err != nil {
 		return zero, err
 	}
+
 	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return zero, err
 	}
+
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
+
 	parameters, err := validSchedulerParameters(id.SchedulerParameters)
 	if err != nil {
 		return zero, err
 	}
+
 	state := newSnapshotCaptureState(id, parameters)
+
 	for i := range targets {
 		t := &targets[i]
 		if t.UID != id.PodUID {
 			continue
 		}
+
 		if err := state.addTarget(fd, id, t); err != nil {
 			return zero, err
 		}
 	}
+
 	out, err := state.finish()
 	if err != nil {
 		return zero, err
 	}
+
 	return out, nil
 }
 
@@ -90,6 +98,7 @@ func validateSnapshotIdentity(id SnapshotIdentity, targets []Target) error {
 	if !validSnapshotIdentityCore(id) || !validSnapshotIdentityText(id) || len(targets) > 1024 {
 		return errors.New("invalid snapshot identity")
 	}
+
 	return nil
 }
 
@@ -104,12 +113,15 @@ func validSnapshotIdentityText(id SnapshotIdentity) bool {
 
 func validSchedulerParameters(params map[string]string) (map[string]string, error) {
 	parameters := map[string]string{}
+
 	for k, v := range params {
 		if !validText(k) || !validText(v) {
 			return nil, errors.New("invalid scheduler metadata")
 		}
+
 		parameters[k] = v
 	}
+
 	return parameters, nil
 }
 
@@ -146,29 +158,37 @@ func (s *snapshotCaptureState) addTarget(fd int, id SnapshotIdentity, t *Target)
 	if err := validateSnapshotTarget(id, t); err != nil {
 		return err
 	}
+
 	if err := s.updatePodMetadata(t); err != nil {
 		return err
 	}
+
 	if s.paths[t.Path] {
 		return errors.New("duplicate target path")
 	}
+
 	s.paths[t.Path] = true
+
 	key := t.Container + "\x00" + t.Level
 	if s.seen[key] {
 		return errors.New("duplicate target identity")
 	}
+
 	s.seen[key] = true
 	if err := s.recordLevelKey(t); err != nil {
 		return err
 	}
+
 	level, e := captureLevel(fd, t)
 	if e != nil {
 		return e
 	}
+
 	s.result.Levels = append(s.result.Levels, level)
 	if len(s.result.Levels) > 1024 {
 		return errors.New("too many target levels")
 	}
+
 	return nil
 }
 
@@ -177,9 +197,11 @@ func (s *snapshotCaptureState) updatePodMetadata(t *Target) error {
 		s.podName, s.namespace, s.qos = t.Pod, t.Namespace, t.QoS
 		return nil
 	}
+
 	if t.Pod != s.podName || t.Namespace != s.namespace || t.QoS != s.qos {
 		return errors.New("inconsistent target Pod metadata")
 	}
+
 	return nil
 }
 
@@ -202,8 +224,10 @@ func (s *snapshotCaptureState) recordQoSSlice(t *Target) error {
 	if t.Container != "" {
 		return errors.New("invalid QoS slice identity")
 	}
+
 	s.qosCount++
 	s.qosPath = t.Path
+
 	return nil
 }
 
@@ -211,8 +235,10 @@ func (s *snapshotCaptureState) recordPodSlice(t *Target) error {
 	if t.Container != "" {
 		return errors.New("invalid Pod slice identity")
 	}
+
 	s.podCount++
 	s.podPath = t.Path
+
 	return nil
 }
 
@@ -220,8 +246,10 @@ func (s *snapshotCaptureState) recordContainerScope(t *Target) error {
 	if t.Container == "" {
 		return errors.New("missing container identity")
 	}
+
 	s.scopeCount++
 	s.scopes[t.Container] = t.Path
+
 	return nil
 }
 
@@ -229,7 +257,9 @@ func (s *snapshotCaptureState) recordContainerLeaf(t *Target) error {
 	if t.Container == "" {
 		return errors.New("missing container identity")
 	}
+
 	s.leaves[t.Container] = t.Path
+
 	return nil
 }
 
@@ -237,6 +267,7 @@ func (s *snapshotCaptureState) finish() (Snapshot, error) {
 	if s.qosCount != 1 || s.podCount != 1 || s.scopeCount < 1 || path.Dir(s.podPath) != s.qosPath {
 		return Snapshot{}, errors.New("incomplete Pod hierarchy")
 	}
+
 	return validateSnapshotHierarchy(Snapshot{}, s.result, s.scopes, s.leaves, s.podPath)
 }
 
@@ -244,12 +275,15 @@ func validateSnapshotTarget(id SnapshotIdentity, t *Target) error {
 	if err := validateTarget(t); err != nil {
 		return err
 	}
+
 	if t.CellID != id.CellID {
 		return errors.New("target cell mismatch")
 	}
+
 	if t.Pod == "" || t.Namespace == "" || t.QoS == "" {
 		return errors.New("missing target Pod metadata")
 	}
+
 	return nil
 }
 
@@ -262,20 +296,24 @@ func validateSnapshotHierarchy(
 		if path.Dir(scope) != podPath {
 			return zero, errors.New("container scope outside Pod hierarchy")
 		}
+
 		if leaf, ok := leaves[name]; ok && path.Dir(leaf) != scope {
 			return zero, errors.New("container leaf outside scope")
 		}
 	}
+
 	for name := range leaves {
 		if _, ok := scopes[name]; !ok {
 			return zero, errors.New("container leaf lacks scope")
 		}
 	}
+
 	return result, nil
 }
 
 func captureLevel(root int, t *Target) (output SnapshotLevel, retErr error) {
 	var zero SnapshotLevel
+
 	fd, err := unix.Openat2(
 		root,
 		t.Path,
@@ -287,29 +325,37 @@ func captureLevel(root int, t *Target) (output SnapshotLevel, retErr error) {
 	if err != nil {
 		return zero, err
 	}
+
 	defer func() { retErr = errors.Join(retErr, unix.Close(fd)) }()
+
 	raw, err := readCaptureLevelRaw(fd)
 	if err != nil {
 		return zero, err
 	}
+
 	weight, err := parseSnapshotCPUWeight(raw[valueCpuWeight])
 	if err != nil {
 		return zero, err
 	}
+
 	period, quota, err := parseSnapshotCPUMax(raw[valueCpuMax])
 	if err != nil {
 		return zero, err
 	}
+
 	stats, pressure, current, peak, err := parseSnapshotCgroupContent(raw)
 	if err != nil {
 		return zero, err
 	}
+
 	level := buildSnapshotLevel(t, raw, weight, period, quota, stats, pressure, current, peak)
+
 	return level, nil
 }
 
 func readCaptureLevelRaw(fd int) (map[string]string, error) {
 	raw := map[string]string{}
+
 	snapshotFiles := []string{
 		valueCpuWeight,
 		valueCpuMax,
@@ -325,11 +371,14 @@ func readCaptureLevelRaw(fd int) (map[string]string, error) {
 		if e != nil {
 			return nil, e
 		}
+
 		if !ok {
 			return nil, fmt.Errorf("missing required cgroup file %s", name)
 		}
+
 		raw[name] = strings.TrimRight(value, "\n")
 	}
+
 	return raw, nil
 }
 
@@ -338,6 +387,7 @@ func parseSnapshotCPUWeight(value string) (uint64, error) {
 	if !ok || weight < 1 || weight > 10000 {
 		return 0, errors.New("invalid cpu.weight")
 	}
+
 	return weight, nil
 }
 
@@ -346,17 +396,21 @@ func parseSnapshotCPUMax(value string) (period uint64, quota *uint64, err error)
 	if len(parts) != 2 {
 		return 0, nil, errors.New("invalid cpu.max")
 	}
+
 	period, ok := number(parts[1])
 	if !ok || period == 0 {
 		return 0, nil, errors.New("invalid cpu.max period")
 	}
+
 	if parts[0] != "max" {
 		v, ok := number(parts[0])
 		if !ok || v == 0 {
 			return 0, nil, errors.New("invalid cpu.max quota")
 		}
+
 		quota = &v
 	}
+
 	return period, quota, nil
 }
 
@@ -367,21 +421,26 @@ func parseSnapshotCgroupContent(
 	if err != nil {
 		return nil, collector.Pressure{}, 0, 0, err
 	}
+
 	pressure, err = parseSnapshotPressure(raw[valueCpuPressure])
 	if err != nil {
 		return nil, collector.Pressure{}, 0, 0, err
 	}
+
 	current, err = parseSnapshotMemoryValue(raw[valueMemoryCurrent], "invalid memory.current")
 	if err != nil {
 		return nil, collector.Pressure{}, 0, 0, err
 	}
+
 	peak, err = parseSnapshotMemoryValue(raw[valueMemoryPeak], "invalid memory.peak")
 	if err != nil {
 		return nil, collector.Pressure{}, 0, 0, err
 	}
+
 	if raw[valueCgroupType] == "" {
 		return nil, collector.Pressure{}, 0, 0, errors.New("missing cgroup.type")
 	}
+
 	return stats, pressure, current, peak, nil
 }
 
@@ -390,9 +449,11 @@ func parseSnapshotPressure(value string) (collector.Pressure, error) {
 	if err != nil {
 		return collector.Pressure{}, err
 	}
+
 	if pressure.Full == nil {
 		return collector.Pressure{}, errors.New("missing full CPU pressure")
 	}
+
 	return pressure, nil
 }
 
@@ -401,6 +462,7 @@ func parseSnapshotMemoryValue(value, message string) (uint64, error) {
 	if !ok {
 		return 0, errors.New(message)
 	}
+
 	return n, nil
 }
 
@@ -435,5 +497,6 @@ func buildSnapshotLevel(
 			level.ScopeType = "crio"
 		}
 	}
+
 	return level
 }

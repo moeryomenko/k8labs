@@ -21,13 +21,16 @@ func New(path string, directory bool) (*Cleanup, error) {
 	if name == "" || name == "." || name == ".." {
 		return nil, fmt.Errorf("invalid temporary path")
 	}
+
 	if dir == "" {
 		dir = "."
 	}
+
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
+
 	return &Cleanup{root: root, name: name, directory: directory}, nil
 }
 
@@ -37,15 +40,18 @@ func (c *Cleanup) Published() { c.published = true }
 // Close removes the temporary leaf and closes its parent directory.
 func (c *Cleanup) Close() error {
 	var err error
+
 	if !c.published {
 		if c.directory {
 			err = c.root.RemoveAll(c.name)
 		} else {
 			err = c.root.Remove(c.name)
 		}
+
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
 		}
 	}
+
 	return errors.Join(err, c.root.Close())
 }

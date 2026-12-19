@@ -32,13 +32,16 @@ func verify(ctx context.Context, reader client.Reader, expected Identity) error 
 	if reader == nil || expected.SystemNamespaceUID == "" {
 		return errors.New("missing cluster reader or identity")
 	}
+
 	var ns corev1.Namespace
 	if err := reader.Get(ctx, client.ObjectKey{Name: kubeSystemNamespace}, &ns); err != nil {
 		return err
 	}
+
 	if ns.UID != expected.SystemNamespaceUID {
 		return fmt.Errorf("cluster identity mismatch")
 	}
+
 	return nil
 }
 
@@ -48,9 +51,11 @@ func BindManagement(ctx context.Context, c client.Client, reader client.Reader, 
 	if c == nil {
 		return Management{}, errors.New("missing management client")
 	}
+
 	if err := verify(ctx, reader, id); err != nil {
 		return Management{}, err
 	}
+
 	return Management{c, reader, id}, nil
 }
 
@@ -58,9 +63,11 @@ func BindWorkload(ctx context.Context, c client.Client, reader client.Reader, id
 	if c == nil {
 		return Workload{}, errors.New("missing workload client")
 	}
+
 	if err := verify(ctx, reader, id); err != nil {
 		return Workload{}, err
 	}
+
 	return Workload{c, reader, id}, nil
 }
 
@@ -69,5 +76,6 @@ func Distinct(m Management, w Workload) error {
 		m.Identity == w.Identity {
 		return errors.New("management and workload identities must be distinct")
 	}
+
 	return nil
 }

@@ -36,6 +36,7 @@ func (simulatedRecovery) Inspect(
 	if r.Owner != recoveryOwner() || r.Action != simulatedProfileLabel || string(r.Before) != `{"profile":"baseline"}` {
 		return ownership.Identity{}, false, nil, errors.New("unexpected simulated recovery record")
 	}
+
 	return recoveryOwner(), true, json.RawMessage(`{"profile":"baseline"}`), nil
 }
 
@@ -50,37 +51,47 @@ func RecoverSimulation(ctx context.Context, dir string) (Inspection, error) {
 	if err != nil {
 		return Inspection{}, err
 	}
+
 	rootLock, err := lockRoot(filepath.Dir(dir))
 	if err != nil {
 		return Inspection{}, err
 	}
 	defer unlockRoot(rootLock)
+
 	resourceLease, err := acquireSyntheticLease(ctx, filepath.Dir(dir))
 	if err != nil {
 		return Inspection{}, err
 	}
 	defer resourceLease.Release()
+
 	fd, err := syscall.Open(filepath.Join(dir, "lease.lock"), syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return Inspection{}, err
 	}
+
 	lease := os.NewFile(uintptr(fd), "simulation-lease")
 	defer func() { _ = lease.Close() }()
+
 	if err = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return Inspection{}, fmt.Errorf("simulation lease is busy: %w", err)
 	}
 	defer func() { _ = syscall.Flock(fd, syscall.LOCK_UN) }()
+
 	status, err := Inspect(dir)
 	if err != nil {
 		return Inspection{}, err
 	}
+
 	if status.State == statusComplete {
 		return status, nil
 	}
+
 	if err := ctx.Err(); err != nil {
 		return Inspection{}, err
 	}
+
 	store := ownership.Store{Path: filepath.Join(dir, "fixture-journal.json")}
+
 	return recoverSimulationAttempt(ctx, dir, store)
 }
 
@@ -89,34 +100,43 @@ func recoverSimulationAttempt(ctx context.Context, dir string, store ownership.S
 	if err != nil {
 		return Inspection{}, err
 	}
+
 	if err := validateRecoveryRecords(records); err != nil {
 		return Inspection{}, err
 	}
+
 	cleanup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+
 	if err := store.Recover(cleanup, simulatedRecovery{}); err != nil {
 		return Inspection{}, err
 	}
+
 	raw, err := os.ReadFile(filepath.Join(dir, "attempt.json"))
 	if err != nil {
 		return Inspection{}, err
 	}
+
 	var a attempt.Attempt
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return Inspection{}, err
 	}
+
 	if a.State == statusDirty || a.State == "invalid" {
 		a.State = "invalid"
 	} else {
 		a.State = "interrupted"
 	}
+
 	a.CleanupVerified = true
 	if err := attempt.Validate(a, []string{firstProfileID, secondProfileID}); err != nil {
 		return Inspection{}, err
 	}
+
 	if err := evidence.WriteJSON(filepath.Join(dir, "attempt.json"), a); err != nil {
 		return Inspection{}, err
 	}
+
 	return Inspect(dir)
 }
 
@@ -129,5 +149,6 @@ func validateRecoveryRecords(records []ownership.Record) error {
 			return errors.New("unexpected simulated journal identity")
 		}
 	}
+
 	return nil
 }

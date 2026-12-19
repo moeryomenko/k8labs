@@ -11,10 +11,12 @@ import (
 
 func writeFakeKind(t *testing.T, dir, body string) string {
 	t.Helper()
+
 	path := filepath.Join(dir, "kind")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	return path
 }
 
@@ -28,6 +30,7 @@ func statusConfig(t *testing.T, dir, kindPath, store string) string {
 		"snapshot_dir: "+store,
 		1,
 	)
+
 	return writeCompatConfig(t, dir, "config.yaml", text)
 }
 
@@ -40,10 +43,12 @@ func TestStatusInspectionRejectsTimestampSymlinkAndPreservesCurrent(t *testing.T
 	writeCompatPublishedSnapshot(t, store, labName, snapshotIDOne, 123)
 	clusterDir := filepath.Join(store, labName)
 	link := filepath.Join(clusterDir, "current")
+
 	target := "snapshots/" + snapshotIDMissing
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
+
 	before := compatTreeState(t, store)
 	stdout, _, err := executeCompatCLI(
 		quietFlag,
@@ -53,6 +58,7 @@ func TestStatusInspectionRejectsTimestampSymlinkAndPreservesCurrent(t *testing.T
 		commandCluster,
 		commandStatus,
 	)
+
 	var report struct {
 		Cluster   string   `json:"cluster"`
 		State     string   `json:"state"`
@@ -67,17 +73,22 @@ func TestStatusInspectionRejectsTimestampSymlinkAndPreservesCurrent(t *testing.T
 		report.Current != nil || len(report.Snapshots) != 1 || report.Snapshots[0] != snapshotIDOne {
 		t.Fatalf("status JSON stdout=%q err=%v", stdout, err)
 	}
+
 	if after := compatTreeState(t, store); !reflect.DeepEqual(before, after) {
 		t.Fatal("status mutated snapshot store")
 	}
+
 	if got, err := os.Readlink(link); err != nil || got != target {
 		t.Fatalf("status changed current link to %q: %v", got, err)
 	}
+
 	symlinkSnapshot := filepath.Join(clusterDir, "snapshots", snapshotIDMissing)
 	if err := os.Symlink(clusterDir, symlinkSnapshot); err != nil {
 		t.Fatal(err)
 	}
+
 	before = compatTreeState(t, store)
+
 	stdout, _, err = executeCompatCLI(
 		quietFlag,
 		configFlag,
@@ -88,6 +99,7 @@ func TestStatusInspectionRejectsTimestampSymlinkAndPreservesCurrent(t *testing.T
 	if err == nil || !strings.Contains(err.Error(), "not a real directory") || stdout != "" {
 		t.Fatalf("timestamp symlink status stdout=%q err=%v", stdout, err)
 	}
+
 	if after := compatTreeState(t, store); !reflect.DeepEqual(before, after) {
 		t.Fatal("status mutated store on rejection")
 	}
@@ -110,6 +122,7 @@ func TestStatusNonLinkCurrentIsReadOnly(t *testing.T) {
 		commandCluster,
 		commandStatus,
 	)
+
 	var report struct {
 		Current   *string  `json:"current"`
 		Snapshots []string `json:"snapshots"`
@@ -118,6 +131,7 @@ func TestStatusNonLinkCurrentIsReadOnly(t *testing.T) {
 		report.Current != nil || len(report.Snapshots) != 1 {
 		t.Fatalf("status stdout=%q err=%v", stdout, err)
 	}
+
 	if after := compatTreeState(t, store); !reflect.DeepEqual(before, after) {
 		t.Fatal("status altered non-link current")
 	}
@@ -125,6 +139,7 @@ func TestStatusNonLinkCurrentIsReadOnly(t *testing.T) {
 
 func TestStatusRejectsUnsafeKubeconfigs(t *testing.T) {
 	dir := t.TempDir()
+
 	cases := []struct {
 		name string
 		body string
@@ -172,6 +187,7 @@ func TestStatusRejectsEmptyClusterAndInvalidOutputBeforeObservation(t *testing.T
 	marker := filepath.Join(dir, "kind-called")
 	kind := writeFakeKind(t, dir, "touch '"+marker+"'\nexit 0\n")
 	store := filepath.Join(dir, "store")
+
 	cfg := statusConfig(t, dir, kind, store)
 	for _, tc := range []struct {
 		name string
@@ -184,13 +200,16 @@ func TestStatusRejectsEmptyClusterAndInvalidOutputBeforeObservation(t *testing.T
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{quietFlag, configFlag, cfg}, tc.args...)
+
 			stdout, _, err := executeCompatCLI(args...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) || stdout != "" {
 				t.Fatalf("stdout=%q err=%v", stdout, err)
 			}
+
 			if _, err = os.Lstat(marker); !os.IsNotExist(err) {
 				t.Fatalf("observation ran before rejection: %v", err)
 			}
+
 			if _, err = os.Lstat(store); !os.IsNotExist(err) {
 				t.Fatalf("rejected status created store: %v", err)
 			}

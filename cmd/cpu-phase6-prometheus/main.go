@@ -65,21 +65,26 @@ func artifacts() (map[string][]byte, error) {
 		},
 	}
 	encode := func(v any) ([]byte, error) { raw, e := json.MarshalIndent(v, "", "  "); return append(raw, '\n'), e }
+
 	q, e := encode(queries)
 	if e != nil {
 		return nil, e
 	}
+
 	d, e := encode(dashboard)
 	if e != nil {
 		return nil, e
 	}
+
 	r, e := encode(rules)
 	if e != nil {
 		return nil, e
 	}
+
 	guide := []byte(
 		"# CPU quota monitoring examples\n\nThese are offline examples; no Prometheus server was contacted and no rules were installed. Validate metric availability, labels, recording intervals and alert thresholds against your own workloads before use.\n\n`promql-queries.json` includes CPU usage, throttled seconds, quota periods and the fraction of observed periods that were throttled. The fraction is emitted only where the period rate is positive; missing series are not zero. Throttled-period fraction is not the fraction of wall time spent throttled, nor a direct performance-loss or savings estimate.\n\nImport `grafana-dashboard.json` only after review. `prometheus-alerts.yaml` is JSON syntax, which is valid YAML; its thresholds are examples, not production-qualified alert policy. Correlate observations with workload latency, throughput and other context before making changes.\n",
 	)
+
 	return map[string][]byte{
 		"promql-queries.json":    q,
 		"grafana-dashboard.json": d,
@@ -91,21 +96,27 @@ func artifacts() (map[string][]byte, error) {
 func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("cpu-phase6-prometheus", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
+
 	dir := f.String("output-dir", "", "")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || *dir == "" {
 		return errors.New("fresh output directory required")
 	}
+
 	files, err := artifacts()
 	if err != nil {
 		return err
 	}
+
 	if err := evidencefile.PublishDir(*dir, files); err != nil {
 		return err
 	}
+
 	_, err = fmt.Fprintf(out, "wrote %d illustrative monitoring artifacts\n", len(files))
+
 	return err
 }
 

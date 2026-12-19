@@ -33,28 +33,35 @@ type Plan struct {
 // and is not the historical Python random order.
 func Compile(factors []Factor, cfg phase8.Config) (Plan, error) {
 	indexed := make([]phase8.Factor, 0, len(factors))
+
 	lookup := make(map[string][]any, len(factors))
 	for _, f := range factors {
 		seen := map[string]bool{}
+
 		indices := make([]int, len(f.Levels))
 		for i, level := range f.Levels {
 			key, err := scalarKey(level)
 			if err != nil {
 				return Plan{}, fmt.Errorf("factor %q: %w", f.Name, err)
 			}
+
 			if seen[key] {
 				return Plan{}, errors.New("factor levels must be unique")
 			}
+
 			seen[key] = true
 			indices[i] = i
 		}
+
 		indexed = append(indexed, phase8.Factor{Name: f.Name, Levels: indices})
 		lookup[f.Name] = append([]any(nil), f.Levels...)
 	}
+
 	compiled, err := phase8.Compile(indexed, cfg)
 	if err != nil {
 		return Plan{}, err
 	}
+
 	cells := make([]map[string]any, len(compiled.Cells))
 	for i, cell := range compiled.Cells {
 		cells[i] = make(map[string]any, len(cell))
@@ -62,6 +69,7 @@ func Compile(factors []Factor, cfg phase8.Config) (Plan, error) {
 			cells[i][name] = lookup[name][index]
 		}
 	}
+
 	return Plan{
 		Format:       "k8labs.phase8-scalar-preview/v1",
 		Ordering:     compiled.Ordering,
@@ -91,6 +99,7 @@ func scalarKey(v any) (string, error) {
 		if x {
 			return "number:1", nil
 		}
+
 		return "number:0", nil
 	case json.Number:
 		return parseNumericKey(x)
@@ -100,6 +109,7 @@ func scalarKey(v any) (string, error) {
 		if math.IsNaN(x) || math.IsInf(x, 0) {
 			return "", errors.New("invalid numeric level")
 		}
+
 		return numericKey(strconv.FormatFloat(x, 'g', -1, 64))
 	default:
 		return "", errors.New("factor levels must be scalar JSON values")
@@ -111,6 +121,7 @@ func parseNumericKey(x json.Number) (string, error) {
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return "", errors.New("invalid numeric level")
 	}
+
 	return numericKey(string(x))
 }
 
@@ -119,5 +130,6 @@ func numericKey(s string) (string, error) {
 	if !ok {
 		return "", errors.New("invalid numeric level")
 	}
+
 	return "number:" + r.RatString(), nil
 }

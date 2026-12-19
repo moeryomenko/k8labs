@@ -71,15 +71,18 @@ func NewSession(cfg Settings) (*Session, error) {
 	if invalidSessionConfig(cfg) || cfg.Image != PauseImage {
 		return nil, errors.New("incomplete explicit qualification identity")
 	}
+
 	if len(validation.IsDNS1123Label(cfg.Namespace)) > 0 || len(validation.IsValidLabelValue(cfg.RunID)) > 0 ||
 		len(validation.IsValidLabelValue(cfg.OwnerID)) > 0 {
 		return nil, errors.New("invalid namespace or ownership labels")
 	}
+
 	for _, p := range []string{cfg.Kubeconfig, cfg.SchedulerBinary, cfg.ArtifactDir, cfg.LeaseDir} {
 		if !filepath.IsAbs(p) || filepath.Clean(p) != p {
 			return nil, errors.New("qualification paths must be absolute and clean")
 		}
 	}
+
 	return &Session{
 		cfg:       cfg,
 		scheduler: &scheduler{binary: cfg.SchedulerBinary, kubeconfig: cfg.Kubeconfig, directory: cfg.ArtifactDir},
@@ -106,10 +109,12 @@ func (s *Session) Close() error {
 		if s.scheduler != nil {
 			s.closeErr = s.scheduler.Close()
 		}
+
 		if s.release != nil {
 			s.release()
 		}
 	})
+
 	return s.closeErr
 }
 
@@ -125,14 +130,18 @@ func (s *Session) defaultScheduler(ctx context.Context) (schedulerBaseline, erro
 	if err != nil {
 		return schedulerBaseline{}, err
 	}
+
 	if len(pods.Items) != 1 || pods.Items[0].UID == "" || pods.Items[0].Spec.NodeName != s.cfg.ControlPlane.Name {
 		return schedulerBaseline{}, errors.New("default scheduler identity not uniquely verified")
 	}
+
 	raw, err := json.Marshal(pods.Items[0].Spec)
 	if err != nil {
 		return schedulerBaseline{}, err
 	}
+
 	hash := sha256.Sum256(raw)
+
 	return schedulerBaseline{UID: pods.Items[0].UID, SpecDigest: hex.EncodeToString(hash[:])}, nil
 }
 
@@ -147,36 +156,46 @@ func (s *Session) Execute(ctx context.Context) (summary Summary, err error) {
 	if err := s.beginExecution(); err != nil {
 		return summary, err
 	}
+
 	progress := qualificationProgress{stage: "deadline"}
 	defer func() { err = s.finishQualification(progress, err) }()
+
 	if _, ok := ctx.Deadline(); !ok {
 		return summary, errors.New("qualification requires a deadline")
 	}
+
 	if err := s.validateArtifactsAndAcquire(ctx, &progress); err != nil {
 		return summary, err
 	}
+
 	base, err := s.prepareBaseRun(ctx, &progress)
 	if err != nil {
 		return summary, err
 	}
+
 	initial, slots, cpu, err := s.evaluateCapacity(ctx, &progress)
 	if err != nil {
 		return summary, err
 	}
+
 	bindingHash, dirtyMarker, err := s.writeBinding(&progress, initial, slots, cpu, base.WorkerBootIDs)
 	if err != nil {
 		return summary, err
 	}
+
 	if err := s.startAndRunScheduler(ctx, base, cpu, &progress); err != nil {
 		return summary, err
 	}
+
 	if err := s.restoreSchedulerAndVerify(ctx, base, initial, dirtyMarker); err != nil {
 		return summary, err
 	}
+
 	summary, err = s.publishSummary(bindingHash, cpu)
 	if err != nil {
 		return summary, err
 	}
+
 	return summary, nil
 }
 
@@ -186,8 +205,10 @@ func (s *Session) beginExecution() error {
 		s.mu.Unlock()
 		return errors.New("qualification session already used or closed")
 	}
+
 	s.started = true
 	s.mu.Unlock()
+
 	return nil
 }
 
@@ -195,32 +216,40 @@ func (s *Session) finishQualification(progress qualificationProgress, err error)
 	if e := s.scheduler.Close(); e != nil {
 		err = errors.Join(err, e)
 	}
+
 	if err != nil {
 		if e := writeFailure(s.cfg.ArtifactDir, progress.stage, !progress.validatedArtifacts); e != nil {
 			err = errors.Join(err, fmt.Errorf("persist failure: %w", e))
 		}
 	}
+
 	if e := s.Close(); e != nil {
 		err = errors.Join(err, e)
 	}
+
 	return err
 }
 
 func (s *Session) validateArtifactsAndAcquire(ctx context.Context, progress *qualificationProgress) error {
 	progress.stage = "artifacts"
+
 	info, err := os.Lstat(s.cfg.ArtifactDir)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("artifact directory must be an existing real directory")
 	}
+
 	entries, err := os.ReadDir(s.cfg.ArtifactDir)
 	if err != nil {
 		return err
 	}
+
 	if len(entries) != 0 {
 		return errors.New("artifact directory must be empty")
 	}
+
 	progress.validatedArtifacts = true
 	progress.stage = "lease"
+
 	release, err := ownership.Acquire(
 		ctx,
 		s.cfg.LeaseDir,
@@ -229,7 +258,9 @@ func (s *Session) validateArtifactsAndAcquire(ctx context.Context, progress *qua
 	if err != nil {
 		return err
 	}
+
 	s.release = release
+
 	return nil
 }
 
@@ -238,6 +269,7 @@ func (s *Session) prepareBaseRun(ctx context.Context, progress *qualificationPro
 	if err != nil {
 		return podRun{}, err
 	}
+
 	base := podRun{
 		Pods:          s.cfg.Client.CoreV1().Pods(s.cfg.Namespace),
 		Namespaces:    s.cfg.Client.CoreV1().Namespaces(),
@@ -255,6 +287,7 @@ func (s *Session) prepareBaseRun(ctx context.Context, progress *qualificationPro
 	if err := verifyBaseEnvironment(ctx, base, progress); err != nil {
 		return podRun{}, err
 	}
+
 	return base, nil
 }
 
@@ -266,31 +299,41 @@ func (s *Session) collectWorkerNodes(
 	expected = map[string]types.UID{s.cfg.ControlPlane.Name: s.cfg.ControlPlane.UID}
 	boot = make(map[string]string)
 	names = make([]string, 0, 3)
+
 	for _, ref := range s.cfg.Workers {
 		if ref.Name == "" || ref.UID == "" || expected[ref.Name] != "" {
 			return nil, nil, nil, errors.New("invalid worker binding")
 		}
+
 		expected[ref.Name] = ref.UID
 		names = append(names, ref.Name)
+
 		node, e := s.cfg.Client.CoreV1().Nodes().Get(ctx, ref.Name, metav1.GetOptions{})
 		if e != nil {
 			return nil, nil, nil, e
 		}
+
 		if node.UID != ref.UID || node.Status.NodeInfo.BootID == "" {
 			return nil, nil, nil, errors.New("worker UID or boot ID mismatch")
 		}
+
 		boot[ref.Name] = node.Status.NodeInfo.BootID
 	}
+
 	sort.Strings(names)
+
 	return expected, boot, names, nil
 }
 
 func verifyBaseEnvironment(ctx context.Context, base podRun, progress *qualificationProgress) error {
 	progress.stage = fieldNamespace
+
 	if err := base.verifyNamespace(ctx); err != nil {
 		return err
 	}
+
 	progress.stage = nodesLabel
+
 	return base.verifyNodes(ctx)
 }
 
@@ -299,20 +342,26 @@ func (s *Session) evaluateCapacity(
 	progress *qualificationProgress,
 ) (initial schedulerBaseline, slots []preflight.SlotEvidence, cpu int64, err error) {
 	progress.stage = "default-scheduler"
+
 	initial, err = s.defaultScheduler(ctx)
 	if err != nil {
 		return schedulerBaseline{}, nil, 0, err
 	}
+
 	progress.stage = capacityLabel
+
 	slots, err = preflight.FreeSlots(ctx, s.cfg.Workload, s.cfg.Workers)
 	if err != nil {
 		return schedulerBaseline{}, nil, 0, err
 	}
+
 	cpu, err = SelectCPU(slots)
 	if err != nil {
 		return schedulerBaseline{}, nil, 0, err
 	}
+
 	progress.stage = "binding"
+
 	return initial, slots, cpu, nil
 }
 
@@ -341,26 +390,35 @@ func (s *Session) writeBinding(
 		"scheduler_sha256":  SchedulerDigest,
 		"default_scheduler": initial,
 	}
+
 	bindingBytes, err := json.Marshal(binding)
 	if err != nil {
 		return "", "", err
 	}
+
 	bindingBytes = append(bindingBytes, 10)
+
 	bindingHash = evidence.Hash(bindingBytes)
 	if err := evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "binding.json"), bindingBytes); err != nil {
 		return "", "", err
 	}
+
 	claimHash := sha256.Sum256([]byte(string(s.cfg.Workload.Identity.SystemNamespaceUID) + "\x00" + s.cfg.RunID))
+
 	claim := filepath.Join(s.cfg.LeaseDir, "single-placement-"+hex.EncodeToString(claimHash[:])+".json")
 	if err = evidence.WriteNewBytes(claim, bindingBytes); err != nil {
 		return "", "", fmt.Errorf("run identity already claimed or cannot be persisted: %w", err)
 	}
+
 	clusterHash := sha256.Sum256([]byte(string(s.cfg.Workload.Identity.SystemNamespaceUID)))
+
 	dirtyMarker = filepath.Join(s.cfg.LeaseDir, "single-placement-active-"+hex.EncodeToString(clusterHash[:])+".json")
 	if err = evidence.WriteNewBytes(dirtyMarker, bindingBytes); err != nil {
 		return "", "", fmt.Errorf("prior qualification requires recovery: %w", err)
 	}
+
 	progress.stage = "scheduler-start"
+
 	return bindingHash, dirtyMarker, nil
 }
 
@@ -373,39 +431,50 @@ func (s *Session) startAndRunScheduler(
 	if err := s.scheduler.Start(ctx); err != nil {
 		return err
 	}
+
 	for _, pair := range []struct{ name, scheduler string }{
 		{leastLabel, LeastScheduler},
 		{valueMost, MostScheduler},
 	} {
 		progress.stage = pair.name
+
 		if err := s.scheduler.Verify(ctx); err != nil {
 			return err
 		}
+
 		if err := s.verifyBurstCapacity(ctx, cpu); err != nil {
 			return err
 		}
+
 		dir := filepath.Join(s.cfg.ArtifactDir, pair.name)
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			return err
 		}
+
 		run := base
 		run.Scheduler = pair.scheduler
 		run.CPUMillicores = cpu
 		run.Directory = dir
 		phase, cancel := context.WithTimeout(ctx, 110*time.Second)
 		result, err := run.runPods(phase)
+
 		cancel()
+
 		if err != nil {
 			return err
 		}
+
 		if !validQualificationResult(result) {
 			return errors.New("incomplete qualification result")
 		}
+
 		if err := s.scheduler.Verify(ctx); err != nil {
 			return err
 		}
 	}
+
 	progress.stage = "restore"
+
 	return nil
 }
 
@@ -418,10 +487,12 @@ func (s *Session) verifyBurstCapacity(ctx context.Context, cpu int64) error {
 	if err != nil {
 		return err
 	}
+
 	observed, err := SelectCPU(fresh)
 	if err != nil || observed != cpu {
 		return errors.New("free capacity changed before burst")
 	}
+
 	return nil
 }
 
@@ -434,23 +505,29 @@ func (s *Session) restoreSchedulerAndVerify(
 	if err := s.scheduler.Close(); err != nil {
 		return err
 	}
+
 	final, err := s.defaultScheduler(ctx)
 	if err != nil || final != initial {
 		return errors.New("default scheduler changed")
 	}
+
 	if err := base.verifyNamespace(ctx); err != nil {
 		return err
 	}
+
 	if err := base.verifyNodes(ctx); err != nil {
 		return err
 	}
+
 	remaining, err := base.Pods.List(ctx, metav1.ListOptions{})
 	if err != nil || len(remaining.Items) != 0 {
 		return errors.New("qualification pods remain")
 	}
+
 	if err = os.Remove(dirtyMarker); err != nil {
 		return fmt.Errorf("clear verified active marker: %w", err)
 	}
+
 	return nil
 }
 
@@ -471,12 +548,15 @@ func (s *Session) publishSummary(bindingHash string, cpu int64) (Summary, error)
 		DefaultSchedulerUnchanged: true,
 		ExternalSchedulerStopped:  true,
 	}
+
 	raw, err := json.Marshal(summary)
 	if err != nil {
 		return summary, err
 	}
+
 	if err := evidence.WriteNewBytes(filepath.Join(s.cfg.ArtifactDir, "result.json"), append(raw, 10)); err != nil {
 		return summary, err
 	}
+
 	return summary, nil
 }

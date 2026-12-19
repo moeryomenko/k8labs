@@ -14,13 +14,17 @@ import (
 func TestFetchKubeconfigCommand(t *testing.T) {
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "fetch-kubeconfig")
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/fetch-kubeconfig")
+
 	build.Dir = repositoryRoot(t)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %s: %v", output, err)
 	}
+
 	payload := "apiVersion: v1\nkind: Config\n"
 	for _, tc := range []struct {
 		name, secret string
@@ -38,9 +42,13 @@ func TestFetchKubeconfigCommand(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.secret), 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			cmd := exec.CommandContext(ctx, binary, path)
+
 			var stderr strings.Builder
+
 			cmd.Stderr = &stderr
+
 			out, err := cmd.Output()
 			if tc.valid {
 				if err != nil || !strings.Contains(string(out), "kind: Config") {

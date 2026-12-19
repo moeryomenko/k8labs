@@ -39,37 +39,48 @@ type clusterStatusReport struct {
 func clusterStatus(cmd *cobra.Command, args []string) error {
 	started := time.Now()
 	defer timing(cmd, "cluster status", started)
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
+
 	explicit, _ := cmd.Flags().GetString("config")
+
 	c, _, err := config.Discover(explicit, cwd)
 	if err != nil {
 		return err
 	}
+
 	name, err := selectedCluster(cmd, c)
 	if err != nil {
 		return err
 	}
+
 	cl := c.Clusters[name]
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
+
 	dry, _ := cmd.Flags().GetBool("dry-run")
+
 	offline, _ := cmd.Flags().GetBool("offline")
 	if dry {
 		return printStatusDryRun(cmd, name, offline)
 	}
+
 	if offline {
 		return errors.New("cluster status requires live observation; --offline prevents it")
 	}
+
 	return clusterStatusLive(cmd, c, cl, cwd, home, name)
 }
 
 func printStatusDryRun(cmd *cobra.Command, name string, offline bool) error {
 	jsonMode, _ := cmd.Flags().GetBool(jsonFormat)
+
 	output, _ := cmd.Flags().GetString("output")
 	if jsonMode || output == jsonFormat {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
@@ -80,9 +91,11 @@ func printStatusDryRun(cmd *cobra.Command, name string, offline bool) error {
 			Facts       any    `json:"facts"`
 		}{name, "skipped", "dry-run", offline, nil})
 	}
+
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "dry-run: status observation skipped"); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -94,10 +107,12 @@ func clusterStatusLive(
 ) error {
 	ctx := cmd.Context()
 	contextName := "kind-" + c.Management.Name
+
 	facts, err := readKindClusterFacts(ctx, c.Global.Tools.Kind, c.Management.Name)
 	if err != nil {
 		return err
 	}
+
 	var nodes *string
 	if facts.Kind {
 		facts, nodes, err = inspectKindStatus(ctx, cmd, c, cl, cwd, home, name, contextName, facts)
@@ -105,12 +120,15 @@ func clusterStatusLive(
 			return err
 		}
 	}
+
 	snapshots, current, err := statusSnapshots(c, cwd, home, name)
 	if err != nil {
 		return err
 	}
+
 	state := classifyClusterState(facts)
 	report := clusterStatusReport{name, contextName, state, facts, snapshots, current, nodes}
+
 	return renderClusterStatus(cmd, report)
 }
 
@@ -121,14 +139,18 @@ func readKindClusterFacts(ctx context.Context, tool, managementName string) (sta
 			msg := fmt.Sprintf("failed to run %#q: No such file or directory (os error 2)", tool)
 			return statusFacts{}, fmt.Errorf("command error: %s\n  caused by: %s", msg, msg)
 		}
+
 		return statusFacts{}, fmt.Errorf("kind inventory unavailable: %w", err)
 	}
+
 	var facts statusFacts
+
 	for line := range strings.SplitSeq(string(listing), "\n") {
 		if strings.TrimSpace(line) == managementName {
 			facts.Kind = true
 		}
 	}
+
 	return facts, nil
 }
 
@@ -144,19 +166,24 @@ func inspectKindStatus(
 	if mgmt == "" {
 		return facts, nil, fmt.Errorf("explicit --management-kubeconfig required for management inspection")
 	}
+
 	mgmt = config.ExpandPath(mgmt, cwd, home)
+
 	workload, _ := cmd.Flags().GetString("workload-kubeconfig")
 	if workload != "" {
 		workload = config.ExpandPath(workload, cwd, home)
 	}
+
 	clusterName := name
 	if cl.CAPIName != "" {
 		clusterName = cl.CAPIName
 	}
+
 	expected := 1
 	for _, w := range cl.Workers {
 		expected += int(w.Replicas)
 	}
+
 	facts, err := readPlanes(
 		ctx,
 		mgmt,
@@ -170,73 +197,93 @@ func inspectKindStatus(
 	if err != nil {
 		return facts, nil, err
 	}
+
 	show, _ := cmd.Flags().GetBool("nodes")
+
 	var nodes *string
+
 	if show && facts.Workload && facts.ReadyKnown {
 		s := fmt.Sprintf("%d/%d Ready", facts.Ready, facts.Expected)
 		nodes = &s
 	}
+
 	return facts, nodes, nil
 }
 
 func statusSnapshots(c config.Config, cwd, home, name string) (paths []string, currentResult *string, resultErr error) {
 	store := config.ExpandPath(c.Global.SnapshotDir, cwd, home)
 	dir := filepath.Join(store, name, "snapshots")
+
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, nil, err
 	}
+
 	snapshots := []string{}
+
 	for _, e := range entries {
 		if _, err := time.Parse("2006-01-02T15-04-05Z", e.Name()); err == nil {
 			if !e.IsDir() || e.Type()&os.ModeSymlink != 0 {
 				return nil, nil, fmt.Errorf("snapshot error: snapshot %s is not a real directory", e.Name())
 			}
+
 			snapshots = append(snapshots, e.Name())
 		}
 	}
+
 	current, err := readStatusCurrent(store, name, dir, snapshots)
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return snapshots, current, nil
 }
 
 func readStatusCurrent(store, name, dir string, snapshots []string) (*string, error) {
 	link := filepath.Join(store, name, "current")
+
 	info, err := os.Lstat(link)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
+
 		return nil, err
 	}
+
 	if info.Mode()&os.ModeSymlink == 0 {
 		return nil, nil
 	}
+
 	target, err := os.Readlink(link)
 	if err != nil {
 		return nil, err
 	}
+
 	var current *string
+
 	id := filepath.Base(target)
 	for _, v := range snapshots {
 		if v == id && filepath.Clean(filepath.Join(store, name, target)) == filepath.Join(dir, id) {
 			current = &id
 		}
 	}
+
 	return current, nil
 }
 
 func renderClusterStatus(cmd *cobra.Command, report clusterStatusReport) error {
 	output, _ := cmd.Flags().GetString("output")
+
 	wantJSON, _ := cmd.Flags().GetBool(jsonFormat)
 	if output != "" && output != tableFormat && output != jsonFormat {
 		return fmt.Errorf("invalid output %q", output)
 	}
+
 	if output == jsonFormat || wantJSON {
 		return encodeClusterStatusJSON(cmd, report)
 	}
+
 	return printClusterStatusText(cmd, report)
 }
 
@@ -245,9 +292,11 @@ func encodeClusterStatusJSON(cmd *cobra.Command, report clusterStatusReport) err
 	if err != nil {
 		return err
 	}
+
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(b)); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -256,9 +305,11 @@ func printClusterStatusText(cmd *cobra.Command, report clusterStatusReport) erro
 	if report.Facts.ReadyKnown {
 		nodeStatus = fmt.Sprintf("%d/%d Ready", report.Facts.Ready, report.Facts.Expected)
 	}
+
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "cluster %s: %s\n  context: %s\n  Kind cluster: %s\n  management apiserver: %s\n  CAPI controllers: %s\n  workload cluster: %s\n  workload nodes: %s\n", report.Cluster, report.State, report.Context, presence(report.Facts.Kind, "present", "absent"), presence(report.Facts.API, "reachable", "unreachable"), presence(report.Facts.CAPI, "ready", "not ready"), presence(report.Facts.Workload, "applied", "not applied"), nodeStatus); err != nil {
 		return err
 	}
+
 	return printClusterSnapshots(cmd, report.Nodes, report.Snapshots, report.Current)
 }
 
@@ -266,6 +317,7 @@ func presence(v bool, a, b string) string {
 	if v {
 		return a
 	}
+
 	return b
 }
 
@@ -284,11 +336,13 @@ func printClusterSnapshots(cmd *cobra.Command, nodes *string, snapshots []string
 			return err
 		}
 	}
+
 	if nodes != nil {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), *nodes); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -297,14 +351,17 @@ func classifyClusterState(facts statusFacts) string {
 	if facts.Kind {
 		state = "kind-up"
 	}
+
 	if facts.CAPI && facts.Workload {
 		state = "workload-unverified"
 		if facts.ReadyKnown {
 			state = "workload-up"
 		}
 	}
+
 	if facts.CAPI && facts.Workload && facts.ReadyKnown && facts.Expected > 0 && facts.Ready >= facts.Expected {
 		state = statusComplete
 	}
+
 	return state
 }

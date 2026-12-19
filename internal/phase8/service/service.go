@@ -60,6 +60,7 @@ func ValidateConfig(c Config) error {
 	if _, ok := weightForMix(c.Mix); !ok || c.Profile == "" || c.CPUIterations > 100_000_000 {
 		return fmt.Errorf("invalid service configuration")
 	}
+
 	return nil
 }
 
@@ -67,9 +68,11 @@ func New(c Config, d Dependencies, m *Metrics, t trace.Tracer) (*Service, error)
 	if err := ValidateConfig(c); err != nil {
 		return nil, err
 	}
+
 	if d == nil || m == nil || t == nil {
 		return nil, fmt.Errorf("missing service dependencies")
 	}
+
 	return &Service{config: c, deps: d, metrics: m, tracer: t, started: time.Now()}, nil
 }
 
@@ -80,16 +83,19 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /meta", s.meta)
 	mux.HandleFunc("GET /metrics", s.prometheus)
 	mux.HandleFunc("GET /work", s.work)
+
 	return mux
 }
 
 func (s *Service) ready(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
+
 	if err := s.deps.Ping(ctx); err != nil {
 		http.Error(w, "dependency unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -111,30 +117,38 @@ func (s *Service) prometheus(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
+
 	mix := r.Header.Get("X-Workload-Mix")
 	if mix == "" {
 		mix = s.config.Mix
 	}
+
 	spec, ok := weightForMix(mix)
 	if !ok {
 		http.Error(w, "unknown workload mix", http.StatusBadRequest)
 		return
 	}
+
 	id, err := strconv.ParseUint(r.Header.Get("X-Request-Id"), 10, 64)
 	if err != nil {
 		id = s.served.Load()
 	}
+
 	id %= 1024
+
 	bounded, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+
 	ctx, span := s.tracer.Start(bounded, "http.work")
 	defer span.End()
+
 	var workErr error
 	if int(id%10) >= spec.reads {
 		workErr = s.deps.Write(ctx, int64(id), fmt.Sprintf("payload-%d-%d", id, s.served.Load()))
 	} else {
 		workErr = s.deps.Read(ctx, int64(id))
 	}
+
 	iterations := uint64(float64(s.config.CPUIterations) * spec.scale)
 	if workErr == nil {
 		if iterations > math.MaxInt64 {
@@ -142,14 +156,18 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_, cpuSpan := s.tracer.Start(ctx, "cpu.work", trace.WithAttributes(attribute.Int64("cpu.iterations", int64(iterations))))
 			workErr = s.burn(ctx, iterations)
+
 			cpuSpan.End()
 		}
 	}
+
 	status := http.StatusOK
 	if workErr != nil {
 		status = http.StatusInternalServerError
+
 		s.failed.Add(1)
 	}
+
 	served := s.served.Add(1)
 	attrs := metric.WithAttributes(
 		attribute.String("workload.mix", mix),
@@ -158,26 +176,33 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 	)
 	s.metrics.requestDuration.Record(ctx, float64(time.Since(started))/float64(time.Millisecond), attrs)
 	s.metrics.requestRate.Record(ctx, float64(served)/max(time.Since(s.started).Seconds(), .001), attrs)
+
 	if workErr != nil {
 		s.metrics.requestErrors.Add(ctx, 1, attrs)
 	}
+
 	if workErr != nil {
 		http.Error(w, "work failed", status)
 		return
 	}
+
 	_, _ = w.Write([]byte("ok"))
 }
 
 func (s *Service) burn(ctx context.Context, iterations uint64) error {
 	acc := uint64(0x9e3779b97f4a7c15)
+
 	for i := uint64(0); i < iterations; i++ {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 		}
+
 		acc = acc*6364136223846793005 + (i ^ bits.RotateLeft64(acc, 17))
 	}
+
 	s.cpuSink.Store(acc)
+
 	return nil
 }

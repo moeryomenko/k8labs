@@ -26,17 +26,22 @@ func scriptsUserFailed(root *os.Root) (bool, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
+
 	if err != nil {
 		return false, err
 	}
+
 	defer func() { _ = f.Close() }()
+
 	b, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
 	if err != nil {
 		return false, err
 	}
+
 	if len(b) > 8<<20 {
 		return false, errors.New("console log too large")
 	}
+
 	return bytes.Contains(b, []byte("Failed to run module scripts_user")), nil
 }
 
@@ -44,15 +49,19 @@ func validateNamespace() error {
 	if os.Getenv("K8LABS_SINGLE_TEST") != "1" {
 		return errors.New("missing opt-in")
 	}
+
 	parent := os.Getenv("K8LABS_PARENT_NETNS")
+
 	current, e := os.Readlink("/proc/self/ns/net")
 	if e != nil || parent == "" || parent == current {
 		return errors.New("network namespace is not isolated")
 	}
+
 	links, e := net.Interfaces()
 	if e != nil || len(links) != 1 || links[0].Name != "lo" {
 		return errors.New("network namespace is not loopback-only")
 	}
+
 	return nil
 }
 
@@ -74,23 +83,30 @@ func parseSupervisorRun() (dir, mode string, err error) {
 	if err := validateNamespace(); err != nil {
 		return "", "", err
 	}
+
 	if len(os.Args) != 3 {
 		return "", "", errors.New("expected temporary directory and mode")
 	}
+
 	dir, mode = os.Args[1], os.Args[2]
 	if !validRunArgs(dir, mode) {
 		return "", "", errors.New("invalid fixture scope")
 	}
+
 	if _, err := unix.FcntlInt(9, unix.F_GETFD, 0); err != nil {
 		return "", "", errors.New("missing exclusive cluster lock")
 	}
+
 	parent := os.Getppid()
+
 	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0); err != nil {
 		return "", "", err
 	}
+
 	if os.Getppid() != parent {
 		return "", "", errors.New("supervisor parent exited")
 	}
+
 	return dir, mode, nil
 }
 
@@ -99,6 +115,7 @@ func supervisorDuration(mode string) time.Duration {
 	if mode == "cluster" {
 		duration = 22 * time.Minute
 	}
+
 	return duration
 }
 
@@ -152,8 +169,10 @@ func qemuCommand(ctx context.Context, dir string) *exec.Cmd {
 		if cmd.Process == nil {
 			return os.ErrProcessDone
 		}
+
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
+
 	return cmd
 }
 
@@ -165,8 +184,10 @@ func watchConsole(
 	watchDone chan<- struct{},
 ) {
 	defer close(watchDone)
+
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -179,8 +200,11 @@ func watchConsole(
 					reason = "cloud-init-scripts-user"
 					e = errors.New("cloud-init scripts_user failed")
 				}
+
 				watchErr <- watchFailure{reason, e}
+
 				cancel()
+
 				return
 			}
 		}
@@ -194,9 +218,11 @@ func supervisorOutcome(root *os.Root, watchErr <-chan watchFailure, runErr error
 		return fmt.Errorf("guest monitor: %w", w.err)
 	default:
 	}
+
 	if runErr != nil {
 		return fmt.Errorf("QEMU stopped: %w", runErr)
 	}
+
 	return nil
 }
 
@@ -205,32 +231,44 @@ func run() (result error) {
 	if err != nil {
 		return err
 	}
+
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
+
 	defer func() {
 		if e := root.Close(); e != nil {
 			result = errors.Join(result, e)
 		}
 	}()
+
 	duration := supervisorDuration(mode)
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+
 	ctx, cancel := context.WithTimeout(ctx, duration)
 	defer cancel()
+
 	cmd := qemuCommand(ctx, dir)
+
 	log, err := root.OpenFile("qemu.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
+
 	defer func() { result = errors.Join(result, log.Close()) }()
+
 	cmd.Stdout = log
 	cmd.Stderr = log
 	watchErr := make(chan watchFailure, 1)
+
 	watchDone := make(chan struct{})
+
 	go watchConsole(ctx, root, cancel, watchErr, watchDone)
 	defer func() { cancel(); <-watchDone }()
+
 	return supervisorOutcome(root, watchErr, cmd.Run())
 }
 

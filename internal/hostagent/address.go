@@ -19,24 +19,30 @@ func Address(raw []byte, override string) (string, error) {
 	if err := json.Unmarshal(raw, &networks); err != nil || len(networks) != 1 {
 		return "", errors.New("invalid Kind network inspection")
 	}
+
 	for _, subnet := range networks[0].Subnets {
 		prefix, err := netip.ParsePrefix(subnet.Subnet)
 		if err != nil {
 			return "", err
 		}
+
 		if !prefix.Addr().Is4() {
 			continue
 		}
+
 		network := prefix.Masked().Addr()
 		first := network.As4()
 		last := binary.BigEndian.Uint32(first[:]) | (^uint32(0) >> prefix.Bits())
+
 		var broadcastBytes [4]byte
 		binary.BigEndian.PutUint32(broadcastBytes[:], last)
 		broadcast := netip.AddrFrom4(broadcastBytes)
+
 		gateway, err := netip.ParseAddr(subnet.Gateway)
 		if invalidGateway(prefix, err, network, gateway) || gateway == broadcast {
 			return "", errors.New("invalid Kind gateway")
 		}
+
 		address := gateway.Next()
 		if override != "" {
 			address, err = netip.ParseAddr(override)
@@ -44,8 +50,10 @@ func Address(raw []byte, override string) (string, error) {
 				return "", err
 			}
 		}
+
 		return validateSelectedAddress(prefix, network, broadcast, gateway, address)
 	}
+
 	return "", errors.New("no IPv4 subnet in the Kind network")
 }
 
@@ -60,5 +68,6 @@ func validateSelectedAddress(prefix netip.Prefix, network, broadcast, gateway, a
 		address.IsMulticast() {
 		return "", errors.New("HostAgent address must be a non-gateway IPv4 address on the Kind network")
 	}
+
 	return address.String(), nil
 }

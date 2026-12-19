@@ -44,26 +44,33 @@ func ReadInventory(data []byte) (Inventory, error) {
 	if err := yaml.Unmarshal(data, &v); err != nil {
 		return Inventory{}, err
 	}
+
 	if v.SchemaVersion != 2 {
 		return Inventory{}, fmt.Errorf("unsupported lock schema %d", v.SchemaVersion)
 	}
+
 	if len(v.Artifacts) == 0 && len(v.Images) == 0 {
 		return Inventory{}, fmt.Errorf("empty lock inventory")
 	}
+
 	digest, err := lockfile.Digest(data)
 	if err != nil {
 		return Inventory{}, err
 	}
+
 	seen := map[string]bool{}
 	for _, a := range v.Artifacts {
 		if err := validateInventoryArtifact(seen, a); err != nil {
 			return Inventory{}, err
 		}
+
 		seen[a.CachePath] = true
 	}
+
 	if err := validateInventoryImages(seen, v.Images); err != nil {
 		return Inventory{}, err
 	}
+
 	return Inventory{digest, v.Artifacts, v.Images}, nil
 }
 
@@ -73,11 +80,14 @@ func validateInventoryImages(seen map[string]bool, images []Image) error {
 		if digErr != nil {
 			return digErr
 		}
+
 		if _, err := hex.DecodeString(dig); err != nil {
 			return fmt.Errorf("invalid image digest %q", im.ID)
 		}
+
 		seen[im.CachePath] = true
 	}
+
 	return nil
 }
 
@@ -85,12 +95,15 @@ func validateInventoryArtifact(seen map[string]bool, a Artifact) error {
 	if a.ID == "" || !safePath(a.CachePath) || seen[a.CachePath] || len(a.SHA256) != 64 {
 		return fmt.Errorf("invalid artifact %q", a.ID)
 	}
+
 	if _, err := hex.DecodeString(a.SHA256); err != nil || strings.ToLower(a.SHA256) != a.SHA256 {
 		return fmt.Errorf("invalid artifact digest %q", a.ID)
 	}
+
 	if !validArtifactURL(a.URL) {
 		return fmt.Errorf("invalid artifact URL %q", a.ID)
 	}
+
 	return nil
 }
 
@@ -106,10 +119,12 @@ func validateInventoryImage(seen map[string]bool, im Image) (string, error) {
 		strings.HasSuffix(im.Platform, "/") {
 		return "", fmt.Errorf("invalid image %q", im.ID)
 	}
+
 	_, dig, _ := strings.Cut(im.Reference, "@sha256:")
 	if len(dig) != 64 || strings.ToLower(dig) != dig {
 		return "", fmt.Errorf("invalid image digest %q", im.ID)
 	}
+
 	return dig, nil
 }
 
@@ -117,10 +132,12 @@ func safePath(p string) bool {
 	if p == "" || p == "." || filepath.IsAbs(p) || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
 		return false
 	}
+
 	switch p {
 	case "lock.json", "artifacts.json", "oci-images.json", "checksums.txt", "complete.json":
 		return false
 	}
+
 	return true
 }
 func (i Inventory) Directory(root string) string { return filepath.Join(root, "locks", i.Digest) }
@@ -138,23 +155,28 @@ func (i Inventory) VerifyArtifacts(root string) (problems []string) {
 			problems = append(problems, e.Error())
 		}
 	}()
+
 	if err := rejectLinks(outer, filepath.Join("locks", i.Digest)); err != nil {
 		return []string{err.Error()}
 	}
+
 	r, err := outer.OpenRoot(filepath.Join("locks", i.Digest))
 	if err != nil {
 		return []string{err.Error()}
 	}
+
 	defer func() {
 		if e := r.Close(); e != nil {
 			problems = append(problems, e.Error())
 		}
 	}()
+
 	for _, a := range i.Artifacts {
 		if problem, bad := verifyArtifact(r, a); bad {
 			problems = append(problems, problem)
 		}
 	}
+
 	return problems
 }
 
@@ -162,21 +184,26 @@ func verifyArtifact(r *os.Root, a Artifact) (string, bool) {
 	if err := requireRegular(r, a.CachePath); err != nil {
 		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
 	}
+
 	f, err := r.OpenFile(a.CachePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
 	}
+
 	stat, err := f.Stat()
 	if err != nil || !stat.Mode().IsRegular() {
 		_ = f.Close()
 		return fmt.Sprintf("missing artifact: %s (%s)", a.ID, a.CachePath), true
 	}
+
 	h := sha256.New()
 	_, err = io.Copy(h, f)
+
 	closeErr := f.Close()
 	if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
 		return fmt.Sprintf("checksum mismatch: %s (%s)", a.ID, a.CachePath), true
 	}
+
 	return "", false
 }
 
@@ -186,23 +213,30 @@ func isolatedRoot(root string, mayNotExist bool) error {
 	if !filepath.IsAbs(root) || filepath.Clean(root) != root || root == string(filepath.Separator) {
 		return fmt.Errorf("invalid isolated root")
 	}
+
 	parent := filepath.Dir(root)
+
 	resolved, err := filepath.EvalSymlinks(parent)
 	if err != nil {
 		return err
 	}
+
 	if resolved != parent {
 		return fmt.Errorf("isolated root parent contains a symlink")
 	}
+
 	resolved, err = filepath.EvalSymlinks(root)
 	if os.IsNotExist(err) && mayNotExist {
 		return nil
 	}
+
 	if err != nil {
 		return err
 	}
+
 	if resolved != root {
 		return fmt.Errorf("isolated root is a symlink")
 	}
+
 	return nil
 }

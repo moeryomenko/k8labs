@@ -14,12 +14,15 @@ func TestInspectAgentReadOnly(t *testing.T) {
 		if !reflect.DeepEqual(r.Args, want) {
 			t.Fatalf("unexpected argv %v", r.Args)
 		}
+
 		return execx.Result{Stdout: []byte("LoadState=loaded\nActiveState=active\nSubState=running\n")}, nil
 	}
+
 	state, err := InspectAgent(context.Background(), runner, "/usr/bin/systemctl", nil)
 	if err != nil || state.ActiveState != statusActive {
 		t.Fatalf("state=%v err=%v", state, err)
 	}
+
 	bad := func(context.Context, execx.Request) (execx.Result, error) {
 		return execx.Result{Stdout: []byte("ActiveState=active\n")}, nil
 	}

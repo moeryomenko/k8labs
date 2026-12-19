@@ -19,11 +19,14 @@ func SyntheticLeaseScope(root string) (string, ownership.Identity, error) {
 	if err != nil {
 		return "", ownership.Identity{}, err
 	}
+
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return "", ownership.Identity{}, err
 	}
+
 	id := "simulation:" + resolved
+
 	return filepath.Join(
 		resolved,
 		".simulation-locks",
@@ -41,23 +44,29 @@ func acquireSyntheticLease(ctx context.Context, root string) (*ownership.Lease, 
 	if err != nil {
 		return nil, err
 	}
+
 	parent, err := os.OpenRoot(filepath.Dir(dir))
 	if err != nil {
 		return nil, err
 	}
 	defer parent.Close()
+
 	if err = parent.Mkdir(filepath.Base(dir), 0o700); err != nil && !os.IsExist(err) {
 		return nil, err
 	}
+
 	info, err := parent.Lstat(filepath.Base(dir))
 	if err != nil {
 		return nil, err
 	}
+
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("simulation lease path is not a real directory")
 	}
+
 	deadline, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
+
 	lease, err := ownership.AcquireLease(
 		deadline,
 		dir,
@@ -66,6 +75,7 @@ func acquireSyntheticLease(ctx context.Context, root string) (*ownership.Lease, 
 	if err != nil {
 		return nil, fmt.Errorf("simulation resources busy or unavailable: %w", err)
 	}
+
 	return lease, nil
 }
 
@@ -75,11 +85,13 @@ func lockRoot(root string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	f := os.NewFile(uintptr(fd), "simulation-root-lock")
 	if err = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("simulation root busy: %w", err)
 	}
+
 	return f, nil
 }
 
@@ -90,20 +102,25 @@ func checkRootRecovery(root string) error {
 	if err != nil {
 		return err
 	}
+
 	for _, entry := range entries {
 		if !strings.HasPrefix(entry.Name(), "attempt-") {
 			continue
 		}
+
 		if !entry.IsDir() {
 			return fmt.Errorf("invalid attempt entry %s", entry.Name())
 		}
+
 		status, err := Inspect(filepath.Join(root, entry.Name()))
 		if err != nil {
 			return fmt.Errorf("attempt %s requires inspection: %w", entry.Name(), err)
 		}
+
 		if status.RecoveryRequired {
 			return fmt.Errorf("attempt %s requires recovery", entry.Name())
 		}
 	}
+
 	return nil
 }

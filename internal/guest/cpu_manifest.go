@@ -24,9 +24,11 @@ func (m CPUManifest) Validate(now time.Time) error {
 	if err != nil || len(b) != 32 || hex.EncodeToString(b) != m.BinarySHA256 {
 		return errors.New("invalid workload digest")
 	}
+
 	if len(m.Workers) == 0 || len(m.Workers) > 32 || m.Expires.IsZero() || !m.Expires.After(now) {
 		return errors.New("invalid block expiry or worker count")
 	}
+
 	return validateWorkers(m)
 }
 
@@ -38,8 +40,10 @@ func validateWorkers(m CPUManifest) error {
 			return errors.New("invalid worker limits")
 		}
 	}
+
 	if total > 256 {
 		return errors.New("worker thread budget exceeded")
 	}
+
 	return nil
 }

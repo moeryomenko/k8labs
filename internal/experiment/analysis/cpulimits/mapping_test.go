@@ -12,15 +12,18 @@ func TestMappingCgroupParametersAndIdentity(t *testing.T) {
 	run := func(b, c string) ([]CgroupMapping, error) {
 		return MapCgroups(strings.NewReader(b), strings.NewReader(c), modePilot, false)
 	}
+
 	rows, err := run(blocks, cgroups)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(rows) != 1 || *rows[0].Request != 2000 || *rows[0].Limit != 2000 || rows[0].PodWeight != "not recorded" ||
 		rows[0].ContainerWeight != "100" ||
 		rows[0].ContainerMax != "100000 100000" {
 		t.Fatalf("bad mapping: %+v", rows)
 	}
+
 	for _, bad := range []string{strings.Replace(cgroups, ",r,b,", ",foreign,b,", 1), strings.Replace(cgroups, ",100\n", ",NaN\n", 1)} {
 		if _, err := run(blocks, bad); err == nil {
 			t.Fatal("accepted invalid mapping")

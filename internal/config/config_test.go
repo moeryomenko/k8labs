@@ -9,10 +9,13 @@ import (
 
 func TestAgentConfigDefaultsOutsideRepository(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/tmp/k8labs-config-test")
+
 	if got := defaults().Global.AgentConfigDir; got != "/tmp/k8labs-config-test/k8labs/host-agent" {
 		t.Fatalf("XDG agent path = %q", got)
 	}
+
 	t.Setenv("XDG_CONFIG_HOME", "")
+
 	if got := defaults().Global.AgentConfigDir; got != "~/.config/k8labs/host-agent" {
 		t.Fatalf("default agent path = %q", got)
 	}
@@ -23,13 +26,16 @@ func TestRepositoryAndDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	c, path, err := Discover("", filepath.Join(root, "internal", "config"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if path != filepath.Join(root, "k8labs.yaml") || c.DefaultCluster != "k8labs" {
 		t.Fatalf("unexpected config %s %+v", path, c)
 	}
+
 	if _, ok := c.Clusters["k8labs"]; !ok {
 		t.Fatal("cluster missing")
 	}
@@ -40,6 +46,7 @@ func TestRejectInvalid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, data := range []string{strings.Replace(string(b), "schema_version: 1", "schema_version: 9", 1), strings.Replace(string(b), "    namespace: default", "    unexpected: x", 1), strings.Replace(string(b), "replicas: 1", "replicas: 0", 1), strings.Replace(string(b), "gateway: 192.168.124.1", "gateway: 10.1.1.1", 1)} {
 		if _, err := Parse([]byte(data)); err == nil {
 			t.Fatal("invalid config accepted")
@@ -52,19 +59,25 @@ func TestCacheEnvironmentAppliesOnlyToDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Setenv("K8LABS_CACHE_ROOT", filepath.Join(t.TempDir(), "env"))
+
 	c, err := Parse(b)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if c.Global.CacheRoot != "~/.cache/k8labs" {
 		t.Fatalf("explicit cache changed: %s", c.Global.CacheRoot)
 	}
+
 	without := strings.Replace(string(b), "  cache_root: ~/.cache/k8labs\n", "", 1)
+
 	c, err = Parse([]byte(without))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if c.Global.CacheRoot != os.Getenv("K8LABS_CACHE_ROOT") {
 		t.Fatal(c.Global.CacheRoot)
 	}
@@ -75,27 +88,35 @@ func TestDiscoverPreservesLegacyErrorCategoriesAndAllProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	data := strings.Replace(string(b), "schema_version: 1", "schema_version: 2", 1)
+
 	data = strings.Replace(data, "default: 600", "default: 0", 1)
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	_, _, err = Discover(path, ".")
+
 	want := "configuration error: invalid " + path + "\n  - schema_version 2 is not supported; this build requires 1\n  - global.timeouts.default must be greater than zero"
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v, want %s", err, want)
 	}
+
 	if err := os.WriteFile(path, []byte("clusters: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	_, _, err = Discover(path, ".")
 	if err == nil || err.Error() != "configuration error: invalid "+path {
 		t.Fatalf("parse error: %v", err)
 	}
+
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
+
 	_, _, err = Discover(path, ".")
 	if err == nil || err.Error() != "configuration error: failed to read "+path {
 		t.Fatalf("read error: %v", err)
@@ -104,6 +125,7 @@ func TestDiscoverPreservesLegacyErrorCategoriesAndAllProblems(t *testing.T) {
 
 func TestExpandPathUsesLegacyJoiningWithoutCleaning(t *testing.T) {
 	home, root := "/home/lab", "/work"
+
 	tests := []struct {
 		name, path, want string
 	}{
@@ -139,6 +161,7 @@ func TestJoinAndParentPath(t *testing.T) {
 			t.Errorf("JoinPath(%q, %q) = %q, want %q", tc.base, tc.path, got, tc.want)
 		}
 	}
+
 	for _, tc := range []struct{ path, want string }{
 		{"", ""},
 		{"k8labs.yaml", ""},
@@ -156,6 +179,7 @@ func TestJoinAndParentPath(t *testing.T) {
 func TestDiscoverNoConfigFormat(t *testing.T) {
 	dir := t.TempDir()
 	_, _, err := Discover("", dir)
+
 	want := "configuration error: invalid " + dir +
 		"\n  - no k8labs.yaml found in " + dir +
 		" or any parent directory; pass --config or create one"
@@ -169,18 +193,22 @@ func TestDiscoverSkipsDirectoryNamedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "k8labs.yaml"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	sub := filepath.Join(root, "sub")
 	if err := os.MkdirAll(filepath.Join(sub, "k8labs.yaml"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+
 	_, path, err := Discover("", sub)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if path != filepath.Join(root, "k8labs.yaml") {
 		t.Fatalf("path = %q", path)
 	}
@@ -191,6 +219,7 @@ func TestParseRejectsNonIntegerNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct{ name, old, new string }{
 		{"schema float", "schema_version: 1", "schema_version: 1.5"},
 		{"schema null", "schema_version: 1", "schema_version: null"},
@@ -205,6 +234,7 @@ func TestParseRejectsNonIntegerNumbers(t *testing.T) {
 			if mutated == string(raw) {
 				t.Fatalf("fixture %q not found", tc.old)
 			}
+
 			if _, err := Parse([]byte(mutated)); err == nil {
 				t.Fatal("non-integer configuration accepted")
 			}

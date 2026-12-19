@@ -10,8 +10,10 @@ func TestRefusesOriginalNamespace(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	t.Setenv("K8LABS_KVM_SSH_TEST", "1")
 	t.Setenv("K8LABS_PARENT_NETNS", current)
+
 	if requireNamespace() == nil {
 		t.Fatal("host namespace accepted")
 	}

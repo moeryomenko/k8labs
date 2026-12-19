@@ -50,7 +50,9 @@ func (l *list) Set(v string) error {
 	if v == "" || len(*l) >= 6 {
 		return errors.New("invalid workload selection")
 	}
+
 	*l = append(*l, v)
+
 	return nil
 }
 
@@ -68,23 +70,29 @@ func planManifest(root, name string) (workload, error) {
 	if err != nil {
 		return workload{}, err
 	}
+
 	data, err := yaml.YAMLToJSONStrict(raw)
 	if err != nil {
 		return workload{}, err
 	}
+
 	var p core.Pod
 	if err := json.Unmarshal(data, &p); err != nil {
 		return workload{}, err
 	}
+
 	if !validWorkloadPod(&p, name) {
 		return workload{}, fmt.Errorf("invalid workload manifest %s", name)
 	}
+
 	w, err := validateWorkloadContainer(&p)
 	if err != nil {
 		return workload{}, err
 	}
+
 	sum := sha256.Sum256(raw)
 	w.ManifestSHA256 = hex.EncodeToString(sum[:])
+
 	return w, nil
 }
 
@@ -92,24 +100,32 @@ func plan(root string, names []string) ([]workload, error) {
 	if len(names) == 0 {
 		names = append([]string(nil), availableWorkloads()...)
 	}
+
 	allowed := map[string]bool{}
 	for _, n := range availableWorkloads() {
 		allowed[n] = true
 	}
+
 	seen := map[string]bool{}
+
 	out := make([]workload, 0, len(names))
 	for _, name := range names {
 		if !allowed[name] || seen[name] {
 			return nil, fmt.Errorf("invalid or duplicate workload %q", name)
 		}
+
 		seen[name] = true
+
 		w, err := planManifest(root, name)
 		if err != nil {
 			return nil, err
 		}
+
 		out = append(out, w)
 	}
+
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+
 	return out, nil
 }
 
@@ -118,6 +134,7 @@ func validateWorkloadContainer(p *core.Pod) (workload, error) {
 	if c.Name == "" || c.Image == "" || len(c.Command) == 0 {
 		return workload{}, errors.New("missing workload details")
 	}
+
 	w := workload{
 		Name:         p.Name,
 		Namespace:    p.Namespace,
@@ -133,9 +150,11 @@ func validateWorkloadContainer(p *core.Pod) (workload, error) {
 	for k, v := range c.Resources.Requests {
 		w.Requests[string(k)] = v.String()
 	}
+
 	for k, v := range c.Resources.Limits {
 		w.Limits[string(k)] = v.String()
 	}
+
 	return w, nil
 }
 
@@ -143,24 +162,31 @@ func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "replay" {
 		return replay(args[1:], out)
 	}
+
 	if len(args) > 0 && args[0] == "retry" {
 		return retry(args[1:], out)
 	}
+
 	f := flag.NewFlagSet("cpu-phase2-plan", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	root := f.String("manifest-dir", "research/cpu-limits/phase2/workloads", "")
+
 	var names list
 	f.Var(&names, "workload", "historical workload name (repeatable)")
+
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if f.NArg() != 0 || *root == "" {
 		return errors.New("provide --workload names and optional --manifest-dir")
 	}
+
 	items, err := plan(*root, names)
 	if err != nil {
 		return err
 	}
+
 	return json.NewEncoder(out).
 		Encode(map[string]any{"scope": "offline plan", "live_dispatch_available": false, "required_before_execution": []string{"explicit ownership and target identity", "pinned workload image", "verified cleanup and evidence fencing"}, "workloads": items})
 }
@@ -171,6 +197,7 @@ func main() {
 			fmt.Println("Usage: cpu-phase2-plan [--manifest-dir DIR] [--workload NAME ...] | replay OPTIONS | retry OPTIONS")
 			return
 		}
+
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

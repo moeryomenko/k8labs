@@ -26,10 +26,12 @@ func read(root *os.Root, name string) string { b, e := root.ReadFile(name); must
 
 func compressed(root *os.Root, name string) string {
 	var b bytes.Buffer
+
 	w := gzip.NewWriter(&b)
 	_, e := w.Write([]byte(read(root, name)))
 	must(e)
 	must(w.Close())
+
 	return base64.StdEncoding.EncodeToString(b.Bytes())
 }
 
@@ -38,9 +40,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "expected private directory")
 		os.Exit(2)
 	}
+
 	root, e := os.OpenRoot(os.Args[1])
 	must(e)
+
 	defer func() { _ = root.Close() }()
+
 	pub := strings.TrimSpace(read(root, "client.pub"))
 	hostPub := strings.TrimSpace(read(root, "host.pub"))
 	hostPrivate := read(root, "host")

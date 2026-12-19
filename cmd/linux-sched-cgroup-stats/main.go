@@ -18,6 +18,7 @@ func read(path string) (map[string]uint64, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return cgroupstats.Parse(bytes.NewReader(data))
 }
 
@@ -26,13 +27,16 @@ func run(args []string, out io.Writer) error {
 	before := f.String("before", "", "before snapshot")
 	after := f.String("after", "", "after snapshot")
 	asJSON := f.Bool("json", false, "write JSON")
+
 	precise := f.Bool("ratio-full", false, "write full precision ratio")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+
 	if *before == "" || *after == "" || f.NArg() != 0 || (*asJSON && *precise) {
 		return fmt.Errorf("before and after snapshots required")
 	}
+
 	return compareCgroupStats(out, *before, *after, *asJSON, *precise)
 }
 
@@ -41,22 +45,28 @@ func compareCgroupStats(out io.Writer, before, after string, asJSON, precise boo
 	if err != nil {
 		return err
 	}
+
 	a, err := read(after)
 	if err != nil {
 		return err
 	}
+
 	d, err := cgroupstats.Delta(b, a)
 	if err != nil {
 		return err
 	}
+
 	if asJSON {
 		return json.NewEncoder(out).Encode(d)
 	}
+
 	if precise {
 		_, err = fmt.Fprintln(out, d["throttled_period_ratio"])
 		return err
 	}
+
 	_, err = fmt.Fprintf(out, "%.6f\n", d["throttled_period_ratio"])
+
 	return err
 }
 

@@ -13,6 +13,7 @@ func TestHistoricalPilot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	s := r["scenarios"].([]scenario)[0]
 	if s.Raw != 3 || s.Floored != 12 || s.Count != 12 || s.Upper != 12 || len(s.Contrasts) != 1 ||
 		s.Contrasts[0].SD != .000291 ||
@@ -25,18 +26,22 @@ func TestHistoricalPilot(t *testing.T) {
 func TestInteractionsAndThrottle(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("block_id,scheduler,workload,metric,value,direction,policy\n")
+
 	for i := 1; i <= 3; i++ {
 		for _, arm := range []string{"eevdf", "scx_lavd"} {
 			for _, policy := range []string{modeLimited, unlimitedLabel} {
 				fmt.Fprintf(&b, "b%d,%s,http,throughput,100,higher-is-better,%s\n", i, arm, policy)
 			}
+
 			fmt.Fprintf(&b, "b%d,%s,http,throttled_period_ratio,0.2,lower-is-better,limited\n", i, arm)
 		}
 	}
+
 	r, err := build([]byte(b.String()))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	got := r["scenarios"].([]scenario)
 	if len(got) != 2 || got[0].Contrasts[0].Kind != "throttling" || got[1].Contrasts[0].Kind != "performance_interaction" {
 		t.Fatalf("%+v", got)
@@ -54,10 +59,12 @@ func TestInvalid(t *testing.T) {
 func TestOptionalPolicy(t *testing.T) {
 	input := strings.ReplaceAll(pilot, ",policy\n", "\n")
 	input = strings.ReplaceAll(input, ",limited\n", "\n")
+
 	r, err := build([]byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	s := r["scenarios"].([]scenario)[0]
 	if string(s.Contrasts[0].Policy) != "null" {
 		t.Fatal(s)

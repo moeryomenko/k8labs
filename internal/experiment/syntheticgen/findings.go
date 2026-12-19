@@ -16,13 +16,16 @@ import (
 // in-memory placement reducer and admission guard; it never contacts a cluster.
 func Findings(ctx context.Context) (map[string]any, error) {
 	policyStatus := "FAIL"
+
 	sample := freeze.CPUSize{}
 	if freeze.ValidateCPUSize(sample) == nil {
 		return nil, fmt.Errorf("empty sample-size unexpectedly accepted")
 	}
+
 	if freeze.ValidateCPUPolicies(freeze.CPUPolicies{Status: policyStatus}, nil) == nil {
 		return nil, fmt.Errorf("failed policy unexpectedly accepted")
 	}
+
 	freezeCase := map[string]any{
 		"inputs":               map[string]any{"policies_status": policyStatus, "sample_size": map[string]any{}},
 		"legacy_freeze_exit":   1,
@@ -30,6 +33,7 @@ func Findings(ctx context.Context) (map[string]any, error) {
 		"legacy_planned_cells": len(cpulimits.Cells()),
 		"required_go_behavior": "Reject the run before any side effects",
 	}
+
 	workers := []any{}
 	for _, name := range []string{"w1", "w2", "w3"} {
 		workers = append(
@@ -40,6 +44,7 @@ func Findings(ctx context.Context) (map[string]any, error) {
 			},
 		)
 	}
+
 	return simulateFindings(ctx, freezeCase, workers)
 }
 
@@ -48,18 +53,21 @@ func simulateFindings(ctx context.Context, freezeCase map[string]any, workers []
 	names := make([]string, fit+3)
 	observed := make([]any, len(names))
 	missing := []string{}
+
 	for i := range names {
 		name := fmt.Sprintf("sched-probe-b1-%d", i)
 		names[i] = name
 		bound := i < fit
 		spec := map[string]any{}
 		phase, status, reason := "Pending", "False", "Unschedulable"
+
 		if bound {
 			spec["nodeName"] = fmt.Sprintf("w%d", i%len(workers)+1)
 			phase, status, reason = "Running", "True", "Scheduled"
 		} else {
 			missing = append(missing, "'"+name+"'")
 		}
+
 		observed[i] = map[string]any{
 			"metadata": map[string]any{
 				nameKey:             name,
@@ -80,9 +88,11 @@ func simulateFindings(ctx context.Context, freezeCase map[string]any, workers []
 			},
 		}
 	}
+
 	start, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:00Z")
 	end, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:02Z")
 	latency := end.Sub(start)
+
 	legacyRows := make([][]string, 0, 3)
 	for _, name := range names[:3] {
 		legacyRows = append(
@@ -90,6 +100,7 @@ func simulateFindings(ctx context.Context, freezeCase map[string]any, workers []
 			[]string{"1", policyTopologySpread, name, fmt.Sprintf("%.3f", latency.Seconds()), "0", "1"},
 		)
 	}
+
 	result := map[string]any{
 		modeSynthetic:    true,
 		"workers":        workers,
@@ -111,16 +122,20 @@ func simulateFindings(ctx context.Context, freezeCase map[string]any, workers []
 			"expected_ms":         latency.Milliseconds(),
 		},
 	}
+
 	data, err := json.Marshal(result)
 	if err != nil {
 		return nil, err
 	}
+
 	replayed, err := placement.Replay(ctx, data)
 	if err != nil {
 		return nil, err
 	}
+
 	if replayed.Bound != fit || replayed.Rejected != len(names)-fit || !replayed.Simulated {
 		return nil, fmt.Errorf("synthetic placement replay mismatch")
 	}
+
 	return map[string]any{"freeze.json": freezeCase, "placement.json": result}, nil
 }

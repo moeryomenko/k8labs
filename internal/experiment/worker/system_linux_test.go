@@ -19,6 +19,7 @@ func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
 	owner := ownership.Identity{
 		Installation: "lab",
 		Network:      "net",
@@ -39,23 +40,30 @@ func TestLinuxSystemSourceTemporaryRoot(t *testing.T) {
 			if r != root {
 				return errors.New("wrong root")
 			}
+
 			return nil
 		},
 	}
+
 	got, err := s.Snapshot(context.Background())
 	if err != nil || got.Preferred != firstCPUSet || got.Pressure != 1 || got.Stat.ContextSwitches != 10 {
 		t.Fatal(got, err)
 	}
+
 	if err = os.Remove(filepath.Join(root, "preferred")); err != nil {
 		t.Fatal(err)
 	}
+
 	if err = os.Symlink(filepath.Join(root, "stat"), filepath.Join(root, "preferred")); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err = s.Snapshot(context.Background()); err == nil {
 		t.Fatal("symlink accepted")
 	}
+
 	boot = otherLabel
+
 	if _, err = s.Snapshot(context.Background()); err == nil {
 		t.Fatal("boot drift accepted")
 	}

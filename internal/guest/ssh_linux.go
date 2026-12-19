@@ -30,16 +30,20 @@ func (s SSH) Call(ctx context.Context, req Request) (Response, error) {
 	if invalidCommandSettings(s) {
 		return zero, errors.New("invalid SSH configuration")
 	}
+
 	if err := req.Validate(time.Now()); err != nil {
 		return zero, err
 	}
+
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
+
 	deadline, ok := ctx.Deadline()
 	if !ok || deadline.After(req.Deadline) {
 		return zero, errors.New("SSH deadline exceeds request deadline")
 	}
+
 	return callSSHTransport(s, ctx, req, zero)
 }
 
@@ -54,6 +58,7 @@ func callSSHTransport(s SSH, ctx context.Context, req Request, zero Response) (R
 	if err != nil {
 		return zero, err
 	}
+
 	args := []string{
 		"-F",
 		"/dev/null",
@@ -77,28 +82,36 @@ func callSSHTransport(s SSH, ctx context.Context, req Request, zero Response) (R
 		s.Target,
 		"/usr/local/bin/k8labs-guest",
 	}
+
 	result, err := s.Run(ctx, execx.Request{Path: s.Binary, Args: args, Stdin: data, OutputLimit: 1 << 20})
 	if err != nil {
 		return zero, err
 	}
+
 	if result.ExitCode != 0 {
 		return zero, errors.New("guest helper failed")
 	}
+
 	dec := json.NewDecoder(bytes.NewReader(result.Stdout))
 	dec.DisallowUnknownFields()
+
 	var resp Response
 	if err := dec.Decode(&resp); err != nil {
 		return zero, err
 	}
+
 	var extra any
 	if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return zero, errors.New("invalid guest response")
 	}
+
 	if resp.Version != Version || resp.Identity != req.Identity || resp.State == "" {
 		return zero, errors.New("guest response identity mismatch")
 	}
+
 	if err := validateArtifacts(resp.Evidence); err != nil {
 		return zero, err
 	}
+
 	return resp, nil
 }

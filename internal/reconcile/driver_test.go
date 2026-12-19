@@ -10,8 +10,10 @@ import (
 func TestGuardAndObservation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	state := 0
 	writes := 0
+
 	d := Driver{
 		Lock: func(context.Context) (func(), error) { return func() {}, nil },
 		Observe: func(context.Context, Goal) (Observation, error) {
@@ -28,6 +30,7 @@ func TestGuardAndObservation(t *testing.T) {
 			{ID: commandWait, Run: func(_ context.Context, op *LabOperation) (Result, error) {
 				state = 1
 				op.Selected = commandApply
+
 				return Result{}, nil
 			}},
 			{
@@ -50,6 +53,7 @@ func TestStallUnknownAndCancel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 			defer cancel()
+
 			d := Driver{
 				Lock:    func(context.Context) (func(), error) { return func() {}, nil },
 				Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: tc.selected}, nil },
@@ -60,6 +64,7 @@ func TestStallUnknownAndCancel(t *testing.T) {
 					},
 				},
 			}
+
 			err := d.Run(ctx, Up, "digest")
 			if err == nil || tc.target != nil && !errors.Is(err, tc.target) {
 				t.Fatalf("unexpected error: %v", err)
@@ -73,6 +78,7 @@ func TestDeepCopy(t *testing.T) {
 	o.Labels = map[string]string{"x": "y"}
 	cp := o.DeepCopyObject().(*LabOperation)
 	cp.Facts["a"] = "c"
+
 	cp.Labels["x"] = "z"
 	if o.Facts["a"] != "b" || o.Labels["x"] != "y" {
 		t.Fatal("copy shares mutable state")
@@ -82,8 +88,10 @@ func TestDeepCopy(t *testing.T) {
 func TestTransientRetryReobservesAndIsBounded(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	transient := errors.New("temporary")
 	reads, writes, waits := 0, 0, 0
+
 	d := Driver{
 		Lock: func(context.Context) (func(), error) { return func() {}, nil },
 		Observe: func(context.Context, Goal) (Observation, error) {
@@ -110,7 +118,9 @@ func TestTransientRetryReobservesAndIsBounded(t *testing.T) {
 func TestMeasurementRejected(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	called := false
+
 	d := Driver{
 		Lock:    func(context.Context) (func(), error) { return func() {}, nil },
 		Observe: func(context.Context, Goal) (Observation, error) { return Observation{Selected: "burst"}, nil },

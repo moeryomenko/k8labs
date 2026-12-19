@@ -85,11 +85,14 @@ func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err e
 	if phase != modePilot && phase != modeConfirmatory {
 		return nil, nil, nil, fmt.Errorf("invalid synthetic phase")
 	}
+
 	const seed = 20261024
+
 	rng := New(seed)
 	if phase == modeConfirmatory {
 		rng = New(seed + 1)
 	}
+
 	g := cpuPhaseGenerator{
 		phase:    phase,
 		seed:     seed,
@@ -120,17 +123,20 @@ func CPUPhase(phase string) (blocks, cgroups, metrics []map[string]string, err e
 			metrics = append(metrics, rows.metrics...)
 		}
 	}
+
 	return blocks, cgroups, metrics, nil
 }
 
 func (g cpuPhaseGenerator) orderedCells() []cpulimits.Cell {
 	pool := cpulimits.Cells()
+
 	ordered := make([]cpulimits.Cell, len(pool))
 	for i := range ordered {
 		j := g.orderRng.below(len(pool) - i)
 		ordered[i] = pool[j]
 		pool[j] = pool[len(pool)-i-1]
 	}
+
 	return ordered
 }
 
@@ -138,23 +144,28 @@ func (g cpuPhaseGenerator) cellRows(block, pos int, c cpulimits.Cell) cpuCellRow
 	noise := math.Exp(g.rng.Gauss(0, 0.01))
 	effect := g.effects[c.Policy]
 	value := g.throughput[c.Workload] * effect * noise
+
 	quota := "max"
 	if c.Limit != nil {
 		quota = strconv.Itoa(*c.Limit * 100)
 	}
+
 	weight := 1
 	if c.Request != nil && *c.Request > weight {
 		weight = *c.Request
 	}
+
 	ratio := 0.02
 	if c.Limit != nil {
 		ratio = math.Min(.75, .10+(1-effect)*2)
 	}
+
 	throttled := int(math.RoundToEven(150 * ratio))
 	usage := int64(math.RoundToEven(10 * effect * noise * 1000000))
 	base := cpuBaseRow(g.phase, block, c)
 	row := cloneRow(base)
 	mergeRow(row, cpuRowDetails(g.phase, g.seed, block, pos, c))
+
 	return cpuCellRows{
 		block:   row,
 		cgroups: cpuCgroupRows(base, c.ID, usage, throttled, quota, weight),
@@ -193,6 +204,7 @@ func cloneRow(src map[string]string) map[string]string {
 	for k, x := range src {
 		v[k] = x
 	}
+
 	return v
 }
 
@@ -223,10 +235,12 @@ func cpuCgroupRows(
 		{"cpu.max.period", "100000", unitMicroseconds, windowEnd},
 		{"cpu.weight", strconv.Itoa(weight), valueWeight, windowEnd},
 	}
+
 	rows := make([]map[string]string, 0, len(specs)+4)
 	for _, spec := range specs {
 		rows = append(rows, cpuCgroupRow(base, cellID, spec))
 	}
+
 	for _, pressure := range []struct{ key, value string }{
 		{"cpu.pressure.some_total_usec", "1000000"},
 		{"cpu.pressure.full_total_usec", "250000"},
@@ -237,6 +251,7 @@ func cpuCgroupRows(
 			cpuCgroupRow(base, cellID, cgroupRowSpec{pressure.key, pressure.value, unitMicroseconds, windowEnd}),
 		)
 	}
+
 	return rows
 }
 
@@ -251,6 +266,7 @@ func cpuCgroupRow(base map[string]string, cellID string, spec cgroupRowSpec) map
 		valueKey:      spec.value,
 		fieldUnit:     spec.unit,
 	})
+
 	return x
 }
 
@@ -269,6 +285,7 @@ func cpuMetricRows(
 			cpuMetricRow(base, "latency_p99_ms", fmt.Sprintf("%.6f", l/effect*noise), "milliseconds"),
 		)
 	}
+
 	return rows
 }
 
@@ -282,6 +299,7 @@ func cpuMetricRow(base map[string]string, key, value, unit string) map[string]st
 		fieldUnit:     unit,
 		"labels_json": `{"synthetic":true}`,
 	})
+
 	return x
 }
 
@@ -291,15 +309,19 @@ func WriteCSV(out io.Writer, columns []string, rows []map[string]string) error {
 	if err := w.Write(columns); err != nil {
 		return err
 	}
+
 	for _, row := range rows {
 		v := make([]string, len(columns))
 		for i, k := range columns {
 			v[i] = row[k]
 		}
+
 		if err := w.Write(v); err != nil {
 			return err
 		}
 	}
+
 	w.Flush()
+
 	return w.Error()
 }

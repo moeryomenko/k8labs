@@ -18,6 +18,7 @@ func TestAcceptanceInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var cases []struct {
 		ID   string `json:"id"`
 		Area string `json:"area"`
@@ -25,6 +26,7 @@ func TestAcceptanceInventory(t *testing.T) {
 	if err = json.Unmarshal(b, &cases); err != nil {
 		t.Fatal(err)
 	}
+
 	tests := map[string]struct{ file, function string }{
 		"P01": {placementTestPath, "TestP01StableCapacity"},
 		"P02": {placementTestPath, "TestP02MissingUID"},
@@ -72,29 +74,37 @@ func TestAcceptanceInventory(t *testing.T) {
 	if len(cases) != 42 || len(tests) != len(cases) {
 		t.Fatalf("acceptance ID count mismatch: %d %d", len(cases), len(tests))
 	}
+
 	seen := map[string]bool{}
 	used := map[string]bool{}
+
 	for _, c := range cases {
 		item, ok := tests[c.ID]
 		if !ok || seen[c.ID] || item.file == "" || !strings.HasPrefix(item.function, "Test") ||
 			used[item.file+":"+item.function] {
 			t.Fatalf("invalid test mapping for %s", c.ID)
 		}
+
 		seen[c.ID] = true
 		used[item.file+":"+item.function] = true
+
 		fullPath := filepath.Join("..", "..", item.file)
 		if !strings.HasSuffix(fullPath, "_test.go") {
 			t.Fatalf("not a test file: %s", fullPath)
 		}
+
 		selected, err := build.Default.MatchFile(filepath.Dir(fullPath), filepath.Base(fullPath))
 		if err != nil || !selected {
 			t.Fatalf("test excluded by build constraints: %s (%v)", fullPath, err)
 		}
+
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", item.file), nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		found := false
+
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok || fn.Recv != nil || fn.Name.Name != item.function || fn.Body == nil || len(fn.Body.List) == 0 ||
@@ -104,17 +114,21 @@ func TestAcceptanceInventory(t *testing.T) {
 				fn.Type.Results != nil {
 				continue
 			}
+
 			ptr, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
 			if !ok {
 				continue
 			}
+
 			selector, ok := ptr.X.(*ast.SelectorExpr)
 			if !ok || selector.Sel.Name != "T" {
 				continue
 			}
+
 			pkg, ok := selector.X.(*ast.Ident)
 			found = ok && pkg.Name == "testing"
 		}
+
 		if !found {
 			t.Fatalf("test not found: %s %s", item.file, item.function)
 		}

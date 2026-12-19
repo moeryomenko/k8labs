@@ -22,13 +22,16 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	tmp := t.TempDir()
 	binary := filepath.Join(tmp, "k8labs")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/k8labs")
+
 	build.Dir = root
 	if out, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("build: %v: %s", e, out)
 	}
+
 	base := filepath.Join(root, "testdata", "migration", "reference", modeSynthetic, "cpu-limits", modeConfirmatory)
 	originals := []string{
 		filepath.Join(base, "blocks.csv"),
@@ -37,14 +40,19 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 	}
 	invoke := func(args ...string) (string, string, error) {
 		t.Helper()
+
 		cmd := exec.Command(binary, args...)
 		cmd.Dir = tmp
+
 		var out, stderr bytes.Buffer
+
 		cmd.Stdout = &out
 		cmd.Stderr = &stderr
 		err := cmd.Run()
+
 		return out.String(), stderr.String(), err
 	}
+
 	argsFor := func(paths []string) []string {
 		return []string{
 			commandExperiment,
@@ -62,6 +70,7 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 	if out, stderr, e := invoke(argsFor(originals)...); e != nil || !strings.Contains(out, `"synthetic":true`) {
 		t.Fatalf("synthetic baseline: %v %s %s", e, out, stderr)
 	}
+
 	for _, tc := range []struct {
 		name          string
 		file          int
@@ -79,61 +88,80 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			rows, e := csv.NewReader(f).ReadAll()
 			_ = f.Close()
+
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			col := -1
+
 			for i, name := range rows[0] {
 				if name == tc.column {
 					col = i
 					break
 				}
 			}
+
 			if tc.add {
 				if col >= 0 {
 					t.Fatal("fixture unexpectedly has phase column")
 				}
+
 				for i := range rows {
 					value := modeConfirmatory
 					if i == 0 {
 						value = fieldPhase
 					}
+
 					rows[i] = append(rows[i], value)
 				}
+
 				col = len(rows[0]) - 1
 			}
+
 			if col < 0 || len(rows) < 3 {
 				t.Fatal("fixture missing column or rows")
 			}
+
 			rows[1][col] = tc.value
 			path := filepath.Join(t.TempDir(), "changed.csv")
+
 			file, e := os.Create(path)
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			writer := csv.NewWriter(file)
 			if e = writer.WriteAll(rows); e != nil {
 				_ = file.Close()
+
 				t.Fatal(e)
 			}
+
 			if e = file.Close(); e != nil {
 				t.Fatal(e)
 			}
+
 			paths := append([]string(nil), originals...)
 			paths[tc.file] = path
+
 			out, _, e := invoke(argsFor(paths)...)
 			if e == nil || out != "" {
 				t.Fatalf("contamination produced result: %v %q", e, out)
 			}
 		})
 	}
+
 	fixture := filepath.Join(root, "testdata", "migration", "reference", modeSynthetic, "linux-injected.json")
+
 	raw, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct {
 		name, key string
 		value     any
@@ -143,22 +171,27 @@ func TestS07AnalysisRejectsContaminatedInput(t *testing.T) {
 			if err := json.Unmarshal(raw, &doc); err != nil {
 				t.Fatal(err)
 			}
+
 			rows := doc["rows"].([]any)
 			rows[0].(map[string]any)[tc.key] = tc.value
+
 			encoded, err := json.Marshal(doc)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			p := filepath.Join(t.TempDir(), "fixture.json")
 			if err = os.WriteFile(p, encoded, 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, p)
 			if e == nil || out != "" {
 				t.Fatalf("contamination produced result: %v %q", e, out)
 			}
 		})
 	}
+
 	if out, _, e := invoke(commandExperiment, "analyze", fixtureFlag, fixture, phaseFlag, modePilot); e == nil ||
 		out != "" {
 		t.Fatalf("ignored pilot phase: %v %q", e, out)
@@ -170,13 +203,16 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	tmp := t.TempDir()
 	binary := filepath.Join(tmp, "k8labs")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/k8labs")
+
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, out)
 	}
+
 	design := json.RawMessage(
 		`{"format":"k8labs.confirmatory-design/v1","phase":"confirmatory","block_id":"b001","cells":[{"id":"p01","sources":["workload","observer"]},{"id":"p02","sources":["workload","observer"]}]}`,
 	)
@@ -192,6 +228,7 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 		BlockID:       "b001",
 		AttemptID:     "a1",
 	}
+
 	for _, cell := range []string{"p01", "p02"} {
 		for _, source := range []string{"workload", "observer"} {
 			input.Records = append(
@@ -211,29 +248,38 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 			)
 		}
 	}
+
 	invoke := func(v analysis.ConfirmatoryEvidence) (string, error) {
 		t.Helper()
+
 		data, e := json.Marshal(v)
 		if e != nil {
 			t.Fatal(e)
 		}
+
 		file := filepath.Join(t.TempDir(), "evidence.json")
 		if e = os.WriteFile(file, data, 0o600); e != nil {
 			t.Fatal(e)
 		}
+
 		cmd := exec.Command(binary, commandExperiment, "validate-analysis-eligibility", "--evidence", file)
 		cmd.Dir = tmp
+
 		var stdout bytes.Buffer
+
 		cmd.Stdout = &stdout
 		cmd.Stderr = &bytes.Buffer{}
 		e = cmd.Run()
+
 		return stdout.String(), e
 	}
 	if out, err := invoke(input); err != nil || !strings.Contains(out, `"promotion_performed":false`) ||
 		!strings.Contains(out, `"live_admission_qualified":false`) {
 		t.Fatalf("valid guard: %q %v", out, err)
 	}
+
 	yes := true
+
 	withPayload := func(raw string) func(*analysis.ConfirmatoryEvidence) {
 		return func(v *analysis.ConfirmatoryEvidence) {
 			v.Records[1].Payload = json.RawMessage(raw)
@@ -265,6 +311,7 @@ func TestS07ConfirmatoryEligibilityCLIRejectsWholeBlock(t *testing.T) {
 			v := input
 			v.Records = append([]analysis.ConfirmatoryRecord(nil), input.Records...)
 			tc.mutate(&v)
+
 			if out, err := invoke(v); err == nil || out != "" {
 				t.Fatalf("contamination produced output %q: %v", out, err)
 			}

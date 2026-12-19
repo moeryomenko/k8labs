@@ -23,6 +23,7 @@ func TestFrozenSourceDigests(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		got := fmt.Sprintf("%x", sha256.Sum256(data))
 		if got != want {
 			t.Errorf("%s digest %s, expected supplied fixture %s", path, got, want)
@@ -33,48 +34,61 @@ func TestFrozenSourceDigests(t *testing.T) {
 // The frozen map is a target inventory, not evidence that a route is ported.
 func TestFrozenInventory(t *testing.T) {
 	root := filepath.Join("..", "..")
+
 	f, err := os.Open(filepath.Join(root, "testdata", "migration", "migration-map.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer func() { _ = f.Close() }()
+
 	rows, err := csv.NewReader(f).ReadAll()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(rows) != 114 {
 		t.Fatalf("got %d entries, want 113", len(rows)-1)
 	}
+
 	seen := map[string]bool{}
 	counts := map[string]int{}
+
 	for _, row := range rows[1:] {
 		if len(row) != 8 {
 			t.Fatalf("malformed row: %v", row)
 		}
+
 		key := strings.Join(row[:3], "\x00")
 		if seen[key] {
 			t.Fatalf("duplicate %q", key)
 		}
+
 		seen[key] = true
+
 		counts[row[0]]++
 		for _, v := range row {
 			if v == "" {
 				t.Fatalf("empty field in %q", key)
 			}
 		}
+
 		if row[0] == "Research" {
 			b, err := os.ReadFile(filepath.Join(root, "research", row[1], "Taskfile.yml"))
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if !strings.Contains(string(b), "  "+row[2]+":") {
 				t.Errorf("missing task %s/%s", row[1], row[2])
 			}
 		}
 	}
+
 	if counts["CLI"] != 28 || counts["Research"] != 85 {
 		t.Fatalf("surface counts %v", counts)
 	}
+
 	if !seen["CLI\x00validate\x00validate"] {
 		t.Error("missing bare validate")
 	}
@@ -84,10 +98,12 @@ func TestFrozenInventory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		parts := strings.SplitN(string(data), "\ntasks:\n", 2)
 		if len(parts) != 2 {
 			t.Fatalf("missing tasks section in %s", family)
 		}
+
 		taskRE := regexp.MustCompile(`(?m)^ {2}([a-z0-9][a-z0-9-]*):\s*$`)
 		for _, match := range taskRE.FindAllStringSubmatch(parts[1], -1) {
 			if !seen["Research\x00"+family+"\x00"+match[1]] {
@@ -95,6 +111,7 @@ func TestFrozenInventory(t *testing.T) {
 			}
 		}
 	}
+
 	checkLegacyRoutes(t, seen)
 }
 
@@ -102,6 +119,7 @@ func TestFrozenInventory(t *testing.T) {
 // independent list checks the migration map and the actual Go command tree.
 func checkLegacyRoutes(t *testing.T, seen map[string]bool) {
 	t.Helper()
+
 	const leaves = `agent health
 agent install
 agent logs
@@ -130,12 +148,15 @@ snapshot restore
 snapshot verify
 validate
 validate manifests`
+
 	root := cli.New(io.Discard, io.Discard)
+
 	for _, entry := range strings.Split(leaves, "\n") {
 		parts := strings.Fields(entry)
 		if !seen["CLI\x00"+parts[0]+"\x00"+entry] {
 			t.Errorf("unmapped historical leaf %s", entry)
 		}
+
 		cmd, rest, err := root.Find(parts)
 		if err != nil || len(rest) != 0 || !cmd.Runnable() {
 			t.Errorf("unregistered Go command %q: remaining=%v err=%v", entry, rest, err)

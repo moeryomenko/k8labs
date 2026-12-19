@@ -33,13 +33,16 @@ func Run(ctx context.Context, plan Prepared, backend Backend) error {
 	if err := validateBootstrapPlan(plan, backend); err != nil {
 		return err
 	}
+
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.After(time.Now()) {
 		return errors.New("bootstrap requires a future deadline")
 	}
+
 	if _, err := BindReleaseTree(ctx, plan, plan.ReleaseTree); err != nil {
 		return fmt.Errorf("release tree: %w", err)
 	}
+
 	return executeBootstrapSteps(ctx, plan, backend, bootstrapSteps(plan, backend))
 }
 
@@ -47,9 +50,11 @@ func validateBootstrapPlan(plan Prepared, backend Backend) error {
 	if backend == nil || !completeBootstrapPlan(plan) {
 		return errors.New("qualified backend and complete bootstrap plan required")
 	}
+
 	if plan.fingerprint == "" || preparedFingerprint(plan) != plan.fingerprint {
 		return errors.New("bootstrap plan changed after preparation")
 	}
+
 	return nil
 }
 
@@ -76,6 +81,7 @@ func bootstrapSteps(plan Prepared, backend Backend) []bootstrapStep {
 			if _, err := BindReleaseTree(ctx, plan, plan.ReleaseTree); err != nil {
 				return err
 			}
+
 			return backend.Provider(ctx, plan.ReleaseTree)
 		}},
 		{"policy", func(ctx context.Context) error { return backend.Policy(ctx, plan.NetworkPolicy) }},
@@ -89,12 +95,15 @@ func executeBootstrapSteps(ctx context.Context, plan Prepared, backend Backend, 
 			return err
 		}
 	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	if err := backend.Check(ctx, plan); err != nil {
 		return fmt.Errorf("final precondition: %w", err)
 	}
+
 	return nil
 }
 
@@ -102,20 +111,26 @@ func executeBootstrapStep(ctx context.Context, plan Prepared, backend Backend, s
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	if preparedFingerprint(plan) != plan.fingerprint {
 		return errors.New("bootstrap plan changed during execution")
 	}
+
 	if err := backend.Check(ctx, plan); err != nil {
 		return fmt.Errorf("%s precondition: %w", step.name, err)
 	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	if preparedFingerprint(plan) != plan.fingerprint {
 		return errors.New("bootstrap plan changed during execution")
 	}
+
 	if err := step.run(ctx); err != nil {
 		return fmt.Errorf("%s: %w", step.name, err)
 	}
+
 	return nil
 }

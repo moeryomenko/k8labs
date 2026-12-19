@@ -16,6 +16,7 @@ func TestOwnedEffectLostReplyAndOwnerChange(t *testing.T) {
 	current := id
 	applied := false
 	writes := 0
+
 	e := OwnedEffect{
 		Journal: ownership.Store{Path: filepath.Join(t.TempDir(), "journal")},
 		Record: ownership.Record{
@@ -30,28 +31,37 @@ func TestOwnedEffectLostReplyAndOwnerChange(t *testing.T) {
 		},
 		Apply: func(_ context.Context, key string) (json.RawMessage, error) {
 			writes++
+
 			if key != "stable-key" {
 				t.Fatal(key)
 			}
+
 			applied = true
+
 			return nil, errors.New("lost reply")
 		},
 	}
 	if _, err := e.Step(context.Background()); err == nil {
 		t.Fatal("lost reply not reported")
 	}
+
 	current.OwnerUID = "foreign"
+
 	if _, err := e.Step(context.Background()); err == nil {
 		t.Fatal("foreign owner accepted")
 	}
+
 	if writes != 1 {
 		t.Fatal("wrote after owner change")
 	}
+
 	current = id
+
 	done, err := e.Step(context.Background())
 	if err != nil || !done || writes != 1 {
 		t.Fatalf("done=%v err=%v writes=%d", done, err, writes)
 	}
+
 	records, _, err := e.Journal.Read()
 	if err != nil || len(records) != 1 || records[0].State != ownership.Verified {
 		t.Fatalf("records=%v err=%v", records, err)
@@ -61,7 +71,9 @@ func TestOwnedEffectLostReplyAndOwnerChange(t *testing.T) {
 func TestCanceledBeforeEffect(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+
 	called := false
+
 	e := OwnedEffect{Inspect: func(context.Context) (ownership.Identity, bool, json.RawMessage, error) {
 		called = true
 		return ownership.Identity{}, false, nil, nil
@@ -89,6 +101,7 @@ func (restoredAdapter) Restore(context.Context, ownership.Record, string) error 
 func TestRestoredIntentCannotReplay(t *testing.T) {
 	id := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
 	store := ownership.Store{Path: filepath.Join(t.TempDir(), "journal")}
+
 	old := ownership.Record{
 		Key:           "old",
 		Action:        commandApply,
@@ -99,15 +112,20 @@ func TestRestoredIntentCannotReplay(t *testing.T) {
 	if err := store.Begin(old); err != nil {
 		t.Fatal(err)
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+
 	if err := store.Recover(ctx, restoredAdapter{}); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := store.Advance("old", ownership.Acknowledged, json.RawMessage(`{}`)); err == nil {
 		t.Fatal("advanced restored record")
 	}
+
 	writes := 0
+
 	e := OwnedEffect{
 		Journal: store,
 		Record:  old,
@@ -119,6 +137,7 @@ func TestRestoredIntentCannotReplay(t *testing.T) {
 	if _, err := e.Step(ctx); err == nil || writes != 0 {
 		t.Fatal("replayed restored operation")
 	}
+
 	e.Record.Key = "new"
 	if _, err := e.Step(ctx); err != nil || writes != 1 {
 		t.Fatalf("fresh operation: writes=%d err=%v", writes, err)

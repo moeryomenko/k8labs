@@ -13,10 +13,12 @@ func TestHistoricalOrders(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			got, e := Read(family, b)
 			if e != nil {
 				t.Fatal(e)
 			}
+
 			if got.Executable || !bytes.Equal(got.Original, b) || len(got.SHA256) != 64 {
 				t.Fatal("bad provenance")
 			}

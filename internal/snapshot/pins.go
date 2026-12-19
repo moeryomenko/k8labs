@@ -28,9 +28,11 @@ func ScanPins(snapshotDir string, dirs []string, ids map[string]bool) PinScan {
 	for _, dir := range dirs {
 		scanPinDir(&out, snapshotDir, dir, ids)
 	}
+
 	sort.Slice(out.Pins, func(i, j int) bool { return out.Pins[i].Overlay < out.Pins[j].Overlay })
 	sort.Slice(out.Dangling, func(i, j int) bool { return out.Dangling[i].Overlay < out.Dangling[j].Overlay })
 	sort.Strings(out.Problems)
+
 	return out
 }
 
@@ -39,10 +41,12 @@ func scanPinDir(out *PinScan, snapshotDir, dir string, ids map[string]bool) {
 	if os.IsNotExist(err) {
 		return
 	}
+
 	if err != nil {
 		out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", dir, err))
 		return
 	}
+
 	for _, entry := range entries {
 		scanPinEntry(out, snapshotDir, dir, entry, ids)
 	}
@@ -52,26 +56,33 @@ func scanPinEntry(out *PinScan, snapshotDir, dir string, entry os.DirEntry, ids 
 	if entry.IsDir() || filepath.Ext(entry.Name()) != ".qcow2" {
 		return
 	}
+
 	disk := filepath.Join(dir, entry.Name())
+
 	backing, err := ReadBacking(disk)
 	if err != nil {
 		out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", disk, err))
 		return
 	}
+
 	if backing == "" {
 		return
 	}
+
 	rel, err := relativeBacking(snapshotDir, dir, backing)
 	if err != nil {
 		out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", disk, err))
 		return
 	}
+
 	parts := strings.Split(rel, string(filepath.Separator))
+
 	pin := Pin{Overlay: disk, Backing: backing}
 	if !validPinTarget(parts) {
 		out.Dangling = append(out.Dangling, pin)
 		return
 	}
+
 	pin.Snapshot = parts[0]
 	if ids[pin.Snapshot] {
 		out.Pins = append(out.Pins, pin)
@@ -85,7 +96,9 @@ func relativeBacking(snapshotDir, dir, backing string) (string, error) {
 	if !filepath.IsAbs(resolved) {
 		resolved = filepath.Join(dir, resolved)
 	}
+
 	resolved = filepath.Clean(resolved)
+
 	return filepath.Rel(snapshotDir, resolved)
 }
 
