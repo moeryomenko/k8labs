@@ -175,10 +175,6 @@ func readV3Backing(f *os.File, path string, size int64, header []byte) (*string,
 		return nil, nil
 	}
 
-	if uint64(length) > qcow2MaxBackingSize {
-		return nil, malformedHeader(path, "backing_file_size")
-	}
-
 	end := offset + uint64(length)
 	if end < offset {
 		return nil, malformedHeader(path, "backing_file_size")
@@ -186,6 +182,10 @@ func readV3Backing(f *os.File, path string, size int64, header []byte) (*string,
 
 	if offset < qcow2V3HeaderBytes || offset > math.MaxInt64 || end > uint64(size) { // #nosec G115 -- size is a nonnegative stat length.
 		return nil, malformedHeader(path, "backing_file_offset")
+	}
+
+	if uint64(length) > qcow2MaxBackingSize {
+		return nil, malformedHeader(path, "backing_file_size")
 	}
 
 	buffer := make([]byte, length)

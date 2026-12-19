@@ -223,9 +223,6 @@ func verifySnapshotFile(entry File, f *os.File) error {
 
 func validateRequiredSnapshotFiles(m Metadata, seen map[string]bool) error {
 	required := []string{m.Paths.Etcd, m.Paths.KindConfig, m.Paths.CAPIState, m.Paths.Journal}
-	if m.Paths.KindPKI != nil {
-		required = appendUnique(required, *m.Paths.KindPKI)
-	}
 
 	document, err := decodeOptionalObject[kindPKIDocument](m.KindPKI)
 	if err != nil || (document != nil && (document.File == nil || *document.File == "")) {

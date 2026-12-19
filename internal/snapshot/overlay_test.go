@@ -161,6 +161,30 @@ func assertOptionalString(t *testing.T, label string, got, want *string) {
 	}
 }
 
+func TestReadBackingKeepsBoundsDiagnosticsAndSizeCap(t *testing.T) {
+	dir := t.TempDir()
+	outOfBounds := filepath.Join(dir, "offset.qcow2")
+	content := qcow2V3Fixture("../snapshots/"+fixtureSnapshotID+"/vm-node.qcow2", "qcow2")
+	binary.BigEndian.PutUint32(content[16:20], 2*1024*1024)
+	writeSnapshotTestFile(t, outOfBounds, content)
+
+	if _, err := ReadBacking(outOfBounds); err == nil || !strings.Contains(err.Error(), "malformed backing_file_offset") {
+		t.Fatalf("out-of-bounds backing size error = %v", err)
+	}
+
+	oversized := filepath.Join(dir, "oversized.qcow2")
+	content = make([]byte, qcow2V3HeaderBytes+(1<<20)+16)
+	copy(content, qcow2Magic)
+	binary.BigEndian.PutUint32(content[4:8], 3)
+	binary.BigEndian.PutUint64(content[8:16], qcow2V3HeaderBytes)
+	binary.BigEndian.PutUint32(content[16:20], (1<<20)+1)
+	writeSnapshotTestFile(t, oversized, content)
+
+	if _, err := ReadBacking(oversized); err == nil || !strings.Contains(err.Error(), "malformed backing_file_size") {
+		t.Fatalf("oversized backing name error = %v", err)
+	}
+}
+
 func qcow2VersionFixture(version uint32) []byte {
 	content := qcow2V3Fixture("../snapshots/"+fixtureSnapshotID+"/vm.qcow2", "qcow2")
 	binary.BigEndian.PutUint32(content[4:8], version)

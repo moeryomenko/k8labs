@@ -263,6 +263,10 @@ func snapshotReadFile(root *os.Root, name string) ([]byte, error) {
 		return nil, err
 	}
 
+	if info.IsDir() {
+		return nil, syscall.EISDIR
+	}
+
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not regular", name)
 	}
@@ -316,6 +320,16 @@ func snapshotReadError(path string, err error) string {
 		return fmt.Sprintf("failed to read %s\n  caused by: No such file or directory (os error 2)", path)
 	case errors.Is(err, fs.ErrPermission):
 		return fmt.Sprintf("failed to read %s\n  caused by: Permission denied (os error 13)", path)
+	case errors.Is(err, syscall.ENOTDIR):
+		return fmt.Sprintf("failed to read %s\n  caused by: Not a directory (os error 20)", path)
+	case errors.Is(err, syscall.EISDIR):
+		return fmt.Sprintf("failed to read %s\n  caused by: Is a directory (os error 21)", path)
+	case errors.Is(err, syscall.EEXIST):
+		return fmt.Sprintf("failed to read %s\n  caused by: File exists (os error 17)", path)
+	case errors.Is(err, syscall.ELOOP):
+		return fmt.Sprintf("failed to read %s\n  caused by: Too many levels of symbolic links (os error 40)", path)
+	case errors.Is(err, syscall.ENAMETOOLONG):
+		return fmt.Sprintf("failed to read %s\n  caused by: File name too long (os error 36)", path)
 	default:
 		return fmt.Sprintf("failed to read %s\n  caused by: %v", path, err)
 	}
@@ -364,7 +378,17 @@ func verifySnapshotFile(root *os.Root, entry snapshot.File) (string, bool) {
 	}
 
 	info, statErr := file.Stat()
-	if statErr != nil || !info.Mode().IsRegular() {
+	if statErr != nil {
+		_ = file.Close()
+		return fmt.Sprintf("%s: recorded but unreadable", entry.Name), false
+	}
+
+	if info.IsDir() {
+		_ = file.Close()
+		return fmt.Sprintf("%s: SHA-256 does not match metadata", entry.Name), false
+	}
+
+	if !info.Mode().IsRegular() {
 		_ = file.Close()
 		return fmt.Sprintf("%s: recorded but unreadable", entry.Name), false
 	}
@@ -392,10 +416,6 @@ func missingSnapshotInputs(metadata snapshot.Metadata, seen map[string]bool) []s
 		metadata.Paths.CAPIState,
 		metadata.Paths.Journal,
 	}
-	if metadata.Paths.KindPKI != nil {
-		required = appendRequiredUnique(required, *metadata.Paths.KindPKI)
-	}
-
 	if hasJSONValue(metadata.KindPKI) {
 		var pki struct {
 			File string `json:"file"`

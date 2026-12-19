@@ -83,12 +83,12 @@ func (d *kindDocument) missing() []requiredField {
 }
 
 type kindPKIDocument struct {
-	File        *string   `json:"file"`
-	NodeIP      *string   `json:"node_ip"`
-	Paths       *[]string `json:"paths"`
-	Size        *uint64   `json:"size"`
-	SHA256      *string   `json:"sha256"`
-	Compression *string   `json:"compression"`
+	File        *string         `json:"file"`
+	NodeIP      *string         `json:"node_ip"`
+	Paths       *[]string       `json:"paths"`
+	Size        *uint64         `json:"size"`
+	SHA256      *string         `json:"sha256"`
+	Compression json.RawMessage `json:"compression"`
 }
 
 func (d *kindPKIDocument) missing() []requiredField {
@@ -333,7 +333,25 @@ func checkOptionalPKI(raw json.RawMessage) error {
 		return err
 	}
 
-	return requireFields(document.missing())
+	if err := requireFields(document.missing()); err != nil {
+		return err
+	}
+
+	return checkOptionalString(document.Compression)
+}
+
+func checkOptionalString(raw json.RawMessage) error {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	if isNull(raw) {
+		return errors.New("invalid type: null, expected a string")
+	}
+
+	var value string
+
+	return decode(raw, &value)
 }
 
 func checkOptionalDisks(raw json.RawMessage) error {
@@ -487,6 +505,14 @@ func validatePKIValue(metadata Metadata) []string {
 
 	if document == nil {
 		return nil
+	}
+
+	if err := requireFields(document.missing()); err != nil {
+		return []string{fmt.Sprintf("invalid kind_pki metadata: %v", err)}
+	}
+
+	if err := checkOptionalString(document.Compression); err != nil {
+		return []string{fmt.Sprintf("invalid kind_pki metadata: %v", err)}
 	}
 
 	var problems []string

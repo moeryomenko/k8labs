@@ -120,6 +120,20 @@ func TestDecodeMetadataRejectsInvalidShapesAndEnums(t *testing.T) {
 				sizeKey: 1, sha256Key: "0" + strings.Repeat("0", 63), testKeyExtra: true,
 			}
 		}, testUnknownField},
+		{"pki null compression", func(d map[string]any) {
+			d[testKeyPaths].(map[string]any)[testKeyKindPKI] = testKindPKIFile
+			d[testKeyKindPKI] = map[string]any{
+				fileKey: testKindPKIFile, testKeyNodeIP: testNodeIPValue, testKeyPaths: []string{testArchivedPath},
+				sizeKey: 1, sha256Key: "0" + strings.Repeat("0", 63), testKeyCompression: nil,
+			}
+		}, "invalid type: null, expected a string"},
+		{"pki wrong compression type", func(d map[string]any) {
+			d[testKeyPaths].(map[string]any)[testKeyKindPKI] = testKindPKIFile
+			d[testKeyKindPKI] = map[string]any{
+				fileKey: testKindPKIFile, testKeyNodeIP: testNodeIPValue, testKeyPaths: []string{testArchivedPath},
+				sizeKey: 1, sha256Key: "0" + strings.Repeat("0", 63), testKeyCompression: 5,
+			}
+		}, testCannotUnmarshal},
 		{"disks wrong copy mode", func(d map[string]any) {
 			d[testKeyVMDisks] = []any{map[string]any{
 				testKeyMachine: "md-0", testKeySource: "/src", fileKey: "vm-md-0.qcow2",
@@ -506,5 +520,36 @@ func TestVerifySnapshotWithPKIArchiveAndDefaultCompression(t *testing.T) {
 
 	if err = VerifySnapshot(store, "c", id); err != nil {
 		t.Fatalf("VerifySnapshot with PKI archive: %v", err)
+	}
+}
+
+func TestVerifySnapshotAcceptsRedundantPKIPathWithoutArchiveRecord(t *testing.T) {
+	for _, path := range []string{testKindPKIFile, ""} {
+		store := t.TempDir()
+		dir := writeValidSnapshotForRead(t, store, fixtureSnapshotID)
+		metadataPath := filepath.Join(dir, "metadata.json")
+
+		data, err := os.ReadFile(metadataPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var document map[string]any
+		if err = json.Unmarshal(data, &document); err != nil {
+			t.Fatal(err)
+		}
+
+		document[testKeyPaths].(map[string]any)[testKeyKindPKI] = path
+
+		encoded, err := json.Marshal(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		writeSnapshotTestFile(t, metadataPath, encoded)
+
+		if err = VerifySnapshot(store, "c", fixtureSnapshotID); err != nil {
+			t.Fatalf("path %q: VerifySnapshot rejected: %v", path, err)
+		}
 	}
 }

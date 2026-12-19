@@ -89,6 +89,10 @@ func buildSnapshotListReport(
 	clusterDir := filepath.Join(store, name)
 	snapDir := filepath.Join(clusterDir, "snapshots")
 
+	if err := checkCurrentPathReadable(clusterDir); err != nil {
+		return snapshotListReport{}, err
+	}
+
 	ids, err := listPublishedSnapshotIDs(snapDir)
 	if err != nil {
 		return snapshotListReport{}, err
@@ -145,6 +149,19 @@ func listPublishedSnapshotIDs(snapDir string) (map[string]bool, error) {
 	return ids, nil
 }
 
+// checkCurrentPathReadable surfaces a non-directory store or cluster path
+// against the current link first, matching legacy inspection error precedence.
+func checkCurrentPathReadable(clusterDir string) error {
+	link := filepath.Join(clusterDir, "current")
+
+	_, err := os.Lstat(link)
+	if err != nil && !os.IsNotExist(err) {
+		return errors.New(snapshotReadError(link, err))
+	}
+
+	return nil
+}
+
 func resolveCurrentSnapshot(
 	clusterDir, snapDir string,
 	ids map[string]bool,
@@ -196,7 +213,7 @@ func buildSnapshotEntries(
 
 		created := t.Unix()
 		if created < 0 {
-			return nil, fmt.Errorf("snapshot %s predates Unix epoch", id)
+			created = 0
 		}
 
 		entry.Created = uint64(created)
