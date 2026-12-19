@@ -47,13 +47,42 @@ func args(n int) cobra.PositionalArgs {
 
 // Execute classifies command discovery errors as usage failures.
 func Execute(ctx context.Context, root *cobra.Command, argv []string) error {
+	if len(argv) == 0 {
+		if err := printHelpToStderr(root); err != nil {
+			return UsageError{err}
+		}
+
+		return UsageError{fmt.Errorf("no command given")}
+	}
+
 	if _, _, err := root.Find(argv); err != nil {
 		return UsageError{err}
 	}
 
 	root.SetArgs(argv)
 
-	return root.ExecuteContext(ctx)
+	err := root.ExecuteContext(ctx)
+	if err != nil && hasVerbosityConflict(root) {
+		return UsageError{fmt.Errorf("the argument '--quiet' cannot be used with '--verbose'")}
+	}
+
+	return err
+}
+
+func printHelpToStderr(root *cobra.Command) error {
+	out := root.OutOrStdout()
+	root.SetOut(root.ErrOrStderr())
+
+	defer root.SetOut(out)
+
+	return root.Help()
+}
+
+func hasVerbosityConflict(root *cobra.Command) bool {
+	quiet := root.PersistentFlags().Lookup("quiet")
+	verbose := root.PersistentFlags().Lookup("verbose")
+
+	return quiet != nil && verbose != nil && quiet.Changed && verbose.Changed
 }
 
 func New(out, errOut io.Writer) *cobra.Command {

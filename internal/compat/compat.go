@@ -59,10 +59,12 @@ func list(cmd *cobra.Command, args []string) error {
 
 	explicit, _ := cmd.Flags().GetString("config")
 
-	c, _, err := config.Discover(explicit, cwd)
+	c, configPath, err := config.Discover(explicit, cwd)
 	if err != nil {
 		return err
 	}
+
+	debugConfigLoaded(cmd, configPath, len(c.Clusters))
 
 	if _, err := selectedCluster(cmd, c); err != nil {
 		return err
@@ -312,10 +314,12 @@ func registerCompatibilityCommands(root *cobra.Command) {
 
 			explicit, _ := cmd.Flags().GetString("config")
 
-			c, _, err := config.Discover(explicit, cwd)
+			c, configPath, err := config.Discover(explicit, cwd)
 			if err != nil {
 				return err
 			}
+
+			debugConfigLoaded(cmd, configPath, len(c.Clusters))
 
 			if _, err := selectedCluster(cmd, c); err != nil {
 				return err

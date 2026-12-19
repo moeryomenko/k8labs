@@ -33,7 +33,31 @@ func TestBinaryUsageAndOperationalExitCodes(t *testing.T) {
 		args   []string
 		code   int
 		prefix string
-	}{{[]string{"unknown"}, 2, "unknown command"}, {[]string{"cluster", "unknown"}, 2, "unknown command"}, {[]string{"experiment", "list", "--invalid"}, 2, "unknown flag"}, {[]string{"experiment", "replay", "--plan", "missing", "--fixture", "missing"}, 1, "error:"}} {
+	}{{
+		[]string{},
+		2,
+		"Usage:",
+	}, {
+		[]string{"unknown"},
+		2,
+		"unknown command",
+	}, {
+		[]string{"cluster", "unknown"},
+		2,
+		"unknown command",
+	}, {
+		[]string{"--quiet", "--verbose", "validate"},
+		2,
+		"the argument '--quiet' cannot be used with '--verbose'",
+	}, {
+		[]string{"experiment", "list", "--invalid"},
+		2,
+		"unknown flag",
+	}, {
+		[]string{"experiment", "replay", "--plan", "missing", "--fixture", "missing"},
+		1,
+		"error:",
+	}} {
 		cmd := exec.Command(bin, tc.args...)
 		out, e := cmd.CombinedOutput()
 		exit := &exec.ExitError{}

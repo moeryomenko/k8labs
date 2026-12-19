@@ -353,6 +353,8 @@ func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, 
 		return v, err
 	}
 
+	debugConfigLoaded(cmd, configPath, len(c.Clusters))
+
 	if _, err := selectedValidationCluster(cmd, c); err != nil {
 		return v, err
 	}
@@ -363,6 +365,8 @@ func loadConfiguredValidation(cmd *cobra.Command) (configuredValidationContext, 
 	if err != nil {
 		return v, err
 	}
+
+	debugLockLoaded(cmd, lockPath, len(inventory.Artifacts), len(inventory.Images))
 
 	v = configuredValidationContext{
 		config:     c,
@@ -897,7 +901,7 @@ func validateManifests(cmd *cobra.Command, args []string) error {
 
 	var checkErr error
 	if inv.haveConfig {
-		checkErr, err = validateConfiguredManifests(inv, selection, addon, deep)
+		checkErr, err = validateConfiguredManifests(cmd, inv, selection, addon, deep)
 		if err != nil {
 			return err
 		}
@@ -918,6 +922,7 @@ func validateManifests(cmd *cobra.Command, args []string) error {
 }
 
 func validateConfiguredManifests(
+	cmd *cobra.Command,
 	inv manifestInvocation,
 	selection manifestSelection,
 	addon string,
@@ -928,10 +933,12 @@ func validateConfiguredManifests(
 		return nil, err
 	}
 
-	raw, _, err := loadValidationLock(lockPath)
+	raw, inventory, err := loadValidationLock(lockPath)
 	if err != nil {
 		return nil, err
 	}
+
+	debugLockLoaded(cmd, lockPath, len(inventory.Artifacts), len(inventory.Images))
 
 	cl := inv.config.Clusters[selection.cluster]
 	cl, expected, sentinel := validationClusterCAPI(cl, selection.cluster)
@@ -989,6 +996,8 @@ func loadManifestInvocation(cmd *cobra.Command) (manifestInvocation, error) {
 			return manifestInvocation{}, err
 		}
 
+		debugConfigLoaded(cmd, path, len(c.Clusters))
+
 		return manifestInvocation{
 			config:     c,
 			haveConfig: true,
@@ -1002,6 +1011,8 @@ func loadManifestInvocation(cmd *cobra.Command) (manifestInvocation, error) {
 	if err != nil {
 		return manifestInvocation{cwd: cwd}, nil
 	}
+
+	debugConfigLoaded(cmd, path, len(c.Clusters))
 
 	if _, ok := c.Clusters[c.DefaultCluster]; !ok || c.DefaultCluster == "" {
 		return manifestInvocation{cwd: cwd}, nil
