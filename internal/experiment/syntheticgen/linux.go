@@ -24,52 +24,67 @@ func LinuxRows(injected, full bool) []map[string]string {
 	rows := make([]map[string]string, 0, len(linuxWorkloads)*blocks*18)
 	for wi, workload := range linuxWorkloads {
 		for block := 0; block < blocks; block++ {
-			id := fmt.Sprintf("%s-%d", workload, block)
-			for _, policy := range []string{"unlimited", modeLimited} {
-				for _, scheduler := range schedulers {
-					value := 1000 * float64(wi+1)
-					if policy == modeLimited {
-						value *= 0.90
-					}
-					if injected && scheduler == policyScxMavd && policy == modeLimited {
-						value *= 0.80
-					}
-					value *= math.Exp(rng.Gauss(0, 0.01))
-					rows = append(
-						rows,
-						map[string]string{
-							fieldBlockId:  id,
-							valueWorkload: workload,
-							"scheduler":   scheduler,
-							valuePolicy:   policy,
-							fieldMetric:   "throughput_ops",
-							"direction":   "higher-is-better",
-							valueKey:      fmt.Sprintf("%.3f", value),
-						},
-					)
-				}
-			}
-			for _, scheduler := range schedulers {
-				ratio := 0.15 * math.Exp(rng.Gauss(0, 0.02))
-				if injected && scheduler == policyScxMavd {
-					ratio *= 1.30
-				}
-				rows = append(
-					rows,
-					map[string]string{
-						fieldBlockId:  fmt.Sprintf("%s-throttle-%d", workload, block),
-						valueWorkload: workload,
-						"scheduler":   scheduler,
-						valuePolicy:   modeLimited,
-						fieldMetric:   "throttled_period_ratio",
-						"direction":   "lower-is-better",
-						valueKey:      fmt.Sprintf("%.5f", ratio),
-					},
-				)
-			}
+			rows = appendLinuxBlockRows(rows, rng, injected, wi, workload, block, schedulers)
 		}
 	}
 	return addFullThrottlingRows(full, linuxWorkloads, blocks, rows)
+}
+
+func appendLinuxBlockRows(
+	rows []map[string]string,
+	rng *Random,
+	injected bool,
+	wi int,
+	workload string,
+	block int,
+	schedulers []string,
+) []map[string]string {
+	id := fmt.Sprintf("%s-%d", workload, block)
+	for _, policy := range []string{"unlimited", modeLimited} {
+		for _, scheduler := range schedulers {
+			value := 1000 * float64(wi+1)
+			if policy == modeLimited {
+				value *= 0.90
+			}
+			if injectedThroughput(injected, scheduler, policy) {
+				value *= 0.80
+			}
+			value *= math.Exp(rng.Gauss(0, 0.01))
+			rows = append(rows, map[string]string{
+				fieldBlockId:  id,
+				valueWorkload: workload,
+				"scheduler":   scheduler,
+				valuePolicy:   policy,
+				fieldMetric:   "throughput_ops",
+				"direction":   "higher-is-better",
+				valueKey:      fmt.Sprintf("%.3f", value),
+			})
+		}
+	}
+	for _, scheduler := range schedulers {
+		ratio := 0.15 * math.Exp(rng.Gauss(0, 0.02))
+		if injectedThrottle(injected, scheduler) {
+			ratio *= 1.30
+		}
+		rows = append(rows, map[string]string{
+			fieldBlockId:  fmt.Sprintf("%s-throttle-%d", workload, block),
+			valueWorkload: workload,
+			"scheduler":   scheduler,
+			valuePolicy:   modeLimited,
+			fieldMetric:   "throttled_period_ratio",
+			"direction":   "lower-is-better",
+			valueKey:      fmt.Sprintf("%.5f", ratio),
+		})
+	}
+	return rows
+}
+
+func injectedThroughput(injected bool, scheduler, policy string) bool {
+	return injected && scheduler == policyScxMavd && policy == modeLimited
+}
+
+func injectedThrottle(injected bool, scheduler string) bool {
+	return injected && scheduler == policyScxMavd
 }
 
 func addFullThrottlingRows(

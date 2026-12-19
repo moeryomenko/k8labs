@@ -43,6 +43,21 @@ func shuffled(values []string, seed uint32) []string {
 // LegacyPlans produces historical preview shapes only; none authorize runs.
 func LegacyPlans() (map[string]any, error) {
 	out := map[string]any{}
+	out["kube-sched.json"] = kubeSchedLegacyPlan()
+	out["linux-sched.json"] = linuxSchedLegacyPlan()
+	out["cpu-limits.json"] = cpuLimitsLegacyPlan()
+	out["cpu-limits-phase8.json"] = cpuLimitsPhase8LegacyPlan()
+	for _, family := range []string{modesLabel, deltaLabel, "delta-steal"} {
+		plan, err := legacySchedCorePlan(family)
+		if err != nil {
+			return nil, err
+		}
+		out["sched-core-"+family+".json"] = plan
+	}
+	return out, nil
+}
+
+func kubeSchedLegacyPlan() map[string]any {
 	const base = 20261015
 	profiles := []string{policyLeastAllocated, "most-allocated", policyTopologySpread}
 	blocks := []any{}
@@ -56,25 +71,35 @@ func LegacyPlans() (map[string]any, error) {
 		}
 		blocks = append(blocks, map[string]any{fieldBlock: b, "printed_seed": base + b, "order": result})
 	}
-	out["kube-sched.json"] = map[string]any{fieldBaseSeed: base, valueBlocks: blocks}
+	return map[string]any{fieldBaseSeed: base, valueBlocks: blocks}
+}
+
+func linuxSchedLegacyPlan() map[string]any {
+	const base = 20261015
 	arms := shuffled(linuxSchedulers(), base)
-	blocks = []any{}
+	blocks := []any{}
 	for b := 1; b <= 5; b++ {
 		order := append(append([]string{}, arms[b-1:]...), arms[:b-1]...)
 		blocks = append(blocks, map[string]any{fieldBlock: b, "printed_seed": base + b, "order": order})
 	}
-	out["linux-sched.json"] = map[string]any{
+	return map[string]any{
 		fieldBaseSeed:         base,
 		"scenario":            "http",
 		"legacy_preview_only": true,
 		valueBlocks:           blocks,
 	}
+}
+
+func cpuLimitsLegacyPlan() map[string]any {
 	rng := New(20261024)
-	blocks = []any{}
+	blocks := []any{}
 	for b := 1; b <= 2; b++ {
 		blocks = append(blocks, map[string]any{fieldBlock: b, "cells": sampleCells(rng)})
 	}
-	out["cpu-limits.json"] = map[string]any{fieldSeed: 20261024, valueBlocks: blocks}
+	return map[string]any{fieldSeed: 20261024, valueBlocks: blocks}
+}
+
+func cpuLimitsPhase8LegacyPlan() map[string]any {
 	factors := []struct {
 		name   string
 		levels []int
@@ -117,71 +142,94 @@ func LegacyPlans() (map[string]any, error) {
 		fieldSeed:      17,
 		"total_trials": 8,
 	}
-	out["cpu-limits-phase8.json"] = map[string]any{
+	return map[string]any{
 		"ordered_factors": ordered,
 		"budget_cap":      8,
 		"default_exit":    2,
 		"fractional":      frac,
 	}
-	for _, family := range []string{modesLabel, deltaLabel, "delta-steal"} {
-		var p kernel.Preview
-		var err error
-		switch family {
-		case modesLabel:
-			p, err = kernel.Modes(1, 20261024)
-		case deltaLabel:
-			p, err = kernel.Delta(1, 20261024)
-		default:
-			p, err = kernel.Steal(1, 20261024)
-		}
-		if err != nil {
-			return nil, err
-		}
-		scenarios := map[string]any{}
-		scenarioNames := []string{}
-		for _, cell := range p.Blocks[0].Cells {
-			if _, seen := scenarios[cell.Scenario]; seen {
-				continue
-			}
-			scenarioNames = append(scenarioNames, cell.Scenario)
-			if err := encodeLegacyScenario(family, scenarios, cell); err != nil {
-				return nil, err
-			}
-		}
-		if family == deltaLabel {
-			scenarioNames = []string{workloadWakeup, "slice", "fairness", "quota", workloadChurn}
-		}
-		plan := map[string]any{
-			fieldRunId:   "fixture",
-			"reps":       []any{},
-			"scenarios":  scenarios,
-			"duration_s": 8.0,
-			"warmup_s":   2.0,
-		}
-		reps := []any{}
-		if family == modesLabel {
-			modes := []string{"up", "smp", "concur", "max", "tasks"}
-			plan[modesLabel] = modes
-			plan["cooldown_s"] = 1.0
-			for rep := 1; rep <= 3; rep++ {
-				reps = append(reps, map[string]any{"rep": rep, "mode_order": shuffled(modes, 20261024+uint32(rep))})
-			}
-		} else {
-			plan["arm"] = "custom"
-			if family == "delta-steal" {
-				plan["arm"] = "custom-gov"
-			}
-			plan[fieldBlock] = "01"
-			plan["cooldown_s"] = 0.5
-			plan["parent_weight"] = 10000
-			for rep := 1; rep <= 3; rep++ {
-				reps = append(reps, map[string]any{"rep": rep, "scenario_order": shuffled(scenarioNames, 20261024+uint32(rep))})
-			}
-		}
-		plan["reps"] = reps
-		out["sched-core-"+family+".json"] = map[string]any{fieldBaseSeed: 20261024, "plan": plan}
+}
+
+func legacyKernelPreview(family string) (kernel.Preview, error) {
+	switch family {
+	case modesLabel:
+		return kernel.Modes(1, 20261024)
+	case deltaLabel:
+		return kernel.Delta(1, 20261024)
+	default:
+		return kernel.Steal(1, 20261024)
 	}
-	return out, nil
+}
+
+func legacyKernelScenarios(
+	family string,
+	cells []kernel.Cell,
+) (scenarios map[string]any, scenarioNames []string, err error) {
+	scenarios = map[string]any{}
+	scenarioNames = []string{}
+	for _, cell := range cells {
+		if _, seen := scenarios[cell.Scenario]; seen {
+			continue
+		}
+		scenarioNames = append(scenarioNames, cell.Scenario)
+		if err := encodeLegacyScenario(family, scenarios, cell); err != nil {
+			return nil, nil, err
+		}
+	}
+	if family == deltaLabel {
+		scenarioNames = []string{workloadWakeup, "slice", "fairness", "quota", workloadChurn}
+	}
+	return scenarios, scenarioNames, nil
+}
+
+func legacySchedCorePlan(family string) (map[string]any, error) {
+	p, err := legacyKernelPreview(family)
+	if err != nil {
+		return nil, err
+	}
+	scenarios, scenarioNames, err := legacyKernelScenarios(family, p.Blocks[0].Cells)
+	if err != nil {
+		return nil, err
+	}
+	plan := map[string]any{
+		fieldRunId:   "fixture",
+		"reps":       []any{},
+		"scenarios":  scenarios,
+		"duration_s": 8.0,
+		"warmup_s":   2.0,
+	}
+	if family == modesLabel {
+		modes := []string{"up", "smp", "concur", "max", "tasks"}
+		plan[modesLabel] = modes
+		plan["cooldown_s"] = 1.0
+		plan["reps"] = legacyModesReps(modes)
+	} else {
+		plan["arm"] = "custom"
+		if family == "delta-steal" {
+			plan["arm"] = "custom-gov"
+		}
+		plan[fieldBlock] = "01"
+		plan["cooldown_s"] = 0.5
+		plan["parent_weight"] = 10000
+		plan["reps"] = legacyScenarioReps(scenarioNames)
+	}
+	return map[string]any{fieldBaseSeed: 20261024, "plan": plan}, nil
+}
+
+func legacyModesReps(modes []string) []any {
+	reps := []any{}
+	for rep := 1; rep <= 3; rep++ {
+		reps = append(reps, map[string]any{"rep": rep, "mode_order": shuffled(modes, 20261024+uint32(rep))})
+	}
+	return reps
+}
+
+func legacyScenarioReps(scenarioNames []string) []any {
+	reps := []any{}
+	for rep := 1; rep <= 3; rep++ {
+		reps = append(reps, map[string]any{"rep": rep, "scenario_order": shuffled(scenarioNames, 20261024+uint32(rep))})
+	}
+	return reps
 }
 
 func encodeLegacyScenario(family string, scenarios map[string]any, cell kernel.Cell) error {
@@ -197,7 +245,7 @@ func encodeLegacyScenario(family string, scenarios map[string]any, cell kernel.C
 					"parent":      g.Parent,
 					"subtree":     g.Subtree,
 					valueThreads:  g.Threads,
-					"weight":      g.Weight,
+					valueWeight:   g.Weight,
 					valueWorkload: g.Workload,
 					"cpu_max":     g.CPUMax,
 				},
@@ -220,7 +268,7 @@ func encodeLegacyScenario(family string, scenarios map[string]any, cell kernel.C
 			default:
 				return fmt.Errorf("unknown legacy workload %s", g.Workload)
 			}
-			groups = append(groups, map[string]any{nameKey: g.Name, "weight": g.Weight, "cpu_max": g.CPUMax, "workloads": workloads})
+			groups = append(groups, map[string]any{nameKey: g.Name, valueWeight: g.Weight, "cpu_max": g.CPUMax, "workloads": workloads})
 		}
 	}
 	scenarios[cell.Scenario] = groups

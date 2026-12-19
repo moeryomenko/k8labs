@@ -32,4 +32,8 @@ const (
 	modePilot            = "pilot"
 	valuePolicy          = "policy"
 	valueKey             = "value"
+	valueWeight          = "weight"
+	unitMicroseconds     = "microseconds"
+	windowMeasurement    = "measurement_delta"
+	windowEnd            = "end"
 )
