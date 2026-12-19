@@ -31,6 +31,21 @@ func Validate(raw []byte) error {
 	if err := validateLockVersions(m); err != nil {
 		return err
 	}
+	if err := validateProvider(m); err != nil {
+		return err
+	}
+	images, ok := m["oci_images"].([]any)
+	if err := validateLockedImages(ok, images); err != nil {
+		return err
+	}
+	artifacts, err := validateArtifacts(m)
+	if err != nil {
+		return err
+	}
+	return validateUpgradeMatrix(m, artifacts)
+}
+
+func validateProvider(m map[string]any) error {
 	provider, ok := m["cluster_api_hypervisor"].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid cluster_api_hypervisor")
@@ -38,9 +53,14 @@ func Validate(raw []byte) error {
 	if provider[versionKey] != "v0.3.17" {
 		return fmt.Errorf("cluster_api_hypervisor.version must be v0.3.17")
 	}
-	if v, ok := provider["commit"].(string); !ok || !commit.MatchString(v) {
+	v, ok := provider["commit"].(string)
+	if !ok || !commit.MatchString(v) {
 		return fmt.Errorf("invalid provider commit")
 	}
+	return validateProviderSourceAndImage(provider)
+}
+
+func validateProviderSourceAndImage(provider map[string]any) error {
 	source, ok := provider["source"].(map[string]any)
 	if !ok {
 		return fmt.Errorf("invalid provider source")
@@ -61,50 +81,69 @@ func Validate(raw []byte) error {
 	if !ok || !pinned.MatchString(ref) {
 		return fmt.Errorf("provider image requires sha256 digest")
 	}
-	images, ok := m["oci_images"].([]any)
-	if err := validateLockedImages(ok, images); err != nil {
-		return err
-	}
+	return nil
+}
+
+func validateArtifacts(m map[string]any) (map[string]map[string]any, error) {
 	artifacts := map[string]map[string]any{}
 	paths := map[string]bool{}
 	for _, group := range []string{"artifacts", "guest_upgrade_artifacts"} {
-		v, exists := m[group]
-		if !exists && group == "guest_upgrade_artifacts" {
-			continue
-		}
-		list, ok := v.([]any)
-		if !ok {
-			return fmt.Errorf("lock.%s must be a list", group)
-		}
-		for _, a := range list {
-			item, ok := a.(map[string]any)
-			if !ok {
-				return fmt.Errorf("invalid artifact")
-			}
-			id, ok := item["id"].(string)
-			if !ok || strings.TrimSpace(id) == "" {
-				return fmt.Errorf("invalid artifact id")
-			}
-			if artifacts[id] != nil {
-				return fmt.Errorf("duplicate artifact id: %s", id)
-			}
-			path, ok := item["cache_path"].(string)
-			if err := validateArtifactPath(paths, ok, path); err != nil {
-				return err
-			}
-			d, ok := item["sha256"].(string)
-			if !ok || !digest.MatchString(d) {
-				return fmt.Errorf("invalid artifact sha256")
-			}
-			u, ok := item["url"].(string)
-			if err := validateArtifactURL(item, ok, u); err != nil {
-				return err
-			}
-			paths[path] = true
-			artifacts[id] = item
+		if err := validateArtifactGroup(m, group, artifacts, paths); err != nil {
+			return nil, err
 		}
 	}
-	return validateUpgradeMatrix(m, artifacts)
+	return artifacts, nil
+}
+
+func validateArtifactGroup(
+	m map[string]any,
+	group string,
+	artifacts map[string]map[string]any,
+	paths map[string]bool,
+) error {
+	v, exists := m[group]
+	if !exists && group == "guest_upgrade_artifacts" {
+		return nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return fmt.Errorf("lock.%s must be a list", group)
+	}
+	for _, a := range list {
+		if err := validateArtifactItem(a, artifacts, paths); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateArtifactItem(a any, artifacts map[string]map[string]any, paths map[string]bool) error {
+	item, ok := a.(map[string]any)
+	if !ok {
+		return fmt.Errorf("invalid artifact")
+	}
+	id, ok := item["id"].(string)
+	if !ok || strings.TrimSpace(id) == "" {
+		return fmt.Errorf("invalid artifact id")
+	}
+	if artifacts[id] != nil {
+		return fmt.Errorf("duplicate artifact id: %s", id)
+	}
+	path, ok := item["cache_path"].(string)
+	if err := validateArtifactPath(paths, ok, path); err != nil {
+		return err
+	}
+	d, ok := item["sha256"].(string)
+	if !ok || !digest.MatchString(d) {
+		return fmt.Errorf("invalid artifact sha256")
+	}
+	u, ok := item["url"].(string)
+	if err := validateArtifactURL(item, ok, u); err != nil {
+		return err
+	}
+	paths[path] = true
+	artifacts[id] = item
+	return nil
 }
 
 func validateArtifactPath(paths map[string]bool, ok bool, path string) error {
