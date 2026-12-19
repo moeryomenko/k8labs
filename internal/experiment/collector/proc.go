@@ -36,8 +36,7 @@ type StatDelta struct {
 
 // ParseProcStat requires aggregate, per-CPU, and context-switch counters.
 func ParseProcStat(r io.Reader) (ProcStat, error) {
-	out := ProcStat{CPUs: map[int]CPUTimes{}}
-	aggregate, ctxt := false, false
+	parser := procStatParser{out: ProcStat{CPUs: map[int]CPUTimes{}}}
 	data, err := io.ReadAll(io.LimitReader(r, (1<<20)+1))
 	if err != nil {
 		return ProcStat{}, err
@@ -48,57 +47,78 @@ func ParseProcStat(r io.Reader) (ProcStat, error) {
 	s := bufio.NewScanner(bytes.NewReader(data))
 	s.Buffer(make([]byte, 1024), 1<<20)
 	for s.Scan() {
-		fields := strings.Fields(s.Text())
-		if len(fields) == 0 {
-			continue
-		}
-		key := fields[0]
-		if key == "ctxt" {
-			if ctxt || len(fields) != 2 {
-				return ProcStat{}, errors.New("invalid ctxt")
-			}
-			v, e := strconv.ParseUint(fields[1], 10, 64)
-			if e != nil {
-				return ProcStat{}, e
-			}
-			out.ContextSwitches = v
-			ctxt = true
-			continue
-		}
-		if key != fieldCpu && !strings.HasPrefix(key, fieldCpu) {
-			continue
-		}
-		id := -1
-		if key != fieldCpu {
-			n, e := strconv.Atoi(strings.TrimPrefix(key, fieldCpu))
-			if e != nil || n < 0 {
-				continue
-			}
-			id = n
-			if _, ok := out.CPUs[id]; ok {
-				return ProcStat{}, errors.New("duplicate CPU")
-			}
-		} else if aggregate {
-			return ProcStat{}, errors.New("duplicate aggregate CPU")
-		}
-		v, vErr := parseCPUTimes(fields)
-		if vErr != nil {
-			return ProcStat{}, vErr
-		}
-		if id < 0 {
-			out.Aggregate = v
-			aggregate = true
-		} else {
-			out.CPUs[id] = v
+		if err := parser.parseLine(strings.Fields(s.Text())); err != nil {
+			return ProcStat{}, err
 		}
 	}
 	if err := s.Err(); err != nil {
 		return ProcStat{}, err
 	}
-	if !aggregate || !ctxt || len(out.CPUs) == 0 {
+	if !parser.aggregate || !parser.ctxt || len(parser.out.CPUs) == 0 {
 		return ProcStat{}, errors.New("incomplete proc stat")
 	}
-	return out, nil
+	return parser.out, nil
+}
+
+type procStatParser struct {
+	out       ProcStat
+	aggregate bool
+	ctxt      bool
+}
+
+func (p *procStatParser) parseLine(fields []string) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	key := fields[0]
+	if key == "ctxt" {
+		return p.parseCtxt(fields)
+	}
+	if key != fieldCpu && !strings.HasPrefix(key, fieldCpu) {
+		return nil
+	}
+	return p.parseCPU(fields)
+}
+
+func (p *procStatParser) parseCtxt(fields []string) error {
+	if p.ctxt || len(fields) != 2 {
+		return errors.New("invalid ctxt")
+	}
+	v, e := strconv.ParseUint(fields[1], 10, 64)
+	if e != nil {
+		return e
+	}
+	p.out.ContextSwitches = v
+	p.ctxt = true
+	return nil
+}
+
+func (p *procStatParser) parseCPU(fields []string) error {
+	key := fields[0]
+	id := -1
+	if key != fieldCpu {
+		n, e := strconv.Atoi(strings.TrimPrefix(key, fieldCpu))
+		if e != nil || n < 0 {
+			return nil
+		}
+		id = n
+		if _, ok := p.out.CPUs[id]; ok {
+			return errors.New("duplicate CPU")
+		}
+	} else if p.aggregate {
+		return errors.New("duplicate aggregate CPU")
+	}
+	v, vErr := parseCPUTimes(fields)
+	if vErr != nil {
+		return vErr
+	}
+	if id < 0 {
+		p.out.Aggregate = v
+		p.aggregate = true
+	} else {
+		p.out.CPUs[id] = v
+	}
+	return nil
 }
 
 func parseCPUTimes(fields []string) (CPUTimes, error) {

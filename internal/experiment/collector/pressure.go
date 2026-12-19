@@ -36,29 +36,14 @@ func ParsePressure(r io.Reader) (Pressure, error) {
 	s.Buffer(make([]byte, 1024), 65536)
 	for s.Scan() {
 		fields := strings.Fields(s.Text())
-		if len(fields) != 5 || (fields[0] != "some" && fields[0] != "full") || seen[fields[0]] {
-			return Pressure{}, errors.New("malformed pressure line")
+		if err := recordPressureLineHeader(fields, seen); err != nil {
+			return Pressure{}, err
 		}
-		seen[fields[0]] = true
-		values := map[string]string{}
-		for _, f := range fields[1:] {
-			k, v, ok := strings.Cut(f, "=")
-			if !ok || values[k] != "" {
-				return Pressure{}, errors.New("invalid pressure field")
-			}
-			values[k] = v
+		values, err := parsePressureFields(fields)
+		if err != nil {
+			return Pressure{}, err
 		}
-		if len(values) != 4 {
-			return Pressure{}, errors.New("missing pressure field")
-		}
-		parseAvg := func(k string) (float64, error) {
-			v, e := strconv.ParseFloat(values[k], 64)
-			if e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
-				return 0, errors.New("invalid pressure average")
-			}
-			return v, nil
-		}
-		if err := parsePressureLine(&out, fields, values, parseAvg); err != nil {
+		if err := parsePressureLine(&out, fields, values); err != nil {
 			return Pressure{}, err
 		}
 	}
@@ -71,21 +56,51 @@ func ParsePressure(r io.Reader) (Pressure, error) {
 	return out, nil
 }
 
+func recordPressureLineHeader(fields []string, seen map[string]bool) error {
+	if len(fields) != 5 || (fields[0] != "some" && fields[0] != "full") || seen[fields[0]] {
+		return errors.New("malformed pressure line")
+	}
+	seen[fields[0]] = true
+	return nil
+}
+
+func parsePressureFields(fields []string) (map[string]string, error) {
+	values := map[string]string{}
+	for _, f := range fields[1:] {
+		k, v, ok := strings.Cut(f, "=")
+		if !ok || values[k] != "" {
+			return nil, errors.New("invalid pressure field")
+		}
+		values[k] = v
+	}
+	if len(values) != 4 {
+		return nil, errors.New("missing pressure field")
+	}
+	return values, nil
+}
+
+func parsePressureAverage(values map[string]string, key string) (float64, error) {
+	v, e := strconv.ParseFloat(values[key], 64)
+	if e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
+		return 0, errors.New("invalid pressure average")
+	}
+	return v, nil
+}
+
 func parsePressureLine(
 	out *Pressure,
 	fields []string,
 	values map[string]string,
-	parseAvg func(k string) (float64, error),
 ) error {
 	var line PressureLine
 	var err error
-	if line.Avg10, err = parseAvg("avg10"); err != nil {
+	if line.Avg10, err = parsePressureAverage(values, "avg10"); err != nil {
 		return err
 	}
-	if line.Avg60, err = parseAvg("avg60"); err != nil {
+	if line.Avg60, err = parsePressureAverage(values, "avg60"); err != nil {
 		return err
 	}
-	if line.Avg300, err = parseAvg("avg300"); err != nil {
+	if line.Avg300, err = parsePressureAverage(values, "avg300"); err != nil {
 		return err
 	}
 	if line.TotalUsec, err = strconv.ParseUint(values["total"], 10, 64); err != nil {

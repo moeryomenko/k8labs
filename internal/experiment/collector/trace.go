@@ -40,16 +40,11 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 		if count > 1000000 {
 			return TraceSummary{}, errors.New("too many trace events")
 		}
-		ts, e := strconv.ParseUint(row[0], 10, 64)
-		if e != nil || (count > 1 && ts < last) {
-			return TraceSummary{}, errors.New("invalid trace timestamps")
+		ts, e := parseTraceRow(row, count, last)
+		if e != nil {
+			return TraceSummary{}, e
 		}
 		last = ts
-		for _, index := range []int{1, 2, 5} {
-			if _, e = strconv.ParseUint(row[index], 10, 64); e != nil {
-				return TraceSummary{}, errors.New("invalid trace identity")
-			}
-		}
 		if err := recordTraceEvent(targets, &out, pending, row, ts); err != nil {
 			return TraceSummary{}, err
 		}
@@ -59,6 +54,19 @@ func ReduceTrace(r io.Reader, targets map[uint64]bool, quality Quality) (TraceSu
 		return TraceSummary{}, errors.New("no paired wakeup events")
 	}
 	return out, nil
+}
+
+func parseTraceRow(row []string, count int, last uint64) (uint64, error) {
+	ts, e := strconv.ParseUint(row[0], 10, 64)
+	if e != nil || (count > 1 && ts < last) {
+		return 0, errors.New("invalid trace timestamps")
+	}
+	for _, index := range []int{1, 2, 5} {
+		if _, e = strconv.ParseUint(row[index], 10, 64); e != nil {
+			return 0, errors.New("invalid trace identity")
+		}
+	}
+	return ts, nil
 }
 
 func recordTraceEvent(
