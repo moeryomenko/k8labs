@@ -144,29 +144,33 @@ func (i Inventory) VerifyArtifacts(root string) (problems []string) {
 		}
 	}()
 	for _, a := range i.Artifacts {
-		if err := requireRegular(r, a.CachePath); err != nil {
-			problems = append(problems, fmt.Sprintf("%s: %v", a.ID, err))
-			continue
-		}
-		f, err := r.OpenFile(a.CachePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s: %v", a.ID, err))
-			continue
-		}
-		stat, err := f.Stat()
-		if err != nil || !stat.Mode().IsRegular() {
-			_ = f.Close()
-			problems = append(problems, fmt.Sprintf("%s: not a regular file", a.ID))
-			continue
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		closeErr := f.Close()
-		if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
-			problems = append(problems, fmt.Sprintf("%s: checksum mismatch", a.ID))
+		if problem, bad := verifyArtifact(r, a); bad {
+			problems = append(problems, problem)
 		}
 	}
 	return problems
+}
+
+func verifyArtifact(r *os.Root, a Artifact) (string, bool) {
+	if err := requireRegular(r, a.CachePath); err != nil {
+		return fmt.Sprintf("%s: %v", a.ID, err), true
+	}
+	f, err := r.OpenFile(a.CachePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return fmt.Sprintf("%s: %v", a.ID, err), true
+	}
+	stat, err := f.Stat()
+	if err != nil || !stat.Mode().IsRegular() {
+		_ = f.Close()
+		return fmt.Sprintf("%s: not a regular file", a.ID), true
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
+		return fmt.Sprintf("%s: checksum mismatch", a.ID), true
+	}
+	return "", false
 }
 
 // isolatedRoot rejects aliases so a chosen isolated path cannot silently point

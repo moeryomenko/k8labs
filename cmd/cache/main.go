@@ -80,41 +80,61 @@ func openCheckedDir(path string) (*os.Root, error) {
 		if part == "" {
 			continue
 		}
-		info, err := root.Lstat(part)
-		if os.IsNotExist(err) {
-			if err := root.Mkdir(part, 0o700); err != nil {
-				_ = root.Close()
-				return nil, err
-			}
-			info, err = root.Lstat(part)
-		}
+		root, err = descendCheckedDir(root, part)
 		if err != nil {
-			_ = root.Close()
 			return nil, err
 		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			_ = root.Close()
-			return nil, errors.New("unsafe cache directory")
-		}
-		next, err := root.OpenRoot(part)
-		if err != nil {
-			_ = root.Close()
-			return nil, err
-		}
-		opened, err := next.Stat(".")
-		again, statErr := root.Lstat(part)
-		if err != nil || statErr != nil || !again.IsDir() || !os.SameFile(info, opened) || !os.SameFile(info, again) {
-			_ = next.Close()
-			_ = root.Close()
-			return nil, errors.New("cache directory changed while opening")
-		}
-		if err := root.Close(); err != nil {
-			_ = next.Close()
-			return nil, err
-		}
-		root = next
 	}
 	return root, nil
+}
+
+func descendCheckedDir(root *os.Root, part string) (*os.Root, error) {
+	info, err := ensureCheckedDir(root, part)
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	next, err := root.OpenRoot(part)
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	if err := verifyOpenedDir(root, next, part, info); err != nil {
+		_ = next.Close()
+		_ = root.Close()
+		return nil, err
+	}
+	if err := root.Close(); err != nil {
+		_ = next.Close()
+		return nil, err
+	}
+	return next, nil
+}
+
+func ensureCheckedDir(root *os.Root, part string) (os.FileInfo, error) {
+	info, err := root.Lstat(part)
+	if os.IsNotExist(err) {
+		if err := root.Mkdir(part, 0o700); err != nil {
+			return nil, err
+		}
+		info, err = root.Lstat(part)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("unsafe cache directory")
+	}
+	return info, nil
+}
+
+func verifyOpenedDir(root, next *os.Root, part string, info os.FileInfo) error {
+	opened, err := next.Stat(".")
+	again, statErr := root.Lstat(part)
+	if err != nil || statErr != nil || !again.IsDir() || !os.SameFile(info, opened) || !os.SameFile(info, again) {
+		return errors.New("cache directory changed while opening")
+	}
+	return nil
 }
 
 func checkedDir(path string) error {
@@ -137,6 +157,35 @@ func createRootTemp(root *os.Root, prefix string) (*os.File, string, error) {
 	return nil, "", errors.New("cannot allocate temporary cache file")
 }
 
+func reuseExistingArtifact(parent *os.Root, leaf string, item store.Artifact) (bool, error) {
+	info, err := parent.Lstat(leaf)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, errors.New("unsafe existing artifact")
+	}
+	f, err := parent.Open(leaf)
+	if err != nil {
+		return false, err
+	}
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		_ = f.Close()
+		return false, errors.New("cache artifact changed while opening")
+	}
+	h := sha256.New()
+	_, copyErr := io.Copy(h, f)
+	_ = f.Close()
+	if copyErr == nil && hex.EncodeToString(h.Sum(nil)) == item.SHA256 {
+		return true, nil
+	}
+	return false, nil
+}
+
 func download(ctx context.Context, client *http.Client, dir string, item store.Artifact) (result error) {
 	dest := filepath.Join(dir, filepath.FromSlash(item.CachePath))
 	if !strings.HasPrefix(dest, dir+string(filepath.Separator)) {
@@ -152,28 +201,23 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 		}
 	}()
 	leaf := filepath.Base(dest)
-	if info, err := parent.Lstat(leaf); err == nil {
-		if !info.Mode().IsRegular() {
-			return errors.New("unsafe existing artifact")
-		}
-		f, e := parent.Open(leaf)
-		if e != nil {
-			return e
-		}
-		opened, e := f.Stat()
-		if e != nil || !os.SameFile(info, opened) {
-			_ = f.Close()
-			return errors.New("cache artifact changed while opening")
-		}
-		h := sha256.New()
-		_, e = io.Copy(h, f)
-		_ = f.Close()
-		if e == nil && hex.EncodeToString(h.Sum(nil)) == item.SHA256 {
-			return nil
-		}
-	} else if !os.IsNotExist(err) {
+	reused, err := reuseExistingArtifact(parent, leaf, item)
+	if err != nil {
 		return err
 	}
+	if reused {
+		return nil
+	}
+	return fetchArtifact(ctx, client, parent, leaf, item)
+}
+
+func fetchArtifact(
+	ctx context.Context,
+	client *http.Client,
+	parent *os.Root,
+	leaf string,
+	item store.Artifact,
+) (result error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, item.URL, http.NoBody)
 	if err != nil {
 		return err
@@ -198,8 +242,34 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 			}
 		}
 	}()
+	if err := downloadTempArtifact(parent, leaf, name, temp, response.Body, item); err != nil {
+		return err
+	}
+	published = true
+	return nil
+}
+
+func downloadTempArtifact(
+	parent *os.Root,
+	leaf, name string,
+	temp *os.File,
+	body io.Reader,
+	item store.Artifact,
+) error {
+	err := copyAndSyncArtifact(temp, body, item)
+	closeErr := temp.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return parent.Rename(name, leaf)
+}
+
+func copyAndSyncArtifact(temp *os.File, body io.Reader, item store.Artifact) error {
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(temp, h), io.LimitReader(response.Body, (64<<30)+1))
+	n, err := io.Copy(io.MultiWriter(temp, h), io.LimitReader(body, (64<<30)+1))
 	if err == nil && n > 64<<30 {
 		err = errors.New("artifact too large")
 	}
@@ -209,18 +279,7 @@ func download(ctx context.Context, client *http.Client, dir string, item store.A
 	if err == nil {
 		err = temp.Sync()
 	}
-	closeErr := temp.Close()
-	if err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := parent.Rename(name, leaf); err != nil {
-		return err
-	}
-	published = true
-	return nil
+	return err
 }
 
 func httpClient() *http.Client {
@@ -288,30 +347,32 @@ func emitMetadata(root string, raw []byte, inv store.Inventory) error {
 	return writeCacheMetadata(inv, dir, canonical)
 }
 
-func writeCacheMetadata(inv store.Inventory, dir string, canonical []byte) error {
-	root, err := openCheckedDir(dir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	type artifact struct {
-		ID   string `json:"id"`
-		Path string `json:"cache_path"`
-		SHA  string `json:"sha256"`
-		URL  string `json:"url"`
-	}
-	type image struct {
-		ID        string `json:"id"`
-		Path      string `json:"cache_path"`
-		Reference string `json:"reference"`
-		Digest    string `json:"manifest_digest"`
-		Platform  string `json:"platform"`
-	}
-	aa := make([]artifact, 0, len(inv.Artifacts))
-	images := make([]image, 0, len(inv.Images))
+type metadataArtifact struct {
+	ID   string `json:"id"`
+	Path string `json:"cache_path"`
+	SHA  string `json:"sha256"`
+	URL  string `json:"url"`
+}
+
+type metadataImage struct {
+	ID        string `json:"id"`
+	Path      string `json:"cache_path"`
+	Reference string `json:"reference"`
+	Digest    string `json:"manifest_digest"`
+	Platform  string `json:"platform"`
+}
+
+type metadataFile struct {
+	name string
+	data []byte
+}
+
+func metadataPayload(inv store.Inventory, canonical []byte) []metadataFile {
+	aa := make([]metadataArtifact, 0, len(inv.Artifacts))
+	images := make([]metadataImage, 0, len(inv.Images))
 	var checks strings.Builder
 	for _, a := range inv.Artifacts {
-		aa = append(aa, artifact{a.ID, a.CachePath, a.SHA256, a.URL})
+		aa = append(aa, metadataArtifact{a.ID, a.CachePath, a.SHA256, a.URL})
 		fmt.Fprintf(&checks, "%s  %s\n", a.SHA256, a.CachePath)
 	}
 	for _, v := range inv.Images {
@@ -319,43 +380,90 @@ func writeCacheMetadata(inv store.Inventory, dir string, canonical []byte) error
 		if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
 			ref = ref[:i]
 		}
-		images = append(images, image{v.ID, v.CachePath, ref + "@" + hash, hash, v.Platform})
+		images = append(images, metadataImage{v.ID, v.CachePath, ref + "@" + hash, hash, v.Platform})
 	}
 	encode := func(v any) []byte { b, _ := json.MarshalIndent(v, "", "  "); return append(b, '\n') }
-	files := []struct {
-		name string
-		data []byte
-	}{{"lock.json", canonical}, {"checksums.txt", []byte(checks.String())}, {"artifacts.json", encode(aa)}, {"oci-images.json", encode(images)}, {"complete.json", encode(map[string]any{"schema_version": 1, "lock_sha256": inv.Digest, "artifact_count": len(aa), "oci_image_count": len(images)})}}
-	for _, f := range files {
-		if info, e := root.Lstat(f.name); e == nil && !info.Mode().IsRegular() {
-			return errors.New("unsafe metadata path")
-		} else if e != nil && !os.IsNotExist(e) {
-			return e
-		}
-		tmp, name, e := createRootTemp(root, ".metadata-")
-		if e != nil {
-			return e
-		}
-		_, e = tmp.Write(f.data)
-		if e == nil {
-			e = tmp.Sync()
-		}
-		closeErr := tmp.Close()
-		if e == nil {
-			e = closeErr
-		}
-		if e == nil {
-			e = root.Rename(name, f.name)
-		}
-		if e != nil {
-			_ = root.Remove(name)
-			return e
+	return []metadataFile{
+		{"lock.json", canonical},
+		{"checksums.txt", []byte(checks.String())},
+		{"artifacts.json", encode(aa)},
+		{"oci-images.json", encode(images)},
+		{
+			"complete.json",
+			encode(
+				map[string]any{
+					"schema_version":  1,
+					"lock_sha256":     inv.Digest,
+					"artifact_count":  len(aa),
+					"oci_image_count": len(images),
+				},
+			),
+		},
+	}
+}
+
+func checkMetadataTarget(root *os.Root, name string) error {
+	info, err := root.Lstat(name)
+	if err == nil && !info.Mode().IsRegular() {
+		return errors.New("unsafe metadata path")
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func writeAndCloseMetadata(tmp *os.File, data []byte) error {
+	_, err := tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+func writeMetadataFile(root *os.Root, f metadataFile) error {
+	if err := checkMetadataTarget(root, f.name); err != nil {
+		return err
+	}
+	tmp, name, err := createRootTemp(root, ".metadata-")
+	if err != nil {
+		return err
+	}
+	err = writeAndCloseMetadata(tmp, f.data)
+	if err == nil {
+		err = root.Rename(name, f.name)
+	}
+	if err != nil {
+		_ = root.Remove(name)
+		return err
+	}
+	return nil
+}
+
+func writeCacheMetadata(inv store.Inventory, dir string, canonical []byte) error {
+	root, err := openCheckedDir(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for _, f := range metadataPayload(inv, canonical) {
+		if err := writeMetadataFile(root, f); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func run() int {
+type cacheOptions struct {
+	lock, root                                                   string
+	check, populate, checkUpgrade, populateUpgrade, write, prune bool
+}
+
+func parseCacheOptions() cacheOptions {
 	lock := flag.String("lock", "versions.lock.yaml", "lock file")
 	root := flag.String("cache-root", "", "cache directory")
 	check := flag.Bool("check", false, "verify cache")
@@ -365,11 +473,20 @@ func run() int {
 	write := flag.Bool("write-metadata", false, "write metadata after validating files")
 	prune := flag.Bool("prune", false, "prune verified stale generations")
 	flag.Parse()
-	if flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "unexpected arguments")
-		return 2
+	return cacheOptions{
+		lock:            *lock,
+		root:            *root,
+		check:           *check,
+		populate:        *populateFlag,
+		checkUpgrade:    *checkUpgrade,
+		populateUpgrade: *populateUpgrade,
+		write:           *write,
+		prune:           *prune,
 	}
-	raw, err := os.ReadFile(*lock)
+}
+
+func loadInventory(lock string) ([]byte, store.Inventory, error) {
+	raw, err := os.ReadFile(lock)
 	if err == nil {
 		err = lockfile.Validate(raw)
 	}
@@ -378,96 +495,171 @@ func run() int {
 		inv, err = store.ReadInventory(raw)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
+		return nil, store.Inventory{}, err
 	}
-	if *root == "" {
+	return raw, inv, nil
+}
+
+func resolveCacheRoot(root string) (string, error) {
+	if root == "" {
 		base := os.Getenv("XDG_CACHE_HOME")
 		if base == "" {
-			home, e := os.UserHomeDir()
-			if e != nil {
-				fmt.Fprintln(os.Stderr, e)
-				return 1
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", err
 			}
 			base = filepath.Join(home, ".cache")
 		}
-		*root = filepath.Join(base, "k8labs")
+		root = filepath.Join(base, "k8labs")
 	}
-	*root, err = filepath.Abs(*root)
+	return filepath.Abs(root)
+}
+
+func offlineForbidden(opts cacheOptions) bool {
+	return os.Getenv("OFFLINE") == "1" && (opts.populate || opts.populateUpgrade)
+}
+
+func applyCacheOperations(ctx context.Context, root string, raw []byte, inv store.Inventory, opts cacheOptions) error {
+	if err := applyPopulation(ctx, root, raw, inv, opts); err != nil {
+		return err
+	}
+	return pruneCache(ctx, root, inv, opts)
+}
+
+func applyPopulation(ctx context.Context, root string, raw []byte, inv store.Inventory, opts cacheOptions) error {
+	if opts.populate {
+		path, err := populate(ctx, root, raw, inv)
+		if err != nil {
+			return err
+		}
+		fmt.Println(path)
+	}
+	if opts.populateUpgrade {
+		return populateUpgradeArtifacts(ctx, root, raw, inv)
+	}
+	if opts.write {
+		if err := emitMetadata(root, raw, inv); err != nil {
+			return err
+		}
+		fmt.Println(inv.Directory(root))
+	}
+	return nil
+}
+
+func populateUpgradeArtifacts(ctx context.Context, root string, raw []byte, inv store.Inventory) error {
+	items, err := upgradeInventory(raw)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		return err
+	}
+	dir := inv.Directory(root)
+	if err := checkedDir(dir); err != nil {
+		return err
+	}
+	for _, item := range items {
+		if err := download(ctx, httpClient(), dir, item); err != nil {
+			return err
+		}
+	}
+	fmt.Println(dir)
+	return nil
+}
+
+func pruneCache(ctx context.Context, root string, inv store.Inventory, opts cacheOptions) error {
+	if !opts.prune {
+		return nil
+	}
+	removed, err := store.PruneContext(ctx, root, inv.Digest, false)
+	if err != nil {
+		return err
+	}
+	for _, id := range removed {
+		fmt.Println("removed", filepath.Join(root, "locks", id))
+	}
+	return nil
+}
+
+func normalCheckEnabled(opts cacheOptions) bool {
+	return opts.check || (!opts.write && !opts.prune && !opts.populateUpgrade && !opts.checkUpgrade)
+}
+
+func printProblems(problems []string) {
+	for _, p := range problems {
+		fmt.Println("ERROR:", p)
+	}
+}
+
+func verifyNormalCache(root string, inv store.Inventory) bool {
+	problems := inv.Verify(root)
+	if len(problems) > 0 {
+		printProblems(problems)
+		return false
+	}
+	fmt.Println("artifact cache ready:", inv.Directory(root))
+	return true
+}
+
+func verifyUpgradeCache(root string, raw []byte, inv store.Inventory) (bool, error) {
+	items, err := upgradeInventory(raw)
+	if err != nil {
+		return false, err
+	}
+	selected := store.Inventory{Digest: inv.Digest, Artifacts: items}
+	problems := selected.VerifyArtifacts(root)
+	if len(problems) > 0 {
+		printProblems(problems)
+		return false, nil
+	}
+	fmt.Println("guest upgrade artifacts ready:", inv.Directory(root))
+	return true, nil
+}
+
+func verifyCache(root string, raw []byte, inv store.Inventory, opts cacheOptions) int {
+	if normalCheckEnabled(opts) && !verifyNormalCache(root, inv) {
 		return 1
 	}
-	if os.Getenv("OFFLINE") == "1" && (*populateFlag || *populateUpgrade) {
+	if opts.checkUpgrade {
+		ok, err := verifyUpgradeCache(root, raw, inv)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if !ok {
+			return 1
+		}
+	}
+	return 0
+}
+
+func executeCache(opts cacheOptions, root string, raw []byte, inv store.Inventory) int {
+	if offlineForbidden(opts) {
 		fmt.Fprintln(os.Stderr, "OFFLINE=1 forbids cache population from the network")
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
-	fail := func(e error) int { fmt.Fprintln(os.Stderr, e); return 1 }
-	if *populateFlag {
-		path, e := populate(ctx, *root, raw, inv)
-		if e != nil {
-			return fail(e)
-		}
-		fmt.Println(path)
+	if err := applyCacheOperations(ctx, root, raw, inv, opts); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
-	if *populateUpgrade {
-		items, e := upgradeInventory(raw)
-		if e != nil {
-			return fail(e)
-		}
-		dir := inv.Directory(*root)
-		if e = checkedDir(dir); e != nil {
-			return fail(e)
-		}
-		for _, item := range items {
-			if e = download(ctx, httpClient(), dir, item); e != nil {
-				return fail(e)
-			}
-		}
-		fmt.Println(dir)
-	} else if *write {
-		if e := emitMetadata(*root, raw, inv); e != nil {
-			return fail(e)
-		}
-		fmt.Println(inv.Directory(*root))
+	return verifyCache(root, raw, inv, opts)
+}
+
+func run() int {
+	opts := parseCacheOptions()
+	if flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "unexpected arguments")
+		return 2
 	}
-	if *prune {
-		removed, e := store.PruneContext(ctx, *root, inv.Digest, false)
-		if e != nil {
-			return fail(e)
-		}
-		for _, id := range removed {
-			fmt.Println("removed", filepath.Join(*root, "locks", id))
-		}
+	raw, inv, err := loadInventory(opts.lock)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
 	}
-	normal := *check || (!*write && !*prune && !*populateUpgrade && !*checkUpgrade)
-	if normal {
-		problems := inv.Verify(*root)
-		if len(problems) > 0 {
-			for _, p := range problems {
-				fmt.Println("ERROR:", p)
-			}
-			return 1
-		}
-		fmt.Println("artifact cache ready:", inv.Directory(*root))
+	root, err := resolveCacheRoot(opts.root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
-	if *checkUpgrade {
-		items, e := upgradeInventory(raw)
-		if e != nil {
-			return fail(e)
-		}
-		selected := store.Inventory{Digest: inv.Digest, Artifacts: items}
-		problems := selected.VerifyArtifacts(*root)
-		if len(problems) > 0 {
-			for _, p := range problems {
-				fmt.Println("ERROR:", p)
-			}
-			return 1
-		}
-		fmt.Println("guest upgrade artifacts ready:", inv.Directory(*root))
-	}
-	return 0
+	return executeCache(opts, root, raw, inv)
 }
 func main() { os.Exit(run()) }
