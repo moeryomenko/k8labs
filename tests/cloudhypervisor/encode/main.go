@@ -12,24 +12,11 @@ import (
 )
 
 func encode(ctx context.Context, source, destination string) (err error) {
-	// #nosec G703 -- SOURCE is the exact image path selected by the caller.
-	info, err := os.Lstat(source)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() || info.Size() != 32<<20 {
-		return fmt.Errorf("source must be a 32 MiB regular file")
-	}
-	// #nosec G703 -- SOURCE is caller-selected and the opened file is checked against Lstat.
-	in, err := os.Open(source)
+	in, size, err := openVerifiedSource(source)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, in.Close()) }()
-	opened, err := in.Stat()
-	if err != nil || !os.SameFile(info, opened) {
-		return fmt.Errorf("source changed while opening")
-	}
 	// #nosec G703 -- DESTINATION is caller-selected and must not already exist.
 	out, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -44,10 +31,31 @@ func encode(ctx context.Context, source, destination string) (err error) {
 			_ = os.Remove(destination)
 		}
 	}()
-	if err := qcow.Encode(ctx, in, info.Size(), out); err != nil {
+	if err := qcow.Encode(ctx, in, size, out); err != nil {
 		return err
 	}
 	return out.Sync()
+}
+
+func openVerifiedSource(source string) (*os.File, int64, error) {
+	// #nosec G703 -- SOURCE is the exact image path selected by the caller.
+	info, err := os.Lstat(source)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != 32<<20 {
+		return nil, 0, fmt.Errorf("source must be a 32 MiB regular file")
+	}
+	// #nosec G703 -- SOURCE is caller-selected and the opened file is checked against Lstat.
+	in, err := os.Open(source)
+	if err != nil {
+		return nil, 0, err
+	}
+	opened, err := in.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return nil, 0, errors.Join(fmt.Errorf("source changed while opening"), in.Close())
+	}
+	return in, info.Size(), nil
 }
 
 func main() { os.Exit(mainExit()) }
