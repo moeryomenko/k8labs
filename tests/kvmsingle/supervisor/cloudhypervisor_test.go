@@ -18,7 +18,6 @@ func TestCloudHypervisorArgs(t *testing.T) {
 		chDiskFlag, "path=/private/root.raw,image_type=raw,readonly=off",
 		chDiskFlag, "path=/private/seed.iso,image_type=raw,readonly=on",
 		chDiskFlag, "path=/private/bundle.iso,image_type=raw,readonly=on",
-		"--guest-reset-action", "exit-vmm",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected hypervisor arguments: %q", got)
@@ -41,7 +40,9 @@ func TestBackendCommandSelection(t *testing.T) {
 		t.Fatal(cmd.Args)
 	}
 
-	if cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid || cmd.SysProcAttr.Pdeathsig != syscall.SIGKILL || cmd.Cancel == nil || len(cmd.ExtraFiles) != 1 {
+	if cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid || cmd.SysProcAttr.Pdeathsig != syscall.SIGKILL ||
+		cmd.Cancel == nil ||
+		len(cmd.ExtraFiles) != 1 {
 		t.Fatal("containment missing")
 	}
 

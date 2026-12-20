@@ -172,7 +172,6 @@ func cloudHypervisorArgs(dir string) []string {
 		chDiskFlag, "path=" + filepath.Join(dir, "root.raw") + ",image_type=raw,readonly=off",
 		chDiskFlag, "path=" + filepath.Join(dir, "seed.iso") + ",image_type=raw,readonly=on",
 		chDiskFlag, "path=" + filepath.Join(dir, "bundle.iso") + ",image_type=raw,readonly=on",
-		"--guest-reset-action", "exit-vmm",
 	}
 }
 
