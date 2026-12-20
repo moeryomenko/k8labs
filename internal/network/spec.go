@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -124,6 +125,11 @@ func (s BridgeSpec) AddrAddArgs() []string {
 	return []string{tokenAddr, tokenAdd, s.GatewayCIDR(), tokenDev, s.Name}
 }
 
+// AddrShowArgs renders a one-line IPv4 address listing for this interface.
+func (s BridgeSpec) AddrShowArgs() []string {
+	return []string{"-o", "-4", tokenAddr, tokenShow, tokenDev, s.Name}
+}
+
 // LinkUpArgs renders the link activation argv.
 func (s BridgeSpec) LinkUpArgs() []string {
 	return []string{tokenLink, tokenSet, s.Name, tokenUp}
@@ -164,6 +170,30 @@ func (s BridgeSpec) NATRuleArgs(wan string) []string {
 		tokenAdd, tokenRule, NFTFamily, s.NATTable, NFTChain,
 		tokenIP, tokenSaddr, s.CIDR, tokenOifname, wan, tokenMasquerade,
 	}
+}
+
+// hasNATRule matches nft's canonical rule in the managed chain. Rules in
+// other chains and rules with additional expressions cannot satisfy setup.
+func (s BridgeSpec) hasNATRule(listing, wan string) bool {
+	source := strings.TrimSuffix(s.CIDR, "/32")
+	quotedWAN := strconv.Quote(wan)
+	inPostrouting := false
+
+	for line := range strings.SplitSeq(listing, "\n") {
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) == 3 && fields[0] == tokenChain && fields[2] == "{":
+			inPostrouting = fields[1] == NFTChain
+		case len(fields) == 1 && fields[0] == "}":
+			inPostrouting = false
+		case inPostrouting:
+			if slices.Equal(fields, []string{tokenIP, tokenSaddr, source, tokenOifname, quotedWAN, tokenMasquerade}) {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // NATDeleteArgs renders the table deletion argv.

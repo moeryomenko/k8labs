@@ -566,6 +566,35 @@ func TestEnsureSkipsTableCreationWhenPresent(t *testing.T) {
 	})
 }
 
+func TestEnsureReusesExistingMasquerade(t *testing.T) {
+	listing := `table inet k8slab {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 192.168.124.0/24 oifname "eth0" masquerade
+	}
+}`
+	runner := newFakeRunner().withStdout(wantNft, listing)
+	spec := testSpec()
+	spec.WANInterface = "eth0"
+	bridge := NewBridge(spec).WithSysClassNet(t.TempDir())
+
+	if _, err := bridge.Ensure(context.Background(), runner, false); err != nil {
+		t.Fatal(err)
+	}
+
+	assertCalls(t, runner, wantNft, [][]string{spec.NATListArgs()})
+}
+
+func TestEnsureRefusesFailedNATObservation(t *testing.T) {
+	runner := newFakeRunner().failing(wantNft, testNftDenied)
+	spec := testSpec()
+	bridge := NewBridge(spec).WithSysClassNet(t.TempDir())
+
+	_, err := bridge.Ensure(context.Background(), runner, false)
+	requireErrorContains(t, err, testNftDenied)
+	assertCalls(t, runner, wantNft, [][]string{spec.NATListArgs()})
+}
+
 func TestEnsureDiscoversWANWhenUnset(t *testing.T) {
 	spec := testSpec()
 	spec.WANInterface = ""
@@ -603,13 +632,14 @@ func TestEnsurePropagatesWANDiscoveryFailure(t *testing.T) {
 }
 
 func TestEnsureToleratesAlreadyAssignedAddress(t *testing.T) {
-	for _, reason := range []string{testReasonFileExists, "File exists"} {
+	for _, reason := range []string{testReasonFileExists, "Error: ipv4: Address already assigned."} {
 		t.Run(reason, func(t *testing.T) {
 			root := t.TempDir()
 			writeSysfs(t, root, testBridgeName)
 
 			bridge := NewBridge(testSpec()).WithSysClassNet(root)
-			runner := newFakeRunner().failingVerb(wantIP, wantAddr, reason)
+			runner := newFakeRunner().failingVerb(wantIP, wantAddr, reason).
+				withStdout(wantIP, "4: "+testBridgeName+" inet "+testGatewayCIDR+" scope global")
 
 			state, err := bridge.Ensure(context.Background(), runner, false)
 			if err != nil {
@@ -623,6 +653,7 @@ func TestEnsureToleratesAlreadyAssignedAddress(t *testing.T) {
 			assertCalls(t, runner, wantIP, [][]string{
 				{wantLink, wantSet, testBridgeName, wantUp},
 				{wantAddr, wantAdd, testGatewayCIDR, wantDev, testBridgeName},
+				testSpec().AddrShowArgs(),
 			})
 		})
 	}
@@ -640,6 +671,20 @@ func TestEnsurePropagatesAddressFailure(t *testing.T) {
 
 	if calls := runner.argvOf(wantNft); len(calls) != 0 {
 		t.Fatalf("nft invoked after address failure: %q", calls)
+	}
+}
+
+func TestEnsureRefusesDifferentAddressPrefix(t *testing.T) {
+	spec := testSpec()
+	bridge := NewBridge(spec).WithSysClassNet(t.TempDir())
+	runner := newFakeRunner().failingVerb(wantIP, wantAddr, testReasonFileExists).
+		withStdout(wantIP, "4: "+testBridgeName+" inet 192.168.124.1/25 scope global")
+
+	_, err := bridge.Ensure(context.Background(), runner, false)
+	requireErrorContains(t, err, testGatewayCIDR)
+
+	if calls := runner.argvOf(wantNft); len(calls) != 0 {
+		t.Fatalf("nft invoked with wrong gateway prefix: %q", calls)
 	}
 }
 

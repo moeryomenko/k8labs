@@ -13,6 +13,8 @@ import (
 // DefaultSysClassNet is the host sysfs network class directory.
 const DefaultSysClassNet = "/sys/class/net"
 
+const missingNFTTable = "No such file or directory"
+
 // BridgeAttachments is the interface membership read for a bridge.
 type BridgeAttachments struct {
 	// Bridge is the bridge whose membership was read.
@@ -301,7 +303,7 @@ func (b Bridge) ensureAddress(
 	err := runProgram(ctx, runner, IPProgram, b.spec.AddrAddArgs())
 	if err != nil {
 		if addressAlreadyAssigned(err) {
-			return state, nil
+			return state, b.verifyAddress(ctx, runner)
 		}
 
 		return state, err
@@ -314,6 +316,22 @@ func (b Bridge) ensureAddress(
 	return state, nil
 }
 
+func (b Bridge) verifyAddress(ctx context.Context, runner Runner) error {
+	listing, err := execute(ctx, runner, Command{Program: IPProgram, Args: b.spec.AddrShowArgs()})
+	if err != nil {
+		return err
+	}
+
+	for line := range strings.SplitSeq(listing, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 4 && fields[2] == "inet" && fields[3] == b.spec.GatewayCIDR() {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("bridge %s does not have address %s", b.spec.Name, b.spec.GatewayCIDR())
+}
+
 func (b Bridge) ensureNAT(ctx context.Context, runner Runner) error {
 	if !b.spec.NATEnabled() {
 		return nil
@@ -324,10 +342,17 @@ func (b Bridge) ensureNAT(ctx context.Context, runner Runner) error {
 		return err
 	}
 
-	if !b.natTableExists(ctx, runner) {
+	listing, err := execute(ctx, runner, Command{Program: NFTProgram, Args: b.spec.NATListArgs()})
+	if err != nil {
+		if !strings.Contains(err.Error(), missingNFTTable) || errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect NAT table: %w", err)
+		}
+
 		if err := runProgram(ctx, runner, NFTProgram, b.spec.NATTableArgs()); err != nil {
 			return err
 		}
+	} else if b.spec.hasNATRule(listing, wan) {
+		return nil
 	}
 
 	return runProgram(ctx, runner, NFTProgram, b.spec.NATRuleArgs(wan))
@@ -423,7 +448,7 @@ func RequireDetachable(attachments BridgeAttachments) error {
 }
 
 func addressAlreadyAssigned(err error) bool {
-	return strings.Contains(err.Error(), "File exists")
+	return strings.Contains(err.Error(), "File exists") || strings.Contains(err.Error(), "Address already assigned")
 }
 
 func deviceMissing(message string) bool {
@@ -432,7 +457,7 @@ func deviceMissing(message string) bool {
 }
 
 func tableAlreadyAbsent(message string) bool {
-	return strings.Contains(message, "No such file or directory") ||
+	return strings.Contains(message, missingNFTTable) ||
 		strings.Contains(message, "Operation not permitted")
 }
 

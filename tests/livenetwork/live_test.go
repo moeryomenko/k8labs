@@ -252,6 +252,8 @@ func TestLiveNetworkManager(t *testing.T) {
 		t.Fatalf("NAT table missing: %q err=%v", table, err)
 	}
 
+	verifyRepeatedSetup(t, ctx, manager, runner)
+
 	for _, args := range [][]string{
 		{liveIPLink, liveIPAdd, liveMemberName, "type", "dummy"},
 		{liveIPLink, liveIPSet, liveMemberName, "up"},
@@ -299,5 +301,21 @@ func TestLiveNetworkManager(t *testing.T) {
 
 	if final.Bridge.Present || final.Bridge.NAT || final.K8netd.Active || final.K8netd.SocketPresent || final.Healthy() {
 		t.Fatalf("network still present after teardown: %+v", final)
+	}
+}
+
+func verifyRepeatedSetup(t *testing.T, ctx context.Context, manager *network.NetworkManager, runner *liveRunner) {
+	t.Helper()
+
+	if _, err := manager.Setup(ctx, runner, false); err != nil {
+		t.Fatal(err)
+	}
+
+	table, err := runner.Run(ctx, network.Command{
+		Program: network.NFTProgram,
+		Args:    []string{"list", "table", "inet", liveNATTable},
+	})
+	if err != nil || strings.Count(table, "masquerade") != 1 {
+		t.Fatalf("expected one masquerade rule after repeated setup: %q err=%v", table, err)
 	}
 }
