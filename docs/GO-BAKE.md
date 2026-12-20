@@ -117,15 +117,22 @@ bounded adapter.
    provisioning SSH key with `scripts/create-cloudinit.sh` and verify the
    CIDATA disk digest. Arrange access to the authorized UKI signer through
    the release operator. Keep private keys and token state outside Git and
-   out of released images and evidence.
+   out of the bake guest. The current Packer template uploads a signing
+   directory to the guest. The file-key and software-token paths are for
+   isolated tests with disposable keys. Deleting those files after signing
+   cannot establish their absence from raw disk blocks.
 5. Before starting Packer, review the complete input inventory and test a
    disposable, fenced runner with its own Podman storage and network
    namespace. It needs exclusive access to the staged writable disk,
    `/dev/kvm`, and `/dev/net/tun`. Validate the Packer configuration with
    the exact image and plugin that will run it. The current isolated Go
    adapter does not yet stage the complete production RPM, SSH, clip and
-   signing inputs. Connect those inputs to the fenced runner before enabling
-   `k8labs image build` for production.
+   signing inputs. Before enabling `k8labs image build` for production,
+   connect the approved inputs and separate UKI assembly from signing. Stage
+   the two unsigned UKIs and the boot manager in a private handoff. Have the
+   release signer return only signed binaries. Verify each signature against
+   the certificate enrolled in the lab firmware before writing the binaries
+   into the private EFI partition.
 6. Publish only after the standalone QCOW2 rereads with its recorded digest,
    boots with the lab firmware, and the expected signed UKIs and extension
    payloads are observed in a disposable guest. Check both kernel entries,
