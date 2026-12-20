@@ -238,7 +238,16 @@ generations. The management API admitted the workload infrastructure templates
 and generated addon resources in server-side dry runs. The CAPI Cluster
 inventory stayed empty throughout the check.
 
-Full qualification requires a disposable CAPH workload alongside its Kind
-management plane. It must reach workload and Node readiness, expose a distinct
-workload kubeconfig and preserve existing resource identities on a second up.
-The live `k8labs cluster up` command remains gated pending that check.
+The fresh workload check ran one CAPH workload alongside its Kind management
+plane. The local provider build based on v0.3.19 waits for bootstrap data before
+booting VMs, finalizes VM resources on deletion, streams artifact checksums and
+publishes root disks only after conversion completes. All three Cloud Hypervisor
+nodes reached Ready and the workload API had a distinct identity and kubeconfig.
+Repeated runs of the guarded graph preserved resource identities, VM units,
+published ports and the ownership journal. Ordinary Cluster deletion released
+the three VMs and their published ports.
+
+The local pass used provider image manifest digest
+`sha256:4211888d67ab6210a004ceec683f3f0b345a84eeae5e668c3636ed4d757cc71a`.
+The live `k8labs cluster up` command remains gated until a locked provider
+release with those fixes passes the same check.
