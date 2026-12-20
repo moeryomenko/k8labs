@@ -9,7 +9,13 @@ if ! serial=$(cat /sys/class/dmi/id/product_serial 2>/dev/null) || [[ ${serial} 
   printf '%s\n' 'Refusing to run outside the disposable single-cluster VM.' >&2
   exit 2
 fi
-exec > /dev/ttyS1 2>&1
+if [[ -e /etc/k8labs-single-transport ]]; then
+  [[ -f /etc/k8labs-single-transport && ! -L /etc/k8labs-single-transport ]]
+  [[ $(cat /etc/k8labs-single-transport) == cloud-hypervisor-virtio-v1 ]]
+  exec > /dev/hvc0 2>&1
+else
+  exec > /dev/ttyS1 2>&1
+fi
 boot_id=$(cat /proc/sys/kernel/random/boot_id)
 kernel_release=$(uname -r)
 [[ ${boot_id} =~ ^[0-9a-f-]{36}$ && -n ${kernel_release} ]]

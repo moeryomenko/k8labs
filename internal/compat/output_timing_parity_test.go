@@ -331,7 +331,15 @@ func TestCLIJSONOutputWithSpecialPaths(t *testing.T) {
 
 		path := writeCompatConfig(t, baseDir, "list-config.yaml", body)
 
-		stdout, _, err := executeCompatCLI(quietFlag, configFlag, path, commandCluster, commandList, outputFlagName, jsonFormat)
+		stdout, _, err := executeCompatCLI(
+			quietFlag,
+			configFlag,
+			path,
+			commandCluster,
+			commandList,
+			outputFlagName,
+			jsonFormat,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}

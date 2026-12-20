@@ -212,8 +212,14 @@ func TestLiveNetworkManager(t *testing.T) {
 		defer cleanupCancel()
 
 		_, _ = manager.Teardown(cleanupCtx, runner, true)
-		_, _ = runner.Run(cleanupCtx, network.Command{Program: network.IPProgram, Args: []string{liveIPLink, "delete", liveMemberName}})
-		_, _ = runner.Run(cleanupCtx, network.Command{Program: network.IPProgram, Args: []string{liveIPLink, "delete", liveUplink}})
+		_, _ = runner.Run(
+			cleanupCtx,
+			network.Command{Program: network.IPProgram, Args: []string{liveIPLink, "delete", liveMemberName}},
+		)
+		_, _ = runner.Run(
+			cleanupCtx,
+			network.Command{Program: network.IPProgram, Args: []string{liveIPLink, "delete", liveUplink}},
+		)
 		runner.closeListener()
 	})
 
@@ -241,12 +247,18 @@ func TestLiveNetworkManager(t *testing.T) {
 		t.Fatalf("unexpected setup report: %+v", report)
 	}
 
-	addr, err := runner.Run(ctx, network.Command{Program: network.IPProgram, Args: []string{"-4", "addr", "show", "dev", liveBridgeName}})
+	addr, err := runner.Run(
+		ctx,
+		network.Command{Program: network.IPProgram, Args: []string{"-4", "addr", "show", "dev", liveBridgeName}},
+	)
 	if err != nil || !strings.Contains(addr, liveGatewayCIDR) {
 		t.Fatalf("bridge address missing: %q err=%v", addr, err)
 	}
 
-	table, err := runner.Run(ctx, network.Command{Program: network.NFTProgram, Args: []string{"list", "table", "inet", liveNATTable}})
+	table, err := runner.Run(
+		ctx,
+		network.Command{Program: network.NFTProgram, Args: []string{"list", "table", "inet", liveNATTable}},
+	)
 	if err != nil || !strings.Contains(table, liveCIDR) || !strings.Contains(table, liveWANInterface) ||
 		!strings.Contains(table, "masquerade") {
 		t.Fatalf("NAT table missing: %q err=%v", table, err)
@@ -265,7 +277,8 @@ func TestLiveNetworkManager(t *testing.T) {
 	}
 
 	attachments, err := manager.Bridge().Attachments(ctx, runner)
-	if err != nil || len(attachments.Members) != 1 || attachments.Members[0] != liveMemberName || !attachments.DirectoryExists {
+	if err != nil || len(attachments.Members) != 1 || attachments.Members[0] != liveMemberName ||
+		!attachments.DirectoryExists {
 		t.Fatalf("attachments=%+v err=%v", attachments, err)
 	}
 

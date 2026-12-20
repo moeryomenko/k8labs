@@ -1619,7 +1619,11 @@ func TestPreparedInstallPreservesPublicationAndRejectsReplay(t *testing.T) {
 func TestPreparedInstallRejectsInvalidAndChangedBuildInputs(t *testing.T) {
 	t.Run("invalid qcow2", func(t *testing.T) {
 		fixture := newPrepFixture(t)
-		prepWriteFile(t, filepath.Join(fixture.buildRoot, prepareBuildDirectoryName, k8labsBaseQcow2File), []byte("not a qcow2"))
+		prepWriteFile(
+			t,
+			filepath.Join(fixture.buildRoot, prepareBuildDirectoryName, k8labsBaseQcow2File),
+			[]byte("not a qcow2"),
+		)
 
 		prepared, err := PrepareInstall(fixture.options())
 		if err != nil {

@@ -261,7 +261,12 @@ func createLiveStatusProvider(t *testing.T, ctx context.Context, client kubernet
 	}
 }
 
-func createLiveStatusCluster(t *testing.T, ctx context.Context, dyn dynamic.Interface, workloadServer string) *unstructured.Unstructured {
+func createLiveStatusCluster(
+	t *testing.T,
+	ctx context.Context,
+	dyn dynamic.Interface,
+	workloadServer string,
+) *unstructured.Unstructured {
 	t.Helper()
 
 	parsed, err := url.Parse(workloadServer)
@@ -412,7 +417,13 @@ func TestClusterStatusAgainstDisposableAPIs(t *testing.T) {
 	}
 
 	crds := []liveStatusCRD{
-		{"clusters.cluster.x-k8s.io", liveStatusClusterGroup, liveStatusClusterResource, liveStatusClusterKind, liveStatusVersionBeta},
+		{
+			"clusters.cluster.x-k8s.io",
+			liveStatusClusterGroup,
+			liveStatusClusterResource,
+			liveStatusClusterKind,
+			liveStatusVersionBeta,
+		},
 		{"machines.cluster.x-k8s.io", liveStatusClusterGroup, "machines", liveStatusMachineKind, liveStatusVersionBeta},
 		{
 			"hypervisorclusters.infrastructure.cluster.x-k8s.io",
@@ -457,7 +468,13 @@ func TestClusterStatusAgainstDisposableAPIs(t *testing.T) {
 
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
-	managementKubeconfig := writeLiveStatusKubeconfig(t, dir, "management.yaml", statusTestManagementContext, management.cfg)
+	managementKubeconfig := writeLiveStatusKubeconfig(
+		t,
+		dir,
+		"management.yaml",
+		statusTestManagementContext,
+		management.cfg,
+	)
 	workloadKubeconfig := writeLiveStatusKubeconfig(t, dir, "workload.yaml", statusTestWorkloadContext, workload.cfg)
 	kind := writeFakeKind(t, dir, "printf '%s\\n' k8labs-mgmt\n")
 	store := filepath.Join(dir, statusTestStoreEnv)

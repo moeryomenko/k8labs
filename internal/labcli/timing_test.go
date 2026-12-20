@@ -15,7 +15,11 @@ type recordedTiming struct {
 	calls     int
 }
 
-func timingPreviewRoot(t *testing.T, configPath string, timing TimingFunc) (root *cobra.Command, stdout, stderr *bytes.Buffer) {
+func timingPreviewRoot(
+	t *testing.T,
+	configPath string,
+	timing TimingFunc,
+) (root *cobra.Command, stdout, stderr *bytes.Buffer) {
 	t.Helper()
 
 	stdout = &bytes.Buffer{}
@@ -44,7 +48,11 @@ func TestRegisterWithTimingReportsLifecyclePreviews(t *testing.T) {
 		{"cluster down", []string{dryRunFlag, commandCluster, commandDown}, "Plan: cluster down"},
 		{"cluster shutdown", []string{dryRunFlag, commandCluster, shutdownCommand}, "Plan: cluster shutdown"},
 		{"cluster kubeconfig", []string{dryRunFlag, commandCluster, commandKubeconfig}, "Plan: cluster kubeconfig"},
-		{"snapshot restore", []string{dryRunFlag, commandSnapshot, restoreCommand, sampleSnapshotID}, "Plan: snapshot restore"},
+		{
+			"snapshot restore",
+			[]string{dryRunFlag, commandSnapshot, restoreCommand, sampleSnapshotID},
+			"Plan: snapshot restore",
+		},
 		{"snapshot delete", []string{dryRunFlag, commandSnapshot, deleteAction, sampleSnapshotID}, "Plan: snapshot delete"},
 		{"snapshot prune", []string{dryRunFlag, commandSnapshot, pruneCommand}, "Plan: snapshot prune"},
 	}
@@ -99,7 +107,8 @@ func TestRegisterWithoutTimingKeepsLifecyclePreviewsQuiet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(stdout.String(), "Plan: snapshot prune") || strings.Contains(stdout.String(), "operation finished") {
+	if !strings.Contains(stdout.String(), "Plan: snapshot prune") ||
+		strings.Contains(stdout.String(), "operation finished") {
 		t.Fatalf("stdout = %q", stdout.String())
 	}
 

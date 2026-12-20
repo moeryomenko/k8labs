@@ -361,3 +361,29 @@ func TestRejectTamperedEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestResultMetadataSchemas(t *testing.T) {
+	const source = "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f"
+
+	hash := strings.Repeat("a", 64)
+	historical := "mode=cluster\nstatus=0\nbase_sha256=" + source + "\ntest_sha256=" + hash + "\n"
+
+	cloud := "format=cloud-hypervisor-v1\nmode=cluster\nstatus=0\nsource_sha256=" + source + "\nraw_sha256=" + hash + "\ntest_sha256=" + hash + "\n"
+	for _, tc := range []struct {
+		name, input string
+		valid       bool
+	}{
+		{"historical", historical, true}, {"cloud", cloud, true},
+		{"bad source", strings.Replace(cloud, source, hash, 1), false},
+		{"bad raw", strings.Replace(cloud, "raw_sha256="+hash, "raw_sha256=invalid", 1), false},
+		{"unknown version", strings.Replace(cloud, "cloud-hypervisor-v1", "cloud-hypervisor-v2", 1), false},
+		{"extra field", historical + "extra=x\n", false},
+		{"duplicate", cloud + "mode=cluster\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if (validateResultMetadata([]byte(tc.input)) == nil) != tc.valid {
+				t.Fatal("unexpected result")
+			}
+		})
+	}
+}

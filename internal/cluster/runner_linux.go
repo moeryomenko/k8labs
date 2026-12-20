@@ -26,7 +26,10 @@ func (r ProcessRunner) Run(ctx context.Context, spec CommandSpec, options Comman
 	ctx, cancel := context.WithTimeout(ctx, options.Timeout)
 	defer cancel()
 
-	result, err := execx.Run(ctx, execx.Request{Path: spec.Program, Args: spec.Args, Env: r.Env, OutputLimit: r.OutputLimit})
+	result, err := execx.Run(
+		ctx,
+		execx.Request{Path: spec.Program, Args: spec.Args, Env: r.Env, OutputLimit: r.OutputLimit},
+	)
 
 	output := string(result.Stdout)
 	if err == nil {

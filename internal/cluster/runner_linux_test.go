@@ -15,12 +15,20 @@ func TestProcessRunner(t *testing.T) {
 	r := ProcessRunner{Env: []string{"VALUE=explicit"}, OutputLimit: 64}
 	opts := CommandOptions{Timeout: time.Second}
 
-	out, err := r.Run(context.Background(), CommandSpec{Program: shell, Args: []string{"-c", "printf %s \"$VALUE\""}}, opts)
+	out, err := r.Run(
+		context.Background(),
+		CommandSpec{Program: shell, Args: []string{"-c", "printf %s \"$VALUE\""}},
+		opts,
+	)
 	if err != nil || out != "explicit" {
 		t.Fatalf("output %q, error %v", out, err)
 	}
 
-	_, err = r.Run(context.Background(), CommandSpec{Program: shell, Args: []string{"-c", "echo failure >&2; exit 7"}}, opts)
+	_, err = r.Run(
+		context.Background(),
+		CommandSpec{Program: shell, Args: []string{"-c", "echo failure >&2; exit 7"}},
+		opts,
+	)
 
 	var exit *ExitError
 	if !errors.As(err, &exit) || exit.Code != 7 {
@@ -36,7 +44,11 @@ func TestProcessRunner(t *testing.T) {
 		}
 	}
 
-	_, err = r.Run(context.Background(), CommandSpec{Program: shell, Args: []string{"-c", "sleep 5"}}, CommandOptions{Timeout: 10 * time.Millisecond})
+	_, err = r.Run(
+		context.Background(),
+		CommandSpec{Program: shell, Args: []string{"-c", "sleep 5"}},
+		CommandOptions{Timeout: 10 * time.Millisecond},
+	)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("deadline: %v", err)
 	}

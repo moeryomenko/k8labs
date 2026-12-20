@@ -467,7 +467,8 @@ func TestLifecyclePreviewsRejectJSONAndInvalidClusterSelections(t *testing.T) {
 			args := append([]string{dryRunFlag, clusterFlag, "missing"}, command...)
 
 			out, err := executePreviewCLI(t, config, args...)
-			if err == nil || err.Error() != `validation error: unknown cluster "missing"; defined clusters: k8labs` || out != "" {
+			if err == nil || err.Error() != `validation error: unknown cluster "missing"; defined clusters: k8labs` ||
+				out != "" {
 				t.Fatalf("args=%v err=%v out=%q", args, err, out)
 			}
 		})

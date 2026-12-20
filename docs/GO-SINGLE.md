@@ -1,11 +1,39 @@
 # Disposable single-cluster qualification
 
-This QEMU-based Kind harness is historical, retained for rollback and evidence
+The QEMU-based Kind harness is historical, retained for rollback and evidence
 review. It requires `K8LABS_LEGACY_QEMU=1` in addition to its other opt-ins;
 there is no automatic fallback. Active standalone VM qualification uses
 [Cloud Hypervisor](GO-CLOUD-HYPERVISOR.md). See [GO-CAPH.md](GO-CAPH.md)
 for real server mTLS tests and [GO-CAPH-VM.md](GO-CAPH-VM.md) for the provider
 VM probe.
+
+The Cloud Hypervisor path is selected with `K8LABS_SINGLE_BACKEND=cloud-hypervisor`.
+It requires `K8LABS_SINGLE_RAW` (an absolute, reviewed raw Fedora guest disk of
+24 to 64 GiB), `K8LABS_SINGLE_RAW_SHA256` (its reviewed SHA-256), `K8LABS_SINGLE_SOURCE_BASE`
+(the pinned Fedora qcow2 source),
+`K8LABS_CH_BINARY` and `K8LABS_CH_FIRMWARE`. The binary and firmware use the
+pinned hashes in [GO-CAPH-VM.md](GO-CAPH-VM.md). The launcher copies and
+verifies these inputs in its private directory and checks the raw source again
+after the run. The raw disk must already contain a bootable Fedora guest and
+sufficient filesystem space; this launcher does not prepare or resize it. The
+source and raw hashes are self-reported evidence and do not prove that the raw
+image was derived from the source or independently authenticate either image.
+Cloud Hypervisor has no NIC or shares. Its virtio console carries evidence;
+its serial port carries the guest console. This path remains unqualified until
+its guest boot, filesystem capacity and evidence transport are verified.
+
+To prepare a 24 GiB raw input from the pinned Fedora image, set the verified
+`K8LABS_CH_KERNEL` and `K8LABS_CH_BINARY` from
+[GO-CLOUD-HYPERVISOR.md](GO-CLOUD-HYPERVISOR.md). The preparer boots a disk
+copy guest, attaches the source read-only and verifies the copied bytes
+after syncing. It requires an existing user-owned output directory with
+mode 0700. Use its emitted digest for `K8LABS_SINGLE_RAW_SHA256` and run the
+launcher in probe mode before coordinating a cluster launch.
+
+```sh
+K8LABS_CH_RAW_PREP=1 tests/cloudhypervisor/prepare-single-raw.sh \
+  /absolute/path/fedora-base.qcow2 /absolute/private/directory/fedora.raw
+```
 
 This opt-in harness runs at most one Kind cluster, wholly inside a disposable
 Fedora KVM guest. It never uses the host kubeconfig, host container store,

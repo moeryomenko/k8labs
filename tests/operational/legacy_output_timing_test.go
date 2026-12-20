@@ -87,8 +87,14 @@ func TestLifecyclePreviewTimingParity(t *testing.T) {
 		{"cluster down", []string{outputParityDryRunFlag, outputParityCluster, outputParityDown}},
 		{"cluster shutdown", []string{outputParityDryRunFlag, outputParityCluster, outputParityShutdown}},
 		{"cluster kubeconfig", []string{outputParityDryRunFlag, outputParityCluster, outputParityKubeconfig}},
-		{"snapshot restore", []string{outputParityDryRunFlag, outputParitySnapshot, outputParityRestore, outputParitySnapshotID}},
-		{"snapshot delete", []string{outputParityDryRunFlag, outputParitySnapshot, outputParityDelete, outputParitySnapshotID}},
+		{
+			"snapshot restore",
+			[]string{outputParityDryRunFlag, outputParitySnapshot, outputParityRestore, outputParitySnapshotID},
+		},
+		{
+			"snapshot delete",
+			[]string{outputParityDryRunFlag, outputParitySnapshot, outputParityDelete, outputParitySnapshotID},
+		},
 		{"snapshot prune", []string{outputParityDryRunFlag, outputParitySnapshot, outputParityPrune}},
 	}
 
@@ -241,7 +247,10 @@ func TestEmptyAndUnknownClusterWordingAcrossCommands(t *testing.T) {
 		{"cluster up preview", []string{outputParityDryRunFlag, outputParityCluster, outputParityUp}},
 		{"agent status preview", []string{outputParityDryRunFlag, outputParityAgent, outputParityStatus}},
 		{"network status preview", []string{outputParityDryRunFlag, outputParityNetwork, outputParityStatus}},
-		{"agent health rpc preview", []string{outputParityDryRunFlag, outputParityAgent, outputParityHealth, outputParityRPCFlag}},
+		{
+			"agent health rpc preview",
+			[]string{outputParityDryRunFlag, outputParityAgent, outputParityHealth, outputParityRPCFlag},
+		},
 	}
 
 	for _, selection := range []string{"", outputParityBogus} {

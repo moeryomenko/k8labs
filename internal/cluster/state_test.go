@@ -276,7 +276,11 @@ func TestDetectReturnsProbeFailures(t *testing.T) {
 		{name: testCallKind, failing: testCallKind, wantCalls: []string{testCallKind}},
 		{name: testCallAPI, failing: testCallAPI, wantCalls: []string{testCallKind, testCallAPI}},
 		{name: testCallCAPI, failing: testCallCAPI, wantCalls: []string{testCallKind, testCallAPI, testCallCAPI}},
-		{name: testCallWorkload, failing: testCallWorkload, wantCalls: []string{testCallKind, testCallAPI, testCallCAPI, testCallWorkload}},
+		{
+			name:      testCallWorkload,
+			failing:   testCallWorkload,
+			wantCalls: []string{testCallKind, testCallAPI, testCallCAPI, testCallWorkload},
+		},
 		{
 			name:      testCallNodes,
 			failing:   testCallNodes,
@@ -574,28 +578,40 @@ func TestDecideAbsentNeverRestoresUnusableSnapshot(t *testing.T) {
 func TestDecideNamedSnapshotMustMatchClassifiedSnapshot(t *testing.T) {
 	snapshot := restorableSnapshot(testSnapshotID)
 
-	if got := Decide(ClusterStateAbsent, snapshot, UpOptions{}, namedRequest(testSnapshotID)); got != restoreAction(testSnapshotID) {
+	if got := Decide(ClusterStateAbsent, snapshot, UpOptions{}, namedRequest(testSnapshotID)); got != restoreAction(
+		testSnapshotID,
+	) {
 		t.Fatalf("matching named on absent = %+v, want restore", got)
 	}
 
-	if got := Decide(ClusterStateAbsent, snapshot, UpOptions{}, namedRequest(testOtherSnapshotID)); got != action(LifecycleFresh) {
+	if got := Decide(ClusterStateAbsent, snapshot, UpOptions{}, namedRequest(testOtherSnapshotID)); got != action(
+		LifecycleFresh,
+	) {
 		t.Fatalf("different named on absent = %+v, want fresh", got)
 	}
 
-	if got := Decide(ClusterStateComplete, snapshot, UpOptions{}, namedRequest(testSnapshotID)); got != restoreAction(testSnapshotID) {
+	if got := Decide(ClusterStateComplete, snapshot, UpOptions{}, namedRequest(testSnapshotID)); got != restoreAction(
+		testSnapshotID,
+	) {
 		t.Fatalf("matching named on complete = %+v, want restore", got)
 	}
 
-	if got := Decide(ClusterStateComplete, snapshot, UpOptions{}, namedRequest(testOtherSnapshotID)); got != action(LifecycleRecreate) {
+	if got := Decide(ClusterStateComplete, snapshot, UpOptions{}, namedRequest(testOtherSnapshotID)); got != action(
+		LifecycleRecreate,
+	) {
 		t.Fatalf("different named on complete = %+v, want recreate", got)
 	}
 
 	unusable := unusableSnapshot(testSnapshotID)
-	if got := Decide(ClusterStateAbsent, unusable, UpOptions{}, namedRequest(testSnapshotID)); got != action(LifecycleFresh) {
+	if got := Decide(ClusterStateAbsent, unusable, UpOptions{}, namedRequest(testSnapshotID)); got != action(
+		LifecycleFresh,
+	) {
 		t.Fatalf("unusable named on absent = %+v, want fresh", got)
 	}
 
-	if got := Decide(ClusterStateComplete, unusable, UpOptions{}, namedRequest(testSnapshotID)); got != action(LifecycleRecreate) {
+	if got := Decide(ClusterStateComplete, unusable, UpOptions{}, namedRequest(testSnapshotID)); got != action(
+		LifecycleRecreate,
+	) {
 		t.Fatalf("unusable named on complete = %+v, want recreate", got)
 	}
 }

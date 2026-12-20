@@ -740,13 +740,26 @@ func validateResultMetadata(resultText []byte) error {
 		meta[k] = v
 	}
 
-	if len(meta) != 4 || meta["mode"] != "cluster" || meta["status"] != "0" ||
-		meta["base_sha256"] != "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f" ||
-		!hex64.MatchString(meta["test_sha256"]) {
+	if !validResultFields(meta) {
 		return fail("unsuccessful run metadata")
 	}
 
 	return nil
+}
+
+func validResultFields(meta map[string]string) bool {
+	const source = "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f"
+
+	historical := len(meta) == 4 && meta["base_sha256"] == source
+
+	cloud := len(meta) == 6 && meta["format"] == "cloud-hypervisor-v1" &&
+		meta["source_sha256"] == source && hex64.MatchString(meta["raw_sha256"])
+	if (!historical && !cloud) || meta["mode"] != "cluster" || meta["status"] != "0" ||
+		!hex64.MatchString(meta["test_sha256"]) {
+		return false
+	}
+
+	return true
 }
 
 func decodeProfileEvidence(

@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # One disposable, offline Kind cluster per invocation; never uses host Docker.
 set -euo pipefail
-if [[ ${K8LABS_LEGACY_QEMU:-} != 1 ]]; then
-  printf '%s\n' 'Historical QEMU launcher: set K8LABS_LEGACY_QEMU=1 explicitly.' >&2
+backend=${K8LABS_SINGLE_BACKEND:-qemu}
+if [[ ${backend} == qemu ]]; then
+  if [[ ${K8LABS_LEGACY_QEMU:-} != 1 ]]; then
+    printf '%s\n' 'Historical QEMU launcher: set K8LABS_LEGACY_QEMU=1 explicitly.' >&2
+    exit 2
+  fi
+elif [[ ${backend} != cloud-hypervisor ]]; then
+  printf '%s\n' 'Invalid single-cluster backend.' >&2
   exit 2
 fi
 umask 077
@@ -12,21 +18,41 @@ mode=${K8LABS_SINGLE_MODE:-probe}
 [[ ${mode} == probe || ${mode} == cluster ]]
 if [[ ${mode} == cluster ]]; then [[ ${K8LABS_SINGLE_COORDINATED:-} == 1 ]]; fi
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
-base=${K8LABS_SINGLE_BASE:?absolute pinned Fedora base image required}
+if [[ ${backend} == cloud-hypervisor ]]; then
+  source_base=${K8LABS_SINGLE_SOURCE_BASE:?absolute pinned Fedora source image required}
+  base=${K8LABS_SINGLE_RAW:?absolute reviewed raw guest image required}
+  base_sha=${K8LABS_SINGLE_RAW_SHA256:?reviewed raw guest image SHA256 required}
+  [[ ${base_sha} =~ ^[0-9a-f]{64}$ ]]
+  hypervisor=${K8LABS_CH_BINARY:?absolute pinned Cloud Hypervisor required}
+  firmware=${K8LABS_CH_FIRMWARE:?absolute pinned Cloud Hypervisor firmware required}
+else
+  base=${K8LABS_SINGLE_BASE:?absolute pinned Fedora base image required}
+  base_sha=28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+fi
 docker_archive=${K8LABS_SINGLE_DOCKER:?absolute pinned Docker archive required}
 kind_binary=${K8LABS_SINGLE_KIND:?absolute pinned kind binary required}
 kubectl_binary=${K8LABS_SINGLE_KUBECTL:?absolute pinned kubectl binary required}
 scheduler=${K8LABS_SINGLE_SCHEDULER:?absolute pinned scheduler binary required}
 rpm_dir=${K8LABS_SINGLE_RPMS:?absolute directory of verified offline RPMs required}
 evidence_root=${K8LABS_SINGLE_EVIDENCE_DIR:?absolute private evidence directory required}
-for tool in go qemu-img qemu-system-x86_64 xorriso unshare flock sha256sum base64; do command -v "${tool}" >/dev/null; done
+for tool in go xorriso unshare flock sha256sum base64; do command -v "${tool}" >/dev/null; done
+if [[ ${backend} == qemu ]]; then
+  for tool in qemu-img qemu-system-x86_64; do command -v "${tool}" >/dev/null; done
+fi
 [[ -r /dev/kvm && -w /dev/kvm ]]
 verify() { local path=$1 expected=$2 line; [[ ${path} = /* && -f ${path} && ! -L ${path} ]]; line=$(sha256sum "${path}"); [[ ${line%% *} == "${expected}" ]]; }
-verify "${base}" 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+verify "${base}" "${base_sha}"
 verify "${docker_archive}" ea90cfd12e1eeb12aa1c971741adb8bd4ed88e2a574eaac13f5029a1dbc6300d
 verify "${kind_binary}" aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
 verify "${kubectl_binary}" 6129359f4e1f3848a5572ccb0b26cf28b8ca08cef38c95a765b2f64a2c961a2f
 verify "${scheduler}" b9c0b12b99d0eeddf85f0a2318868dca88b0de5fa50826a96b5a53e9e6a00132
+if [[ ${backend} == cloud-hypervisor ]]; then
+  verify "${source_base}" 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+  verify "${hypervisor}" 815d922172aba26f320d1b83f32eff371307bf031b6506f87b98f66824d3ddc0
+  verify "${firmware}" 9fb511fc0dd423d90a79615a90a8ace9b9e078b4a115ea2c459e0ac2f4e60218
+  raw_size=$(stat -c %s "${base}")
+  [[ -x ${hypervisor} && ${raw_size} -ge 25769803776 && ${raw_size} -le 68719476736 ]]
+fi
 [[ ${rpm_dir} = /* && -d ${rpm_dir} && ! -L ${rpm_dir} && -f ${rpm_dir}/SHA256SUMS && ! -L ${rpm_dir}/SHA256SUMS ]]
 [[ -s ${rpm_dir}/SHA256SUMS ]]
 verify "${rpm_dir}/SHA256SUMS" ec3bd9c51154f5d3cfaaaf4cfdc2e980029328d8183500853ed55c88f0090aa7
@@ -65,7 +91,11 @@ finish() {
   if [[ -f ${tmp}/evidence.log ]]; then tr -d '\r' < "${tmp}/evidence.log" | grep -E '^SINGLE-(PASS|FAIL|ERROR|INFO)' > "${evidence}/markers.log" || true; fi
   if [[ -f ${tmp}/supervisor.status ]] && grep -Fxq 'SINGLE-ERROR cloud-init-scripts-user' "${tmp}/supervisor.status"; then printf '%s\n' 'SINGLE-ERROR cloud-init-scripts-user' >> "${evidence}/markers.log"; fi
   if [[ -f ${tmp}/supervisor.status ]] && grep -Fxq 'SINGLE-ERROR console-monitor' "${tmp}/supervisor.status"; then printf '%s\n' 'SINGLE-ERROR console-monitor' >> "${evidence}/markers.log"; fi
-  printf 'mode=%s\nstatus=%s\nbase_sha256=%s\ntest_sha256=%s\n' "${mode}" "${status}" 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f "${testsha:-none}" > "${evidence}/result.txt"
+  if [[ ${backend} == cloud-hypervisor ]]; then
+    printf 'format=cloud-hypervisor-v1\nmode=%s\nstatus=%s\nsource_sha256=%s\nraw_sha256=%s\ntest_sha256=%s\n' "${mode}" "${status}" 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f "${base_sha}" "${testsha:-none}" > "${evidence}/result.txt"
+  else
+    printf 'mode=%s\nstatus=%s\nbase_sha256=%s\ntest_sha256=%s\n' "${mode}" "${status}" "${base_sha}" "${testsha:-none}" > "${evidence}/result.txt"
+  fi
   printf 'SINGLE-EVIDENCE %s\n' "${evidence}"
   rm -rf -- "${tmp}"
   exit "${status}"
@@ -116,19 +146,38 @@ write_files:
     permissions: '0700'
     encoding: b64
     content: ${payload}
+EOF
+if [[ ${backend} == cloud-hypervisor ]]; then
+  cat >> "${tmp}/seed/user-data" <<'EOF'
+  - path: /etc/k8labs-single-transport
+    permissions: '0600'
+    content: 'cloud-hypervisor-virtio-v1'
+EOF
+fi
+cat >> "${tmp}/seed/user-data" <<'EOF'
 runcmd:
   - [ /usr/local/sbin/k8labs-single ]
 EOF
 printf 'instance-id: k8labs-single-disposable-v1\nlocal-hostname: k8labs-single\n' > "${tmp}/seed/meta-data"
 xorriso -as mkisofs -quiet -output "${tmp}/seed.iso" -volid cidata -joliet -rock "${tmp}/seed/user-data" "${tmp}/seed/meta-data"
 xorriso -as mkisofs -quiet -iso-level 3 -output "${tmp}/bundle.iso" -volid K8LABS_BUNDLE -joliet -rock "${tmp}/bundle"
-qemu-img create -q -f qcow2 -F qcow2 -b "${base}" "${tmp}/overlay.qcow2"
-qemu-img resize -q "${tmp}/overlay.qcow2" 24G
+if [[ ${backend} == cloud-hypervisor ]]; then
+  cp --reflink=auto -- "${base}" "${tmp}/root.raw"
+  cp -- "${hypervisor}" "${tmp}/cloud-hypervisor"
+  cp -- "${firmware}" "${tmp}/CLOUDHV.fd"
+  verify "${tmp}/root.raw" "${base_sha}"
+  verify "${tmp}/cloud-hypervisor" 815d922172aba26f320d1b83f32eff371307bf031b6506f87b98f66824d3ddc0
+  verify "${tmp}/CLOUDHV.fd" 9fb511fc0dd423d90a79615a90a8ace9b9e078b4a115ea2c459e0ac2f4e60218
+else
+  qemu-img create -q -f qcow2 -F qcow2 -b "${base}" "${tmp}/overlay.qcow2"
+  qemu-img resize -q "${tmp}/overlay.qcow2" 24G
+fi
 cd "${repo}"
 CGO_ENABLED=0 go build -trimpath -o "${tmp}/supervisor" ./tests/kvmsingle/supervisor
 CGO_ENABLED=0 go build -trimpath -o "${tmp}/evidence" ./tests/kvmsingle/evidence
 K8LABS_PARENT_NETNS=$(readlink /proc/self/ns/net)
 export K8LABS_PARENT_NETNS
+export K8LABS_SINGLE_BACKEND="${backend}"
 if ! unshare -Urn "${tmp}/supervisor" "${tmp}" "${mode}"; then printf '%s\n' 'SINGLE-FAIL supervisor'; exit 1; fi
 tr -d '\r' < "${tmp}/evidence.log" > "${tmp}/serial.clean"
 grep -E '^SINGLE-(PASS|FAIL|ERROR|INFO)' "${tmp}/serial.clean" || true
@@ -137,5 +186,8 @@ grep -Fxq 'SINGLE-PASS complete' "${tmp}/serial.clean"
 if [[ ${mode} == probe ]]; then grep -Fxq 'SINGLE-PASS probe-no-cluster' "${tmp}/serial.clean"; grep -Fxq 'SINGLE-PASS guest-bridge' "${tmp}/serial.clean"; else
   for marker in cluster-created four-ready-nodes qualification-child cluster-deleted artifact-export; do grep -Fxq "SINGLE-PASS ${marker}" "${tmp}/serial.clean"; done
 fi
-verify "${base}" 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+verify "${base}" "${base_sha}"
+if [[ ${backend} == cloud-hypervisor ]]; then
+  verify "${source_base}" 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+fi
 printf '%s\n' 'SINGLE-PASS base-unchanged'

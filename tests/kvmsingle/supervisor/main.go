@@ -1,6 +1,6 @@
 //go:build linux
 
-// supervisor is a bounded, isolated QEMU owner for the single-cluster test.
+// supervisor is a bounded, isolated owner for the single-cluster test.
 package main
 
 import (
@@ -158,10 +158,40 @@ func qemuArgs(dir string) []string {
 	}
 }
 
-func qemuCommand(ctx context.Context, dir string) *exec.Cmd {
-	args := qemuArgs(dir)
-	// #nosec G702 -- QEMU is fixed; directory validation rejects traversal and option delimiters.
-	cmd := exec.CommandContext(ctx, "/usr/bin/qemu-system-x86_64", args...)
+// cloudHypervisorArgs describes the proposed firmware boot contract. It is not
+// selected only with the explicit Cloud Hypervisor backend.
+const chDiskFlag = "--disk"
+
+func cloudHypervisorArgs(dir string) []string {
+	return []string{
+		"--cpus", "boot=6", "--memory", "size=8192M",
+		"--firmware", filepath.Join(dir, "CLOUDHV.fd"),
+		"--platform", "system_serial_number=K8LABS-SINGLE-DISPOSABLE-v1",
+		"--serial", "file=" + filepath.Join(dir, "serial.log"),
+		"--console", "file=" + filepath.Join(dir, "evidence.log"),
+		chDiskFlag, "path=" + filepath.Join(dir, "root.raw") + ",image_type=raw,readonly=off",
+		chDiskFlag, "path=" + filepath.Join(dir, "seed.iso") + ",image_type=raw,readonly=on",
+		chDiskFlag, "path=" + filepath.Join(dir, "bundle.iso") + ",image_type=raw,readonly=on",
+		"--guest-reset-action", "exit-vmm",
+	}
+}
+
+func backendCommand(ctx context.Context, dir, backend string) (*exec.Cmd, error) {
+	var (
+		executable string
+		args       []string
+	)
+
+	switch backend {
+	case "", "qemu":
+		executable, args = "/usr/bin/qemu-system-x86_64", qemuArgs(dir)
+	case "cloud-hypervisor":
+		executable, args = filepath.Join(dir, "cloud-hypervisor"), cloudHypervisorArgs(dir)
+	default:
+		return nil, errors.New("invalid hypervisor backend")
+	}
+	// #nosec G702 -- backend and private directory are validated before execution.
+	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Pdeathsig: syscall.SIGKILL}
 	cmd.ExtraFiles = []*os.File{os.NewFile(9, "cluster-lock")}
 	cmd.WaitDelay = time.Second
@@ -173,7 +203,7 @@ func qemuCommand(ctx context.Context, dir string) *exec.Cmd {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 
-	return cmd
+	return cmd, nil
 }
 
 func watchConsole(
@@ -220,7 +250,7 @@ func supervisorOutcome(root *os.Root, watchErr <-chan watchFailure, runErr error
 	}
 
 	if runErr != nil {
-		return fmt.Errorf("QEMU stopped: %w", runErr)
+		return fmt.Errorf("hypervisor stopped: %w", runErr)
 	}
 
 	return nil
@@ -251,9 +281,12 @@ func run() (result error) {
 	ctx, cancel := context.WithTimeout(ctx, duration)
 	defer cancel()
 
-	cmd := qemuCommand(ctx, dir)
+	cmd, err := backendCommand(ctx, dir, os.Getenv("K8LABS_SINGLE_BACKEND"))
+	if err != nil {
+		return err
+	}
 
-	log, err := root.OpenFile("qemu.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	log, err := root.OpenFile("hypervisor.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
