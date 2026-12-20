@@ -71,6 +71,16 @@ func BindWorkload(ctx context.Context, c client.Client, reader client.Reader, id
 	return Workload{c, reader, id}, nil
 }
 
+// VerifyIdentity rechecks the management binding using its direct API reader.
+func (m Management) VerifyIdentity(ctx context.Context) error {
+	return verify(ctx, m.Reader, m.Identity)
+}
+
+// VerifyIdentity rechecks the workload binding using its direct API reader.
+func (w Workload) VerifyIdentity(ctx context.Context) error {
+	return verify(ctx, w.Reader, w.Identity)
+}
+
 func Distinct(m Management, w Workload) error {
 	if m.Client == nil || w.Client == nil || m.Identity.SystemNamespaceUID == "" || w.Identity.SystemNamespaceUID == "" ||
 		m.Identity == w.Identity {
