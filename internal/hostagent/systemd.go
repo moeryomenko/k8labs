@@ -3,6 +3,8 @@ package hostagent
 import (
 	"context"
 	"errors"
+
+	"github.com/moeryomenko/k8labs/internal/host"
 )
 
 // SystemdRunner must honor context cancellation. No real process runner is
@@ -18,8 +20,9 @@ type UnitGuard interface {
 }
 
 type SystemdBackend struct {
-	runner SystemdRunner
-	guard  UnitGuard
+	runner      SystemdRunner
+	guard       UnitGuard
+	checkLoaded func(context.Context) error
 }
 
 func NewSystemdBackend(runner SystemdRunner, guard UnitGuard) (*SystemdBackend, error) {
@@ -38,22 +41,28 @@ func (b *SystemdBackend) Check(ctx context.Context, plan InstallPlan) error {
 	return b.guard.Check(ctx, plan)
 }
 
-func (b *SystemdBackend) run(ctx context.Context, plan InstallPlan, args ...string) error {
+func (b *SystemdBackend) run(ctx context.Context, plan InstallPlan, loaded bool, args ...string) error {
 	if err := b.Check(ctx, plan); err != nil {
 		return err
+	}
+
+	if loaded && b.checkLoaded != nil {
+		if err := b.checkLoaded(ctx); err != nil {
+			return err
+		}
 	}
 
 	return b.runner.Run(ctx, append([]string{userFlag}, args...))
 }
 
 func (b *SystemdBackend) Reload(ctx context.Context, plan InstallPlan) error {
-	return b.run(ctx, plan, "daemon-reload")
+	return b.run(ctx, plan, false, "daemon-reload")
 }
 
 func (b *SystemdBackend) Restart(ctx context.Context, plan InstallPlan) error {
-	return b.run(ctx, plan, "reload-or-restart", "k8labs-hypervisor-agent.service")
+	return b.run(ctx, plan, true, "reload-or-restart", host.HostAgentService)
 }
 
 func (b *SystemdBackend) Observe(ctx context.Context, plan InstallPlan) error {
-	return b.run(ctx, plan, "is-active", "--quiet", "k8labs-hypervisor-agent.service")
+	return b.run(ctx, plan, true, "is-active", "--quiet", host.HostAgentService)
 }

@@ -9,7 +9,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/moeryomenko/k8labs/internal/host"
 )
+
+const systemdTestUnit = "[Unit]\nDescription=Test\n"
 
 type runnerTestGuard struct{}
 
@@ -37,7 +41,7 @@ func TestExecSystemdRunnerStart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
 	defer cancel()
 
-	if err := Start(ctx, InstallPlan{Address: "test", Unit: "test"}, backend); err != nil {
+	if err := Start(ctx, InstallPlan{Address: exampleHostIP, Unit: systemdTestUnit}, backend); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,5 +73,69 @@ func TestExecSystemdRunnerStart(t *testing.T) {
 
 	if err := runner.Run(ctx, nil); err == nil {
 		t.Fatal("excess output accepted")
+	}
+}
+
+func TestOwnedSystemdStartChecksLoadedQuadlet(t *testing.T) {
+	dir := t.TempDir()
+	unit := filepath.Join(dir, prepareUnitFileName)
+	log := filepath.Join(dir, "calls")
+	response := filepath.Join(dir, "unit-properties")
+	executable := filepath.Join(dir, "systemctl")
+
+	script := `#!/bin/sh
+printf '%s\n' "$2" >> "$CALLS"
+if [ "$2" = show ]; then cat "$RESPONSE"; fi
+`
+	if err := os.WriteFile(executable, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	runner, err := NewExecSystemdRunner(executable, []string{"CALLS=" + log, "RESPONSE=" + response})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	backend, err := NewOwnedSystemdStartBackend(runner, runnerTestGuard{}, unit, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	valid := "Id=k8labs-hypervisor-agent.service\nLoadState=loaded\nSourcePath=" + unit +
+		"\nFragmentPath=" + filepath.Join(dir, "systemd", "generator", host.HostAgentService) +
+		"\nDropInPaths=\nNeedDaemonReload=no\n"
+
+	const rejectedCalls = "daemon-reload\nshow\n"
+	for _, scenario := range []struct {
+		name, properties, calls string
+		ok                      bool
+	}{
+		{"foreign", strings.Replace(valid, unit, "/foreign/unit.container", 1), rejectedCalls, false},
+		{"drop-in", strings.Replace(valid, "DropInPaths=\n", "DropInPaths=/override.conf\n", 1), rejectedCalls, false},
+		{"stale", strings.Replace(valid, "NeedDaemonReload=no", "NeedDaemonReload=yes", 1), rejectedCalls, false},
+		{"owned", valid, "daemon-reload\nshow\nreload-or-restart\nshow\nis-active\n", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			if err := os.WriteFile(response, []byte(scenario.properties), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.WriteFile(log, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+
+			err := Start(ctx, InstallPlan{Address: exampleHostIP, Unit: systemdTestUnit}, backend)
+			if (err == nil) != scenario.ok {
+				t.Fatalf("start: %v", err)
+			}
+
+			data, err := os.ReadFile(log)
+			if err != nil || string(data) != scenario.calls {
+				t.Fatalf("systemctl calls: %q, err=%v", data, err)
+			}
+		})
 	}
 }
