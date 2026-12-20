@@ -12,7 +12,10 @@ ch_prepare() {
   digest=$(sha256sum "${kernel}") || return 1
   [[ ${digest%% *} == 401d38d12a7f7fc9f535f7f9597937aba00dc45545911aff3222d0e4ffd0cf8f ]] || return 1
   digest=$(sha256sum "${hypervisor}") || return 1
-  [[ ${digest%% *} == 815d922172aba26f320d1b83f32eff371307bf031b6506f87b98f66824d3ddc0 ]] || return 1
+  case "${digest%% *}" in
+    815d922172aba26f320d1b83f32eff371307bf031b6506f87b98f66824d3ddc0|3783e06c2b40baa7316b99d0959ba80aae33e9f4528026c187b428bbdbdce19f) ;;
+    *) return 1 ;;
+  esac
   unshare -Urn --pid --fork --kill-child true || return 1
   # Fixed offset and frame length in the verified Fedora bzImage.
   dd if="${kernel}" of="${tmp}/kernel.zst" iflag=skip_bytes,count_bytes skip=21196 count=18963114 bs=1M status=none || return 1

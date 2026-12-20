@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -485,9 +486,18 @@ func runInterruptCheck(newReq func(string, int64, time.Duration) guest.Request) 
 func runWatchdogCheck(newReq func(string, int64, time.Duration) guest.Request) {
 	r := newReq("watchdog", 5000, 2*time.Second)
 	state(r, guest.Prepare, "prepared")
-	state(r, guest.Start, "started")
+	r.Method = guest.Start
+	r.CPU = nil
+	loseStartReply(r)
+
 	dir := attemptDir(r.Identity)
 	waitFor(filepath.Join(dir, "monitor.json"), time.Second)
+	waitFor(filepath.Join(dir, "start"), time.Second)
+
+	if _, err := call(r); err == nil {
+		fail("start replay accepted after reply stream disconnected")
+	}
+
 	time.Sleep(2500 * time.Millisecond)
 
 	gone, e := guest.WorkersGone(dir)
@@ -504,6 +514,30 @@ func runWatchdogCheck(newReq func(string, int64, time.Duration) guest.Request) {
 
 	state(r, guest.Restore, "restored")
 	fmt.Println("KVM-PASS watchdog")
+	fmt.Println("KVM-PASS lost-start-reply")
+}
+
+func loseStartReply(r guest.Request) {
+	data, err := json.Marshal(r)
+	must(err)
+
+	reader, writer, err := os.Pipe()
+	must(err)
+	must(reader.Close())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "/k8labs-guest")
+	cmd.Stdin = bytes.NewReader(data)
+	cmd.Stdout = writer
+	err = cmd.Run()
+
+	must(writer.Close())
+
+	if _, failed := errors.AsType[*exec.ExitError](err); !failed || ctx.Err() != nil {
+		fail("guest helper did not lose its reply stream: %v", err)
+	}
 }
 
 func runOptionalSmoke(boot string) {
