@@ -246,11 +246,17 @@ func CreateKind(
 		return CreateReport{}, errors.New("missing command runner")
 	}
 
-	exists, err := ClusterExists(ctx, runner, tools)
+	if strings.TrimSpace(tools.Management) == "" || create.Name != tools.Management {
+		return CreateReport{}, errors.New("create name must match the configured Kind management cluster")
+	}
+
+	// A failed inventory cannot establish absence before a mutation.
+	listing, err := runner.Run(ctx, GetClustersSpec(tools.Kind), tools.execOptions())
 	if err != nil {
 		return CreateReport{}, err
 	}
 
+	exists := ListingContains(listing, tools.Management)
 	if !exists {
 		options := CommandOptions{Timeout: tools.KindReady + WaitGrace}
 		if _, err := runner.Run(ctx, CreateClusterSpec(tools.Kind, create), options); err != nil {
@@ -258,7 +264,7 @@ func CreateKind(
 		}
 	}
 
-	listing, err := runner.Run(ctx, GetNodesSpec(tools.Kind, create.Name), tools.execOptions())
+	listing, err = runner.Run(ctx, GetNodesSpec(tools.Kind, create.Name), tools.execOptions())
 	if err != nil {
 		return CreateReport{}, err
 	}

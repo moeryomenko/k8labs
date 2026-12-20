@@ -179,6 +179,32 @@ func TestKindCreateRefusesClusterWithoutNode(t *testing.T) {
 	}
 }
 
+func TestKindCreateRefusesDifferentTargetBeforeProbing(t *testing.T) {
+	runner := newKindRunner()
+
+	_, err := CreateKind(context.Background(), runner, kindFixtures(), KindCreate{
+		Name: "another-cluster",
+	})
+	if err == nil || len(runner.commands()) != 0 {
+		t.Fatalf("commands=%v err=%v", runner.commands(), err)
+	}
+}
+
+func TestKindCreateStopsAfterInventoryFailure(t *testing.T) {
+	runner := newKindRunner().failingWith("get clusters", "provider failed")
+
+	_, err := CreateKind(context.Background(), runner, kindFixtures(), KindCreate{
+		Name: kindTestManagement,
+	})
+	if err == nil || !strings.Contains(err.Error(), "provider failed") {
+		t.Fatalf("err=%v", err)
+	}
+
+	if commands := runner.commands(); len(commands) != 1 || commands[0] != "/usr/bin/kind get clusters" {
+		t.Fatalf("commands=%v", commands)
+	}
+}
+
 func TestKindClusterExistsTreatsFailedListingAsAbsent(t *testing.T) {
 	runner := newKindRunner().failingWith("get clusters", "no provider configured")
 
