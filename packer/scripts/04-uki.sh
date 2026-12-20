@@ -17,7 +17,9 @@
 #
 # Fails closed: a missing key, certificate, kernel image or signature stops the
 # bake rather than producing an image the firmware will reject.
-set -eux
+# Signing parameters can contain token credentials. Never trace this stage.
+set +x
+set -eu
 
 KERNEL_VERSION="${KERNEL_VERSION:?}"
 CUSTOM_KERNEL_VERSION="${CUSTOM_KERNEL_VERSION:?}"
