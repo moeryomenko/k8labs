@@ -121,6 +121,12 @@ func (b *FilesystemBackend) Check(ctx context.Context, plan InstallPlan) error {
 		return err
 	}
 
+	if quadlet.VMUnitDir != "" {
+		if err := checkPrivateParent(quadlet.VMUnitDir); err != nil {
+			return err
+		}
+	}
+
 	return b.guard.Check(ctx, plan)
 }
 

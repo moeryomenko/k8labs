@@ -1,10 +1,12 @@
 # CAPH HostAgent interoperability check
 
-`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.17
+`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.19
 HostAgent gRPC surface against k8labs' `internal/agent.ClientTLS`. It uses the
 source archive and SHA-256 recorded in `versions.lock.yaml` (commit
-`9633fede2b0f6c5cec40a93f935e9ae823768a99`; archive SHA-256
-`160687cc486f37429e7f2e4aa06576fe94f819a5e8446d1735e0c6edb12091b4`).
+`5e2a6bc6c0f22727221606782eef1beb936e1bbe`; archive SHA-256
+`81d983f9a0dec8fd7881e30a8ee0b44ed61e1befce5b251acbbf0777848c7e30`).
+This release lets a control-plane VM claim the port reserved during PKI
+preparation when the port name, network and MAC match.
 The Go tools may download dependencies verified against the upstream `go.sum`
 before isolation. The test does not modify the repository's Go module.
 
@@ -13,7 +15,7 @@ to create user and network namespaces. Provide the already acquired archive as
 an absolute path:
 
 ```sh
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.17.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.19.tar.gz \
   GOMAXPROCS=2 tests/caph/run.sh
 ```
 
@@ -57,8 +59,12 @@ without forcing replacement of existing network resources.
 
 Use the prepared installation's `ConvergencePhases` to bind the staged
 firmware and images, Quadlet, settings and credentials to the start phase.
-The host socket directory is configurable. Its path inside the container
-is `/tmp/ch-capi`. Start checks the source and generated service that
+Set `UnitDir` to the Quadlet directory and `VMUnitDir` to a separate directory
+on the user systemd unit search path. The HostAgent writes its native VM
+services to `VMUnitDir`. The HostAgent and the VMs launched by those services
+both access their API sockets at `/tmp/ch-capi`. When choosing another storage
+directory, map it to that path on the host as well as in the HostAgent
+container. Start checks the source and generated service that
 systemd loaded before restarting it, then waits for authenticated health
 within the caller's deadline. A large base image can take time to verify
 before the agent starts listening.

@@ -55,7 +55,10 @@ type InstallOptions struct {
 	Network         []byte
 	AddressOverride string
 	RuntimeDir      string
+	// UnitDir publishes the HostAgent Quadlet. VMUnitDir is on the user
+	// systemd search path for native VM services.
 	UnitDir         string
+	VMUnitDir       string
 	CloudHypervisor string
 	Clock           func() time.Time
 	Fence           Fence
@@ -351,7 +354,11 @@ func validateInstallOptions(options InstallOptions) error {
 		return err
 	}
 
-	return validateOwnedInstallDirectory("unit directory", options.UnitDir)
+	if err := validateOwnedInstallDirectory("unit directory", options.UnitDir); err != nil {
+		return err
+	}
+
+	return validateOwnedInstallDirectory("VM unit directory", options.VMUnitDir)
 }
 
 func validateInstallPaths(options InstallOptions) error {
@@ -363,10 +370,15 @@ func validateInstallPaths(options InstallOptions) error {
 		{"cache root", options.CacheRoot},
 		{"build root", options.BuildRoot},
 		{"unit directory", options.UnitDir},
+		{"VM unit directory", options.VMUnitDir},
 	} {
 		if err := validIsolatedPreparePath(item.path); err != nil {
 			return fmt.Errorf("invalid %s: %w", item.label, err)
 		}
+	}
+
+	if options.VMUnitDir == options.UnitDir {
+		return errors.New("quadlet and VM unit directories must be distinct")
 	}
 
 	if !validSocketRootPath(options.SocketRoot) {
@@ -425,6 +437,7 @@ func prepareQuadletPlan(options InstallOptions, providerImage string) (agent.Qua
 		Root:            options.Root,
 		RuntimeDir:      options.RuntimeDir,
 		UnitDir:         options.UnitDir,
+		VMUnitDir:       options.VMUnitDir,
 		CloudHypervisor: options.CloudHypervisor,
 		SocketRoot:      options.SocketRoot,
 	}

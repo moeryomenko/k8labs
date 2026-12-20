@@ -17,7 +17,7 @@ const DefaultSocketRoot = "/tmp/ch-capi"
 // QuadletInputs names explicit, host-owned paths; rendering performs no writes.
 type QuadletInputs struct {
 	Image, Address, Root, RuntimeDir, UnitDir, CloudHypervisor string
-	SocketRoot                                                 string
+	SocketRoot, VMUnitDir                                      string
 }
 
 func safeValue(s string) bool { return s != "" && !strings.ContainsAny(s, " \t\r\n\x00:%\\\"") }
@@ -43,12 +43,13 @@ func RenderQuadlet(in QuadletInputs) (string, error) {
 	}
 
 	in.SocketRoot = cmp.Or(in.SocketRoot, DefaultSocketRoot)
+	vmUnits := cmp.Or(in.VMUnitDir, in.UnitDir)
 
 	if in.SocketRoot == "/" {
 		return "", errors.New("invalid HostAgent socket root")
 	}
 
-	for _, p := range []string{in.Root, in.RuntimeDir, in.UnitDir, in.CloudHypervisor, in.SocketRoot} {
+	for _, p := range []string{in.Root, in.RuntimeDir, in.UnitDir, vmUnits, in.CloudHypervisor, in.SocketRoot} {
 		if !safePath(p) {
 			return "", errors.New("invalid quadlet path")
 		}
@@ -103,6 +104,6 @@ RestartSec=3
 [Install]
 WantedBy=default.target
 `, in.Image, in.Address, tls, tls, tls, state, images, firmware, manifest, dbus, dbus, network, network,
-		in.SocketRoot, DefaultSocketRoot, state, state, vms, vms, in.UnitDir, in.UnitDir, dbus, socket,
-		vms, images, firmware, manifest, in.UnitDir, in.CloudHypervisor), nil
+		in.SocketRoot, DefaultSocketRoot, state, state, vms, vms, vmUnits, vmUnits, dbus, socket,
+		vms, images, firmware, manifest, vmUnits, in.CloudHypervisor), nil
 }

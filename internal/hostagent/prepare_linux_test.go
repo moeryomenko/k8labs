@@ -146,6 +146,7 @@ type prepFixture struct {
 	base          string
 	root          string
 	unitDir       string
+	vmUnitDir     string
 	cacheRoot     string
 	generation    string
 	lock          []byte
@@ -168,6 +169,7 @@ func newPrepFixture(t *testing.T) *prepFixture {
 		base:       base,
 		root:       filepath.Join(base, "agent"),
 		unitDir:    filepath.Join(base, prepUnitDirName),
+		vmUnitDir:  filepath.Join(base, "vm-units"),
 		cacheRoot:  filepath.Join(base, "cache"),
 		buildRoot:  filepath.Join(base, "build-root"),
 		runtimeDir: filepath.Join(base, prepRuntimeDirName),
@@ -177,7 +179,7 @@ func newPrepFixture(t *testing.T) *prepFixture {
 		guard:      &prepGuard{},
 	}
 
-	for _, directory := range []string{fixture.root, fixture.unitDir} {
+	for _, directory := range []string{fixture.root, fixture.unitDir, fixture.vmUnitDir} {
 		prepMkdir(t, directory)
 	}
 
@@ -203,6 +205,7 @@ func (f *prepFixture) options() InstallOptions {
 		Network:         f.network,
 		RuntimeDir:      f.runtimeDir,
 		UnitDir:         f.unitDir,
+		VMUnitDir:       f.vmUnitDir,
 		CloudHypervisor: prepCloudHypervisor,
 		Clock:           func() time.Time { return f.now },
 		Fence:           &fakeFence{},
@@ -578,7 +581,8 @@ func prepAssertReport(
 		"Image=" + fixture.providerImage + "\n",
 		"IP=" + exampleHostIP + "\n",
 		filepath.Join(fixture.runtimeDir, "bus"),
-		"--unit-dir=" + fixture.unitDir,
+		"--unit-dir=" + fixture.vmUnitDir,
+		"Volume=" + fixture.vmUnitDir + ":" + fixture.vmUnitDir + ":rw\n",
 		"--cloud-hypervisor=" + prepCloudHypervisor,
 		"Volume=" + fixture.socketRoot + ":" + DefaultSocketRoot + ":rw\n",
 	} {
@@ -885,6 +889,13 @@ func TestPrepareInstallRejectsMissingAndInvalidInputs(t *testing.T) {
 				options.UnitDir = filepath.Join(fixture.base, "missing-units")
 			},
 			"unit directory",
+		},
+		{
+			"shared VM and Quadlet directory",
+			func(_ *testing.T, _ *prepFixture, options *InstallOptions) {
+				options.VMUnitDir = options.UnitDir
+			},
+			"quadlet and VM unit directories must be distinct",
 		},
 		{
 			"empty socket root",
