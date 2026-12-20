@@ -5,6 +5,7 @@ package hostagent
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/moeryomenko/k8labs/internal/ownership"
 )
@@ -46,11 +47,37 @@ func (p *PreparedInstall) ConvergencePhases(
 			return true, startBackend.Observe(ctx, p.plan)
 		}),
 		Apply: func(ctx context.Context) error {
-			return Start(ctx, p.plan, startBackend)
+			if err := Start(ctx, p.plan, startBackend); err != nil {
+				return err
+			}
+
+			return waitForHostAgent(ctx, p.fence, healthy)
 		},
 	}
 
 	return install, start, nil
+}
+
+func waitForHostAgent(ctx context.Context, fence Fence, healthy func(context.Context) (bool, error)) error {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		if err := fence.Check(ctx); err != nil {
+			return err
+		}
+
+		ready, err := healthy(ctx)
+		if ready || err != nil {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 type publishedInstallGuard struct{ prepared *PreparedInstall }

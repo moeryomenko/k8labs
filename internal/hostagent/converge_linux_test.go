@@ -96,3 +96,19 @@ func TestHostConvergenceRecoversWithoutRedispatch(t *testing.T) {
 		t.Fatalf("drift dispatched effects: %v", applied)
 	}
 }
+
+func TestWaitForHostAgentObservesReadiness(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	checks := 0
+	fence := &fakeFence{}
+
+	err := waitForHostAgent(ctx, fence, func(context.Context) (bool, error) {
+		checks++
+		return checks == 2, nil
+	})
+	if err != nil || checks != 2 || fence.calls != checks {
+		t.Fatalf("readiness checks: %d, fence checks: %d, error: %v", checks, fence.calls, err)
+	}
+}
