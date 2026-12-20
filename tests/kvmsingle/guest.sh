@@ -9,12 +9,16 @@ if ! serial=$(cat /sys/class/dmi/id/product_serial 2>/dev/null) || [[ ${serial} 
   printf '%s\n' 'Refusing to run outside the disposable single-cluster VM.' >&2
   exit 2
 fi
-virtio_evidence=0
+serial_evidence=0
+evidence_spool=''
 if [[ -e /etc/k8labs-single-transport ]]; then
   [[ -f /etc/k8labs-single-transport && ! -L /etc/k8labs-single-transport ]]
-  [[ $(cat /etc/k8labs-single-transport) == cloud-hypervisor-virtio-v1 ]]
-  exec > /dev/hvc0 2>&1
-  virtio_evidence=1
+  [[ $(cat /etc/k8labs-single-transport) == cloud-hypervisor-serial-v1 ]]
+  # Opening the serial login console before getty takes ownership can leave
+  # a hung-up descriptor. Spool locally and reopen the device for export.
+  evidence_spool=$(mktemp /run/k8labs-evidence.XXXXXXXX)
+  exec > "${evidence_spool}" 2>&1
+  serial_evidence=1
 else
   exec > /dev/ttyS1 2>&1
 fi
@@ -32,10 +36,19 @@ created=0
 daemon_pid=''
 qualification_finished=0
 stage=mount
+docker_stage_marker() {
+  if (( serial_evidence )); then
+    printf '\nSINGLE-DIAG docker-%s\n' "$1" > /dev/ttyS0 || true
+  fi
+}
+
 finish() {
   local status=$?
   local cleanup_ok=1
   trap - EXIT
+  if (( serial_evidence && status != 0 )); then
+    printf '\nSINGLE-DIAG failure-stage=%s status=%s\n' "${stage}" "${status}" > /dev/ttyS0 || true
+  fi
   if (( created )); then
     if ! timeout 120s kind delete cluster --name k8labs-single > "${work}/delete.log" 2>&1; then cleanup_ok=0; fi
     if remaining=$(timeout 10s kind get clusters 2>/dev/null); then
@@ -56,8 +69,12 @@ finish() {
   if [[ -n ${daemon_pid} ]]; then kill "${daemon_pid}" 2>/dev/null || true; wait "${daemon_pid}" 2>/dev/null || true; fi
   sync
   if (( status == 0 )); then printf '%s\n' 'SINGLE-PASS complete'; else printf 'SINGLE-FAIL stage=%s status=%s\n' "${stage}" "${status}"; fi
-  # Leave the virtio console time to deliver the final marker before poweroff.
-  if (( virtio_evidence )); then sleep 1; fi
+  # Leave the serial console time to deliver the final marker before poweroff.
+  if (( serial_evidence )); then
+    LC_ALL=C grep -aE '^SINGLE-(ARTIFACT|PASS|FAIL|ERROR|INFO) ' "${evidence_spool}" > /dev/ttyS0 || true
+    rm -f -- "${evidence_spool}"
+    sleep 1
+  fi
   poweroff -f
 }
 export_artifacts() {
@@ -144,11 +161,23 @@ kubectl_version=$(kubectl version --client -o json)
 [[ ${kind_version} == *v0.33.0* ]]
 [[ ${kubectl_version} == *v1.37.0* ]]
 stage=tools-iptables
-command -v iptables >/dev/null
+for tool in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do
+  case "${tool}" in
+    *-save) target="${tool%-save}-nft-save" ;;
+    *-restore) target="${tool%-restore}-nft-restore" ;;
+    *) target="${tool}-nft" ;;
+  esac
+  [[ -x /usr/bin/${target} ]]
+  ln -s "/usr/bin/${target}" "${work}/bin/${tool}"
+done
+iptables --version >/dev/null
 printf '%s\n' 'SINGLE-PASS tools'
+stage=docker-start
+docker_stage_marker start
 dockerd --host="${DOCKER_HOST}" --data-root=/var/lib/k8labs-single/docker --exec-root="${work}/docker-exec" --pidfile="${work}/dockerd.pid" > "${work}/dockerd.log" 2>&1 &
-stage=docker
 daemon_pid=$!
+stage=docker-ready
+docker_stage_marker waiting
 ready=0
 docker_deadline=$((SECONDS + 120))
 while (( SECONDS < docker_deadline )); do
@@ -157,12 +186,14 @@ while (( SECONDS < docker_deadline )); do
   sleep 1
 done
 if [[ ${ready} != 1 ]]; then
+  docker_stage_marker failed
   if grep -qi 'iptables' "${work}/dockerd.log"; then printf '%s\n' 'SINGLE-ERROR docker-iptables'; fi
   if grep -qi 'cgroup' "${work}/dockerd.log"; then printf '%s\n' 'SINGLE-ERROR docker-cgroup'; fi
   if grep -qi 'overlay' "${work}/dockerd.log"; then printf '%s\n' 'SINGLE-ERROR docker-overlay'; fi
   printf '%s\n' 'SINGLE-ERROR docker-not-ready'
   exit 1
 fi
+docker_stage_marker ready
 printf '%s\n' 'SINGLE-PASS private-docker'
 if [[ ${mode} == probe ]]; then
   stage=network-probe
@@ -173,6 +204,7 @@ if [[ ${mode} == probe ]]; then
   printf '%s\n' 'SINGLE-PASS probe-no-cluster'
   exit 0
 fi
+stage=docker-empty
 existing=$(docker ps -aq)
 [[ -z ${existing} ]]
 stage=load-node

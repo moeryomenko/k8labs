@@ -18,9 +18,12 @@ after the run. The raw disk must already contain a bootable Fedora guest and
 sufficient filesystem space; this launcher does not prepare or resize it. The
 source and raw hashes are self-reported evidence and do not prove that the raw
 image was derived from the source or independently authenticate either image.
-Cloud Hypervisor has no NIC or shares. Its virtio console carries evidence;
-its serial port carries the guest console. This path remains unqualified until
-its guest boot, filesystem capacity and evidence transport are verified.
+Cloud Hypervisor has no NIC or shares. The launcher extracts prefixed evidence
+records from its private serial log and verifies artifact hashes before export.
+The raw console log stays inside the temporary workspace.
+The guest stages these records on its private filesystem and reopens the serial
+device for export after teardown, so the login console can take ownership
+during boot without interrupting the qualification.
 
 To prepare a 24 GiB raw input from the pinned Fedora image, set the verified
 `K8LABS_CH_KERNEL` and `K8LABS_CH_BINARY` from

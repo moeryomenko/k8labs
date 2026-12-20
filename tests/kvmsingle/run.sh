@@ -82,13 +82,22 @@ flock -n -x 9
 unshare -Urn true
 tmp=$(mktemp -d /tmp/k8labs-kvm-single.XXXXXXXX)
 evidence=$(mktemp -d "${evidence_root}/kvmsingle.XXXXXXXX")
+capture_evidence() {
+  if [[ ${backend} == cloud-hypervisor && -f ${tmp}/serial.log ]]; then
+    LC_ALL=C tr -d '\r' < "${tmp}/serial.log" | grep -Ea '^SINGLE-(ARTIFACT|PASS|FAIL|ERROR|INFO) ' > "${tmp}/evidence.log" || true
+  fi
+}
 finish() {
   local status=$?
   trap - EXIT
+  capture_evidence
   if [[ ${mode} == cluster && -x ${tmp}/evidence && -f ${tmp}/evidence.log ]] && grep -q '^SINGLE-PASS artifact-export' "${tmp}/evidence.log"; then
     if ! "${tmp}/evidence" "${tmp}/evidence.log" "${evidence}"; then printf '%s\n' 'SINGLE-ERROR evidence-validation' >&2; status=1; fi
   fi
   if [[ -f ${tmp}/evidence.log ]]; then tr -d '\r' < "${tmp}/evidence.log" | grep -E '^SINGLE-(PASS|FAIL|ERROR|INFO)' > "${evidence}/markers.log" || true; fi
+  if (( status != 0 )) && [[ -f ${tmp}/serial.log ]]; then
+    tr -d '\r' < "${tmp}/serial.log" | grep -Ex 'SINGLE-DIAG (docker-(start|waiting|failed|ready)|failure-stage=[a-z0-9-]{1,48} status=[0-9]{1,3})' >> "${evidence}/markers.log" || true
+  fi
   if [[ -f ${tmp}/supervisor.status ]] && grep -Fxq 'SINGLE-ERROR cloud-init-scripts-user' "${tmp}/supervisor.status"; then printf '%s\n' 'SINGLE-ERROR cloud-init-scripts-user' >> "${evidence}/markers.log"; fi
   if [[ -f ${tmp}/supervisor.status ]] && grep -Fxq 'SINGLE-ERROR console-monitor' "${tmp}/supervisor.status"; then printf '%s\n' 'SINGLE-ERROR console-monitor' >> "${evidence}/markers.log"; fi
   if [[ ${backend} == cloud-hypervisor ]]; then
@@ -151,7 +160,7 @@ if [[ ${backend} == cloud-hypervisor ]]; then
   cat >> "${tmp}/seed/user-data" <<'EOF'
   - path: /etc/k8labs-single-transport
     permissions: '0600'
-    content: 'cloud-hypervisor-virtio-v1'
+    content: 'cloud-hypervisor-serial-v1'
 EOF
 fi
 cat >> "${tmp}/seed/user-data" <<'EOF'
@@ -179,6 +188,7 @@ K8LABS_PARENT_NETNS=$(readlink /proc/self/ns/net)
 export K8LABS_PARENT_NETNS
 export K8LABS_SINGLE_BACKEND="${backend}"
 if ! unshare -Urn "${tmp}/supervisor" "${tmp}" "${mode}"; then printf '%s\n' 'SINGLE-FAIL supervisor'; exit 1; fi
+capture_evidence
 tr -d '\r' < "${tmp}/evidence.log" > "${tmp}/serial.clean"
 grep -E '^SINGLE-(PASS|FAIL|ERROR|INFO)' "${tmp}/serial.clean" || true
 if grep -q '^SINGLE-FAIL ' "${tmp}/serial.clean"; then exit 1; fi

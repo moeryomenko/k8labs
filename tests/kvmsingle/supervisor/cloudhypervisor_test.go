@@ -14,7 +14,7 @@ func TestCloudHypervisorArgs(t *testing.T) {
 		"--cpus", "boot=6", "--memory", "size=8192M",
 		"--firmware", "/private/CLOUDHV.fd",
 		"--platform", "system_serial_number=K8LABS-SINGLE-DISPOSABLE-v1",
-		"--serial", "file=/private/serial.log", "--console", "file=/private/evidence.log",
+		"--serial", "file=/private/serial.log", "--console", "off",
 		chDiskFlag, "path=/private/root.raw,image_type=raw,readonly=off",
 		chDiskFlag, "path=/private/seed.iso,image_type=raw,readonly=on",
 		chDiskFlag, "path=/private/bundle.iso,image_type=raw,readonly=on",

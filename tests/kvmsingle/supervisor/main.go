@@ -21,6 +21,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const consoleLogLimit = 16 << 20
+
 func scriptsUserFailed(root *os.Root) (bool, error) {
 	f, err := root.Open("serial.log")
 	if errors.Is(err, os.ErrNotExist) {
@@ -33,12 +35,12 @@ func scriptsUserFailed(root *os.Root) (bool, error) {
 
 	defer func() { _ = f.Close() }()
 
-	b, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
+	b, err := io.ReadAll(io.LimitReader(f, consoleLogLimit+1))
 	if err != nil {
 		return false, err
 	}
 
-	if len(b) > 8<<20 {
+	if len(b) > consoleLogLimit {
 		return false, errors.New("console log too large")
 	}
 
@@ -168,7 +170,7 @@ func cloudHypervisorArgs(dir string) []string {
 		"--firmware", filepath.Join(dir, "CLOUDHV.fd"),
 		"--platform", "system_serial_number=K8LABS-SINGLE-DISPOSABLE-v1",
 		"--serial", "file=" + filepath.Join(dir, "serial.log"),
-		"--console", "file=" + filepath.Join(dir, "evidence.log"),
+		"--console", "off",
 		chDiskFlag, "path=" + filepath.Join(dir, "root.raw") + ",image_type=raw,readonly=off",
 		chDiskFlag, "path=" + filepath.Join(dir, "seed.iso") + ",image_type=raw,readonly=on",
 		chDiskFlag, "path=" + filepath.Join(dir, "bundle.iso") + ",image_type=raw,readonly=on",
