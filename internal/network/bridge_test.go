@@ -871,31 +871,31 @@ func TestRemoveMissingBridgeSucceeds(t *testing.T) {
 	}
 }
 
-func TestRemoveToleratesAbsentOrUnprivilegedTable(t *testing.T) {
-	for _, reason := range []string{testNoSuchTable, testNftDenied} {
-		t.Run(reason, func(t *testing.T) {
-			bridge := NewBridge(testSpec()).WithSysClassNet(t.TempDir())
-			runner := newFakeRunner().failing(wantNft, reason)
+func TestRemoveToleratesAbsentTable(t *testing.T) {
+	spec := testSpec()
+	bridge := NewBridge(spec).WithSysClassNet(t.TempDir())
+	runner := newFakeRunner().failing(wantNft, testNoSuchTable)
 
-			if err := bridge.Remove(context.Background(), runner); err != nil {
-				t.Fatal(err)
-			}
-
-			assertCalls(t, runner, wantNft, [][]string{
-				{wantDelete, wantTable, wantInet, testNATTable},
-			})
-			assertCalls(t, runner, wantIP, [][]string{
-				{wantLink, wantDelete, testBridgeName, wantType, wantBridge},
-			})
-		})
+	if err := bridge.Remove(context.Background(), runner); err != nil {
+		t.Fatal(err)
 	}
 
-	if !tableAlreadyAbsent(testNoSuchTable) || !tableAlreadyAbsent(testNftDenied) {
-		t.Fatal("absent table reasons not recognized")
-	}
+	assertCalls(t, runner, wantNft, [][]string{spec.NATDeleteArgs()})
+	assertCalls(t, runner, wantIP, [][]string{spec.LinkDeleteArgs()})
+}
 
-	if tableAlreadyAbsent("syntax error, unexpected newline") {
-		t.Fatal("syntax error treated as absent table")
+func TestRemoveStopsWhenNATDeletionIsDenied(t *testing.T) {
+	spec := testSpec()
+	bridge := NewBridge(spec).WithSysClassNet(t.TempDir())
+	runner := newFakeRunner().failing(wantNft, testNftDenied)
+
+	err := bridge.Remove(context.Background(), runner)
+	requireErrorContains(t, err, testNftDenied)
+	assertCalls(t, runner, wantNft, [][]string{spec.NATDeleteArgs()})
+	assertCalls(t, runner, wantIP, nil)
+
+	if tableAlreadyAbsent(os.ErrNotExist) {
+		t.Fatal("missing executable treated as absent table")
 	}
 }
 

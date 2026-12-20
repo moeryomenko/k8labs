@@ -344,7 +344,7 @@ func (b Bridge) ensureNAT(ctx context.Context, runner Runner) error {
 
 	listing, err := execute(ctx, runner, Command{Program: NFTProgram, Args: b.spec.NATListArgs()})
 	if err != nil {
-		if !strings.Contains(err.Error(), missingNFTTable) || errors.Is(err, os.ErrNotExist) {
+		if !tableAlreadyAbsent(err) {
 			return fmt.Errorf("inspect NAT table: %w", err)
 		}
 
@@ -392,7 +392,7 @@ func (b Bridge) removeNAT(ctx context.Context, runner Runner) error {
 	}
 
 	err := runProgram(ctx, runner, NFTProgram, b.spec.NATDeleteArgs())
-	if err == nil || tableAlreadyAbsent(err.Error()) {
+	if err == nil || tableAlreadyAbsent(err) {
 		return nil
 	}
 
@@ -456,9 +456,8 @@ func deviceMissing(message string) bool {
 		strings.Contains(message, "Cannot find device")
 }
 
-func tableAlreadyAbsent(message string) bool {
-	return strings.Contains(message, missingNFTTable) ||
-		strings.Contains(message, "Operation not permitted")
+func tableAlreadyAbsent(err error) bool {
+	return !errors.Is(err, os.ErrNotExist) && strings.Contains(err.Error(), missingNFTTable)
 }
 
 func sortedUnique(values []string) []string {
