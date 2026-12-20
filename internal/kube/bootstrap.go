@@ -62,11 +62,19 @@ func (b Bootstrap) Observe(ctx context.Context, goal reconcile.Goal) (reconcile.
 }
 
 func nextBootstrapStep(facts BootstrapFacts) (reconcile.Observation, error) {
+	return selectBootstrapStep(facts, false)
+}
+
+func selectBootstrapStep(facts BootstrapFacts, managementOnly bool) (reconcile.Observation, error) {
 	stages := []struct {
 		name         string
 		state        StageState
 		ensure, wait string
 	}{{"kind", facts.Kind, EnsureKindID, WaitKindID}, {"api", facts.API, "", WaitAPIID}, {"cert-manager", facts.CertManager, InstallCertManagerID, WaitCertManagerID}, {"capi", facts.CAPI, InstallCAPIID, WaitCAPIID}, {"caph", facts.CAPH, InstallCAPHID, WaitCAPHID}, {"webhooks", facts.Webhooks, "", WaitWebhooksID}, {"workload", facts.Workload, EnsureWorkloadID, WaitWorkloadID}}
+	if managementOnly {
+		stages = stages[:len(stages)-1]
+	}
+
 	for _, s := range stages {
 		switch s.state {
 		case StageReady:
