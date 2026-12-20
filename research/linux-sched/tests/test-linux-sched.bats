@@ -47,6 +47,34 @@ setup() {
     done
 }
 
+@test "limited lavd and mavd refuse to start without kernel bandwidth support" {
+    local arm check
+    check='
+        source "$1/experiments/lib.sh"
+        source <(sed -n "/^activate_arm()/,/^}/p" "$2")
+        TARGET_NODE=isolated-test
+        probe_status="$5"
+        kernel_cgroup_bw_supported() { return "$probe_status"; }
+        scx_start() { local IFS=" "; printf "started %s\n" "$*" >&2; printf "123\n"; }
+        activate_arm "$3" "$4"
+    '
+    for arm in scx_lavd scx_mavd; do
+        run bash -c "$check" _ "$SERIES_DIR" "$RUNNER" "$arm" limited 1
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"kernel bandwidth support required"* ]]
+        [[ "$output" != *"started "* ]]
+
+        run bash -c "$check" _ "$SERIES_DIR" "$RUNNER" "$arm" limited 0
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"started isolated-test $arm --enable-cpu-bw"* ]]
+
+        run bash -c "$check" _ "$SERIES_DIR" "$RUNNER" "$arm" unlimited 1
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"started isolated-test $arm"* ]]
+        [[ "$output" != *"--enable-cpu-bw"* ]]
+    done
+}
+
 @test "plan with confirmatory mode honours the frozen minimum block count" {
     LINUX_SCHED_MIN_BLOCKS=5 run "${RUNNER}" plan --scenario http --mode confirmatory \
         --configs-dir "${SCENARIOS}"

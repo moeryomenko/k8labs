@@ -169,13 +169,13 @@ resolve_hosts() {
     log "  free space by worker: ${summary}"
 }
 
-# activate_arm ARM — make ARM the active scheduler on the target worker.
+# activate_arm ARM [POLICY] — make ARM the active scheduler on the target worker.
 #
 # Runs through the observer Pod (hostPID, so it sees host processes). EEVDF
 # means "no sched_ext scheduler loaded"; the scx arms start the staged binary
 # and wait for it to attach before the sample begins.
 activate_arm() {
-    local arm="$1"
+    local arm="$1" policy="${2:-}"
     case "$arm" in
         eevdf)
             scx_reset "$TARGET_NODE"
@@ -193,6 +193,8 @@ activate_arm() {
             if kernel_cgroup_bw_supported "$TARGET_NODE"; then
                 bw_args+=(--enable-cpu-bw)
                 log "  ${arm}: cpu.max support present, enabling bandwidth"
+            elif [[ "${policy}" == limited ]]; then
+                die "${arm}: kernel bandwidth support required for the limited policy"
             else
                 log "  ${arm}: kernel has no ops.cgroup_set_bandwidth; cpu.max will be ignored"
             fi
@@ -294,7 +296,7 @@ run_block() {
 
     wait_quiescent "$TARGET_NODE" || die "guest ${TARGET_NODE} never became quiescent"
 
-    activate_arm "$arm"
+    activate_arm "${arm}" "${policy}"
 
     # A scenario whose load carries a rate placeholder must run on the frozen
     # calibration value, never on a guess. The calibration is a property of the
