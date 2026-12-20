@@ -1499,6 +1499,48 @@ func TestPreparedInstallRequiresGuardFenceAndContext(t *testing.T) {
 	})
 }
 
+func TestObservePreparedInstall(t *testing.T) {
+	fixture := newPrepFixture(t)
+
+	prepared, err := PrepareInstall(fixture.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prepared.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	if present, err := prepared.ObserveInstall(ctx); err != nil || present {
+		t.Fatalf("absent installation: %v, %v", present, err)
+	}
+
+	report, err := prepared.Install(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if present, err := prepared.ObserveInstall(ctx); err != nil || !present {
+		t.Fatalf("published installation: %v, %v", present, err)
+	}
+
+	if err := os.WriteFile(report.UnitPath, []byte("modified"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if present, err := prepared.ObserveInstall(ctx); err == nil || present {
+		t.Fatalf("changed installation: %v, %v", present, err)
+	}
+
+	if err := os.Remove(report.UnitPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if present, err := prepared.ObserveInstall(ctx); err == nil || present {
+		t.Fatalf("partial installation: %v, %v", present, err)
+	}
+}
+
 func TestPreparedInstallPreservesPublicationAndRejectsReplay(t *testing.T) {
 	t.Run("existing settings target", func(t *testing.T) {
 		fixture := newPrepFixture(t)

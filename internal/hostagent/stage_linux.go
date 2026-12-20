@@ -243,8 +243,6 @@ func populateStage(ctx context.Context, stage, state string, in Input) error {
 }
 
 func copyStagedInputs(ctx context.Context, stage, state string, in Input) (agent.Manifest, error) {
-	records := map[string]agent.Entry{}
-
 	for _, im := range in.Images {
 		if err := copyApproved(ctx, im.Source, filepath.Join(stage, "images", im.Name), im.SHA256); err != nil {
 			return agent.Manifest{}, err
@@ -252,11 +250,6 @@ func copyStagedInputs(ctx context.Context, stage, state string, in Input) (agent
 
 		if err := validateQCOW(filepath.Join(stage, "images", im.Name)); err != nil {
 			return agent.Manifest{}, err
-		}
-
-		records["/host-state/images/"+im.Name] = agent.Entry{
-			Path:   filepath.Join(state, "images", im.Name),
-			SHA256: im.SHA256,
 		}
 	}
 
@@ -269,10 +262,7 @@ func copyStagedInputs(ctx context.Context, stage, state string, in Input) (agent
 		return agent.Manifest{}, err
 	}
 
-	return agent.Manifest{
-		Images:   records,
-		Firmware: agent.Entry{Path: filepath.Join(state, "firmware", "CLOUDHV.fd"), SHA256: in.FirmwareSHA256},
-	}, nil
+	return expectedStagedManifest(state, in), nil
 }
 
 func writeStageManifest(stage string, manifest agent.Manifest) error {
