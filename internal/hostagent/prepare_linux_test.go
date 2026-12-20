@@ -205,6 +205,7 @@ func (f *prepFixture) options() InstallOptions {
 		UnitDir:         f.unitDir,
 		CloudHypervisor: prepCloudHypervisor,
 		Clock:           func() time.Time { return f.now },
+		Fence:           &fakeFence{},
 		Guard:           f.guard,
 	}
 }
@@ -1367,6 +1368,32 @@ func TestPrepareInstallRejectsBadCredentialsAndClock(t *testing.T) {
 }
 
 func TestPreparedInstallRequiresGuardFenceAndContext(t *testing.T) {
+	t.Run("host fence lost before socket creation", func(t *testing.T) {
+		fixture := newPrepFixture(t)
+		failure := errors.New("host lease lost")
+		options := fixture.options()
+		options.Fence = &fakeFence{err: failure}
+
+		prepared, err := PrepareInstall(options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer prepared.Close()
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+
+		if _, err := prepared.Install(ctx); !errors.Is(err, failure) {
+			t.Fatalf("error = %v", err)
+		}
+
+		if fixture.guard.calls != 0 {
+			t.Fatalf("guard calls = %d", fixture.guard.calls)
+		}
+
+		prepAssertNoEffects(t, fixture)
+	})
+
 	t.Run("failing guard precondition", func(t *testing.T) {
 		fixture := newPrepFixture(t)
 		fixture.guard.failAt = 1

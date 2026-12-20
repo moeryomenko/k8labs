@@ -44,6 +44,7 @@ const (
 // HostAgent install. No environment defaults, host tools, or host service
 // observations are consulted. Lock or LockPath is required. Certificates and
 // SSH key bytes are optional; when omitted they are generated in memory.
+// The caller must retain Fence through installation and any recovery.
 type InstallOptions struct {
 	Root            string
 	CacheRoot       string
@@ -57,6 +58,7 @@ type InstallOptions struct {
 	UnitDir         string
 	CloudHypervisor string
 	Clock           func() time.Time
+	Fence           Fence
 	Guard           UnitGuard
 	Certificates    Certificates
 	SSHPrivate      []byte
@@ -85,6 +87,7 @@ type PreparedInstall struct {
 	plan    InstallPlan
 	backend *FilesystemBackend
 	report  InstallReport
+	fence   Fence
 }
 
 // Plan returns the read-only install plan rendered during preparation.
@@ -162,7 +165,7 @@ func PrepareInstall(options InstallOptions) (*PreparedInstall, error) {
 		SocketRoot:        options.SocketRoot,
 		ReleaseProxyImage: releaseProxyImage,
 		Clock:             options.Clock,
-	}, options.Guard)
+	}, fencedInstallGuard{fence: options.Fence, unit: options.Guard})
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +182,20 @@ func PrepareInstall(options InstallOptions) (*PreparedInstall, error) {
 		SSHPublicKeyPath:  filepath.Join(options.Root, prepareSSHDirectory, prepareSSHPublicFile),
 	}
 
-	return &PreparedInstall{plan: plan, backend: backend, report: report}, nil
+	return &PreparedInstall{plan: plan, backend: backend, report: report, fence: options.Fence}, nil
+}
+
+type fencedInstallGuard struct {
+	fence Fence
+	unit  UnitGuard
+}
+
+func (g fencedInstallGuard) Check(ctx context.Context, plan InstallPlan) error {
+	if err := g.fence.Check(ctx); err != nil {
+		return err
+	}
+
+	return g.unit.Check(ctx, plan)
 }
 
 // PrepareAndInstall prepares and runs the fenced offline installation workflow.
@@ -194,16 +210,22 @@ func PrepareAndInstall(ctx context.Context, options InstallOptions) (InstallRepo
 	return prepared.Install(ctx)
 }
 
-// Install creates the explicit socket root before entering the fenced Install
-// workflow so the caller guard can verify the required socket directory.
-// Credentials, artifacts, unit, and settings are never published on
-// precondition failure or cancellation.
+// Install checks the host fence before creating the socket root. The unit
+// guard can then verify that directory during the remaining workflow.
 func (p *PreparedInstall) Install(ctx context.Context) (InstallReport, error) {
 	if p == nil || p.backend == nil {
 		return InstallReport{}, errors.New("prepared install required")
 	}
 
 	if err := validateInstallContext(ctx); err != nil {
+		return InstallReport{}, err
+	}
+
+	if err := p.fence.Check(ctx); err != nil {
+		return InstallReport{}, fmt.Errorf("socket root precondition: %w", err)
+	}
+
+	if err := ctx.Err(); err != nil {
 		return InstallReport{}, err
 	}
 
@@ -307,6 +329,10 @@ func validateInstallOptions(options InstallOptions) error {
 
 	if options.Guard == nil {
 		return errors.New("owned-unit guard required")
+	}
+
+	if options.Fence == nil {
+		return errors.New("host ownership fence required")
 	}
 
 	if err := validateInstallPaths(options); err != nil {
