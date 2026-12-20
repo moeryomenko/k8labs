@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/moeryomenko/k8labs/internal/agent"
 )
 
 const (
 	// DefaultSocketRoot is the host directory where the HostAgent API sockets
 	// live. Settings files written before the key existed fall back to it.
-	DefaultSocketRoot    = "/tmp/ch-capi"
+	DefaultSocketRoot    = agent.DefaultSocketRoot
 	settingsFileName     = "settings.json"
 	invalidSettingsError = "invalid HostAgent settings"
 

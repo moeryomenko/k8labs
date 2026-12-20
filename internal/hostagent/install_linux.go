@@ -70,8 +70,17 @@ func NewFilesystemBackend(inputs FilesystemInputs, guard UnitGuard) (*Filesystem
 	}
 
 	if inputs.SocketRoot == "" {
-		inputs.SocketRoot = DefaultSocketRoot
+		inputs.SocketRoot = inputs.Quadlet.SocketRoot
+		if inputs.SocketRoot == "" {
+			inputs.SocketRoot = DefaultSocketRoot
+		}
 	}
+
+	if inputs.Quadlet.SocketRoot != "" && inputs.Quadlet.SocketRoot != inputs.SocketRoot {
+		return nil, errors.New("HostAgent socket root differs from unit")
+	}
+
+	inputs.Quadlet.SocketRoot = inputs.SocketRoot
 
 	inputs.TLS = Certificates{
 		CACert:      bytes.Clone(inputs.TLS.CACert),

@@ -580,6 +580,7 @@ func prepAssertReport(
 		filepath.Join(fixture.runtimeDir, "bus"),
 		"--unit-dir=" + fixture.unitDir,
 		"--cloud-hypervisor=" + prepCloudHypervisor,
+		"Volume=" + fixture.socketRoot + ":" + DefaultSocketRoot + ":rw\n",
 	} {
 		if !strings.Contains(string(unit), expected) {
 			t.Fatalf("unit missing %q:\n%s", expected, unit)

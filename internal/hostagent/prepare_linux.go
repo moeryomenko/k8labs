@@ -426,6 +426,7 @@ func prepareQuadletPlan(options InstallOptions, providerImage string) (agent.Qua
 		RuntimeDir:      options.RuntimeDir,
 		UnitDir:         options.UnitDir,
 		CloudHypervisor: options.CloudHypervisor,
+		SocketRoot:      options.SocketRoot,
 	}
 
 	plan, err := PlanInstall(options.Network, options.AddressOverride, quadlet)

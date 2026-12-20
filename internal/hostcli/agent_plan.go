@@ -132,5 +132,6 @@ func registerAgentPlan(parent *cobra.Command) {
 	command.Flags().StringVar(&in.RuntimeDir, "runtime-dir", "", "absolute user runtime directory")
 	command.Flags().StringVar(&in.UnitDir, "unit-dir", "", "absolute systemd user unit directory")
 	command.Flags().StringVar(&in.CloudHypervisor, "cloud-hypervisor", "", "absolute Cloud Hypervisor path")
+	command.Flags().StringVar(&in.SocketRoot, "socket-root", "", "absolute HostAgent socket directory on the host")
 	parent.AddCommand(command)
 }

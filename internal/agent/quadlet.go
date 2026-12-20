@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -9,8 +10,15 @@ import (
 	"strings"
 )
 
+// DefaultSocketRoot is the socket location inside the HostAgent container and
+// the default source directory on the host.
+const DefaultSocketRoot = "/tmp/ch-capi"
+
 // QuadletInputs names explicit, host-owned paths; rendering performs no writes.
-type QuadletInputs struct{ Image, Address, Root, RuntimeDir, UnitDir, CloudHypervisor string }
+type QuadletInputs struct {
+	Image, Address, Root, RuntimeDir, UnitDir, CloudHypervisor string
+	SocketRoot                                                 string
+}
 
 func safeValue(s string) bool { return s != "" && !strings.ContainsAny(s, " \t\r\n\x00:%\\\"") }
 func safePath(s string) bool  { return filepath.IsAbs(s) && filepath.Clean(s) == s && safeValue(s) }
@@ -34,7 +42,13 @@ func RenderQuadlet(in QuadletInputs) (string, error) {
 		return "", errors.New("invalid agent address")
 	}
 
-	for _, p := range []string{in.Root, in.RuntimeDir, in.UnitDir, in.CloudHypervisor} {
+	in.SocketRoot = cmp.Or(in.SocketRoot, DefaultSocketRoot)
+
+	if in.SocketRoot == "/" {
+		return "", errors.New("invalid HostAgent socket root")
+	}
+
+	for _, p := range []string{in.Root, in.RuntimeDir, in.UnitDir, in.CloudHypervisor, in.SocketRoot} {
 		if !safePath(p) {
 			return "", errors.New("invalid quadlet path")
 		}
@@ -72,7 +86,7 @@ Volume=%s:/state/manifest.json:ro
 Volume=/dev/kvm:/dev/kvm:rw
 Volume=%s:%s:rw
 Volume=%s:%s:rw
-Volume=/tmp/ch-capi:/tmp/ch-capi:rw
+Volume=%s:%s:rw
 Volume=%s:%s:ro
 Volume=%s:%s:rw
 Volume=%s:%s:rw
@@ -88,5 +102,7 @@ RestartSec=3
 
 [Install]
 WantedBy=default.target
-`, in.Image, in.Address, tls, tls, tls, state, images, firmware, manifest, dbus, dbus, network, network, state, state, vms, vms, in.UnitDir, in.UnitDir, dbus, socket, vms, images, firmware, manifest, in.UnitDir, in.CloudHypervisor), nil
+`, in.Image, in.Address, tls, tls, tls, state, images, firmware, manifest, dbus, dbus, network, network,
+		in.SocketRoot, DefaultSocketRoot, state, state, vms, vms, in.UnitDir, in.UnitDir, dbus, socket,
+		vms, images, firmware, manifest, in.UnitDir, in.CloudHypervisor), nil
 }
