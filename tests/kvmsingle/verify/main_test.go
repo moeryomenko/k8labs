@@ -373,7 +373,8 @@ func TestResultMetadataSchemas(t *testing.T) {
 		name, input string
 		valid       bool
 	}{
-		{"historical", historical, true}, {"cloud", cloud, true},
+		{"historical", historical, true},
+		{"cloud", cloud, true},
 		{"bad source", strings.Replace(cloud, source, hash, 1), false},
 		{"bad raw", strings.Replace(cloud, "raw_sha256="+hash, "raw_sha256=invalid", 1), false},
 		{"unknown version", strings.Replace(cloud, "cloud-hypervisor-v1", "cloud-hypervisor-v2", 1), false},
