@@ -6,7 +6,7 @@ import (
 )
 
 func TestHistoricalLock(t *testing.T) {
-	b, e := os.ReadFile("../../versions.lock.yaml")
+	b, e := os.ReadFile("../../tests/cli-fixtures/versions.lock.yaml")
 	if e != nil {
 		t.Fatal(e)
 	}

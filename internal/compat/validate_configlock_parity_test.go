@@ -94,7 +94,7 @@ func TestValidateLockDocumentErrorsMatchLegacy(t *testing.T) {
 				t.Helper()
 				writeValidationLock(t, path, func(raw string) string {
 					return strings.Replace(raw,
-						`commit: "9633fede2b0f6c5cec40a93f935e9ae823768a99"`,
+						`commit: "5e2a6bc6c0f22727221606782eef1beb936e1bbe"`,
 						`commit: "main"`, 1)
 				})
 			},
@@ -226,7 +226,7 @@ func TestCacheVerifyLockErrorsMatchLegacy(t *testing.T) {
 				t.Helper()
 				writeValidationLock(t, path, func(raw string) string {
 					return strings.Replace(raw,
-						`commit: "9633fede2b0f6c5cec40a93f935e9ae823768a99"`,
+						`commit: "5e2a6bc6c0f22727221606782eef1beb936e1bbe"`,
 						`commit: "main"`, 1)
 				})
 			},

@@ -52,7 +52,7 @@ func TestOperationalLockValidation(t *testing.T) {
 	}
 
 	gotDigest, err := Digest(raw)
-	if err != nil || gotDigest != "8d907f91dadb3a50ecc4142f253a6036201ffd50e7713bce78b8779f2a6fd9af" {
+	if err != nil || gotDigest != "2b11278e2562974d811b72ab8a3ea29498e6c790ce4a7493c5969d66850acecd" {
 		t.Fatalf("canonical lock digest %s: %v", gotDigest, err)
 	}
 

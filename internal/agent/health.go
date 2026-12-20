@@ -27,7 +27,7 @@ const (
 	HostAgentNodeID            = "k8labs-host"
 )
 
-// Health calls the typed CAPH v0.3.17 Health RPC against one numeric address.
+// Health calls the typed CAPH Health RPC against one numeric address.
 // It enforces its own deadline, never uses a proxy, and accepts only the
 // expected manager certificate and server identity. It makes no other RPC.
 func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.Capabilities, error) {

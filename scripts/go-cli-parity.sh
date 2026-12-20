@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/home" "${work}/lab/build"
 (cd "${repo}" && go build -o "${work}/cliparity" ./tests/cliparity)
-cp "${repo}/k8labs.yaml" "${repo}/versions.lock.yaml" "${work}/lab/"
+cp "${repo}/k8labs.yaml" "${repo}/tests/cli-fixtures/versions.lock.yaml" "${work}/lab/"
 cp -R "${repo}/capi" "${work}/lab/capi"
 export HOME="${work}/home" XDG_CONFIG_HOME="${work}/home/config" XDG_CACHE_HOME="${work}/home/cache" XDG_STATE_HOME="${work}/home/state"
 unset K8LABS_CACHE_ROOT || true

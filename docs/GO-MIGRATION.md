@@ -132,7 +132,7 @@ K8LABS_ENVTEST=1 \
 K8LABS_ENVTEST_ASSETS=/absolute/path/envtest-1.37.0 \
   GOMAXPROCS=2 go test -count=1 \
   -run TestClusterStatusAgainstDisposableAPIs -v ./internal/compat
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.17.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.19.tar.gz \
 CAPH_REQUIRE_REAL_AGENT=1 GOMAXPROCS=2 tests/caph/run.sh
 ```
 
