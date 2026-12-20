@@ -194,8 +194,10 @@ if [[ "${inside_container}" -eq 0 ]]; then
         "${BUILD_IMAGE}" \
         /bin/bash -c 'dnf install -y --setopt=install_weak_deps=False \
             gcc gcc-c++ make flex bison bc elfutils-libelf-devel openssl openssl-devel \
-            dwarves perl python3 rsync tar xz rpm-build cpio kmod git diffutils \
+            dwarves perl python3 rsync tar xz zstd rpm-build cpio kmod git diffutils \
             findutils >/dev/null && \
+            dnf upgrade -y zstd libzstd >/dev/null && \
+            zstd --version >/dev/null && \
             exec "$@"' _ "${ROOT}/scripts/build-custom-kernel.sh" "${inner_args[@]}"
 fi
 
