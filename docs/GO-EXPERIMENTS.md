@@ -203,6 +203,26 @@ the checked-in scheduler profiles, creates synthetic Node objects and checks
 actual API watches, UID-bound Pod observations, reducer timing and cleanup.
 It stores raw Pod and reducer snapshots in a new evidence directory. There is
 no kubelet or workload execution, so it does not qualify a live lab adapter.
+
+Run from the repository root after setting the three paths above. The dummy
+interface and default route give the API server an address to advertise and
+exist only inside the new network namespace. The dummy interface has no peer.
+`-p 1` runs the two control planes in sequence.
+
+```sh
+export K8LABS_ENVTEST_ASSETS K8LABS_SCHEDULER_BINARY K8LABS_QUALIFICATION_OUT
+K8LABS_ISOLATED_SCHEDULER_TEST=1 KUBECONFIG=/nonexistent unshare -Urn sh -eu -c '
+  ip link set lo up
+  ip link add isolated0 type dummy
+  ip addr add 192.0.2.1/24 dev isolated0
+  ip link set isolated0 up
+  ip route add default via 192.0.2.254 dev isolated0
+  go test -p 1 -v -count=1 \
+    -run "^(TestIsolatedSchedulerPlacement|TestP07IsolatedPreflightHasNoWrites)$" \
+    ./internal/experiment/podwatch ./internal/experiment/preflight
+'
+```
+
 The companion topology test reads three synthetic Node domains and four Pods
 from the disposable API. Its watch-expiry case injects a 410 event, then uses
 the real API for UID relisting and marks timing invalid; it does not simulate
