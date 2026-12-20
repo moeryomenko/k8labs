@@ -26,6 +26,8 @@ RPMBUILD=${RPMBUILD:-${ROOT}/build/rpmbuild-custom}
 RPMDIR=${RPMDIR:-${ROOT}/build/kernel-rpms-custom}
 STOCK_KERNEL_CONFIG=${STOCK_KERNEL_CONFIG:-${ROOT}/build/kernel-rpms-stock/7.3.0-65.fc46/config-7.3.0-65.fc46}
 KERNELRELEASE=${KERNELRELEASE:-7.3.0-k8labs}
+# Kbuild appends '+' for an untagged commit unless LOCALVERSION is set.
+export LOCALVERSION=
 JOBS=${JOBS:-$(nproc)}
 BUILD_IMAGE=${BUILD_IMAGE:-registry.fedoraproject.org/fedora@sha256:10667e171df877cedd245b7065238143e09eaae7da4656d3e62eb7c094378011}
 PACKAGE_ONLY=0
@@ -121,6 +123,12 @@ prepare_config() {
 }
 
 build_kernel() {
+    local release
+    release=$(make -s -C "${WORKTREE}" O="${OUT}" kernelrelease)
+    if [[ "${release}" != "${KERNELRELEASE}" ]]; then
+        printf 'Kernel release is %s, expected %s\n' "${release}" "${KERNELRELEASE}" >&2
+        return 1
+    fi
     make -C "${WORKTREE}" O="${OUT}" -j"${JOBS}" bzImage modules
 }
 
@@ -153,7 +161,7 @@ package_kernel() {
     mkdir -p "${RPMDIR}"
     cp "${RPMBUILD}"/RPMS/x86_64/kernel-k8labs-*.rpm "${RPMDIR}/"
     rpm -qip "${RPMDIR}"/kernel-k8labs-*.rpm
-    rpm -qlp "${RPMDIR}"/kernel-k8labs-*.rpm | head -20
+    rpm -qlp "${RPMDIR}"/kernel-k8labs-*.rpm | sed -n '1,20p'
 }
 
 if [[ "${inside_container}" -eq 0 ]]; then
