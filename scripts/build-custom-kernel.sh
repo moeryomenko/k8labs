@@ -137,6 +137,7 @@ stage_kernel() {
     mkdir -p "${STAGE}"
     make -C "${WORKTREE}" O="${OUT}" \
         INSTALL_MOD_PATH="${STAGE}" \
+        INSTALL_MOD_STRIP=1 \
         INSTALL_PATH="${STAGE}/boot" \
         install modules_install
     # make install writes the unsuffixed names; the kernel-install layout and

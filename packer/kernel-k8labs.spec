@@ -5,6 +5,11 @@
 # artifacts; it does not rebuild the kernel. It is deliberately named
 # kernel-k8labs so it can coexist with Fedora's kernel-core/kernel-modules
 # packages, and its release matches the kernel's LOCALVERSION (7.3.0-k8labs).
+#
+# Kbuild strips modules before signing them. Preserve those signed bytes
+# when packaging the already-installed kernel and modules.
+%global __os_install_post %{nil}
+
 Name:           kernel-k8labs
 Version:        7.3.0
 Release:        k8labs
