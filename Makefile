@@ -45,12 +45,12 @@ lint: ## Check Go source without modifying it
 lint-fix: ## Apply supported linter fixes
 	@go tool golangci-lint run --fix ./...
 
-fmt: ## Format tracked and untracked Go files
+fmt: ## Format Go files outside the frozen migration fixtures
 	@set -euo pipefail; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	go build -o "$$tmp/golines" github.com/segmentio/golines; \
 	go build -o "$$tmp/gofumpt" mvdan.cc/gofumpt; \
 	go build -o "$$tmp/goimports" golang.org/x/tools/cmd/goimports; \
-	git ls-files -co --exclude-standard -z -- '*.go' > "$$tmp/list"; \
+	git ls-files -co --exclude-standard -z -- '*.go' ':(exclude)testdata/migration' > "$$tmp/list"; \
 	while IFS= read -r -d '' file; do \
 	  if [[ -f "$$file" && ! -L "$$file" ]]; then printf '%s\0' "$$file"; fi; \
 	done < "$$tmp/list" > "$$tmp/files"; \

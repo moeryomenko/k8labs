@@ -22,11 +22,17 @@ cd "${work}"
 git init -q
 printf 'package sample\n' > "source/a space.go"
 printf 'package sample\n' > "source/-dash.go"
+mkdir -p testdata/migration
+printf 'package fixture\n' > testdata/migration/frozen.go
 make fmt
 tr '\0' '\n' < "${CALLS}" > "${work}/arguments"
 space_count=$(grep -c '^source/a space.go$' "${work}/arguments")
 dash_count=$(grep -c '^source/-dash.go$' "${work}/arguments")
 [[ ${space_count} == 3 && ${dash_count} == 3 ]]
+if grep -Fxq 'testdata/migration/frozen.go' "${work}/arguments"; then
+    echo 'fmt visited a frozen migration fixture' >&2
+    exit 1
+fi
 ln -s "${work}/elsewhere" bin
 if make build; then echo 'build accepted symlink directory' >&2; exit 1; fi
 if make clean; then echo 'clean accepted symlink directory' >&2; exit 1; fi
