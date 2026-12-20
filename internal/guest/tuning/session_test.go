@@ -164,6 +164,30 @@ func TestChangedBootBlocksWrite(t *testing.T) {
 	}
 }
 
+func TestInvalidGovernorStateLeavesJournalAndGovernorUntouched(t *testing.T) {
+	s, f := makeSession(t)
+	r := Resource{Kind: Governor}
+	before := string(f.values[r])
+
+	for _, invalid := range []string{
+		`null`,
+		`{}`,
+		`{"loaded":null}`,
+		`{"loaded":false,"interval_ms":100}`,
+		`{"loaded":false,"typo":1}`,
+	} {
+		if err := s.Apply(t.Context(), "invalid-governor", r, json.RawMessage(invalid)); err == nil {
+			t.Fatalf("accepted %s", invalid)
+		}
+	}
+
+	records, dirty, err := s.Store.Read()
+	if err != nil || dirty || len(records) != 0 || len(f.writes) != 0 || string(f.values[r]) != before {
+		t.Fatalf("invalid input changed fixture or journal: records=%d dirty=%v writes=%v err=%v",
+			len(records), dirty, f.writes, err)
+	}
+}
+
 func TestUnexpectedDriftBlocksRestore(t *testing.T) {
 	s, f := makeSession(t)
 

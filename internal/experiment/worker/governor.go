@@ -57,19 +57,11 @@ func (g ScopedGovernorDriver) Read(ctx context.Context) (tuning.GovernorConfig, 
 		return zero, err
 	}
 
-	if inconsistentLoadState(value) {
-		return zero, errors.New("unloaded governor has parameters")
-	}
-
 	if err := g.Verify(ctx); err != nil {
 		return zero, err
 	}
 
 	return value, nil
-}
-
-func inconsistentLoadState(value tuning.GovernorConfig) bool {
-	return !value.Loaded && (value.IntervalMS != 0 || value.High != 0 || value.Low != 0)
 }
 
 func (g ScopedGovernorDriver) Switch(ctx context.Context, before, after tuning.GovernorConfig, key string) error {
@@ -120,15 +112,7 @@ func validateGovernorAfter(after tuning.GovernorConfig) error {
 		return err
 	}
 
-	if err := tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw); err != nil {
-		return err
-	}
-
-	if inconsistentLoadState(after) {
-		return errors.New("unloaded governor has parameters")
-	}
-
-	return nil
+	return tuning.Validate(tuning.Resource{Kind: tuning.Governor}, raw)
 }
 
 func (g ScopedGovernorDriver) unloadIfLoaded(

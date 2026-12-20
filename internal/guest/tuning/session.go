@@ -166,9 +166,30 @@ func validateTuningResource(r Resource, v json.RawMessage) error {
 }
 
 func validateGovernorConfig(v json.RawMessage) error {
-	var x GovernorConfig
-	if json.Unmarshal(v, &x) != nil || x.Loaded && (x.IntervalMS <= 0 || x.High <= x.Low || x.Low < 0) {
+	var x struct {
+		Loaded     *bool `json:"loaded"`
+		IntervalMS int   `json:"interval_ms"`
+		High       int   `json:"high_threshold"`
+		Low        int   `json:"low_threshold"`
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(v))
+	decoder.DisallowUnknownFields()
+
+	if decoder.Decode(&x) != nil || x.Loaded == nil {
 		return errors.New("invalid governor state")
+	}
+
+	if *x.Loaded {
+		if x.IntervalMS > 0 && x.High > x.Low && x.Low >= 0 {
+			return nil
+		}
+
+		return errors.New("invalid governor state")
+	}
+
+	if x.IntervalMS != 0 || x.High != 0 || x.Low != 0 {
+		return errors.New("unloaded governor has parameters")
 	}
 
 	return nil
