@@ -44,6 +44,28 @@ validation and Health RPC. It does not start a VM, install a systemd unit,
 exercise mutation RPCs, or qualify k8netd, a Kind cluster, a manager or
 end-to-end provisioning.
 
+## Host setup convergence
+
+`internal/hostagent.HostConvergence` runs network, installation and
+authenticated start in order through Reconciler.io. The caller supplies the
+reviewed plan digest, exact installation identity, fresh observations and
+an exclusive lease held through preparation, execution and any recovery.
+Keep the journal in a private directory owned by the caller.
+
+Use the prepared installation's `ConvergencePhases` to bind the staged
+firmware and images, Quadlet, settings and credentials to the start phase.
+The host socket directory is configurable. Its path inside the container
+is `/tmp/ch-capi`. Start checks the source and generated service that
+systemd loaded before restarting it, then waits for authenticated health
+within the caller's deadline. A large base image can take time to verify
+before the agent starts listening.
+
+Repeat with the same plan, identity and approved credentials. The journal
+can verify interrupted intent once its postcondition is observed. An
+unresolved effect or a mismatch in previously verified state requires
+recovery before further writes. Preserve the journal and capture the
+current state before attempting recovery.
+
 ## Explicit HostAgent RPC
 
 `k8labs agent health` reports local file and service checks only. To query
