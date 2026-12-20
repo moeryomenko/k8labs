@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -34,6 +35,34 @@ func artifact(t *testing.T, dir, name string, data []byte) (artifactPath, digest
 	sum := sha256.Sum256(data)
 
 	return p, fmt.Sprintf("%x", sum)
+}
+
+func TestCopyApprovedPreservesHolesAndContents(t *testing.T) {
+	dir := t.TempDir()
+	data := make([]byte, 4<<20)
+	copy(data, "first extent")
+	copy(data[2<<20:], "second extent")
+
+	source, digest := artifact(t, dir, "approved", data)
+
+	dest := filepath.Join(dir, "staged")
+	if err := copyApproved(t.Context(), source, dest, digest); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := os.ReadFile(dest)
+	if err != nil || !bytes.Equal(data, got) {
+		t.Fatalf("staged artifact differs from approved bytes: %v", err)
+	}
+
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if blocks := info.Sys().(*syscall.Stat_t).Blocks; blocks*512 >= info.Size()/2 {
+		t.Fatalf("zero extents allocated unnecessary blocks: %d", blocks)
+	}
 }
 
 func TestStageApprovedArtifactsAndVerify(t *testing.T) {

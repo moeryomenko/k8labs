@@ -4,6 +4,7 @@
 package hostagent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -80,37 +81,54 @@ func copyApprovedInput(ctx context.Context, dest, want string, f *os.File, befor
 		return err
 	}
 
-	h := sha256.New()
-	buf := make([]byte, 128*1024)
-
-	for {
-		if err = ctx.Err(); err != nil {
-			break
-		}
-
-		n, e := f.Read(buf)
-		if n > 0 {
-			if _, err = io.MultiWriter(out, h).Write(buf[:n]); err != nil {
-				break
-			}
-		}
-
-		if e == io.EOF {
-			break
-		}
-
-		if e != nil {
-			err = e
-			break
-		}
+	actual, err := copyApprovedContents(ctx, f, out)
+	if err == nil {
+		err = out.Truncate(before.Size())
 	}
 
 	err = finalizeApprovedCopy(err, f, before, out)
-	if err == nil && hex.EncodeToString(h.Sum(nil)) != want {
+	if err == nil && actual != want {
 		err = errors.New("approved artifact digest mismatch")
 	}
 
 	return err
+}
+
+func copyApprovedContents(ctx context.Context, source, dest *os.File) (string, error) {
+	h := sha256.New()
+	buf := make([]byte, 128*1024)
+	zeros := make([]byte, len(buf))
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+
+		n, readErr := source.Read(buf)
+		if n > 0 {
+			var err error
+
+			_, _ = h.Write(buf[:n])
+
+			if bytes.Equal(buf[:n], zeros[:n]) {
+				_, err = dest.Seek(int64(n), io.SeekCurrent)
+			} else {
+				_, err = dest.Write(buf[:n])
+			}
+
+			if err != nil {
+				return "", err
+			}
+		}
+
+		if readErr == io.EOF {
+			return hex.EncodeToString(h.Sum(nil)), nil
+		}
+
+		if readErr != nil {
+			return "", readErr
+		}
+	}
 }
 
 func finalizeApprovedCopy(err error, f *os.File, before os.FileInfo, out *os.File) error {
