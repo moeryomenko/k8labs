@@ -43,19 +43,50 @@ func Acquire(ctx context.Context, dir string, scopes []Scope) (func(), error) {
 // callers must keep the lease until every inheriting child has exited.
 type Lease struct {
 	files []*os.File
-	once  sync.Once
+	mu    sync.Mutex
 }
 
-func (l *Lease) Files() []*os.File { return append([]*os.File(nil), l.files...) }
+func (l *Lease) Files() []*os.File {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return append([]*os.File(nil), l.files...)
+}
+
+// Check verifies the held locks still identify the paths other cooperators
+// acquire. The caller must retain the lease throughout its operation.
+func (l *Lease) Check(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if len(l.files) == 0 {
+		return errors.New("ownership lease is not held")
+	}
+
+	for _, file := range l.files {
+		if err := checkLeaseFile(file); err != nil {
+			return err
+		}
+	}
+
+	return ctx.Err()
+}
 
 // Release is idempotent and must not run while an inheriting child is alive.
 func (l *Lease) Release() {
-	l.once.Do(func() {
-		for _, v := range slices.Backward(l.files) {
-			_ = syscall.Flock(int(v.Fd()), syscall.LOCK_UN)
-			_ = v.Close()
-		}
-	})
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	for _, file := range slices.Backward(l.files) {
+		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		_ = file.Close()
+	}
+
+	l.files = nil
 }
 
 func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, error) {
@@ -83,6 +114,11 @@ func AcquireLease(ctx context.Context, dir string, scopes []Scope) (*Lease, erro
 		lease.files = append(lease.files, f)
 	}
 
+	if err := lease.Check(ctx); err != nil {
+		lease.Release()
+		return nil, err
+	}
+
 	return lease, nil
 }
 
@@ -96,21 +132,56 @@ func validateLeaseScope(s, previous Scope, index int) error {
 }
 
 func acquireLeaseFile(ctx context.Context, dir string, scope Scope) (*os.File, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	hash := sha256.Sum256([]byte(scope.Name))
 	path := filepath.Join(dir, fmt.Sprintf("%d-%x.lock", scope.Level, hash))
 
-	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0o600)
+	fd, err := syscall.Open(
+		path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600,
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	f := os.NewFile(uintptr(fd), path)
+	if err := checkLeaseFile(f); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+
 	if err := waitLeaseLock(ctx, fd); err != nil {
 		_ = f.Close()
 		return nil, err
 	}
 
 	return f, nil
+}
+
+func checkLeaseFile(file *os.File) error {
+	held, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("inspect ownership lock: %w", err)
+	}
+
+	stat, ok := held.Sys().(*syscall.Stat_t)
+	if !ok || !held.Mode().IsRegular() || held.Mode().Perm()&0o077 != 0 ||
+		stat.Nlink != 1 || int(stat.Uid) != os.Geteuid() {
+		return errors.New("ownership lock must be a private regular file owned by the caller")
+	}
+
+	current, err := os.Lstat(file.Name())
+	if err != nil {
+		return fmt.Errorf("inspect ownership lock path: %w", err)
+	}
+
+	if !os.SameFile(held, current) {
+		return errors.New("ownership lock path changed")
+	}
+
+	return nil
 }
 
 func waitLeaseLock(ctx context.Context, fd int) error {
