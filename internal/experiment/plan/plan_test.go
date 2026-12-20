@@ -8,7 +8,7 @@ import (
 )
 
 func TestPlacementGolden(t *testing.T) {
-	lock, e := os.ReadFile("../../../versions.lock.yaml")
+	lock, e := os.ReadFile("../../../tests/cli-fixtures/versions.lock.yaml")
 	if e != nil {
 		t.Fatal(e)
 	}

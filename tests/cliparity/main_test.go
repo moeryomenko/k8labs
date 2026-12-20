@@ -156,6 +156,29 @@ func TestNegativeFixturesIncludeLockCases(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
 
 	work := t.TempDir()
+	lab := filepath.Join(work, "lab")
+
+	if err := os.MkdirAll(filepath.Join(lab, "capi"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{"k8labs.yaml", "capi/cluster.yaml", "tests/cli-fixtures/versions.lock.yaml"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		target := path
+		if path == "tests/cli-fixtures/versions.lock.yaml" {
+			target = "versions.lock.yaml"
+		}
+
+		if err := os.WriteFile(filepath.Join(lab, target), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Chdir(lab)
 
 	dest := filepath.Join(work, "negative")
 	if err := os.MkdirAll(dest, 0o700); err != nil {

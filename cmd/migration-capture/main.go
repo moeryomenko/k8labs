@@ -178,7 +178,7 @@ func collectArtifacts(ctx context.Context, checkout *os.Root) (map[string][]byte
 }
 
 func readLockCanonical(checkout *os.Root) (canonicalData []byte, canonicalDigest string, resultErr error) {
-	raw, err := checkout.ReadFile("versions.lock.yaml")
+	raw, err := checkout.ReadFile("tests/cli-fixtures/versions.lock.yaml")
 	if err != nil {
 		return nil, "", err
 	}
