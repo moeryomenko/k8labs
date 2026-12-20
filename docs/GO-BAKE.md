@@ -53,19 +53,23 @@ recorded:
 
 - `build/fedora-cloud-base.qcow2` matching `cloud_image_checksum`
   `28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f`;
-- a preprepared sector-aligned `build/fedora-cloud-base.raw` (the source image
-  needs its ESP expanded before use; `scripts/prepare-esp-image.sh` requires
-  `virt-resize` and `guestfish`, and this adapter deliberately does not run it);
+- a preprepared sector-aligned `build/fedora-cloud-base.raw` with a 256 MiB
+  EFI system partition. The Cloud Hypervisor single-cluster preparer copies
+  the source and pads the disk. Its output retains the original EFI partition
+  geometry. The historical `scripts/prepare-esp-image.sh` uses QEMU tooling
+  and does not qualify the Cloud Hypervisor production path;
 - `build/CLOUDHV.fd` with an approved firmware digest, distinct from the lab
   signed firmware pin;
 - `build/cloudinit.img` and its `build/packer-ssh-key` private key;
 - `build/kernel-rpms-stock/7.3.0-65.fc46/` with all four stock kernel RPMs
   pinned in `versions.lock.yaml`, and `build/kernel-rpms-custom/` with the
   `7.3.0-k8labs` comparison kernel RPM. The historical kernel harness check
-  currently fails because the config fragment digest has drifted
+  currently fails because its config fragment digest has drifted
   (`10439acae69a6977f7e621f5b4a6368de14af04b4b14e0da824552c718e6ede8` actual
   versus `46c58e1ac6d6a7162a38f31d42ffeda13e5820e800add2dff49dd03505b59497`
-  recorded), so a fresh reviewed build is required;
+  recorded). That lock applies to an older Linux-next release. Use the
+  comparison source commit and stock config from `versions.lock.yaml` for
+  the current RPM. Review and record the effective config and RPM digest;
 - `build/fixtures/BigBuckBunny_320x180.mp4.zip` matching the pinned archive
   digest and the extracted clip digest;
 - `build/uki-material` with `cert.pem` plus `key.pem` or a token store for the
@@ -73,14 +77,58 @@ recorded:
   the repository;
 - `extensions/release/*.raw` for the seven sysext and three confext payloads,
   built from the pinned upstream binaries;
-- the local `localhost/k8labs-bake:dev` image built from `bake/Containerfile`.
-  The Containerfile now matches the locked Packer v1.16.1 and plugin commit,
-  but the host only has Packer v1.11.2 and the local image is absent.
+- the bake container built from `bake/Containerfile` with Packer v1.16.1
+  and the locked plugin commit. Resolve the parent images and Cloud
+  Hypervisor executable to reviewed digests and record the final local image
+  ID. Host Packer is outside this container build.
 
 Because the private signing key, comparison kernel package and multiple
 digest-bound inputs are absent, no real image build is claimed. Keep the gate
 closed until the inputs are complete and a separately fenced runner passes the
 bounded adapter.
+
+## Production build sequence
+
+1. Use a private checkout and an empty build directory. Record the repository
+   revision, lock digest, source Fedora digest, firmware digest, and the
+   intended Cloud Hypervisor binary digest. Retain the previous image and
+   artifact manifest until a replacement has passed the release checks.
+2. Run `scripts/fetch-stock-kernel.sh` in the private checkout. Verify the
+   four RPM hashes and the extracted stock config against
+   `versions.lock.yaml`. Set `LINUX_SRC` to an approved checkout and
+   `LINUX_COMMIT` to `kernel_comparison.custom.source_commit` from the lock
+   before running `scripts/build-custom-kernel.sh`. Keep its default
+   output paths inside the mounted checkout. Record the resulting RPM
+   hash and inspect its release, effective kernel configuration and module
+   signing identity.
+3. Use `extensions/download-sysexts.sh --sequential` to resolve and verify the
+   upstream binaries. Package the seven sysext trees and the three static
+   confext trees with `extensions/build.sh`, using the filenames in
+   `packer/base.pkr.hcl`. Record hashes of the packaged images, the three
+   SELinux policy files and the clip ZIP. Check the extracted clip against
+   the MP4 digest in `packer/variables.pkr.hcl`.
+4. Prepare and independently verify the expanded EFI partition in an isolated
+   Cloud Hypervisor guest before using the raw base. Confirm the filesystem
+   and partition UUIDs used for boot, the size of the mounted EFI partition,
+   and a successful boot with the selected bake firmware. Use a throwaway
+   provisioning SSH key with `scripts/create-cloudinit.sh` and verify the
+   CIDATA disk digest. Arrange access to the authorized UKI signer through
+   the release operator. Keep private keys and token state outside Git and
+   out of released images and evidence.
+5. Before starting Packer, review the complete input inventory and test a
+   disposable, fenced runner with its own Podman storage and network
+   namespace. It needs exclusive access to the staged writable disk,
+   `/dev/kvm`, and `/dev/net/tun`. Validate the Packer configuration with
+   the exact image and plugin that will run it. The current isolated Go
+   adapter does not yet stage the complete production RPM, SSH, clip and
+   signing inputs. Connect those inputs to the fenced runner before enabling
+   `k8labs image build` for production.
+6. Publish only after the standalone QCOW2 rereads with its recorded digest,
+   boots with the lab firmware, and the expected signed UKIs and extension
+   payloads are observed in a disposable guest. Check both kernel entries,
+   guest and CAPH readiness, and absence of bake credentials. An inspection
+   that skips filesystem checks does not pass this gate. Keep the prior
+   image and its matching manifest together for rollback.
 
 Run the offline package checks with:
 
