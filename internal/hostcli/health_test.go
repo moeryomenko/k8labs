@@ -77,7 +77,12 @@ func TestRPCInputRejectsSymlinksAndExposedKey(t *testing.T) {
 
 	defer func() { _ = dir.Close() }()
 
-	if err = os.WriteFile(filepath.Join(root, "manager.key"), []byte("key"), 0o644); err != nil {
+	keyPath := filepath.Join(root, "manager.key")
+	if err = os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = os.Chmod(keyPath, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,7 +90,7 @@ func TestRPCInputRejectsSymlinksAndExposedKey(t *testing.T) {
 		t.Fatal("accepted exposed key")
 	}
 
-	if err = os.Chmod(filepath.Join(root, "manager.key"), 0o600); err != nil {
+	if err = os.Chmod(keyPath, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
