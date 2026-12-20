@@ -144,10 +144,7 @@ kube-system identities and workload Nodes, and verifies the read-only
 `cluster status` JSON/complete state without changing the Cluster object or
 creating snapshot state. The CAPH lane starts the pinned real upstream
 `hypervisor-agent` process and runs `k8labs agent health --rpc` over isolated
-loopback, as described in [GO-CAPH.md](GO-CAPH.md). These lanes do not qualify a
-Kind/CAPI workload cluster, HostAgent installation or systemd unit, VM
-lifecycle, or live lifecycle mutations; those CLI routes remain gated and a
-coordinated disposable lab is still required.
+loopback, as described in [GO-CAPH.md](GO-CAPH.md).
 
 An isolated subprocess test runs snapshot list, verification and cluster
 status while a synthetic publication and current-link switch are paused. It
@@ -226,3 +223,22 @@ offline captures. Neither route supplies the mapped live collector or family
 plot workflow. Rerun their tests with `go test -count=1 ./internal/labcli ./internal/hostcli ./internal/experiment/plot ./internal/experiment/collectorcli`.
 
 The verification script runs the frozen fixture comparison against its Go build.
+
+## Management bootstrap
+
+The local management check used one rootless Podman Kind control plane on
+Kubernetes v1.37.0. The guarded graph brought up cert-manager v1.21.2, Cluster
+API v1.14.2 and CAPH v0.3.17 with the locked inputs. The HostAgent ran from the
+same pinned CAPH image and passed its authenticated health check. Every
+provider install reached the verified state in the ownership journal.
+
+Repeating the guarded management graph preserved the management API UID, the
+HostAgent container ID, the journal contents and all Deployment UIDs and
+generations. The management API admitted the workload infrastructure templates
+and generated addon resources in server-side dry runs. The CAPI Cluster
+inventory stayed empty throughout the check.
+
+Full qualification requires a disposable CAPH workload alongside its Kind
+management plane. It must reach workload and Node readiness, expose a distinct
+workload kubeconfig and preserve existing resource identities on a second up.
+The live `k8labs cluster up` command remains gated pending that check.
