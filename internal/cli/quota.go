@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	"github.com/moeryomenko/k8labs/internal/experiment/evidence"
+	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 	"github.com/moeryomenko/k8labs/internal/experiment/freeze"
 	"github.com/moeryomenko/k8labs/internal/experiment/plan"
 )
@@ -182,8 +184,8 @@ func registerQuotaValidation(experiment *cobra.Command) {
 			return err
 		}
 
-		var statuses []plan.QuotaCellStatus
-		if err := json.Unmarshal(data, &statuses); err != nil {
+		statuses, err := decodeQuotaStatuses(data)
+		if err != nil {
 			return err
 		}
 
@@ -305,15 +307,31 @@ func validateAdmissionDesignAndStatuses(inputs []json.RawMessage, block string, 
 		return err
 	}
 
-	if err := json.Unmarshal(inputs[1], &state.statuses); err != nil {
+	statuses, err := decodeQuotaStatuses(inputs[1])
+	if err != nil {
 		return err
 	}
 
-	if err := validateExplicitObserverFields(inputs[1]); err != nil {
-		return err
+	state.statuses = statuses
+
+	return plan.ValidateQuotaBlock(state.design.Design, block, statuses)
+}
+
+func decodeQuotaStatuses(raw []byte) ([]plan.QuotaCellStatus, error) {
+	if err := evidencefile.ValidateJSON(raw, int64(len(raw))); err != nil {
+		return nil, err
 	}
 
-	return plan.ValidateQuotaBlock(state.design.Design, block, state.statuses)
+	var statuses []plan.QuotaCellStatus
+	if err := json.Unmarshal(raw, &statuses); err != nil {
+		return nil, err
+	}
+
+	if err := validateExplicitObserverFields(raw); err != nil {
+		return nil, err
+	}
+
+	return statuses, nil
 }
 
 func validateAdmissionQuotaAndBandwidth(inputs []json.RawMessage, state *quotaAdmission) error {
@@ -395,12 +413,29 @@ func validateExplicitObserverFields(raw []byte) error {
 
 	for _, cell := range cells {
 		for _, observer := range cell.Observers {
-			for _, key := range []string{"name", "complete", "lost_events"} {
-				value, ok := observer[key]
-				if !ok || string(value) == "null" {
-					return fmt.Errorf("missing explicit observer %s", key)
-				}
+			if err := validateObserverFields(observer); err != nil {
+				return err
 			}
+		}
+	}
+
+	return nil
+}
+
+func validateObserverFields(observer map[string]json.RawMessage) error {
+	required := []string{"name", "complete", "lost_events"}
+
+	for key := range observer {
+		canonical := strings.ToLower(key)
+		if key != canonical && slices.Contains(required, canonical) {
+			return fmt.Errorf("noncanonical observer field %s", key)
+		}
+	}
+
+	for _, key := range required {
+		value, ok := observer[key]
+		if !ok || string(value) == "null" {
+			return fmt.Errorf("missing explicit observer %s", key)
 		}
 	}
 

@@ -169,8 +169,8 @@ number of blocks. Each block contains 12 cells. The sizing JSON contains
 `schema_version`, `workload`, `blocks`, and `provenance`; block count must be at
 least 12 and a multiple of 12. `experiment validate-quota-block --design
 frozen.json --block b001 --statuses statuses.json` checks the cell IDs,
-observer directories and required complete, lossless status records. This
-checks supplied status records, not artifact provenance or live operation.
+observer directories and required complete, lossless status records. Supply
+an explicit `lost_events` count for each observer.
 `experiment admit-quota-block --design frozen.json --block b001 --statuses
 statuses.json --quota quotas.json --bandwidth bandwidth.json --out
 admission.json` additionally checks the frozen quota and explicit lavd/mavd

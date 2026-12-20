@@ -192,6 +192,36 @@ func TestS01QuotaDesignAndObserverStatusesCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	completeStatuses, err := os.ReadFile(statusPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, field := range [][]byte{nil, []byte(`,"lost_events":null`)} {
+		incomplete := bytes.Replace(completeStatuses, []byte(`,"lost_events":0`), field, 1)
+		if err := os.WriteFile(statusPath, incomplete, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := check(); err == nil || !strings.Contains(err.Error(), "missing explicit observer lost_events") {
+			t.Fatalf("implicit observer event count accepted: %v", err)
+		}
+	}
+
+	for _, malformed := range []struct{ field, diagnostic string }{
+		{`,"lost_events":1,"lost_events":0`, "duplicate"},
+		{`,"lost_events":1,"Lost_Events":0`, "noncanonical"},
+	} {
+		raw := bytes.Replace(completeStatuses, []byte(`,"lost_events":0`), []byte(malformed.field), 1)
+		if err := os.WriteFile(statusPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := check(); err == nil || !strings.Contains(err.Error(), malformed.diagnostic) {
+			t.Fatalf("ambiguous observer count accepted: %v", err)
+		}
+	}
+
 	statuses[0].Observers[0].LostEvents = 1
 	write(statusPath, statuses)
 
