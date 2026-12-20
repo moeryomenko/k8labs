@@ -139,3 +139,18 @@ if [ "$2" = show ]; then cat "$RESPONSE"; fi
 		})
 	}
 }
+
+func TestTimeoutAbortPolicyAllowsOnlyVendorDirective(t *testing.T) {
+	const policy = "# Fedora systemd policy\n[Service]\nTimeoutStopFailureMode=abort\n"
+	if !isTimeoutAbortPolicy(policy) {
+		t.Fatal("vendor stop-timeout policy rejected")
+	}
+
+	if isTimeoutAbortPolicy(policy + "ExecStart=/unexpected\n") {
+		t.Fatal("service override accepted")
+	}
+
+	if allowedSystemdServicePolicy("DropInPaths", fedoraAbortPolicy+" /other.conf") {
+		t.Fatal("additional drop-in accepted")
+	}
+}

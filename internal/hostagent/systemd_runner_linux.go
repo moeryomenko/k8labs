@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/moeryomenko/k8labs/internal/execx"
 	"github.com/moeryomenko/k8labs/internal/host"
@@ -89,7 +91,11 @@ func (r *ExecSystemdRunner) checkLoadedUnit(ctx context.Context, want map[string
 		key, value, found := strings.Cut(line, "=")
 
 		expected, known := want[key]
-		if !found || !known || seen[key] || value != expected {
+		if !found || !known || seen[key] {
+			return errors.New("invalid loaded HostAgent unit identity")
+		}
+
+		if value != expected && !allowedSystemdServicePolicy(key, value) {
 			return fmt.Errorf("loaded HostAgent unit differs from the approved Quadlet (%s)", key)
 		}
 
@@ -101,4 +107,51 @@ func (r *ExecSystemdRunner) checkLoadedUnit(ctx context.Context, want map[string
 	}
 
 	return nil
+}
+
+const fedoraAbortPolicy = "/usr/lib/systemd/user/service.d/10-timeout-abort.conf"
+
+// Fedora supplies this policy for every user service. It may affect the
+// response to a stop timeout only; refuse any other path or directive.
+func allowedSystemdServicePolicy(key, path string) bool {
+	if key != "DropInPaths" || path != fedoraAbortPolicy {
+		return false
+	}
+
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || resolved != path {
+		return false
+	}
+
+	if !isRootOwnedSystemdPolicy(path) {
+		return false
+	}
+
+	raw, err := os.ReadFile(path)
+
+	return err == nil && isTimeoutAbortPolicy(string(raw))
+}
+
+func isRootOwnedSystemdPolicy(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 || info.Size() > 4096 {
+		return false
+	}
+
+	stat, ok := info.Sys().(*syscall.Stat_t)
+
+	return ok && stat.Uid == 0
+}
+
+func isTimeoutAbortPolicy(raw string) bool {
+	var directives []string
+
+	for line := range strings.SplitSeq(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, ";") {
+			directives = append(directives, line)
+		}
+	}
+
+	return len(directives) == 2 && directives[0] == "[Service]" && directives[1] == "TimeoutStopFailureMode=abort"
 }
