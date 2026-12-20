@@ -55,9 +55,8 @@ recorded:
   `28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f`;
 - a preprepared sector-aligned `build/fedora-cloud-base.raw` with a 256 MiB
   EFI system partition. The Cloud Hypervisor single-cluster preparer copies
-  the source and pads the disk. Its output retains the original EFI partition
-  geometry. The historical `scripts/prepare-esp-image.sh` uses QEMU tooling
-  and does not qualify the Cloud Hypervisor production path;
+  the source and pads the disk. Apply `scripts/prepare-cloud-hypervisor-esp.sh`
+  to its reviewed raw output to expand the EFI partition before the bake;
 - `build/CLOUDHV.fd` with an approved firmware digest, distinct from the lab
   signed firmware pin;
 - `build/cloudinit.img` and its `build/packer-ssh-key` private key;
@@ -107,10 +106,14 @@ bounded adapter.
    `packer/base.pkr.hcl`. Record hashes of the packaged images, the three
    SELinux policy files and the clip ZIP. Check the extracted clip against
    the MP4 digest in `packer/variables.pkr.hcl`.
-4. Prepare and independently verify the expanded EFI partition in an isolated
-   Cloud Hypervisor guest before using the raw base. Confirm the filesystem
-   and partition UUIDs used for boot, the size of the mounted EFI partition,
-   and a successful boot with the selected bake firmware. Use a throwaway
+4. Run `tests/cloudhypervisor/prepare-single-raw.sh` to copy the pinned image.
+   Run `scripts/prepare-cloud-hypervisor-esp.sh SOURCE.raw SOURCE_SHA256 OUTPUT.raw`
+   on the reviewed copy in a mode-0700 directory. The script operates on
+   regular files, checks the Fedora partition layout, preserves filesystem
+   and partition identifiers, and verifies the copied root bytes. Use its
+   emitted hash as an input to release review. Verify boot, the mounted EFI
+   partition size and both UUIDs in a disposable Cloud Hypervisor guest with
+   the selected bake firmware. Use a throwaway
    provisioning SSH key with `scripts/create-cloudinit.sh` and verify the
    CIDATA disk digest. Arrange access to the authorized UKI signer through
    the release operator. Keep private keys and token state outside Git and
