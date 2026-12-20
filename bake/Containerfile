@@ -21,9 +21,9 @@
 #   localhost/k8labs-bake:dev \
 #   packer build -var-file=vars.pkrvars.hcl -only=cloud-hypervisor.base .
 
-FROM docker.io/hashicorp/packer:1.16.1 AS packer-stage
+FROM docker.io/hashicorp/packer:1.16.1@sha256:9fd66d5a4ea0598036e6b50ac6f8c0e72c27746648a5abe480463119e9486ea7 AS packer-stage
 
-FROM registry.fedoraproject.org/fedora:44
+FROM registry.fedoraproject.org/fedora:44@sha256:a72f477f7aab1348dfba1ecfee1662f55e7ffe1de50ca48f25d5ea2dd69c06ac
 
 # Packer binary from the Alpine-based hashicorp/packer image; it is a
 # statically-linked ELF, so it runs unchanged on the glibc Fedora base.
@@ -46,8 +46,10 @@ RUN dnf -y install \
 # Cloud-Hypervisor static release (the guest VMM). Pinned to v53.0, the
 # release matching the host's git build (v53.0-85-g616bafbe8).
 ARG CH_VERSION=v53.0
+ARG CH_SHA256=448af3d4e59b22c2987f7df94c213ad40fb53a10d437e42b5ee6c4fce7c29ecc
 RUN curl -fsSL -o /usr/local/bin/cloud-hypervisor \
         "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VERSION}/cloud-hypervisor-static" \
+        && printf '%s  %s\n' "${CH_SHA256}" /usr/local/bin/cloud-hypervisor | sha256sum --check \
         && chmod +x /usr/local/bin/cloud-hypervisor \
         && cloud-hypervisor --version
 

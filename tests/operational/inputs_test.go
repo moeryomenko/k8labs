@@ -101,6 +101,8 @@ func TestBakeContainerInputs(t *testing.T) {
 		t.Fatal("plugin fetch is not pinned to its commit")
 	}
 
+	verifyBakeImageDigests(t, container)
+
 	var lock struct {
 		CloudHypervisor struct {
 			Version string `yaml:"version"`
@@ -134,5 +136,19 @@ func TestBakeContainerInputs(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(repositoryRoot(t), "Taskfile.yml")); !os.IsNotExist(err) {
 		t.Fatal("root Taskfile exists or cannot be checked")
+	}
+}
+
+func verifyBakeImageDigests(t *testing.T, container string) {
+	t.Helper()
+
+	for line := range strings.SplitSeq(container, "\n") {
+		if strings.HasPrefix(line, "FROM ") && !strings.Contains(line, "@sha256:") {
+			t.Fatalf("bake parent image is missing its digest in %q", line)
+		}
+	}
+
+	if !strings.Contains(container, "ARG CH_SHA256=") || !strings.Contains(container, "| sha256sum --check") {
+		t.Fatal("bake hypervisor download lacks a checksum gate")
 	}
 }
