@@ -9,10 +9,12 @@ if ! serial=$(cat /sys/class/dmi/id/product_serial 2>/dev/null) || [[ ${serial} 
   printf '%s\n' 'Refusing to run outside the disposable single-cluster VM.' >&2
   exit 2
 fi
+virtio_evidence=0
 if [[ -e /etc/k8labs-single-transport ]]; then
   [[ -f /etc/k8labs-single-transport && ! -L /etc/k8labs-single-transport ]]
   [[ $(cat /etc/k8labs-single-transport) == cloud-hypervisor-virtio-v1 ]]
   exec > /dev/hvc0 2>&1
+  virtio_evidence=1
 else
   exec > /dev/ttyS1 2>&1
 fi
@@ -54,6 +56,8 @@ finish() {
   if [[ -n ${daemon_pid} ]]; then kill "${daemon_pid}" 2>/dev/null || true; wait "${daemon_pid}" 2>/dev/null || true; fi
   sync
   if (( status == 0 )); then printf '%s\n' 'SINGLE-PASS complete'; else printf 'SINGLE-FAIL stage=%s status=%s\n' "${stage}" "${status}"; fi
+  # Leave the virtio console time to deliver the final marker before poweroff.
+  if (( virtio_evidence )); then sleep 1; fi
   poweroff -f
 }
 export_artifacts() {
