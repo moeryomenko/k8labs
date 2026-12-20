@@ -61,20 +61,6 @@ prepare_worktree() {
         exit 1
     fi
 
-    # The kernel's certs/Makefile reads the module-signing key from the source
-    # tree. The key is gitignored, so copying it does not dirty the worktree.
-    if [[ ! -f "${WORKTREE}/certs/signing_key.pem" ]]; then
-        if [[ -f "${LINUX_SRC}/certs/signing_key.pem" ]]; then
-            install -m 0600 "${LINUX_SRC}/certs/signing_key.pem" \
-                "${WORKTREE}/certs/signing_key.pem"
-        else
-            mkdir -p "${WORKTREE}/certs"
-            openssl req -new -x509 -nodes -days 3650 -newkey rsa:2048 \
-                -keyout "${WORKTREE}/certs/signing_key.pem" \
-                -out "${WORKTREE}/certs/signing_key.x509" \
-                -subj "/CN=k8labs module signing/" >/dev/null 2>&1
-        fi
-    fi
 }
 
 prepare_config() {
@@ -88,13 +74,10 @@ prepare_config() {
     cp "${STOCK_KERNEL_CONFIG}" "${OUT}/.config"
     cat "${ROOT}/configs/fedora-44-kernel.config-fragment" >> "${OUT}/.config"
 
-    # Keep the generated module-signing key that already exists in the source
-    # tree; the fragment's k8labs key path is not present in this checkout.
-    # CONFIG_MODULE_SIG_KEY is resolved against the output tree, so copy the
-    # key there before the build; otherwise the kernel generates a new one.
+    # Kbuild generates a combined module key and certificate in the output
+    # tree. Retain that pair across incremental builds and never copy a key
+    # from the source checkout. UKI signing uses a separate release signer.
     sed -i 's|^CONFIG_MODULE_SIG_KEY=.*|CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"|' "${OUT}/.config"
-    mkdir -p "${OUT}/certs"
-    cp "${WORKTREE}/certs/signing_key.pem" "${OUT}/certs/signing_key.pem"
     sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-k8labs"|' "${OUT}/.config"
     if grep -q '^CONFIG_LOCALVERSION_AUTO=' "${OUT}/.config"; then
         sed -i 's|^CONFIG_LOCALVERSION_AUTO=.*|# CONFIG_LOCALVERSION_AUTO is not set|' "${OUT}/.config"

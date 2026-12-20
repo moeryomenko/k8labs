@@ -3,8 +3,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/source space" "$tmp/work/certs"
-touch "$tmp/work/.git" "$tmp/work/certs/signing_key.pem"
+mkdir -p "$tmp/bin" "$tmp/source space" "$tmp/work"
+touch "$tmp/work/.git"
 cat > "$tmp/bin/git" <<'EOF'
 #!/usr/bin/env bash
 printf 'abc123\n'
@@ -23,3 +23,4 @@ for expected in "LINUX_SRC=$tmp/source space" 'LINUX_COMMIT=abc123' \
  "$root/scripts/build-custom-kernel.sh" --inside-container --package-only; do
     grep -Fx -- "$expected" "$CAPTURE" >/dev/null
 done
+[[ ! -e $tmp/work/certs/signing_key.pem && ! -e "$tmp/out space/certs/signing_key.pem" ]]
