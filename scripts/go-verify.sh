@@ -6,6 +6,7 @@ export GOFLAGS=-mod=readonly
 go mod verify
 GOWORK=off go -C tools mod verify
 bash tests/make/contract.sh
+bash tests/build-custom-kernel-wrapper.sh
 ginkgo_version=$(go list -m -f '{{.Version}}' github.com/onsi/ginkgo/v2)
 [[ ${ginkgo_version} == v2.38.0 ]]
 gomega_version=$(go list -m -f '{{.Version}}' github.com/onsi/gomega)

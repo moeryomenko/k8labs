@@ -175,9 +175,9 @@ package_kernel() {
 
 if [[ "${inside_container}" -eq 0 ]]; then
     prepare_worktree
-    inner_args="--inside-container"
+    inner_args=(--inside-container)
     if [[ "${PACKAGE_ONLY}" -eq 1 ]]; then
-        inner_args="${inner_args} --package-only"
+        inner_args+=(--package-only)
     fi
     # The container repeats this script, so every path and name it derives
     # must cross the boundary. Without these the inner run falls back to the
@@ -186,14 +186,17 @@ if [[ "${inside_container}" -eq 0 ]]; then
     exec podman run --rm --name "k8labs-kbuild-$$" \
         -v "${ROOT}:${ROOT}" \
         -v "${LINUX_SRC}:${LINUX_SRC}:ro" \
-        -e KERNELRELEASE -e OUT -e STAGE -e RPMBUILD -e RPMDIR -e JOBS \
+        -e "LINUX_SRC=${LINUX_SRC}" -e "LINUX_COMMIT=${LINUX_COMMIT}" \
+        -e "WORKTREE=${WORKTREE}" -e "STOCK_KERNEL_CONFIG=${STOCK_KERNEL_CONFIG}" \
+        -e "KERNELRELEASE=${KERNELRELEASE}" -e "OUT=${OUT}" -e "STAGE=${STAGE}" \
+        -e "RPMBUILD=${RPMBUILD}" -e "RPMDIR=${RPMDIR}" -e "JOBS=${JOBS}" \
         -w "${ROOT}" \
         "${BUILD_IMAGE}" \
-        /bin/bash -c "dnf install -y --setopt=install_weak_deps=False \
+        /bin/bash -c 'dnf install -y --setopt=install_weak_deps=False \
             gcc gcc-c++ make flex bison bc elfutils-libelf-devel openssl openssl-devel \
             dwarves perl python3 rsync tar xz rpm-build cpio kmod git diffutils \
             findutils >/dev/null && \
-            ${ROOT}/scripts/build-custom-kernel.sh ${inner_args}"
+            exec "$@"' _ "${ROOT}/scripts/build-custom-kernel.sh" "${inner_args[@]}"
 fi
 
 if [[ "${PACKAGE_ONLY}" -eq 0 ]]; then
