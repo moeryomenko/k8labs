@@ -52,6 +52,9 @@ reviewed plan digest, exact installation identity, fresh observations and
 an exclusive lease held through preparation, execution and any recovery.
 Keep the journal in a private directory owned by the caller.
 
+Use `NetworkConvergencePhase` to wire the bridge, NAT and k8netd manager
+without forcing replacement of existing network resources.
+
 Use the prepared installation's `ConvergencePhases` to bind the staged
 firmware and images, Quadlet, settings and credentials to the start phase.
 The host socket directory is configurable. Its path inside the container
