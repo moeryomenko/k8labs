@@ -132,7 +132,7 @@ K8LABS_ENVTEST=1 \
 K8LABS_ENVTEST_ASSETS=/absolute/path/envtest-1.37.0 \
   GOMAXPROCS=2 go test -count=1 \
   -run TestClusterStatusAgainstDisposableAPIs -v ./internal/compat
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.23.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.24.tar.gz \
 CAPH_REQUIRE_REAL_AGENT=1 GOMAXPROCS=2 tests/caph/run.sh
 ```
 
@@ -218,7 +218,7 @@ L3 executable with SHA-256
 and the pinned Fedora kernel. See [GO-CLOUD-HYPERVISOR.md](GO-CLOUD-HYPERVISOR.md)
 for the standalone disk procedure.
 
-CAPH v0.3.23 supplies snapshot fencing and a fenced inventory of attached
+CAPH v0.3.24 supplies snapshot fencing and a fenced inventory of attached
 and retained disks. Full lab restore, snapshot deletion and live publication
 remain pending k8labs integration and workload recovery checks.
 
@@ -258,7 +258,7 @@ the three VMs and their published ports.
 
 The local pass used provider image manifest digest
 `sha256:4211888d67ab6210a004ceec683f3f0b345a84eeae5e668c3636ed4d757cc71a`.
-The lock pins CAPH v0.3.23, which includes these fixes. To start a fresh lab
+The lock pins CAPH v0.3.24, which includes these fixes. To start a fresh lab
 against an isolated Podman host with a running HostAgent and k8netd, bind the
 command to a private input directory.
 
@@ -285,3 +285,52 @@ The command records ownership and operations in the input directory and writes
 for repeat runs. An interrupted write with uncertain state requires recovery
 before the graph dispatches any further effects. The preview remains available
 through `k8labs --dry-run cluster up`.
+
+## CAPH snapshot lifecycle
+
+CAPH v0.3.24 supplies the authenticated disk import and VM resume operations.
+Use one dedicated workload cluster per installation. Give the CLI access to
+the same absolute artifact mount as HostAgent. Keep the live inputs, snapshot
+store, and artifact mount in separate private directories. Run experiments
+against the workload UID using the configured `global.lock_dir` for their
+cluster lease.
+
+Capture stops the owned VMs, saves the management etcd and Kind PKI, copies
+the complete attached disk inventory, publishes the snapshot, and resumes
+the same VMs. Use an explicit UTC snapshot ID and repeat it to finish an
+interrupted publication. Keep the original live input directory for the
+durable fence and publication journals.
+
+```sh
+k8labs snapshot capture 2026-12-22T06-46-00Z \
+  --live-inputs /lab/live --store /lab/snapshots \
+  --disk-root /lab/agent/state/vms --yes
+```
+
+Recover into a fresh Kind environment with an empty HostAgent inventory and
+artifact mount. Supply the original installation file and the matching
+HostAgent credentials, address, and networking configuration in the fresh
+input directory. Place disk staging on the same filesystem as the artifact
+mount in a private sibling directory. Supply the SHA-256 of a known ConfigMap
+value from the source workload.
+
+```sh
+k8labs snapshot recover 2026-12-22T06-46-00Z \
+  --live-inputs /lab/recovery --store /lab/snapshots \
+  --disk-root /lab/agent/state/vms --disk-staging /lab/agent/state/recovery-copy \
+  --sentinel l4-recovery-sentinel --sentinel-key value \
+  --sentinel-sha256 "$sentinel_sha256" --yes
+```
+
+The command verifies the archive before changing the station. Success
+requires the captured management and workload identities, Ready workload
+nodes, and a matching sentinel. Preserve the recovery input directory and
+the disk staging area if an operation is interrupted.
+
+Use `cluster down --live-inputs` with `--snapshot-id`, `--store`,
+`--disk-root` and `--yes` to capture a recovery point and delete the owned
+workload. With `cluster shutdown --live-inputs /lab/live --yes`, the command
+removes the management plane after the owned workload and CAPH machines
+are gone. Published snapshots remain available. Use `snapshot prune` with
+an explicit `--operation-id`, paths, and `--keep` to remove eligible snapshots
+under the HostAgent fence. Retention protects current and backing references.

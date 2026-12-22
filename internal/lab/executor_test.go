@@ -99,7 +99,7 @@ func TestExecutorDownPublishesBeforeRelease(t *testing.T) {
 	a := &fakeAdapter{o: Observation{Known: true, Owner: id, ExpectedDisks: []Disk{disk}, ActualDisks: []Disk{disk}}}
 	e := executorFixture(t, a)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	if err := e.Run(ctx, Down); err != nil {

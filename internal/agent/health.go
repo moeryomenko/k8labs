@@ -31,6 +31,30 @@ const (
 // It enforces its own deadline, never uses a proxy, and accepts only the
 // expected manager certificate and server identity. It makes no other RPC.
 func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.Capabilities, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	conn, err := dialHostAgent(address, config)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	result, err := agentv1.NewHostAgentClient(conn).Health(ctx, &agentv1.HealthRequest{ProtocolMajor: HostAgentProtocol})
+	if err != nil {
+		return nil, fmt.Errorf("HostAgent health RPC: %w", err)
+	}
+
+	if err := ValidateCapabilities(result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+// dialHostAgent pins the transport to a numeric endpoint and verified mTLS.
+func dialHostAgent(address string, config *tls.Config) (*grpc.ClientConn, error) {
 	endpoint, err := netip.ParseAddrPort(address)
 	if err != nil || !endpoint.Addr().IsValid() || endpoint.Addr().IsUnspecified() || endpoint.Addr().Zone() != "" ||
 		endpoint.Port() == 0 {
@@ -40,9 +64,6 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 	if err := validateHealthTLS(config); err != nil {
 		return nil, err
 	}
-
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 
 	target := endpoint.String()
 
@@ -58,18 +79,7 @@ func Health(ctx context.Context, address string, config *tls.Config) (*agentv1.C
 		return nil, fmt.Errorf("HostAgent transport: %w", err)
 	}
 
-	defer func() { _ = conn.Close() }()
-
-	result, err := agentv1.NewHostAgentClient(conn).Health(ctx, &agentv1.HealthRequest{ProtocolMajor: HostAgentProtocol})
-	if err != nil {
-		return nil, fmt.Errorf("HostAgent health RPC: %w", err)
-	}
-
-	if err := ValidateCapabilities(result); err != nil {
-		return nil, err
-	}
-
-	return result, nil
+	return conn, nil
 }
 
 func validateHealthTLS(config *tls.Config) error {

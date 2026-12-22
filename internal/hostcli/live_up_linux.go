@@ -20,11 +20,21 @@ import (
 
 func registerLiveUp(root *cobra.Command, timing TimingFunc) {
 	for _, group := range root.Commands() {
+		if group.Name() == "snapshot" {
+			group.AddCommand(newLiveCaptureCommand(timing))
+			group.AddCommand(newLiveRecoverCommand(timing))
+			registerLivePrune(group, timing)
+		}
+
 		if group.Name() != commandCluster {
 			continue
 		}
 
 		for _, cmd := range group.Commands() {
+			if registerLiveTeardown(cmd, timing) {
+				continue
+			}
+
 			if cmd.Name() != "up" {
 				continue
 			}

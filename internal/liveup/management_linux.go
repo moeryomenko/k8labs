@@ -80,6 +80,19 @@ func (t *target) kindExists(ctx context.Context) (bool, error) {
 }
 
 func (t *target) ensureKind(ctx context.Context) error {
+	if err := t.createKind(ctx); err != nil {
+		return err
+	}
+
+	uid, err := t.apiUID(ctx)
+	if err != nil {
+		return err
+	}
+
+	return writeOnce(filepath.Join(t.root, "management.uid"), []byte(uid))
+}
+
+func (t *target) createKind(ctx context.Context) error {
 	exists, err := t.kindExists(ctx)
 	if err != nil {
 		return err
@@ -123,16 +136,7 @@ func (t *target) ensureKind(ctx context.Context) error {
 		return err
 	}
 
-	if err := os.Chmod(t.kubeconfig, 0o600); err != nil {
-		return err
-	}
-
-	uid, err := t.apiUID(ctx)
-	if err != nil {
-		return err
-	}
-
-	return writeOnce(filepath.Join(t.root, "management.uid"), []byte(uid))
+	return os.Chmod(t.kubeconfig, 0o600)
 }
 
 func (t *target) kindSettings() (string, error) {
