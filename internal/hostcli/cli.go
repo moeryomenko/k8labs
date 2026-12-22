@@ -216,6 +216,7 @@ func register(root *cobra.Command, p Probes, timing TimingFunc) {
 	registerAgentLogs(p, agent)
 	registerAgentPlan(agent)
 	registerBootstrapPlan(root)
+	registerLiveUp(root, timing)
 	network.AddCommand(newNetworkStatusCommand(p, &networkOutput))
 	registerOperationalCommands(timing, agent, network)
 	root.AddCommand(agent, network)

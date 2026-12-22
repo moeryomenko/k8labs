@@ -16,7 +16,7 @@ func registerBootstrapPlan(root *cobra.Command) {
 	var cluster *cobra.Command
 
 	for _, command := range root.Commands() {
-		if command.Name() == "cluster" {
+		if command.Name() == commandCluster {
 			cluster = command
 			break
 		}

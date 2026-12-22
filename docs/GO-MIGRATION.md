@@ -249,8 +249,30 @@ the three VMs and their published ports.
 
 The local pass used provider image manifest digest
 `sha256:4211888d67ab6210a004ceec683f3f0b345a84eeae5e668c3636ed4d757cc71a`.
-The lock now pins CAPH v0.3.22, which includes these fixes. The
-`k8labs --dry-run cluster up` command previews the plan. A live invocation
-requires the lifecycle adapter that connects the CLI to the guarded graph.
-Qualification requires a fresh workload check through that command with
-the locked release.
+The lock pins CAPH v0.3.22, which includes these fixes. To start a fresh lab
+against an isolated Podman host with a running HostAgent and k8netd, bind the
+command to a private input directory.
+
+```sh
+k8labs cluster up --restore fresh --live-inputs /absolute/path/to/inputs
+```
+
+The directory must be owned by the invoking user and have mode `0700`.
+Place the files below in it with mode `0600`.
+
+- `cert-manager.yaml`, `core-components.yaml` and `caph.tar.gz` are the
+  cert-manager manifest, CAPI core manifest and CAPH source archive from
+  `versions.lock.yaml`. The command verifies their digests.
+- `agent-address` contains the HostAgent's IPv4 address. Provide `ca.crt`,
+  `manager.crt` and `manager.key` from the staged HostAgent TLS directory,
+  and `id_ed25519.pub` from its SSH directory. The command authenticates
+  the HostAgent before creating Kind.
+- `workload.yaml` is an explicit multi-document bundle containing the selected
+  CAPH Cluster, its templates and the generated addon Secrets and
+  ClusterResourceSets. Supply exactly one Cluster in the configured namespace.
+
+The command records ownership and operations in the input directory and writes
+`management.kubeconfig` and `workload.kubeconfig` there. Reuse that directory
+for repeat runs. An interrupted write with uncertain state requires recovery
+before the graph dispatches any further effects. The preview remains available
+through `k8labs --dry-run cluster up`.

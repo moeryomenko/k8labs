@@ -1,6 +1,7 @@
 package hostcli
 
 const (
+	commandCluster  = "cluster"
 	commandAgent    = "agent"
 	commandBuild    = "build"
 	commandImage    = "image"
