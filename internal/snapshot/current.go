@@ -29,7 +29,11 @@ type CurrentRequest struct {
 
 // SwitchCurrent journals and verifies an atomic current-link update. It must
 // only be called with an authoritative isolated-store adapter.
-func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
+func SwitchCurrent(ctx context.Context, p CurrentRequest) error {
+	return switchCurrent(ctx, p, syncCurrentDirectory)
+}
+
+func switchCurrent(ctx context.Context, p CurrentRequest, syncDirectory func(*os.Root, string) error) (result error) {
 	if err := validateCurrentScope(ctx, &p); err != nil {
 		return err
 	}
@@ -45,7 +49,7 @@ func SwitchCurrent(ctx context.Context, p CurrentRequest) (result error) {
 
 	defer func() { result = errors.Join(result, root.Close()) }()
 
-	return switchCurrentWithRoot(ctx, &p, root)
+	return switchCurrentWithRoot(ctx, &p, root, syncDirectory)
 }
 
 func validateCurrentPlanDigest(p *CurrentRequest) error {
@@ -132,7 +136,12 @@ func readCurrentBefore(p *CurrentRequest, root *os.Root) (string, ownership.Stor
 	return before, store, nil
 }
 
-func switchCurrentWithRoot(ctx context.Context, p *CurrentRequest, root *os.Root) error {
+func switchCurrentWithRoot(
+	ctx context.Context,
+	p *CurrentRequest,
+	root *os.Root,
+	syncDirectory func(*os.Root, string) error,
+) error {
 	if err := validateCurrentDirectories(root, p); err != nil {
 		return err
 	}
@@ -164,7 +173,7 @@ func switchCurrentWithRoot(ctx context.Context, p *CurrentRequest, root *os.Root
 	}{before})
 	conditions, _ := json.Marshal(struct{ Target, Plan string }{p.ID, p.PlanSHA256})
 	target := "snapshots/" + p.ID
-	state := &currentSwitch{p: p, root: root, before: before, target: target}
+	state := &currentSwitch{p: p, root: root, before: before, target: target, syncDirectory: syncDirectory}
 
 	effect := reconcile.OwnedEffect{
 		Journal: store,
@@ -193,10 +202,11 @@ func switchCurrentWithRoot(ctx context.Context, p *CurrentRequest, root *os.Root
 }
 
 type currentSwitch struct {
-	p      *CurrentRequest
-	root   *os.Root
-	before string
-	target string
+	p             *CurrentRequest
+	root          *os.Root
+	before        string
+	target        string
+	syncDirectory func(*os.Root, string) error
 }
 
 func (s *currentSwitch) inspect(
@@ -218,6 +228,13 @@ func (s *currentSwitch) inspect(
 	current, readErr := readCurrentPointer(*s.p, s.root)
 	if readErr != nil {
 		return owner, false, nil, readErr
+	}
+
+	// A prior invocation may have renamed the link before syncing it.
+	if current == s.target {
+		if err := s.syncDirectory(s.root, s.p.Cluster); err != nil {
+			return owner, false, nil, err
+		}
 	}
 
 	data, _ = json.Marshal(struct {
@@ -255,7 +272,7 @@ func (s *currentSwitch) apply(ctx context.Context, _ string) (json.RawMessage, e
 		return nil, errors.Join(err, s.root.Remove(tmp))
 	}
 
-	if err := syncCurrentDirectory(s.root, s.p.Cluster); err != nil {
+	if err := s.syncDirectory(s.root, s.p.Cluster); err != nil {
 		return nil, err
 	}
 

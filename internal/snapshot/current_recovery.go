@@ -18,7 +18,11 @@ import (
 // RecoverCurrent restores the recorded current link under the same lease and a
 // fresh fence. The journal must be dedicated to this operation. The inventory
 // callback must verify every nonempty target under the fenced generation.
-func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
+func RecoverCurrent(ctx context.Context, p CurrentRequest) error {
+	return recoverCurrent(ctx, p, syncCurrentDirectory)
+}
+
+func recoverCurrent(ctx context.Context, p CurrentRequest, syncDirectory func(*os.Root, string) error) (result error) {
 	if err := validateCurrentRecoveryRequest(ctx, p); err != nil {
 		return err
 	}
@@ -47,7 +51,7 @@ func RecoverCurrent(ctx context.Context, p CurrentRequest) (result error) {
 		return err
 	}
 
-	return recoverCurrentPointer(ctx, p, root)
+	return recoverCurrentPointer(ctx, p, root, syncDirectory)
 }
 
 func validateRecoveryCluster(p CurrentRequest) error {
@@ -88,7 +92,12 @@ func validateCurrentRecoveryRequest(ctx context.Context, p CurrentRequest) error
 	return nil
 }
 
-func recoverCurrentPointer(ctx context.Context, p CurrentRequest, root *os.Root) error {
+func recoverCurrentPointer(
+	ctx context.Context,
+	p CurrentRequest,
+	root *os.Root,
+	syncDirectory func(*os.Root, string) error,
+) error {
 	release, err := ownership.Acquire(
 		ctx,
 		p.LeaseDir,
@@ -123,12 +132,13 @@ func recoverCurrentPointer(ctx context.Context, p CurrentRequest, root *os.Root)
 		return fmt.Errorf("recovery journal does not identify this current operation")
 	}
 
-	return store.Recover(ctx, &currentRecovery{root: root, request: p})
+	return store.Recover(ctx, &currentRecovery{root: root, request: p, syncDirectory: syncDirectory})
 }
 
 type currentRecovery struct {
-	root    *os.Root
-	request CurrentRequest
+	root          *os.Root
+	request       CurrentRequest
+	syncDirectory func(*os.Root, string) error
 }
 
 func (a *currentRecovery) Fence(ctx context.Context) error { return a.request.Fence(ctx) }
@@ -205,21 +215,8 @@ func (a *currentRecovery) Inspect(
 		return owner, false, nil, err
 	}
 
-	if before != "" {
-		id := strings.TrimPrefix(before, "snapshots/")
-
-		st, e := a.root.Lstat(filepath.Join(a.request.Cluster, before))
-		if e != nil {
-			return owner, false, nil, e
-		}
-
-		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
-			return owner, false, nil, fmt.Errorf("prior snapshot is not a real directory")
-		}
-
-		if e := a.request.VerifyInventory(ctx, id); e != nil {
-			return owner, false, nil, e
-		}
+	if err := a.verifyPriorSnapshot(ctx, before); err != nil {
+		return owner, false, nil, err
 	}
 
 	current, err := a.read()
@@ -227,11 +224,35 @@ func (a *currentRecovery) Inspect(
 		return owner, false, nil, err
 	}
 
+	// A previous recovery may have changed the link before syncing it.
+	if current == before {
+		if err := a.syncDirectory(a.root, a.request.Cluster); err != nil {
+			return owner, false, nil, err
+		}
+	}
+
 	observed, _ := json.Marshal(struct {
 		Current string `json:"current"`
 	}{current})
 
 	return owner, current == before, observed, nil
+}
+
+func (a *currentRecovery) verifyPriorSnapshot(ctx context.Context, before string) error {
+	if before == "" {
+		return nil
+	}
+
+	st, err := a.root.Lstat(filepath.Join(a.request.Cluster, before))
+	if err != nil {
+		return err
+	}
+
+	if !st.IsDir() {
+		return fmt.Errorf("prior snapshot is not a real directory")
+	}
+
+	return a.request.VerifyInventory(ctx, strings.TrimPrefix(before, "snapshots/"))
 }
 
 func (a *currentRecovery) Restore(ctx context.Context, r ownership.Record, _ string) error {
@@ -284,10 +305,5 @@ func restorePointer(a *currentRecovery, before, name string) error {
 		}
 	}
 
-	d, err := a.root.Open(a.request.Cluster)
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(d.Sync(), d.Close())
+	return a.syncDirectory(a.root, a.request.Cluster)
 }

@@ -186,7 +186,7 @@ func TestCurrentSwitchRejectsForeignCurrentLink(t *testing.T) {
 	}
 }
 
-func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
+func TestCurrentSwitchAndRecoveryRetryDirectorySync(t *testing.T) {
 	root := t.TempDir()
 
 	oldID, newID := fixtureSnapshotID, "2026-10-15T12-00-01Z"
@@ -224,16 +224,58 @@ func TestCurrentRecoveryRestoresPreviousSnapshot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
+	path := filepath.Join(root, labLabel, "current")
+	store := ownership.Store{Path: req.JournalPath}
+
+	requireCurrentSyncRetries(t, path, newID, func(syncDirectory func(*os.Root, string) error) error {
+		return switchCurrent(ctx, req, syncDirectory)
+	})
+
+	records, dirty, err := store.Read()
+	if err != nil || dirty || len(records) != 1 || records[0].State != ownership.Intent {
+		t.Fatalf("switch confirmed before sync: records %#v, dirty %v, error %v", records, dirty, err)
+	}
+
 	if err := SwitchCurrent(ctx, req); err != nil {
 		t.Fatal(err)
+	}
+
+	requireCurrentSyncRetries(t, path, oldID, func(syncDirectory func(*os.Root, string) error) error {
+		return recoverCurrent(ctx, req, syncDirectory)
+	})
+
+	records, dirty, err = store.Read()
+	if err != nil || !dirty || len(records) != 1 || records[0].Cleanup != "intent" {
+		t.Fatalf("recovery confirmed before sync: records %#v, dirty %v, error %v", records, dirty, err)
 	}
 
 	if err := RecoverCurrent(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 
-	if target, err := os.Readlink(filepath.Join(root, labLabel, "current")); err != nil || target != "snapshots/"+oldID ||
-		checked != oldID {
-		t.Fatalf("recovery target %q checked %q: %v", target, checked, err)
+	records, dirty, err = store.Read()
+	if err != nil || dirty || len(records) != 1 || records[0].Cleanup != "verified" || checked != oldID {
+		t.Fatalf("recovery incomplete: records %#v, dirty %v, inventory %q, error %v", records, dirty, checked, err)
+	}
+}
+
+func requireCurrentSyncRetries(
+	t *testing.T,
+	path, id string,
+	run func(func(*os.Root, string) error) error,
+) {
+	t.Helper()
+
+	syncErr := errors.New("injected directory sync failure")
+
+	for range 2 {
+		err := run(func(*os.Root, string) error { return syncErr })
+		if !errors.Is(err, syncErr) {
+			t.Fatalf("expected sync failure for %s: %v", id, err)
+		}
+
+		if target, err := os.Readlink(path); err != nil || target != "snapshots/"+id {
+			t.Fatalf("expected visible link for %s: %q, %v", id, target, err)
+		}
 	}
 }
