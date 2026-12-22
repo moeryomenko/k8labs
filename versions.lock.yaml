@@ -46,13 +46,13 @@ cert_manager:
     url: "https://github.com/cert-manager/cert-manager/releases/download/v1.21.2/cert-manager.yaml"
     sha256: "e03b668ec8675214af6b0a671699d088f2601fa3878e0dbe1b41d3feafd1879f"
 cluster_api_hypervisor:
-  version: "v0.3.19"
-  commit: "5e2a6bc6c0f22727221606782eef1beb936e1bbe"
+  version: "v0.3.22"
+  commit: "739bf42e081ffaf1fc9999f51941d901925fa1dd"
   source:
-    url: "https://codeload.github.com/moeryomenko/cluster-api-hypervisor/tar.gz/refs/tags/v0.3.19"
-    sha256: "81d983f9a0dec8fd7881e30a8ee0b44ed61e1befce5b251acbbf0777848c7e30"
+    url: "https://codeload.github.com/moeryomenko/cluster-api-hypervisor/tar.gz/refs/tags/v0.3.22"
+    sha256: "b051603746ca0b364bb2a02b8b25adf580aa8f9234b8cd393e8a62970c563f0a"
   image:
-    reference: "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:5cb3b27552effed28d07aae86eb596807bc39581de78f2d506c6d359b662a3da"
+    reference: "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:d4cd9aa6b789462ee5d9bd849ca3c9ff436aaac87a7720485b2368e0f00e9f64"
     platform: "linux/amd64"
 oci_images:
   - id: "kind-node"
@@ -61,7 +61,7 @@ oci_images:
     platform: "linux/amd64"
   - id: "cluster-api-hypervisor"
     cache_path: "oci/cluster-api-hypervisor"
-    reference: "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:5cb3b27552effed28d07aae86eb596807bc39581de78f2d506c6d359b662a3da"
+    reference: "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:d4cd9aa6b789462ee5d9bd849ca3c9ff436aaac87a7720485b2368e0f00e9f64"
     platform: "linux/amd64"
   # The release proxy: `cluster down`/`shutdown` delete the HostAgent port
   # reservations a workload cluster still owns, so a later cluster can reuse
@@ -72,10 +72,10 @@ oci_images:
     reference: "docker.io/fullstorydev/grpcurl:v1.9.3@sha256:2320efd5f31d90dcd1b323976a8f1576ba7028d2d231156abf3291dcab83f912"
     platform: "linux/amd64"
 artifacts:
-  - id: "cluster-api-hypervisor-v0.3.19-source"
-    cache_path: "provider/cluster-api-hypervisor-v0.3.19.tar.gz"
-    sha256: "81d983f9a0dec8fd7881e30a8ee0b44ed61e1befce5b251acbbf0777848c7e30"
-    url: "https://codeload.github.com/moeryomenko/cluster-api-hypervisor/tar.gz/refs/tags/v0.3.19"
+  - id: "cluster-api-hypervisor-v0.3.22-source"
+    cache_path: "provider/cluster-api-hypervisor-v0.3.22.tar.gz"
+    sha256: "b051603746ca0b364bb2a02b8b25adf580aa8f9234b8cd393e8a62970c563f0a"
+    url: "https://codeload.github.com/moeryomenko/cluster-api-hypervisor/tar.gz/refs/tags/v0.3.22"
   - id: "cert-manager-v1.21.2-manifest"
     cache_path: "manifests/cert-manager-v1.21.2.yaml"
     sha256: "e03b668ec8675214af6b0a671699d088f2601fa3878e0dbe1b41d3feafd1879f"

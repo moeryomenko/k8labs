@@ -13,7 +13,7 @@ ginkgo_version=$(go list -m -f '{{.Version}}' github.com/onsi/ginkgo/v2)
 gomega_version=$(go list -m -f '{{.Version}}' github.com/onsi/gomega)
 [[ ${gomega_version} == v1.46.0 ]]
 caph_version=$(go list -m -f '{{.Version}}' github.com/moeryomenko/cluster-api-hypervisor)
-[[ ${caph_version} == v0.3.19 ]]
+[[ ${caph_version} == v0.3.22 ]]
 grpc_version=$(go list -m -f '{{.Version}}' google.golang.org/grpc)
 [[ ${grpc_version} == v1.86.0 ]]
 runtime_version=$(go list -m -f '{{.Version}}' reconciler.io/runtime)

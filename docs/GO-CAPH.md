@@ -1,10 +1,10 @@
 # CAPH HostAgent interoperability check
 
-`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.19
+`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.22
 HostAgent gRPC surface against k8labs' `internal/agent.ClientTLS`. It uses the
 source archive and SHA-256 recorded in `versions.lock.yaml` (commit
-`5e2a6bc6c0f22727221606782eef1beb936e1bbe`; archive SHA-256
-`81d983f9a0dec8fd7881e30a8ee0b44ed61e1befce5b251acbbf0777848c7e30`).
+`739bf42e081ffaf1fc9999f51941d901925fa1dd`; archive SHA-256
+`b051603746ca0b364bb2a02b8b25adf580aa8f9234b8cd393e8a62970c563f0a`).
 This release lets a control-plane VM claim the port reserved during PKI
 preparation when the port name, network and MAC match.
 The Go tools may download dependencies verified against the upstream `go.sum`
@@ -15,7 +15,7 @@ to create user and network namespaces. Provide the already acquired archive as
 an absolute path:
 
 ```sh
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.19.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.22.tar.gz \
   GOMAXPROCS=2 tests/caph/run.sh
 ```
 
@@ -98,10 +98,10 @@ or unavailable KVM or user D-Bus capability. The returned Cloud Hypervisor
 field is the agent's configured executable path, not a measured version.
 
 The native typed client uses the public `api/agent/v1` package from
-`github.com/moeryomenko/cluster-api-hypervisor` v0.3.19. The Go module's
-verified origin is commit `5e2a6bc6c0f22727221606782eef1beb936e1bbe` and its
-module sum is `h1:W9YOEsVJb/bYWjIS0yKPLKoc7vDW7QBoz1l1E8wy61Q=`. Its
-agent API files are byte-identical to the locked v0.3.17 provider source. The downloaded
+`github.com/moeryomenko/cluster-api-hypervisor` v0.3.22. The Go module's
+verified origin is commit `739bf42e081ffaf1fc9999f51941d901925fa1dd` and its
+module sum is `h1:/ktBsm/WFO3yEuKtbtxrlp1in7P+2XYD3/qpBIAmsoI=`. Its
+agent API files are byte-identical to the v0.3.17 provider source. The downloaded
 upstream source contains no LICENSE or COPYING file; no upstream license is
 asserted here. `google.golang.org/grpc` is pinned to v1.86.0 and is licensed
 under Apache-2.0. The isolated test copies both production TLS and Health files

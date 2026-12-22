@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
-archive=${CAPH_SOURCE_ARCHIVE:?set CAPH_SOURCE_ARCHIVE to the pinned v0.3.19 tar.gz}
-expected=81d983f9a0dec8fd7881e30a8ee0b44ed61e1befce5b251acbbf0777848c7e30
+archive=${CAPH_SOURCE_ARCHIVE:?set CAPH_SOURCE_ARCHIVE to the pinned v0.3.22 tar.gz}
+expected=b051603746ca0b364bb2a02b8b25adf580aa8f9234b8cd393e8a62970c563f0a
 [[ ${archive} = /* && -f ${archive} && ! -L ${archive} ]]
 lock_hash=$(awk '/^cluster_api_hypervisor:/{found=1} /^oci_images:/{found=0} found && /sha256:/ {gsub(/"/, "", $2); print $2; exit}' "${repo}/versions.lock.yaml")
 [[ ${lock_hash} == "${expected}" ]]
@@ -14,7 +14,7 @@ cp -- "${archive}" "${work}/source.tar.gz"
 actual=$(sha256sum "${work}/source.tar.gz")
 [[ ${actual%% *} == "${expected}" ]]
 tar -xzf "${work}/source.tar.gz" -C "${work}" --no-same-owner --no-same-permissions
-src=${work}/cluster-api-hypervisor-0.3.19
+src=${work}/cluster-api-hypervisor-0.3.22
 [[ -f ${src}/go.mod && -f ${src}/internal/agentgrpc/server.go ]]
 mkdir "${src}/internal/k8labsagent"
 # Exact source copy permits the upstream internal package to import the actual

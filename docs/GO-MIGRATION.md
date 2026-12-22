@@ -132,7 +132,7 @@ K8LABS_ENVTEST=1 \
 K8LABS_ENVTEST_ASSETS=/absolute/path/envtest-1.37.0 \
   GOMAXPROCS=2 go test -count=1 \
   -run TestClusterStatusAgainstDisposableAPIs -v ./internal/compat
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.19.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.22.tar.gz \
 CAPH_REQUIRE_REAL_AGENT=1 GOMAXPROCS=2 tests/caph/run.sh
 ```
 
@@ -249,5 +249,8 @@ the three VMs and their published ports.
 
 The local pass used provider image manifest digest
 `sha256:4211888d67ab6210a004ceec683f3f0b345a84eeae5e668c3636ed4d757cc71a`.
-The live `k8labs cluster up` command remains gated until a locked provider
-release with those fixes passes the same check.
+The lock now pins CAPH v0.3.22, which includes these fixes. The
+`k8labs --dry-run cluster up` command previews the plan. A live invocation
+requires the lifecycle adapter that connects the CLI to the guarded graph.
+Qualification requires a fresh workload check through that command with
+the locked release.

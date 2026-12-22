@@ -24,7 +24,7 @@ func TestLegacyLockDigestMatchesFrozenToolchain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const want = "2b11278e2562974d811b72ab8a3ea29498e6c790ce4a7493c5969d66850acecd"
+	const want = "56adc724b34ce3bbc559571699801c62ae6020adad2eb8feb5bfdaf4c2b62e5a"
 	if digest != want || inv.Digest != want {
 		t.Fatalf("digests lockfile=%s inventory=%s, want %s", digest, inv.Digest, want)
 	}
@@ -69,7 +69,7 @@ func TestLegacyArtifactInventoryCoversBootstrapOnly(t *testing.T) {
 	}
 
 	wantIDs := []string{
-		"cluster-api-hypervisor-v0.3.19-source",
+		"cluster-api-hypervisor-v0.3.22-source",
 		"cert-manager-v1.21.2-manifest",
 		"cluster-api-v1.14.2-core-components",
 	}
@@ -123,7 +123,7 @@ func TestLegacyOCIInventoryStripsTagsAndPinsDigests(t *testing.T) {
 		t.Fatalf("platform = %q", inv.Images[0].Platform)
 	}
 
-	wantSecond := "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:5cb3b27552effed28d07aae86eb596807bc39581de78f2d506c6d359b662a3da"
+	wantSecond := "ghcr.io/moeryomenko/cluster-api-hypervisor@sha256:d4cd9aa6b789462ee5d9bd849ca3c9ff436aaac87a7720485b2368e0f00e9f64"
 	if inv.Images[1].Reference != wantSecond {
 		t.Fatalf("second reference = %q, want %q", inv.Images[1].Reference, wantSecond)
 	}

@@ -139,7 +139,7 @@ func TestKubectlBackendWithInjectedRunner(t *testing.T) {
 			item["sha256"] = fixtureHash
 		case "cluster-api-v1.14.2-core-components":
 			item["sha256"] = fmt.Sprintf("%x", coreHash)
-		case "cluster-api-hypervisor-v0.3.19-source":
+		case "cluster-api-hypervisor-v0.3.22-source":
 			item["sha256"] = digest
 		}
 	}
