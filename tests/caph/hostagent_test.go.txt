@@ -431,6 +431,27 @@ func TestK8labsRealHostAgent(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), want) {
 		t.Fatalf("CLI health: %v: %s", err, out)
 	}
+
+	tlsConfig, err := k8labsagent.ClientTLS(ca.pem, managerCert, managerKey, "hypervisor-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := grpc.NewClient("127.0.0.1:9444", grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	statusCtx, statusCancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer statusCancel()
+	fence, err := agentv1.NewHostAgentClient(conn).GetSnapshotFenceStatus(statusCtx, &agentv1.HealthRequest{
+		ProtocolMajor: k8labsagent.HostAgentProtocol,
+	})
+	if err != nil || fence.GetGeneration() != 0 ||
+		fence.GetPhase() != agentv1.SnapshotFencePhase_SNAPSHOT_FENCE_PHASE_UNSPECIFIED {
+		t.Fatalf("fresh fence status: %v, %v", fence, err)
+	}
+
 	_ = agent.Process.Kill()
 	<-wait
 	exited = true

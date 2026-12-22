@@ -405,7 +405,7 @@ func TestLockCorpusErrorsAndCanonicalDigestCLI(t *testing.T) {
 				return []byte(strings.Replace(baseLock, "version: v0.3.17", "version: v0.3.18", 1))
 			},
 			wantPrefix: corpusInvalidLockPrefix,
-			wantSuffix: "\n  - cluster_api_hypervisor.version must be v0.3.17, v0.3.19 or v0.3.22",
+			wantSuffix: "\n  - cluster_api_hypervisor.version must be v0.3.17, v0.3.19, v0.3.22 or v0.3.23",
 		},
 		{
 			name: "mutable reference hardening",
@@ -492,7 +492,7 @@ func TestLockCorpusErrorsAndCanonicalDigestCLI(t *testing.T) {
 			t.Fatalf("JSON %q: %v", stdout, err)
 		}
 
-		const wantDigest = "f612bf7afe667acfd80601ed30fa9b0d8560c0d78d484219be37e48bd0fcc9b6"
+		const wantDigest = "0bc5c191ed17d79b085ba813e0d5e42378b14641bf28445dbe5c95fe9da092a9"
 		if report.LockSHA != wantDigest || len(report.Problems) != 1 ||
 			!strings.Contains(report.Problems[0], "cache directory is missing") {
 			t.Fatalf("report = %+v", report)

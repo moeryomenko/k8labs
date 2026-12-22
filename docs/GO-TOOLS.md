@@ -46,7 +46,7 @@ and without the workspace; check it again after changing either graph.
 The application uses Kubernetes v0.37.4 modules to match the v1.37 lab and
 the current controller-runtime series, while keeping the existing
 Reconciler.io revision. The CAPH Go client module and the deployed provider
-are both pinned to v0.3.22. Deployment uses the release source and image
+are both pinned to v0.3.23. Deployment uses the release source and image
 digests in `versions.lock.yaml`.
 The normal Go module checksum verification applies to both modules.
 

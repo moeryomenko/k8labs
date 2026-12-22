@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	corpusOperationalDigest = "f612bf7afe667acfd80601ed30fa9b0d8560c0d78d484219be37e48bd0fcc9b6"
+	corpusOperationalDigest = "0bc5c191ed17d79b085ba813e0d5e42378b14641bf28445dbe5c95fe9da092a9"
 	corpusOperationalConfig = `schema_version: 1
 default_cluster: k8labs
 clusters:

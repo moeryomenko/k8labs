@@ -118,8 +118,8 @@ func TestLegacyRepositoryLockParses(t *testing.T) {
 	}
 
 	provider := lock["cluster_api_hypervisor"].(map[string]any)
-	if provider["version"] != "v0.3.22" ||
-		provider["commit"] != "739bf42e081ffaf1fc9999f51941d901925fa1dd" {
+	if provider["version"] != "v0.3.23" ||
+		provider["commit"] != "9c4ba781c55671f3fcd16fac3b1e75a472a08562" {
 		t.Fatalf("provider = %v", provider)
 	}
 

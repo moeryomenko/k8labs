@@ -1,12 +1,13 @@
 # CAPH HostAgent interoperability check
 
-`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.22
+`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.23
 HostAgent gRPC surface against k8labs' `internal/agent.ClientTLS`. It uses the
 source archive and SHA-256 recorded in `versions.lock.yaml` (commit
-`739bf42e081ffaf1fc9999f51941d901925fa1dd`; archive SHA-256
-`b051603746ca0b364bb2a02b8b25adf580aa8f9234b8cd393e8a62970c563f0a`).
-This release lets a control-plane VM claim the port reserved during PKI
-preparation when the port name, network and MAC match.
+`9c4ba781c55671f3fcd16fac3b1e75a472a08562`; archive SHA-256
+`f54b29b2ec77077811bbdc528c65d53de0505912a9c261419e6cbfbf3d341bd2`).
+This release adds authenticated snapshot fencing and inventory RPCs. CAPH can
+hold its VM and disk writers stopped across an agent restart and report
+attached and retained disks while the fence is held.
 The Go tools may download dependencies verified against the upstream `go.sum`
 before isolation. The test does not modify the repository's Go module.
 
@@ -15,7 +16,7 @@ to create user and network namespaces. Provide the already acquired archive as
 an absolute path:
 
 ```sh
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.22.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.23.tar.gz \
   GOMAXPROCS=2 tests/caph/run.sh
 ```
 
@@ -42,9 +43,9 @@ path. When `/dev/kvm`, the user D-Bus socket and a Cloud Hypervisor path are
 available, the test runs the production `k8labs agent health --rpc` CLI against
 it. Set `CAPH_REQUIRE_REAL_AGENT=1` to fail instead of skip when those host
 prerequisites are missing. This qualifies the real agent process's startup
-validation and Health RPC. It does not start a VM, install a systemd unit,
-exercise mutation RPCs, or qualify k8netd, a Kind cluster, a manager or
-end-to-end provisioning.
+validation, Health RPC and authenticated snapshot fence status. It does not
+start a VM, install a systemd unit, exercise mutation RPCs, or qualify
+k8netd, a Kind cluster, a manager or end-to-end provisioning.
 
 ## Host setup convergence
 
@@ -98,10 +99,9 @@ or unavailable KVM or user D-Bus capability. The returned Cloud Hypervisor
 field is the agent's configured executable path, not a measured version.
 
 The native typed client uses the public `api/agent/v1` package from
-`github.com/moeryomenko/cluster-api-hypervisor` v0.3.22. The Go module's
-verified origin is commit `739bf42e081ffaf1fc9999f51941d901925fa1dd` and its
-module sum is `h1:/ktBsm/WFO3yEuKtbtxrlp1in7P+2XYD3/qpBIAmsoI=`. Its
-agent API files are byte-identical to the v0.3.17 provider source. The downloaded
+`github.com/moeryomenko/cluster-api-hypervisor` v0.3.23. The Go module's
+verified origin is commit `9c4ba781c55671f3fcd16fac3b1e75a472a08562` and its
+module sum is `h1:cokSCEfduIzm65+oGFyOtmAmvUeWQll+2QY1QyorwR8=`. The downloaded
 upstream source contains no LICENSE or COPYING file; no upstream license is
 asserted here. `google.golang.org/grpc` is pinned to v1.86.0 and is licensed
 under Apache-2.0. The isolated test copies both production TLS and Health files

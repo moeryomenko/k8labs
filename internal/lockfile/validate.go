@@ -82,9 +82,9 @@ func validateProvider(m map[string]any) error {
 	}
 
 	switch provider[versionKey] {
-	case "v0.3.17", "v0.3.19", "v0.3.22":
+	case "v0.3.17", "v0.3.19", "v0.3.22", "v0.3.23":
 	default:
-		return fmt.Errorf("cluster_api_hypervisor.version must be v0.3.17, v0.3.19 or v0.3.22")
+		return fmt.Errorf("cluster_api_hypervisor.version must be v0.3.17, v0.3.19, v0.3.22 or v0.3.23")
 	}
 
 	v, ok := provider[commitKey].(string)
