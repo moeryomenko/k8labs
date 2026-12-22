@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -75,14 +76,20 @@ func publicationFixture(t *testing.T) (request PublicationRequest, root string) 
 	}
 
 	h := sha256.Sum256(b)
+
+	return fixturePublicationRequest(base, fmt.Sprintf("%x", h)), stage
+}
+
+func fixturePublicationRequest(base, metadataDigest string) PublicationRequest {
 	owner := ownership.Identity{Installation: "i", Network: "n", ClusterUID: "c", OwnerUID: "o", Generation: 1}
-	p := PublicationRequest{
-		Store:           store,
-		LeaseDir:        locks,
+
+	return PublicationRequest{
+		Store:           filepath.Join(base, "store"),
+		LeaseDir:        filepath.Join(base, "locks"),
 		JournalPath:     filepath.Join(base, "ops.json"),
 		Cluster:         "c",
-		ID:              id,
-		MetadataSHA256:  fmt.Sprintf("%x", h),
+		ID:              fixtureSnapshotID,
+		MetadataSHA256:  metadataDigest,
 		PlanSHA256:      strings.Repeat("a", 64),
 		OperationKey:    "op",
 		Owner:           owner,
@@ -90,47 +97,98 @@ func publicationFixture(t *testing.T) (request PublicationRequest, root string) 
 		VerifyInventory: func(context.Context, Metadata) error { return nil },
 		Fence:           func(context.Context) error { return nil },
 	}
-
-	return p, stage
 }
 
 func TestPublicationRecoversEveryBoundary(t *testing.T) {
+	if mode := os.Getenv("K8LABS_TEST_PUBLICATION_CHILD"); mode != "" {
+		runPublicationChild(t, mode)
+
+		return
+	}
+
 	for _, boundary := range []string{"intent", "renamed", "synced"} {
 		t.Run(boundary, func(t *testing.T) {
 			p, _ := publicationFixture(t)
+			run := func(mode string) error {
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
 
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
+				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPublicationRecoversEveryBoundary$")
 
-			err := publishStaged(ctx, p, func(at string) error {
-				if at == boundary {
-					return errors.New("injected crash")
+				cmd.Env = append(os.Environ(),
+					"K8LABS_TEST_PUBLICATION_CHILD="+mode,
+					"K8LABS_TEST_PUBLICATION_BASE="+filepath.Dir(p.Store),
+					"K8LABS_TEST_PUBLICATION_DIGEST="+p.MetadataSHA256,
+				)
+
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Logf("child output: %s", out)
 				}
 
-				return nil
-			})
-			if err == nil {
-				t.Fatal("fault not observed")
+				return err
 			}
+			err := run(boundary)
 
-			if err = PublishStaged(ctx, p); err != nil {
-				t.Fatal(err)
-			}
-
-			if err = VerifySnapshot(p.Store, p.Cluster, p.ID); err != nil {
-				t.Fatal(err)
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 73 {
+				t.Fatalf("expected crash exit 73, got %v", err)
 			}
 
 			records, dirty, err := (ownership.Store{Path: p.JournalPath}).Read()
-			if err != nil || dirty || len(records) != 1 || records[0].State != ownership.Verified {
+			if err != nil || dirty || len(records) != 1 || records[0].Key != p.OperationKey ||
+				records[0].State != ownership.Intent {
 				t.Fatal(records, dirty, err)
 			}
 
-			if _, err = os.Lstat(filepath.Join(p.Store, p.Cluster, "current")); !os.IsNotExist(err) {
+			if err := run("resume"); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := VerifySnapshot(p.Store, p.Cluster, p.ID); err != nil {
+				t.Fatal(err)
+			}
+
+			records, dirty, err = (ownership.Store{Path: p.JournalPath}).Read()
+			if err != nil || dirty || len(records) != 1 || records[0].Key != p.OperationKey ||
+				records[0].State != ownership.Verified {
+				t.Fatal(records, dirty, err)
+			}
+
+			if _, err := os.Lstat(filepath.Join(p.Store, p.Cluster, "current")); !os.IsNotExist(err) {
 				t.Fatal("publication changed current", err)
 			}
 		})
 	}
+}
+
+func runPublicationChild(t *testing.T, mode string) {
+	t.Helper()
+
+	p := fixturePublicationRequest(os.Getenv("K8LABS_TEST_PUBLICATION_BASE"), os.Getenv("K8LABS_TEST_PUBLICATION_DIGEST"))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	if mode == "resume" {
+		if err := PublishStaged(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+
+		return
+	}
+
+	if err := publishStaged(ctx, p, func(at string) error {
+		if at == mode {
+			os.Exit(73)
+		}
+
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Fatal("crash boundary not reached")
 }
 
 func TestPublicationDryRunAndRejectsExtraData(t *testing.T) {

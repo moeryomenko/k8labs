@@ -204,14 +204,24 @@ validation guard rejects missing or conflicting phase and provenance across
 the whole candidate, but hashes only establish local byte integrity. It does
 not authenticate sources, promote results or authorize live admission.
 
-The isolated snapshot library has publication, current-link recovery and
-retention planning tests. Publication and current updates require an injected
-owner fence and inventory verifier; retention additionally requires a complete
-fenced inventory of disk backing references. The available inventory adapter
-has no qualified authoritative source or concurrent-writer fence, so these
-library operations do not enable snapshot deletion or live publication from
-the CLI. Rerun the isolated checks with `go test -race -count=1 ./internal/snapshot ./internal/lab`.
-The isolated API, socket and disk fixtures do not establish a full lab restore.
+The isolated snapshot library tests abruptly exit during publication after
+the durable intent, directory rename and directory sync. A fresh process
+resumes each intent with the original operation key and verifies the snapshot.
+Current-link switch and rollback tests require successful directory sync
+before the journal records verification. Rerun these checks with
+`go test -race -count=1 ./internal/snapshot ./internal/lab`.
+
+A disposable Cloud Hypervisor guest restored the sentinel from standalone raw
+and QCOW2 copies after the source disk was removed. The replay used the local
+L3 executable with SHA-256
+`56b4d97d0b563bc63f6bc72d5af193c8c4e852390f0bab9efe798e3705b99035`
+and the pinned Fedora kernel. See [GO-CLOUD-HYPERVISOR.md](GO-CLOUD-HYPERVISOR.md)
+for the standalone disk procedure.
+
+CAPH v0.3.22 exposes per-owner VM observation and stop. Full lab restore,
+snapshot deletion and live publication require an authoritative inventory of
+all disk backing references, including unattached disks, and a fence that
+holds across capture and recovery. Those live checks remain pending.
 
 Seven cluster and snapshot lifecycle routes provide dry-run plans and reject
 actual operations pending a fenced adapter. Image build supports a bounded
