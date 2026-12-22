@@ -273,7 +273,12 @@ func TestCompiledSimulation(t *testing.T) {
 
 	defer func() { _ = syscall.Flock(int(lease.Fd()), syscall.LOCK_UN) }()
 
-	mismatch := exec.Command(binary, "-test.run=^TestExperiments$", "-ginkgo.fail-on-empty")
+	mismatch := exec.Command(
+		binary,
+		"-test.run=^TestExperiments$",
+		"-ginkgo.label-filter=block-b001",
+		"-ginkgo.fail-on-empty",
+	)
 	mismatch.ExtraFiles = []*os.File{lease}
 
 	mismatch.Env = append(os.Environ(), "K8LABS_SIM_DESCRIPTOR="+badPath)
