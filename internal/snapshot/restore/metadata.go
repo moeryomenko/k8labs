@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/moeryomenko/k8labs/internal/snapshot"
 	"github.com/moeryomenko/k8labs/internal/snapshot/create"
 )
 
@@ -263,8 +264,7 @@ func verifyDiskRecords(metadata create.Metadata, seen map[string]bool) []string 
 	problems := []string{}
 
 	for _, disk := range metadata.VMDisks {
-		if !strings.HasPrefix(disk.File, create.VMPrefix) ||
-			!strings.HasSuffix(disk.File, create.VMSuffix) {
+		if !snapshot.ValidDiskFile(disk.File) {
 			problems = append(problems, disk.File+": VM disk names must be vm-<machine>.qcow2")
 			continue
 		}

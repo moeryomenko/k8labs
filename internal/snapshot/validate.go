@@ -123,6 +123,7 @@ type diskDocument struct {
 	CopyMode *string `json:"copy_mode"`
 	Size     *uint64 `json:"size"`
 	SHA256   *string `json:"sha256"`
+	Root     *bool   `json:"root,omitempty"`
 }
 
 func (d *diskDocument) missing() []requiredField {
@@ -167,23 +168,24 @@ func (d *restoreDocument) missing() []requiredField {
 }
 
 type metadataDocument struct {
-	SchemaVersion *uint32         `json:"schema_version"`
-	ID            *string         `json:"id"`
-	Cluster       *string         `json:"cluster"`
-	KindCluster   *string         `json:"kind_cluster"`
-	CreatedAt     *uint64         `json:"created_at"`
-	Status        *string         `json:"status"`
-	ToolVersion   *string         `json:"tool_version"`
-	Paths         *pathsDocument  `json:"paths"`
-	Etcd          *etcdDocument   `json:"etcd"`
-	Kind          *kindDocument   `json:"kind"`
-	KindPKI       json.RawMessage `json:"kind_pki"`
-	RestorePath   json.RawMessage `json:"restore_path"`
-	Files         json.RawMessage `json:"files"`
-	VMDisks       json.RawMessage `json:"vm_disks"`
-	Dependencies  json.RawMessage `json:"dependencies"`
-	Restores      json.RawMessage `json:"restores"`
-	Note          json.RawMessage `json:"note"`
+	SchemaVersion *uint32           `json:"schema_version"`
+	ID            *string           `json:"id"`
+	Cluster       *string           `json:"cluster"`
+	KindCluster   *string           `json:"kind_cluster"`
+	CreatedAt     *uint64           `json:"created_at"`
+	Status        *string           `json:"status"`
+	ToolVersion   *string           `json:"tool_version"`
+	Paths         *pathsDocument    `json:"paths"`
+	Etcd          *etcdDocument     `json:"etcd"`
+	Kind          *kindDocument     `json:"kind"`
+	KindPKI       json.RawMessage   `json:"kind_pki"`
+	RestorePath   json.RawMessage   `json:"restore_path"`
+	Files         json.RawMessage   `json:"files"`
+	VMDisks       json.RawMessage   `json:"vm_disks"`
+	Dependencies  json.RawMessage   `json:"dependencies"`
+	Restores      json.RawMessage   `json:"restores"`
+	Note          json.RawMessage   `json:"note"`
+	Recovery      *RecoveryIdentity `json:"recovery"`
 }
 
 // DecodeMetadata parses one schema-v2 metadata document, rejecting unknown
@@ -192,6 +194,10 @@ func DecodeMetadata(data []byte) (Metadata, error) {
 	var document metadataDocument
 	if err := decode(data, &document); err != nil {
 		return Metadata{}, err
+	}
+
+	if document.Recovery != nil && !document.Recovery.Valid() {
+		return Metadata{}, errors.New("invalid snapshot recovery identity")
 	}
 
 	if err := checkMetadataDocument(&document); err != nil {

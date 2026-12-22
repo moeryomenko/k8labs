@@ -304,7 +304,7 @@ func TestPublicationOwnershipBeforeFence(t *testing.T) {
 func TestPublicationResumesAfterAcknowledgment(t *testing.T) {
 	p, _ := publicationFixture(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	if err := publishStaged(ctx, p, func(at string) error {

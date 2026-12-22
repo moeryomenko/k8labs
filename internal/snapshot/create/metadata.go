@@ -76,6 +76,7 @@ type DiskCopy struct {
 	CopyMode CopyMode `json:"copy_mode"`
 	Size     uint64   `json:"size"`
 	SHA256   string   `json:"sha256"`
+	Root     bool     `json:"root,omitempty"`
 }
 
 // DependencyRecord names an overlay disk that depends on a snapshot.
@@ -95,23 +96,24 @@ type RestoreRecord struct {
 
 // Metadata is the schema-v2 metadata.json document.
 type Metadata struct {
-	SchemaVersion int                 `json:"schema_version"`
-	ID            string              `json:"id"`
-	Cluster       string              `json:"cluster"`
-	KindCluster   string              `json:"kind_cluster"`
-	CreatedAt     uint64              `json:"created_at"`
-	Status        string              `json:"status"`
-	ToolVersion   string              `json:"tool_version"`
-	Paths         MetadataPaths       `json:"paths"`
-	Etcd          EtcdSnapshot        `json:"etcd"`
-	Kind          KindClusterIdentity `json:"kind"`
-	KindPKI       *KindPKIArchive     `json:"kind_pki"`
-	RestorePath   RestorePath         `json:"restore_path"`
-	Files         []SnapshotFile      `json:"files"`
-	VMDisks       []DiskCopy          `json:"vm_disks"`
-	Dependencies  []DependencyRecord  `json:"dependencies"`
-	Restores      []RestoreRecord     `json:"restores"`
-	Note          *string             `json:"note"`
+	SchemaVersion int                        `json:"schema_version"`
+	ID            string                     `json:"id"`
+	Cluster       string                     `json:"cluster"`
+	KindCluster   string                     `json:"kind_cluster"`
+	CreatedAt     uint64                     `json:"created_at"`
+	Status        string                     `json:"status"`
+	ToolVersion   string                     `json:"tool_version"`
+	Paths         MetadataPaths              `json:"paths"`
+	Etcd          EtcdSnapshot               `json:"etcd"`
+	Kind          KindClusterIdentity        `json:"kind"`
+	KindPKI       *KindPKIArchive            `json:"kind_pki"`
+	RestorePath   RestorePath                `json:"restore_path"`
+	Files         []SnapshotFile             `json:"files"`
+	VMDisks       []DiskCopy                 `json:"vm_disks"`
+	Dependencies  []DependencyRecord         `json:"dependencies"`
+	Restores      []RestoreRecord            `json:"restores"`
+	Note          *string                    `json:"note"`
+	Recovery      *snapshot.RecoveryIdentity `json:"recovery,omitempty"`
 }
 
 // Write renders metadata.json into directory and flushes it to disk.

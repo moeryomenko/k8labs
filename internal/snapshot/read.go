@@ -28,24 +28,38 @@ type Paths struct {
 	CAPIState  string  `json:"capi_state"`
 	Journal    string  `json:"journal"`
 }
+
+// RecoveryIdentity identifies the original management and workload APIs.
+type RecoveryIdentity struct {
+	ManagementUID string `json:"management_uid"`
+	ClusterUID    string `json:"cluster_uid"`
+	WorkloadUID   string `json:"workload_uid"`
+}
+
+func (i RecoveryIdentity) Valid() bool {
+	return i.ManagementUID != "" && i.ClusterUID != "" && i.WorkloadUID != "" &&
+		i.ManagementUID != i.WorkloadUID
+}
+
 type Metadata struct {
-	SchemaVersion int             `json:"schema_version"`
-	ID            string          `json:"id"`
-	Cluster       string          `json:"cluster"`
-	KindCluster   string          `json:"kind_cluster"`
-	CreatedAt     uint64          `json:"created_at"`
-	Status        string          `json:"status"`
-	ToolVersion   string          `json:"tool_version"`
-	Paths         Paths           `json:"paths"`
-	Etcd          json.RawMessage `json:"etcd"`
-	Kind          json.RawMessage `json:"kind"`
-	KindPKI       json.RawMessage `json:"kind_pki"`
-	RestorePath   string          `json:"restore_path,omitempty"`
-	Files         []File          `json:"files"`
-	VMDisks       json.RawMessage `json:"vm_disks,omitempty"`
-	Dependencies  json.RawMessage `json:"dependencies,omitempty"`
-	Restores      json.RawMessage `json:"restores,omitempty"`
-	Note          *string         `json:"note"`
+	SchemaVersion int               `json:"schema_version"`
+	ID            string            `json:"id"`
+	Cluster       string            `json:"cluster"`
+	KindCluster   string            `json:"kind_cluster"`
+	CreatedAt     uint64            `json:"created_at"`
+	Status        string            `json:"status"`
+	ToolVersion   string            `json:"tool_version"`
+	Paths         Paths             `json:"paths"`
+	Etcd          json.RawMessage   `json:"etcd"`
+	Kind          json.RawMessage   `json:"kind"`
+	KindPKI       json.RawMessage   `json:"kind_pki"`
+	RestorePath   string            `json:"restore_path,omitempty"`
+	Files         []File            `json:"files"`
+	VMDisks       json.RawMessage   `json:"vm_disks,omitempty"`
+	Dependencies  json.RawMessage   `json:"dependencies,omitempty"`
+	Restores      json.RawMessage   `json:"restores,omitempty"`
+	Note          *string           `json:"note"`
+	Recovery      *RecoveryIdentity `json:"recovery,omitempty"`
 }
 type Journal struct {
 	SchemaVersion int               `json:"schema_version"`
@@ -262,12 +276,26 @@ func validateSnapshotContents(m Metadata, seen map[string]bool, required []strin
 	}
 
 	for _, disk := range disks {
-		if !strings.HasPrefix(disk.File, "vm-") || !strings.HasSuffix(disk.File, ".qcow2") || !seen[disk.File] {
+		if !ValidDiskFile(disk.File) || !seen[disk.File] {
 			return fmt.Errorf("invalid disk record: %s", disk.File)
 		}
 	}
 
 	return nil
+}
+
+// ValidDiskFile accepts legacy QCOW2 names and standalone raw disk copies.
+func ValidDiskFile(name string) bool {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || !strings.HasPrefix(name, "vm-") {
+		return false
+	}
+
+	switch filepath.Ext(name) {
+	case ".qcow2", ".raw", ".img":
+		return true
+	default:
+		return false
+	}
 }
 
 // VerifySnapshot checks one published directory through a confined root.

@@ -132,6 +132,7 @@ func IsControlPlane(machine string) bool {
 type VMDisk struct {
 	Machine string
 	Source  string
+	Root    bool
 }
 
 // DiscoverDisks returns existing root disks in machine order.

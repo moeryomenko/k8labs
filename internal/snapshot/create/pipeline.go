@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moeryomenko/k8labs/internal/snapshot"
+
 	"github.com/moeryomenko/k8labs/internal/release"
 )
 
@@ -180,7 +182,10 @@ type BuildRequest struct {
 	Runner    CommandRunner
 	Tools     SnapshotTools
 	Publisher Publisher
-	Now       func() uint64
+	// Disks, when non-nil, is the complete fenced inventory in caller order.
+	Disks    []VMDisk
+	Recovery *snapshot.RecoveryIdentity
+	Now      func() uint64
 }
 
 // Build captures one snapshot into staging and publishes it.
@@ -209,7 +214,11 @@ func Build(ctx context.Context, request BuildRequest) (string, error) {
 	}
 
 	if isPrebuilt(request.Staging.Directory) {
-		return publishStagedTree(ctx, request.Layout, request.Staging, request.Publisher)
+		if err := verifyPrebuiltInventory(request); err != nil {
+			return "", err
+		}
+
+		return publishStagedTree(ctx, request.Layout, request.Staging, request.Publisher, request.Disks != nil)
 	}
 
 	if request.Runner == nil {
@@ -230,7 +239,31 @@ func Build(ctx context.Context, request BuildRequest) (string, error) {
 		return "", err
 	}
 
-	return publishStagedTree(ctx, request.Layout, request.Staging, request.Publisher)
+	return publishStagedTree(ctx, request.Layout, request.Staging, request.Publisher, request.Disks != nil)
+}
+
+func verifyPrebuiltInventory(request BuildRequest) error {
+	if request.Disks == nil {
+		return nil
+	}
+
+	metadata, err := ReadMetadata(request.Staging.Directory)
+	if err != nil {
+		return err
+	}
+
+	if len(metadata.VMDisks) != len(request.Disks) {
+		return errors.New("staged disk inventory count does not match request")
+	}
+
+	for i, disk := range request.Disks {
+		record := metadata.VMDisks[i]
+		if record.Machine != disk.Machine || record.Source != disk.Source || record.Root != disk.Root {
+			return errors.New("staged disk identity does not match request")
+		}
+	}
+
+	return nil
 }
 
 func validateBuildRequest(request BuildRequest) error {
@@ -297,6 +330,7 @@ func publishStagedTree(
 	layout SnapshotLayout,
 	staging StagingArea,
 	publisher Publisher,
+	preserve bool,
 ) (string, error) {
 	id := filepath.Base(filepath.Clean(staging.Directory))
 	if !IsSnapshotID(id) {
@@ -320,6 +354,10 @@ func publishStagedTree(
 	}
 
 	if err := publisher.Publish(ctx, request); err != nil {
+		if preserve {
+			return "", err
+		}
+
 		cleanupErr := removeTree(staging.Directory)
 		if cleanupErr != nil {
 			return "", errors.Join(err, cleanupErr)
@@ -461,7 +499,7 @@ func captureDisksStep(
 	now func() uint64,
 	state *captureState,
 ) error {
-	disks, err := captureDisks(ctx, staging, request.Inputs, request.Runner)
+	disks, err := captureDisks(ctx, staging, request.Inputs, request.Runner, request.Disks)
 	if err != nil {
 		return err
 	}
@@ -571,6 +609,7 @@ func newMetadata(request BuildRequest, state captureState, files []SnapshotFile)
 		VMDisks:      disks,
 		Dependencies: []DependencyRecord{},
 		Restores:     []RestoreRecord{},
+		Recovery:     request.Recovery,
 	}
 }
 
@@ -954,12 +993,27 @@ func captureDisks(
 	staging StagingArea,
 	inputs SnapshotInputs,
 	runner CommandRunner,
+	inventory []VMDisk,
 ) ([]DiskCopy, error) {
 	candidates := DiscoverDisks(inputs.HostState, inputs.Machines)
+
+	if inventory != nil {
+		if err := validateInventory(inventory); err != nil {
+			return nil, err
+		}
+
+		candidates = inventory
+	}
+
 	disks := make([]DiskCopy, 0, len(candidates))
 
-	for _, candidate := range candidates {
-		disk, err := captureDisk(ctx, staging, runner, candidate)
+	for i, candidate := range candidates {
+		file := VMFileName(candidate.Machine)
+		if inventory != nil {
+			file = fmt.Sprintf("vm-disk-%06d%s", i, strings.ToLower(filepath.Ext(candidate.Source)))
+		}
+
+		disk, err := captureDisk(ctx, staging, runner, candidate, file)
 		if err != nil {
 			return nil, err
 		}
@@ -975,8 +1029,8 @@ func captureDisk(
 	staging StagingArea,
 	runner CommandRunner,
 	candidate VMDisk,
+	file string,
 ) (DiskCopy, error) {
-	file := VMFileName(candidate.Machine)
 	destination := staging.Path(file)
 
 	mode, err := runner.CopyReflink(ctx, candidate.Source, destination)
@@ -1005,5 +1059,71 @@ func captureDisk(
 		CopyMode: mode,
 		Size:     record.Size,
 		SHA256:   record.SHA256,
+		Root:     candidate.Root,
 	}, nil
+}
+
+// validateInventory rejects ambiguous paths and aliases before any disk copy.
+func validateInventory(disks []VMDisk) error {
+	if len(disks) == 0 {
+		return errors.New("empty authoritative disk inventory")
+	}
+
+	var infos []os.FileInfo
+
+	seen := map[string]bool{}
+
+	for _, disk := range disks {
+		if !validInventoryDisk(disk) {
+			return fmt.Errorf("invalid disk owner or absolute path: %+v", disk)
+		}
+
+		info, err := inspectInventoryFile(disk.Source)
+		if err != nil {
+			return err
+		}
+
+		if seen[disk.Source] {
+			return fmt.Errorf("duplicate disk: %s", disk.Source)
+		}
+
+		seen[disk.Source] = true
+
+		for _, other := range infos {
+			if os.SameFile(info, other) {
+				return fmt.Errorf("aliased disk: %s", disk.Source)
+			}
+		}
+
+		infos = append(infos, info)
+	}
+
+	return nil
+}
+
+func validInventoryDisk(disk VMDisk) bool {
+	return strings.TrimSpace(disk.Machine) != "" && filepath.IsAbs(disk.Source) &&
+		filepath.Clean(disk.Source) == disk.Source &&
+		snapshot.ValidDiskFile("vm-disk"+strings.ToLower(filepath.Ext(disk.Source)))
+}
+
+func inspectInventoryFile(path string) (os.FileInfo, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || resolved != path {
+		return nil, fmt.Errorf("disk path has symlinks or cannot be resolved: %s", path)
+	}
+
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("disk is not a regular file: %s", path)
+	}
+
+	if strings.EqualFold(filepath.Ext(path), ".qcow2") {
+		backing, err := snapshot.ReadBacking(path)
+		if err != nil || backing != "" {
+			return nil, fmt.Errorf("disk is not standalone: %s", path)
+		}
+	}
+
+	return info, nil
 }
