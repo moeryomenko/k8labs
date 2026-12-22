@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -96,11 +97,9 @@ func (e legacyUsageError) Error() string { return e.message }
 func (legacyUsageError) Usage() {}
 
 func validateManifestArgs(_ *cobra.Command, args []string) error {
-	for _, arg := range args {
-		if arg == "" {
-			return legacyUsageError{
-				message: "error: a value is required for '[PATH]...' but none was supplied\n\nFor more information, try '--help'.",
-			}
+	if slices.Contains(args, "") {
+		return legacyUsageError{
+			message: "error: a value is required for '[PATH]...' but none was supplied\n\nFor more information, try '--help'.",
 		}
 	}
 
@@ -250,13 +249,11 @@ func (e legacyIOError) Error() string {
 }
 
 func legacyOSError(err error) string {
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) {
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok {
 		err = pathErr.Err
 	}
 
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
+	if errno, ok := errors.AsType[syscall.Errno](err); ok {
 		message := errno.Error()
 		if message != "" {
 			message = strings.ToUpper(message[:1]) + message[1:]
@@ -517,8 +514,7 @@ func normalizeCAPISentinelError(err error, sentinel string) error {
 		return err
 	}
 
-	var issues validation.ManifestError
-	if errors.As(err, &issues) {
+	if issues, ok := errors.AsType[validation.ManifestError](err); ok {
 		normalized := make(validation.ManifestError, len(issues))
 		for index, issue := range issues {
 			normalized[index] = strings.ReplaceAll(issue, sentinel, "")

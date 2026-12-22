@@ -34,7 +34,7 @@ type bucket struct {
 func histogram(text string) ([]bucket, error) {
 	out := []bucket{}
 
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		m := hist.FindStringSubmatch(line)
 		if m == nil {
 			continue

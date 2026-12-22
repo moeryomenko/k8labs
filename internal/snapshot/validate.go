@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -266,10 +267,8 @@ func checkRestorePath(raw json.RawMessage) error {
 }
 
 func checkEnum(value string, allowed ...string) error {
-	for _, candidate := range allowed {
-		if value == candidate {
-			return nil
-		}
+	if slices.Contains(allowed, value) {
+		return nil
 	}
 
 	quoted := make([]string, 0, len(allowed))

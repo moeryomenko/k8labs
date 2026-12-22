@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -892,9 +893,7 @@ func snapshotJournalBytesWith(
 		"steps":          map[string]any{keyCompleted: unix + 1},
 		"error":          nil,
 	}
-	for key, value := range changes {
-		document[key] = value
-	}
+	maps.Copy(document, changes)
 
 	encoded, _ := json.Marshal(document)
 

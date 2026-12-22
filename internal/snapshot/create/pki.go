@@ -177,10 +177,10 @@ func APIReadyScript() string {
 
 // ParseNodeIP reads the node IPv4 address from `ip -4 -o addr show`.
 func ParseNodeIP(document string) (string, bool) {
-	for _, line := range strings.Split(document, "\n") {
-		fields := strings.Fields(line)
+	for line := range strings.SplitSeq(document, "\n") {
+		fields := strings.FieldsSeq(line)
 
-		for _, field := range fields {
+		for field := range fields {
 			if !strings.Contains(field, "/") {
 				continue
 			}
@@ -199,7 +199,7 @@ func ParseNodeIP(document string) (string, bool) {
 
 // ParseArchivedIP reads the apiserver advertise address from a manifest.
 func ParseArchivedIP(document string) (string, bool) {
-	for _, line := range strings.Split(document, "\n") {
+	for line := range strings.SplitSeq(document, "\n") {
 		value, ok := cutExactPrefix(strings.TrimSpace(line), "- --advertise-address=")
 		if !ok {
 			continue

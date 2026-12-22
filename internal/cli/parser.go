@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -90,10 +91,8 @@ func childCommand(cmd *cobra.Command, name string) *cobra.Command {
 			return child
 		}
 
-		for _, alias := range child.Aliases {
-			if alias == name {
-				return child
-			}
+		if slices.Contains(child.Aliases, name) {
+			return child
 		}
 	}
 

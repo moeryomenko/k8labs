@@ -87,7 +87,7 @@ func openCheckedDir(path string) (*os.Root, error) {
 		return nil, err
 	}
 
-	for _, part := range strings.Split(strings.TrimPrefix(path, rootPath), string(filepath.Separator)) {
+	for part := range strings.SplitSeq(strings.TrimPrefix(path, rootPath), string(filepath.Separator)) {
 		if part == "" {
 			continue
 		}

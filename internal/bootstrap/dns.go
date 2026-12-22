@@ -27,7 +27,7 @@ func safeAddress(raw string) (netip.Addr, error) {
 func ParseHostEndpoint(text string) (string, error) {
 	addresses := map[netip.Addr]bool{}
 
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		line, _, _ = strings.Cut(line, "#")
 
 		fields := strings.Fields(line)
@@ -108,7 +108,7 @@ func Corefile(text, address string) (string, error) {
 }
 
 func checkCorefileDirectives(text string, a netip.Addr, block string) (string, error) {
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		line, _, _ = strings.Cut(line, "#")
 
 		fields := strings.Fields(line)

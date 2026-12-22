@@ -565,8 +565,7 @@ func (f *legacyCacheCLI) run(extraEnv []string, args ...string) (stdout, stderr 
 		return out.String(), errOut.String(), 0
 	}
 
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		return out.String(), errOut.String(), exitErr.ExitCode()
 	}
 

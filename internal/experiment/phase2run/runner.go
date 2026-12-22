@@ -226,7 +226,7 @@ func collectCaptureSamples(
 	adapter Adapter,
 	state *collectionState,
 ) error {
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if err := captureCollectionSample(ctx, req, i, adapter, state); err != nil {
 			return err
 		}

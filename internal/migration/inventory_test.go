@@ -151,7 +151,7 @@ validate manifests`
 
 	root := cli.New(io.Discard, io.Discard)
 
-	for _, entry := range strings.Split(leaves, "\n") {
+	for entry := range strings.SplitSeq(leaves, "\n") {
 		parts := strings.Fields(entry)
 		if !seen["CLI\x00"+parts[0]+"\x00"+entry] {
 			t.Errorf("unmapped historical leaf %s", entry)

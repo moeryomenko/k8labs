@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -298,7 +299,7 @@ func indexTraceTargets(s *Summary, ids []uint64) (map[uint64]bool, error) {
 		s.TargetPIDs = append(s.TargetPIDs, id)
 	}
 
-	sort.Slice(s.TargetPIDs, func(i, j int) bool { return s.TargetPIDs[i] < s.TargetPIDs[j] })
+	slices.Sort(s.TargetPIDs)
 
 	return targets, nil
 }

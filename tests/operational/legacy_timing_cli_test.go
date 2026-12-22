@@ -151,7 +151,7 @@ func TestLegacyCLITimingSlowOperationWarning(t *testing.T) {
 		warnFound := false
 		plainFound := false
 
-		for _, line := range strings.Split(result.stderr, "\n") {
+		for line := range strings.SplitSeq(result.stderr, "\n") {
 			if line == "" {
 				continue
 			}

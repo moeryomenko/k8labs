@@ -47,10 +47,10 @@ func (f *fakeBackend) Load(ctx context.Context, _ Cell, _ Identity) (LoadReport,
 	}
 
 	return LoadReport{
-		P50LatencyMS:    number(5),
-		P99LatencyMS:    number(40),
-		AchievedRateRPS: number(50),
-		ErrorRatio:      number(0),
+		P50LatencyMS:    new(float64(5)),
+		P99LatencyMS:    new(float64(40)),
+		AchievedRateRPS: new(float64(50)),
+		ErrorRatio:      new(float64(0)),
 		Completed:       100,
 		Valid:           true,
 	}, nil

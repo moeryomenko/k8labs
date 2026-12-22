@@ -116,7 +116,7 @@ func TestHTTPMixAndMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		r := httptest.NewRequest("GET", "/work", http.NoBody)
 		r.Header.Set("X-Request-Id", string(rune('0'+i)))
 

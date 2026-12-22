@@ -28,7 +28,7 @@ func KindNodesSpec(kind, kindCluster string) CommandSpec {
 
 // ParseNode returns the first node in a `kind get nodes` listing.
 func ParseNode(document, kindCluster string) string {
-	for _, line := range strings.Split(document, "\n") {
+	for line := range strings.SplitSeq(document, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed != "" {
 			return trimmed

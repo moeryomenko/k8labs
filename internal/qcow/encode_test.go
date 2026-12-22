@@ -40,7 +40,7 @@ func inspectImage(data, expected []byte) error {
 		return fail
 	}
 
-	for host := uint64(0); host < count; host++ {
+	for host := range count {
 		tableIndex := host / 32768
 
 		pos := reftable + tableIndex*8
@@ -59,7 +59,7 @@ func inspectImage(data, expected []byte) error {
 	got := make([]byte, 0, len(expected))
 
 	clusters := (len(expected) + 65535) / 65536
-	for i := 0; i < clusters; i++ {
+	for i := range clusters {
 		p := l1 + uint64(i/8192)*8
 		if p+8 > uint64(len(data)) {
 			return fail
@@ -82,10 +82,7 @@ func inspectImage(data, expected []byte) error {
 			return fail
 		}
 
-		take := len(expected) - len(got)
-		if take > 65536 {
-			take = 65536
-		}
+		take := min(len(expected)-len(got), 65536)
 
 		got = append(got, data[disk:disk+uint64(take)]...)
 		for _, v := range data[disk+uint64(take) : disk+65536] {
@@ -234,10 +231,7 @@ type metadataWriter struct {
 
 func (w *metadataWriter) Write(p []byte) (int, error) {
 	if len(w.prefix) < w.limit {
-		n := w.limit - len(w.prefix)
-		if n > len(p) {
-			n = len(p)
-		}
+		n := min(w.limit-len(w.prefix), len(p))
 
 		w.prefix = append(w.prefix, p[:n]...)
 	}

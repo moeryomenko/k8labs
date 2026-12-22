@@ -245,7 +245,7 @@ func check(root string) error {
 func checkRequiredConfig(b []byte) error {
 	enabled := map[string]bool{}
 
-	for _, line := range strings.Split(string(b), "\n") {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if ok && strings.TrimSpace(value) == "y" {
 			enabled[strings.TrimSpace(key)] = true
@@ -265,7 +265,7 @@ func checkRPMTracking(root string, attrs []byte) error {
 	for _, name := range requiredRPMs() {
 		found := false
 
-		for _, line := range strings.Split(string(attrs), "\n") {
+		for line := range strings.SplitSeq(string(attrs), "\n") {
 			if strings.Contains(line, name+"-") && strings.Contains(line, "filter=lfs") {
 				found = true
 			}
@@ -308,7 +308,7 @@ func buildGitAttributesAdditions(text string) (string, error) {
 		pattern := name + "-*.rpm"
 		found := false
 
-		for _, line := range strings.Split(text, "\n") {
+		for line := range strings.SplitSeq(text, "\n") {
 			fields := strings.Fields(line)
 			if len(fields) > 0 && fields[0] == pattern {
 				if line != pattern+" filter=lfs diff=lfs merge=lfs -text" {

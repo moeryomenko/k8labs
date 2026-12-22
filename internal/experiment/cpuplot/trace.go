@@ -107,10 +107,7 @@ func histogram(s Summary) []byte {
 	highest := 0
 
 	for _, v := range values {
-		i := int(float64(v) / den * 10)
-		if i > 9 {
-			i = 9
-		}
+		i := min(int(float64(v)/den*10), 9)
 
 		bins[i]++
 		if bins[i] > highest {

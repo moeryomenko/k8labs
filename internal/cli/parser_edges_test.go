@@ -129,8 +129,7 @@ func TestExecuteRejectsMisplacedLocalFlags(t *testing.T) {
 				t.Fatalf("%v: stdout=%q stderr=%q", tc.argv, out.String(), errs.String())
 			}
 
-			var usage UsageError
-			if !errors.As(err, &usage) {
+			if _, ok := errors.AsType[UsageError](err); !ok {
 				t.Fatalf("%v: error %T is not UsageError", tc.argv, err)
 			}
 		})
@@ -240,8 +239,7 @@ func TestExecuteAndCommandRejectEmptyManifestPath(t *testing.T) {
 				t.Fatalf("%v: stdout=%q stderr=%q", argv, out.String(), errs.String())
 			}
 
-			var usage UsageError
-			if !errors.As(err, &usage) {
+			if _, ok := errors.AsType[UsageError](err); !ok {
 				t.Fatalf("%v: error %T is not UsageError", argv, err)
 			}
 

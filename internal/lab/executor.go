@@ -71,7 +71,6 @@ func (e Executor) newDriver(goal Goal) reconcile.Driver {
 	}
 
 	for _, decision := range []Decision{Create, Publish, Release, Recover} {
-		decision := decision
 		driver.Actions = append(driver.Actions, e.actionFor(goal, decision))
 	}
 

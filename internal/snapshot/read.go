@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -237,10 +238,8 @@ func validateRequiredSnapshotFiles(m Metadata, seen map[string]bool) error {
 }
 
 func appendUnique(values []string, name string) []string {
-	for _, value := range values {
-		if value == name {
-			return values
-		}
+	if slices.Contains(values, name) {
+		return values
 	}
 
 	return append(values, name)

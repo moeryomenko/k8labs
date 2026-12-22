@@ -150,8 +150,7 @@ func validateLockFile(path string, raw []byte) error {
 		return nil
 	}
 
-	var problems *lockfile.ProblemsError
-	if errors.As(err, &problems) {
+	if problems, ok := errors.AsType[*lockfile.ProblemsError](err); ok {
 		return fmt.Errorf(
 			"lock file error: invalid %s\n  - %s",
 			path,
@@ -159,13 +158,11 @@ func validateLockFile(path string, raw []byte) error {
 		)
 	}
 
-	var schema *lockfile.SchemaError
-	if errors.As(err, &schema) {
+	if _, ok := errors.AsType[*lockfile.SchemaError](err); ok {
 		return fmt.Errorf("lock file error: invalid %s", path)
 	}
 
-	var parse *lockfile.ParseError
-	if errors.As(err, &parse) {
+	if _, ok := errors.AsType[*lockfile.ParseError](err); ok {
 		return fmt.Errorf("lock file error: failed to parse %s", path)
 	}
 

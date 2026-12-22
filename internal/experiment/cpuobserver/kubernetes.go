@@ -109,7 +109,7 @@ func collectKubernetesTargets(
 
 	var targets []Target
 
-	for page := 0; page < 32; page++ {
+	for range 32 {
 		list, e := client.CoreV1().Pods(namespace).List(ctx, opts)
 		if e != nil {
 			return nil, e

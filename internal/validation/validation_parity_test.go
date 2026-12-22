@@ -221,8 +221,8 @@ func TestSecondClusterManifestValidatesAgainstItsConfiguration(t *testing.T) {
 
 	primary := string(primaryRaw)
 
-	classEnd := strings.Index(primary, "\n---\n# HypervisorClusterTemplate")
-	if classEnd < 0 {
+	before, _, ok := strings.Cut(primary, "\n---\n# HypervisorClusterTemplate")
+	if !ok {
 		t.Fatal("ClusterClass boundary not found")
 	}
 
@@ -232,7 +232,7 @@ func TestSecondClusterManifestValidatesAgainstItsConfiguration(t *testing.T) {
 	}
 
 	combined := filepath.Join(t.TempDir(), "cluster-lab2-set.yaml")
-	if err := os.WriteFile(combined, []byte(primary[:classEnd]+"\n---\n"+string(lab2Raw)), 0o600); err != nil {
+	if err := os.WriteFile(combined, []byte(before+"\n---\n"+string(lab2Raw)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

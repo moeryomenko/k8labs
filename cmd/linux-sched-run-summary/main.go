@@ -104,7 +104,7 @@ func parseBlockDurations(r *record, seconds string) error {
 	r.BlockSeconds = []int{}
 
 	if seconds != "" {
-		for _, s := range strings.Split(seconds, ",") {
+		for s := range strings.SplitSeq(seconds, ",") {
 			n, err := strconv.Atoi(s)
 			if err != nil || n < 0 {
 				return fmt.Errorf("invalid block seconds")

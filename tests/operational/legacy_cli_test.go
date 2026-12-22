@@ -583,7 +583,7 @@ func TestLegacyCLIJSONLoggingEmitsStructuredEvents(t *testing.T) {
 
 	var line string
 
-	for _, candidate := range strings.Split(strings.TrimSpace(result.stderr), "\n") {
+	for candidate := range strings.SplitSeq(strings.TrimSpace(result.stderr), "\n") {
 		if strings.Contains(candidate, `"level"`) {
 			line = candidate
 			break

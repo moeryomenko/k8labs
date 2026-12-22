@@ -834,7 +834,7 @@ func legacyFileName(value string) string {
 
 	var components []string
 
-	for _, component := range strings.Split(value, "/") {
+	for component := range strings.SplitSeq(value, "/") {
 		if component == "" || component == "." {
 			continue
 		}

@@ -64,7 +64,7 @@ func PerfLatencyRows(text string, targets map[uint64]bool) ([]PerfLatency, error
 func parsePerfLatencyRows(text string, targets map[uint64]bool) ([]PerfLatency, error) {
 	rows := []PerfLatency{}
 
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		fields := strings.Split(line, "|")
 		if len(fields) < 5 {
 			continue
@@ -118,7 +118,7 @@ func PerfTimehistRows(text string, targets map[uint64]bool) ([]PerfTimehist, err
 
 	rows := []PerfTimehist{}
 
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		matches := pidPattern.FindAllStringSubmatchIndex(line, -1)
 		if len(matches) == 0 {
 			continue

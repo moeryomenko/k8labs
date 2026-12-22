@@ -239,7 +239,7 @@ func AnalyzeBPFText(raw []byte) (BPFSummary, error) {
 
 	var total float64
 
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		_, value, ok := strings.Cut(line, "switches/sec=")
 		if !ok {
 			continue
@@ -328,7 +328,7 @@ func parseMarkedWRKResults(raw []byte) (map[string]float64, error) {
 }
 
 func parseWRKRows(body string, result map[string]float64) error {
-	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(body), "\n") {
 		parts := strings.SplitN(strings.TrimSpace(line), ",", 2)
 		if len(parts) != 2 || parts[0] == "" {
 			return errors.New("invalid wrk row")

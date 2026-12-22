@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/moeryomenko/k8labs/internal/experiment/cputrace"
@@ -24,10 +25,8 @@ func (p *pids) Set(s string) error {
 		return errors.New("invalid PID")
 	}
 
-	for _, old := range *p {
-		if old == v {
-			return errors.New("duplicate PID")
-		}
+	if slices.Contains(*p, v) {
+		return errors.New("duplicate PID")
 	}
 
 	*p = append(*p, v)

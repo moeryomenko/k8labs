@@ -64,7 +64,7 @@ func ParseCPUStat(raw string, at float64) (CgroupSample, error) {
 	values := map[string]uint64{}
 	required := map[string]bool{"usage_usec": true, "nr_periods": true, "nr_throttled": true, "throttled_usec": true}
 
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || !required[fields[0]] {
 			continue

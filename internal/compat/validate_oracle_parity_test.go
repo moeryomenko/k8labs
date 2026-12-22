@@ -617,8 +617,7 @@ func TestValidateManifestsUnreadablePathIsLegacyIOError(t *testing.T) {
 		t.Fatalf("directory error = %v", err)
 	}
 
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
 		t.Fatal("error should format the legacy report, not leak a PathError")
 	}
 }

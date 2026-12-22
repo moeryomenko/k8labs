@@ -49,8 +49,8 @@ func TestRejectsMalformedAndAmbiguousTrace(t *testing.T) {
 	}
 
 	events := []Event{
-		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)},
-		{Kind: "sched_switch", Timestamp: 100, PID: 1, Target: ptr(123)},
+		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: new(uint64(123))},
+		{Kind: "sched_switch", Timestamp: 100, PID: 1, Target: new(uint64(123))},
 	}
 	if _, err := Summarize(events, []uint64{123}); err == nil {
 		t.Fatal("ambiguous timestamp accepted")
@@ -59,9 +59,9 @@ func TestRejectsMalformedAndAmbiguousTrace(t *testing.T) {
 
 func TestDuplicateWakeupDoesNotInventLatency(t *testing.T) {
 	events := []Event{
-		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: ptr(123)},
-		{Kind: schedWakeupLabel, Timestamp: 120, PID: 1, Target: ptr(123)},
-		{Kind: "sched_switch", Timestamp: 160, PID: 1, Target: ptr(123)},
+		{Kind: schedWakeupLabel, Timestamp: 100, PID: 1, Target: new(uint64(123))},
+		{Kind: schedWakeupLabel, Timestamp: 120, PID: 1, Target: new(uint64(123))},
+		{Kind: "sched_switch", Timestamp: 160, PID: 1, Target: new(uint64(123))},
 	}
 
 	s, err := Summarize(events, []uint64{123})
@@ -73,7 +73,7 @@ func TestDuplicateWakeupDoesNotInventLatency(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
-func ptr(v uint64) *uint64 { return &v }
+
 func TestPerfRows(t *testing.T) {
 	lat := `Task | Runtime ms | Switches | Average delay ms | Maximum delay ms |
 worker:123 | 2.000 ms | 4 | 0.500 ms | 1.000 ms |

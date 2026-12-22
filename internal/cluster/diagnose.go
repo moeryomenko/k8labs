@@ -172,7 +172,7 @@ func (d ClusterAPIDiagnosis) Render(context string) []string {
 func ClassifyEvents(events string) ClusterAPIDiagnosis {
 	var diagnosis ClusterAPIDiagnosis
 
-	for _, line := range strings.Split(events, "\n") {
+	for line := range strings.SplitSeq(events, "\n") {
 		flags := classifyEventLine(line)
 		if !flags.relevant() {
 			continue

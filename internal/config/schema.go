@@ -490,8 +490,7 @@ func checkConfigDigits(text, alphabet string) error {
 }
 
 func configFieldByTag(typ reflect.Type, tag string) (reflect.StructField, bool) {
-	for index := range typ.NumField() {
-		field := typ.Field(index)
+	for field := range typ.Fields() {
 		if strings.Split(field.Tag.Get("yaml"), ",")[0] == tag {
 			return field, true
 		}

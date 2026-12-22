@@ -151,7 +151,7 @@ func dispatchLoadJobs(
 	wg *sync.WaitGroup,
 ) error {
 	total := c.Rate * c.Duration
-	for i := 0; i < total; i++ {
+	for i := range total {
 		due := start.Add(time.Duration(i) * time.Second / time.Duration(c.Rate))
 		if !waitForLoadDeadline(ctx, due) {
 			close(jobs)

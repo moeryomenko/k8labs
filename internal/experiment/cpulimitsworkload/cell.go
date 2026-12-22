@@ -8,7 +8,6 @@ import (
 	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/cpulimits"
@@ -83,14 +82,12 @@ func NoisePod(cellID, node, runID string) (*corev1.Pod, error) {
 	}
 
 	return &corev1.Pod{
-		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"},
-		ObjectMeta: metav1.ObjectMeta{
-			Name: name,
-			Labels: map[string]string{
-				"app.kubernetes.io/name":       "cpu-limits-support",
-				"cpu-limits.k8labs.io/run-id":  runID,
-				"cpu-limits.k8labs.io/cell-id": cell.ID,
-			},
+		APIVersion: "v1", Kind: "Pod",
+		Name: name,
+		Labels: map[string]string{
+			"app.kubernetes.io/name":       "cpu-limits-support",
+			"cpu-limits.k8labs.io/run-id":  runID,
+			"cpu-limits.k8labs.io/cell-id": cell.ID,
 		},
 		Spec: corev1.PodSpec{
 			NodeName:      node,

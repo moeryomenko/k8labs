@@ -102,8 +102,7 @@ func scanPinEntry(out *PinScan, snapshotDir, dir string, entry os.DirEntry, ids 
 }
 
 func pinProblem(disk string, err error) string {
-	var headerErr *qcow2HeaderError
-	if errors.As(err, &headerErr) {
+	if headerErr, ok := errors.AsType[*qcow2HeaderError](err); ok {
 		return fmt.Sprintf("%s: snapshot error: %s", disk, headerErr.Error())
 	}
 

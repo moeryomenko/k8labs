@@ -123,7 +123,7 @@ func ExpectedShares(scenario, mode string, cpus int) (map[string]float64, error)
 func ParseActiveMode(text string) (string, error) {
 	active := ""
 
-	for _, part := range strings.Fields(text) {
+	for part := range strings.FieldsSeq(text) {
 		if strings.HasPrefix(part, "(") && strings.HasSuffix(part, ")") {
 			if active != "" {
 				return "", errors.New("multiple active modes")

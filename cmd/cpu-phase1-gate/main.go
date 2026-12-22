@@ -152,14 +152,7 @@ func milliCPU(v *string) (int64, error) {
 func expectedWeight(m int64) uint64 {
 	shares := uint64(2)
 	if m > 0 {
-		shares = uint64(m) * 1024 / 1000
-		if shares < 2 {
-			shares = 2
-		}
-
-		if shares > 262144 {
-			shares = 262144
-		}
+		shares = min(max(uint64(m)*1024/1000, 2), 262144)
 	}
 
 	return 1 + (shares-2)*9999/262142
@@ -189,10 +182,7 @@ func validateGroupAllocation(g *group, req, lim int64) bool {
 	case lim <= 0 || lim > 1<<40:
 		valid = false
 	default:
-		quota := uint64(lim) * (*g.Period) / 1000
-		if quota < 1000 {
-			quota = 1000
-		}
+		quota := max(uint64(lim)*(*g.Period)/1000, 1000)
 
 		valid = valid && g.Quota != nil && *g.Quota == quota
 	}

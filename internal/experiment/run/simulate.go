@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -623,13 +624,7 @@ func validateSelectedSpec(s labeledSpecReport, leaf, label string) error {
 }
 
 func hasLabeledLeaf(labels []string, label string) bool {
-	for _, gotLabel := range labels {
-		if gotLabel == label {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(labels, label)
 }
 
 func validateDescriptorEntry(entries []labeledReportEntry, digest string) error {

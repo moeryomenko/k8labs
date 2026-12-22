@@ -139,7 +139,7 @@ func ensureLiveStatusNamespace(t *testing.T, ctx context.Context, client kuberne
 	if apierrors.IsNotFound(err) {
 		created, createErr := client.CoreV1().Namespaces().Create(
 			ctx,
-			&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}},
+			&corev1.Namespace{Name: name},
 			metav1.CreateOptions{},
 		)
 		if createErr != nil {
@@ -158,15 +158,11 @@ func ensureLiveStatusNamespace(t *testing.T, ctx context.Context, client kuberne
 	return ns.UID
 }
 
-func liveBool(value bool) *bool {
-	return &value
-}
-
 func createLiveStatusCRD(t *testing.T, ctx context.Context, ext apiextensionsclient.Interface, item liveStatusCRD) {
 	t.Helper()
 
 	crd := &apiextv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: item.name},
+		Name: item.name,
 		Spec: apiextv1.CustomResourceDefinitionSpec{
 			Group: item.group,
 			Names: apiextv1.CustomResourceDefinitionNames{
@@ -182,7 +178,7 @@ func createLiveStatusCRD(t *testing.T, ctx context.Context, ext apiextensionscli
 					Schema: &apiextv1.CustomResourceValidation{
 						OpenAPIV3Schema: &apiextv1.JSONSchemaProps{
 							Type:                   "object",
-							XPreserveUnknownFields: liveBool(true),
+							XPreserveUnknownFields: new(true),
 						},
 					},
 					Subresources: &apiextv1.CustomResourceSubresources{
@@ -234,7 +230,7 @@ func createLiveStatusProvider(t *testing.T, ctx context.Context, client kubernet
 
 	replicas := int32(1)
 	deployment := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: liveStatusProviderDeployment, Namespace: liveStatusProviderNS},
+		Name: liveStatusProviderDeployment, Namespace: liveStatusProviderNS,
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"control-plane": liveStatusProviderDeployment}},
@@ -337,8 +333,8 @@ func createLiveStatusWorkload(
 		}
 
 		createdNode, err := client.CoreV1().Nodes().Create(ctx, &corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{Name: spec.name, Labels: labels},
-			Spec:       corev1.NodeSpec{ProviderID: liveStatusProviderBase + spec.name},
+			Name: spec.name, Labels: labels,
+			Spec: corev1.NodeSpec{ProviderID: liveStatusProviderBase + spec.name},
 		}, metav1.CreateOptions{})
 		if err != nil {
 			t.Fatal(err)

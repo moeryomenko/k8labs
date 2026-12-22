@@ -115,7 +115,7 @@ func validateServiceListen(address string) error {
 }
 
 func migrateUntilReady(ctx context.Context, backend *service.Backend) error {
-	for attempt := 0; attempt < 60; attempt++ {
+	for attempt := range 60 {
 		attemptCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := backend.Migrate(attemptCtx)
 

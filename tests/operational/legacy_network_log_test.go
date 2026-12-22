@@ -220,7 +220,7 @@ func TestLegacyNetworkStatusInfoLogsAndQuietSuppression(t *testing.T) {
 				t.Fatalf("status calls = %v, want %v", got, wantCalls)
 			}
 
-			for _, call := range strings.Split(strings.TrimSuffix(string(callsBody), "\n"), "\n") {
+			for call := range strings.SplitSeq(strings.TrimSuffix(string(callsBody), "\n"), "\n") {
 				for _, forbidden := range []string{" add ", " del ", " delete ", " flush ", " set ", " start ", " stop ", " restart "} {
 					if strings.Contains(" "+call+" ", forbidden) {
 						t.Fatalf("mutating call observed: %q", call)

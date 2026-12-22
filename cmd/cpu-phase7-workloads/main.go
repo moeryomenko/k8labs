@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 
 	"github.com/moeryomenko/k8labs/internal/experiment/evidencefile"
 )
@@ -445,14 +446,7 @@ func validateObservationIdentity(
 		version72: {"besteffort", "burstable", "guaranteed"},
 		version73: {"unlimited", "limited"},
 	}
-	known := false
-
-	for _, candidate := range allowed[topic] {
-		if name == candidate {
-			known = true
-			break
-		}
-	}
+	known := slices.Contains(allowed[topic], name)
 
 	if !known {
 		return errors.New("unknown observation name")

@@ -239,7 +239,7 @@ func (s *archiveState) accept(h *tar.Header) (string, error) {
 		return "", err
 	}
 
-	component := strings.SplitN(name, "/", 2)[0]
+	component, _, _ := strings.Cut(name, "/")
 	if s.top == "" {
 		s.top = component
 	} else if s.top != component {

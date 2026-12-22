@@ -105,7 +105,7 @@ func writeSuppliedSummary(o *ReportOptions, out *strings.Builder) {
 	if o.SummaryText != "" {
 		out.WriteString("\n## Supplied summary\n\n")
 
-		for _, line := range strings.Split(strings.TrimSpace(o.SummaryText), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(o.SummaryText), "\n") {
 			fmt.Fprintf(out, "> %s\n", escape(line))
 		}
 	}
@@ -309,7 +309,7 @@ func writeCampaignCoverage(s ReportSummary, o *ReportOptions, out *strings.Build
 	if o.Gates != "" {
 		out.WriteString("\n## Supplied gates\n\n")
 
-		for _, line := range strings.Split(strings.TrimSpace(o.Gates), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(o.Gates), "\n") {
 			fmt.Fprintf(out, "> %s\n", escape(line))
 		}
 	}

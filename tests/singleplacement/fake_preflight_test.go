@@ -11,7 +11,6 @@ import (
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	fakekube "k8s.io/client-go/kubernetes/fake"
@@ -39,19 +38,15 @@ func exerciseFakePreflight(ctx context.Context) {
 	Expect(os.Mkdir(leases, 0o700)).To(Succeed())
 
 	namespace := &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:   "k8labs-qualification-fake",
-			UID:    "ns",
-			Labels: map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"},
-		},
+		Name:   "k8labs-qualification-fake",
+		UID:    "ns",
+		Labels: map[string]string{fixture.RunLabel: "run", fixture.OwnerLabel: "owner"},
 	}
-	system := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "cluster"}}
+	system := &corev1.Namespace{Name: "kube-system", UID: "cluster"}
 	cp := &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:   "k8labs-single-control-plane",
-			UID:    "cp",
-			Labels: map[string]string{"node-role.kubernetes.io/control-plane": ""},
-		},
+		Name:   "k8labs-single-control-plane",
+		UID:    "cp",
+		Labels: map[string]string{"node-role.kubernetes.io/control-plane": ""},
 		Spec: corev1.NodeSpec{
 			Taints: []corev1.Taint{{Key: "node-role.kubernetes.io/control-plane", Effect: corev1.TaintEffectNoSchedule}},
 		},
@@ -71,7 +66,7 @@ func exerciseFakePreflight(ctx context.Context) {
 		objects = append(
 			objects,
 			&corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{Name: name, UID: uid},
+				Name: name, UID: uid,
 				Status: corev1.NodeStatus{
 					Capacity:    resources,
 					Allocatable: resources,
@@ -85,13 +80,11 @@ func exerciseFakePreflight(ctx context.Context) {
 	objects = append(
 		objects,
 		&corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "kube-scheduler",
-				Namespace: "kube-system",
-				UID:       "scheduler",
-				Labels:    map[string]string{"component": "kube-scheduler"},
-			},
-			Spec: corev1.PodSpec{NodeName: cp.Name},
+			Name:      "kube-scheduler",
+			Namespace: "kube-system",
+			UID:       "scheduler",
+			Labels:    map[string]string{"component": "kube-scheduler"},
+			Spec:      corev1.PodSpec{NodeName: cp.Name},
 		},
 	)
 	scheme := runtime.NewScheme()

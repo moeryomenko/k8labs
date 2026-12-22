@@ -175,7 +175,7 @@ func writeRefTable(ctx context.Context, dst io.Writer, block []byte, g geometry,
 	for c := uint64(0); c < g.refTableClusters; c++ {
 		clear(block)
 
-		for j := uint64(0); j < entriesPerCluster; j++ {
+		for j := range entriesPerCluster {
 			index := c*entriesPerCluster + j
 			if index >= g.refblocks {
 				break
@@ -196,7 +196,7 @@ func writeRefBlocks(ctx context.Context, dst io.Writer, block []byte, g geometry
 	for c := uint64(0); c < g.refblocks; c++ {
 		clear(block)
 
-		for j := uint64(0); j < refsPerCluster; j++ {
+		for j := range refsPerCluster {
 			if c*refsPerCluster+j >= g.total {
 				break
 			}
@@ -216,7 +216,7 @@ func writeL1Tables(ctx context.Context, dst io.Writer, block []byte, g geometry,
 	for c := uint64(0); c < g.l1Clusters; c++ {
 		clear(block)
 
-		for j := uint64(0); j < entriesPerCluster; j++ {
+		for j := range entriesPerCluster {
 			index := c*entriesPerCluster + j
 			if index >= g.l1 {
 				break
@@ -237,7 +237,7 @@ func writeL2Tables(ctx context.Context, dst io.Writer, block []byte, g geometry,
 	for c := uint64(0); c < g.l1; c++ {
 		clear(block)
 
-		for j := uint64(0); j < entriesPerCluster; j++ {
+		for j := range entriesPerCluster {
 			index := c*entriesPerCluster + j
 			if index >= g.data {
 				break
@@ -267,10 +267,7 @@ func writeDataClusters(
 	for c := uint64(0); c < g.data; c++ {
 		clear(block)
 
-		n := int64(clusterSize)
-		if remaining < n {
-			n = remaining
-		}
+		n := min(remaining, int64(clusterSize))
 
 		if err := readExactly(ctx, raw, block[:int(n)]); err != nil {
 			return fmt.Errorf("raw input: %w", err)

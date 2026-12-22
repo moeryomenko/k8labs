@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -437,10 +438,8 @@ func missingSnapshotInputs(metadata snapshot.Metadata, seen map[string]bool) []s
 }
 
 func appendRequiredUnique(values []string, name string) []string {
-	for _, value := range values {
-		if value == name {
-			return values
-		}
+	if slices.Contains(values, name) {
+		return values
 	}
 
 	return append(values, name)

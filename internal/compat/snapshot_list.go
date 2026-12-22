@@ -211,10 +211,7 @@ func buildSnapshotEntries(
 		entry := newSnapshotEntry(id, current, pins)
 		t, _ := time.Parse("2006-01-02T15-04-05Z", id)
 
-		created := t.Unix()
-		if created < 0 {
-			created = 0
-		}
+		created := max(t.Unix(), 0)
 
 		entry.Created = uint64(created)
 

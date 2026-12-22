@@ -129,9 +129,9 @@ func fixture(t *testing.T) string {
 			Created:      map[string]string{},
 		}
 		readyMap := map[string]ready{}
-		pods := []placement.Pod{}
+		pods := make([]placement.Pod, 0, 15)
 
-		for i := 0; i < 15; i++ {
+		for i := range 15 {
 			name := fmt.Sprintf("placement-%02d", i+1)
 			id := uid(20 + pi*15 + i)
 

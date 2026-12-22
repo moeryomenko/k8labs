@@ -37,7 +37,7 @@ func qcowFixture() []byte {
 	binary.BigEndian.PutUint32(b[100:], 104)
 	binary.BigEndian.PutUint64(b[1024:], 1536)
 
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		binary.BigEndian.PutUint16(b[1536+i*2:], 1)
 	}
 

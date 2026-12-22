@@ -186,7 +186,7 @@ func ParseStatusTable(document string) (EtcdStatus, error) {
 func statusRows(document string) [][]string {
 	var rows [][]string
 
-	for _, line := range strings.Split(document, "\n") {
+	for line := range strings.SplitSeq(document, "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "│") && !strings.HasPrefix(line, "|") {
 			continue
@@ -344,7 +344,7 @@ func ParseEtcdPID(document string) (uint32, bool) {
 
 // ParseMemberName reads `--name=` from an etcd static pod manifest.
 func ParseMemberName(manifest string) (string, bool) {
-	for _, line := range strings.Split(manifest, "\n") {
+	for line := range strings.SplitSeq(manifest, "\n") {
 		title := strings.TrimSpace(line)
 
 		value, ok := cutExactPrefix(title, "- --name=")
@@ -358,7 +358,7 @@ func ParseMemberName(manifest string) (string, bool) {
 
 // ParsePeerURL reads `--initial-advertise-peer-urls=` from an etcd manifest.
 func ParsePeerURL(manifest string) (string, bool) {
-	for _, line := range strings.Split(manifest, "\n") {
+	for line := range strings.SplitSeq(manifest, "\n") {
 		title := strings.TrimSpace(line)
 
 		value, ok := cutExactPrefix(title, "- --initial-advertise-peer-urls=")
@@ -380,7 +380,7 @@ func cutExactPrefix(value, prefix string) (string, bool) {
 
 // ParseServerVersion reads the `Server version` trailer from snapshot save.
 func ParseServerVersion(document string) (string, bool) {
-	for _, line := range strings.Split(document, "\n") {
+	for line := range strings.SplitSeq(document, "\n") {
 		value, ok := cutExactPrefix(strings.TrimSpace(line), "Server version ")
 		if ok && value != "" {
 			return value, true

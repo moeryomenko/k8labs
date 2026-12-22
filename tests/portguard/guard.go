@@ -45,7 +45,7 @@ func excluded(path string) bool {
 		return true
 	}
 
-	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
+	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
 		switch part {
 		case ".git",
 			".beads",
@@ -494,7 +494,7 @@ func readTrackedPaths(cmd *exec.Cmd) ([]string, error) {
 
 	var out []string
 
-	for _, p := range strings.Split(string(data), "\x00") {
+	for p := range strings.SplitSeq(string(data), "\x00") {
 		if p != "" && !excluded(p) {
 			out = append(out, p)
 		}

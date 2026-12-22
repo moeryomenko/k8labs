@@ -189,7 +189,7 @@ func campaignEstimate(total int, cfg Config) (int64, error) {
 
 func buildCampaignBlocks(repetitions int, cells []map[string]int) []Block {
 	blocks := make([]Block, 0, repetitions)
-	for i := 0; i < repetitions; i++ {
+	for i := range repetitions {
 		id := fmt.Sprintf("b%03d", i+1)
 
 		block := Block{ID: id}

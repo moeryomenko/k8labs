@@ -192,7 +192,7 @@ func (s *Service) work(w http.ResponseWriter, r *http.Request) {
 func (s *Service) burn(ctx context.Context, iterations uint64) error {
 	acc := uint64(0x9e3779b97f4a7c15)
 
-	for i := uint64(0); i < iterations; i++ {
+	for i := range iterations {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
 				return err

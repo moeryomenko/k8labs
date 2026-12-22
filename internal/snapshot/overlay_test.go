@@ -3,6 +3,7 @@ package snapshot
 import (
 	"encoding/binary"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,14 +69,14 @@ func TestReadQcow2HeaderVariants(t *testing.T) {
 			name:    "v2 inline backing",
 			content: qcow2V2Fixture("../snapshots/" + id + "/vm-md-0.qcow2"),
 			found:   true,
-			backing: ptr("../snapshots/" + id + "/vm-md-0.qcow2"),
+			backing: new("../snapshots/" + id + "/vm-md-0.qcow2"),
 		},
 		{
 			name:    "v3 backing and format",
 			content: qcow2V3Fixture("/var/lib/k8labs/k8labs/snapshots/"+id+"/vm-md-0.qcow2", "qcow2"),
 			found:   true,
-			backing: ptr("/var/lib/k8labs/k8labs/snapshots/" + id + "/vm-md-0.qcow2"),
-			format:  ptr("qcow2"),
+			backing: new("/var/lib/k8labs/k8labs/snapshots/" + id + "/vm-md-0.qcow2"),
+			format:  new("qcow2"),
 		},
 		{
 			name:    "v3 standalone",
@@ -150,8 +151,6 @@ func TestReadQcow2HeaderVariants(t *testing.T) {
 		})
 	}
 }
-
-func ptr(value string) *string { return &value }
 
 func assertOptionalString(t *testing.T, label string, got, want *string) {
 	t.Helper()
@@ -410,9 +409,7 @@ func writeMetadataForPins(t *testing.T, snapshotDir, id, cluster string, extra m
 		},
 		testKeyFiles: []any{},
 	}
-	for key, value := range extra {
-		metadata[key] = value
-	}
+	maps.Copy(metadata, extra)
 
 	encoded, err := json.Marshal(metadata)
 	if err != nil {

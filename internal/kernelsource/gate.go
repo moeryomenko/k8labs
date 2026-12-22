@@ -311,7 +311,7 @@ func resolveGitRef(gitDir *os.Root, rawRef string) (string, error) {
 func packedGitRef(packed, ref string) string {
 	head := ""
 
-	for _, line := range strings.Split(packed, "\n") {
+	for line := range strings.SplitSeq(packed, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && fields[1] == ref {
 			head = fields[0]

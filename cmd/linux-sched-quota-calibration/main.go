@@ -15,8 +15,8 @@ func quantity(s string) (float64, error) {
 	s = strings.TrimSpace(s)
 	factor := 1000.0
 
-	if strings.HasSuffix(s, "m") {
-		s = strings.TrimSuffix(s, "m")
+	if before, ok := strings.CutSuffix(s, "m"); ok {
+		s = before
 		factor = 1
 	}
 

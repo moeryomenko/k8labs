@@ -344,7 +344,7 @@ func validateVars(data []byte, source string) error {
 	}
 	seen := map[string]bool{}
 
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue

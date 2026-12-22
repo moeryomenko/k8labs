@@ -2,6 +2,7 @@ package syntheticgen
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/moeryomenko/k8labs/internal/experiment/legacyrand"
 
@@ -133,9 +134,7 @@ func cpuLimitsPhase8LegacyPlan() map[string]any {
 		for _, prior := range cells {
 			for _, level := range factor.levels {
 				entryCopy := map[string]int{}
-				for k, v := range prior {
-					entryCopy[k] = v
-				}
+				maps.Copy(entryCopy, prior)
 
 				entryCopy[factor.name] = level
 				next = append(next, entryCopy)

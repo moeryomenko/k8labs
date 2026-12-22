@@ -143,7 +143,7 @@ type quickExperiment struct {
 func parseCPUStat(raw string) (map[string]uint64, error) {
 	out := map[string]uint64{}
 
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 0 {
 			continue

@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"strconv"
 
@@ -201,17 +202,13 @@ func cpuRowDetails(phase string, seed, block, pos int, c cpulimits.Cell) map[str
 
 func cloneRow(src map[string]string) map[string]string {
 	v := make(map[string]string, len(src)+12)
-	for k, x := range src {
-		v[k] = x
-	}
+	maps.Copy(v, src)
 
 	return v
 }
 
 func mergeRow(dst, src map[string]string) {
-	for k, v := range src {
-		dst[k] = v
-	}
+	maps.Copy(dst, src)
 }
 
 type cgroupRowSpec struct {

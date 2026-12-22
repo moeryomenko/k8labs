@@ -69,8 +69,8 @@ func (c cluster) call(ctx context.Context, input []byte, args ...string) ([]byte
 
 func cpu(s string) (int64, error) {
 	s = strings.TrimSpace(s)
-	if strings.HasSuffix(s, "m") {
-		return strconv.ParseInt(strings.TrimSuffix(s, "m"), 10, 64)
+	if before, ok := strings.CutSuffix(s, "m"); ok {
+		return strconv.ParseInt(before, 10, 64)
 	}
 
 	v, e := strconv.ParseInt(s, 10, 64)
@@ -87,8 +87,8 @@ func memory(s string) (int64, error) {
 		s string
 		m int64
 	}{{"Ki", 1}, {"Mi", 1024}, {"Gi", 1024 * 1024}} {
-		if strings.HasSuffix(s, v.s) {
-			n, e := strconv.ParseInt(strings.TrimSuffix(s, v.s), 10, 64)
+		if before, ok := strings.CutSuffix(s, v.s); ok {
+			n, e := strconv.ParseInt(before, 10, 64)
 			return n * v.m, e
 		}
 	}
@@ -483,7 +483,7 @@ func createProbes(
 	created = map[string]string{}
 
 	names = make([]string, 0, total)
-	for i := 0; i < total; i++ {
+	for i := range total {
 		name, uid, err := createProbe(ctx, c, i, zones, o)
 		if err != nil {
 			return nil, nil, err

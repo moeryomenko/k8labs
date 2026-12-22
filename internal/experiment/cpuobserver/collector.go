@@ -68,7 +68,7 @@ func number(s string) (uint64, bool) {
 func statMap(s string) (map[string]uint64, error) {
 	m := map[string]uint64{}
 
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		v := strings.Fields(line)
 		if len(v) == 0 {
 			continue
@@ -386,7 +386,7 @@ func collectCPUPressure(values map[string]string, raw string, ok bool) (map[stri
 	if ok {
 		var found bool
 
-		for _, line := range strings.Split(raw, "\n") {
+		for line := range strings.SplitSeq(raw, "\n") {
 			parts := strings.Fields(line)
 			if len(parts) == 0 || parts[0] != "some" {
 				continue

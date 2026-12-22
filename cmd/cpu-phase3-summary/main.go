@@ -92,7 +92,7 @@ func parse(kind, text string) (map[string]any, error) {
 	numbers := map[string]uint64{}
 
 	buckets := map[string]uint64{}
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if err := parseSummaryLine(line, kind, fields, numbers, buckets); err != nil {
 			return nil, err
 		}

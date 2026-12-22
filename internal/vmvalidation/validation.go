@@ -416,7 +416,7 @@ func validateQualifiedResult(token string, bounded context.Context, result Proce
 	witness := "K8LABS-BOOT-READY:" + token
 	found := false
 
-	for _, line := range strings.Split(result.Serial, "\n") {
+	for line := range strings.SplitSeq(result.Serial, "\n") {
 		if strings.TrimSpace(line) == witness {
 			found = true
 		}

@@ -113,7 +113,7 @@ func inspectCgroupControls(
 	controllers := check("cgroup_v2", controllersPath, true, 0o444)
 	controllerOK := false
 
-	for _, v := range strings.Fields(controllers) {
+	for v := range strings.FieldsSeq(controllers) {
 		if v == "cpu" {
 			controllerOK = true
 		}

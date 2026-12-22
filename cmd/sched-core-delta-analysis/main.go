@@ -416,14 +416,12 @@ func deltaSpecs() ([]spec, error) {
 		specs = append(
 			specs,
 			spec{
-				DeltaSpec: analysis.DeltaSpec{
-					Scenario:  m.Scenario,
-					Group:     m.Group,
-					Metric:    m.Metric,
-					Direction: m.Direction,
-					Expected:  m.Expected,
-					Contrast:  m.Contrast,
-				},
+				Scenario:  m.Scenario,
+				Group:     m.Group,
+				Metric:    m.Metric,
+				Direction: m.Direction,
+				Expected:  m.Expected,
+				Contrast:  m.Contrast,
 				Feature:   m.Feature,
 				Rationale: m.Rationale,
 			},

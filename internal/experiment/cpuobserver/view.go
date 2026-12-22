@@ -3,6 +3,7 @@ package cpuobserver
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"k8s.io/client-go/kubernetes"
 )
@@ -51,9 +52,7 @@ func validatedSnapshotIdentity(
 	}
 
 	parameters := make(map[string]string, len(id.SchedulerParameters))
-	for key, value := range id.SchedulerParameters {
-		parameters[key] = value
-	}
+	maps.Copy(parameters, id.SchedulerParameters)
 
 	id.SchedulerParameters = parameters
 

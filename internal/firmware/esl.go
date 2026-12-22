@@ -115,10 +115,7 @@ func Header(items []NamedList) (string, error) {
 		fmt.Fprintf(&b, "STATIC CONST UINT8  %s[] = {\n", item.Name)
 
 		for i := 0; i < len(item.Blob); i += 12 {
-			end := i + 12
-			if end > len(item.Blob) {
-				end = len(item.Blob)
-			}
+			end := min(i+12, len(item.Blob))
 
 			b.WriteString("  ")
 

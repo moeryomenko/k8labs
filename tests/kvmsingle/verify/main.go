@@ -397,7 +397,7 @@ func parseMarkers(markers []byte) (*markerSummary, error) {
 		markerNodes: map[string]string{},
 	}
 
-	for _, line := range strings.Split(strings.TrimSpace(string(markers)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(markers)), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			return nil, fail("invalid marker")
@@ -731,7 +731,7 @@ func validateEvidenceLayout(root *os.Root, entries []os.DirEntry, expected map[s
 func validateResultMetadata(resultText []byte) error {
 	meta := map[string]string{}
 
-	for _, line := range strings.Split(strings.TrimSpace(string(resultText)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(resultText)), "\n") {
 		k, v, ok := strings.Cut(line, "=")
 		if !ok || meta[k] != "" {
 			return fail("invalid result metadata")

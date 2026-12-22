@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,9 +61,7 @@ func TestSnapshots(t *testing.T) {
 	}
 
 	impossible := map[string]uint64{}
-	for k, v := range a {
-		impossible[k] = v
-	}
+	maps.Copy(impossible, a)
 
 	impossible["nr_throttled"] = 100
 	if _, err = cgroupstats.Delta(b, impossible); err == nil {

@@ -126,22 +126,19 @@ func readQcow2HeaderFrom(f *os.File, path string, size int64) (header qcow2Heade
 }
 
 func readV2Backing(f *os.File, size int64) (name *string, result error) {
-	length := size - 8
-	if length > qcow2MaxBackingSize {
-		length = qcow2MaxBackingSize
-	}
+	length := min(size-8, qcow2MaxBackingSize)
 
 	buffer := make([]byte, length)
 	if _, err := f.ReadAt(buffer, 8); err != nil {
 		return nil, err
 	}
 
-	end := bytes.IndexByte(buffer, 0)
-	if end < 0 {
+	before, _, ok := bytes.Cut(buffer, []byte{0})
+	if !ok {
 		return nil, nil
 	}
 
-	return lossyName(buffer[:end]), nil
+	return lossyName(before), nil
 }
 
 func readV3Header(

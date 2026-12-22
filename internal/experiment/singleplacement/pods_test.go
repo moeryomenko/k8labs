@@ -177,7 +177,7 @@ func TestCleanupRefusesUnknownOrReplacedUID(t *testing.T) {
 func TestCleanupDoesNotTreatMissingUnacknowledgedCreateAsClean(t *testing.T) {
 	labels := map[string]string{fixture.RunLabel: valueRun, fixture.OwnerLabel: fieldOwner}
 	client := fake.NewClientset(
-		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: valueQualification, UID: namespaceUID, Labels: labels}},
+		&corev1.Namespace{Name: valueQualification, UID: namespaceUID, Labels: labels},
 	)
 	run := podRun{
 		Pods:         client.CoreV1().Pods(valueQualification),
@@ -207,13 +207,13 @@ func TestUnacknowledgedCreateLeavesCleanupJournalUnverified(t *testing.T) {
 	identities := map[string]types.UID{controlLabel: "cp", "w1": "1", "w2": "2", "w3": "3"}
 	objects := make([]runtime.Object, 1, 1+len(identities))
 	objects[0] = &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{Name: valueQualification, UID: namespaceUID, Labels: labels},
+		Name: valueQualification, UID: namespaceUID, Labels: labels,
 	}
 	boots := map[string]string{}
 
 	for name, uid := range identities {
 		node := &corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{Name: name, UID: uid},
+			Name: name, UID: uid,
 			Status: corev1.NodeStatus{
 				NodeInfo:   corev1.NodeSystemInfo{BootID: bootLabel},
 				Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}},
@@ -231,7 +231,7 @@ func TestUnacknowledgedCreateLeavesCleanupJournalUnverified(t *testing.T) {
 
 	client := fake.NewClientset(objects...)
 	client.PrependReactor("list", "pods", func(ktesting.Action) (bool, runtime.Object, error) {
-		return true, &corev1.PodList{ListMeta: metav1.ListMeta{ResourceVersion: "1"}}, nil
+		return true, &corev1.PodList{ResourceVersion: "1"}, nil
 	})
 	client.PrependReactor(
 		"create",

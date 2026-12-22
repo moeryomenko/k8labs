@@ -2,6 +2,7 @@ package syntheticgen
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 )
@@ -119,9 +120,7 @@ func addFullThrottlingRows(
 			}
 
 			clone := make(map[string]string, len(row))
-			for k, v := range row {
-				clone[k] = v
-			}
+			maps.Copy(clone, row)
 
 			clone[fieldMetric] = "throttled_usec"
 			clone[valueKey] = fmt.Sprint(measured)

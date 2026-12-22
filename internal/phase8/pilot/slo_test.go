@@ -8,16 +8,15 @@ import (
 	"github.com/moeryomenko/k8labs/internal/experiment/plan/phase8"
 )
 
-func number(n float64) *float64 { return &n }
 func healthy() Observation {
 	return Observation{
-		P50LatencyMS:         number(5),
-		P99LatencyMS:         number(40),
-		ThroughputRPS:        number(50),
-		ErrorRatio:           number(0),
-		AvailabilityRatio:    number(1),
-		CPUUsageMillicores:   number(120),
-		ThrottledMSPerSecond: number(0),
+		P50LatencyMS:         new(float64(5)),
+		P99LatencyMS:         new(float64(40)),
+		ThroughputRPS:        new(float64(50)),
+		ErrorRatio:           new(float64(0)),
+		AvailabilityRatio:    new(float64(1)),
+		CPUUsageMillicores:   new(float64(120)),
+		ThrottledMSPerSecond: new(float64(0)),
 		CompletedRequests:    3000,
 		LoadgenValid:         true,
 	}
@@ -33,12 +32,12 @@ func TestVerdict(t *testing.T) {
 		reason string
 	}{
 		{"healthy", func(*Observation) {}, phase8.MeetsSLO, "met"},
-		{"latency", func(o *Observation) { o.P99LatencyMS = number(161) }, phase8.BreachesSLO, "p99"},
-		{"throughput", func(o *Observation) { o.ThroughputRPS = number(30) }, phase8.BreachesSLO, "throughput"},
-		{"error", func(o *Observation) { o.ErrorRatio = number(.01) }, phase8.BreachesSLO, "error ratio"},
-		{"availability", func(o *Observation) { o.AvailabilityRatio = number(.95) }, phase8.BreachesSLO, "availability"},
+		{"latency", func(o *Observation) { o.P99LatencyMS = new(float64(161)) }, phase8.BreachesSLO, "p99"},
+		{"throughput", func(o *Observation) { o.ThroughputRPS = new(float64(30)) }, phase8.BreachesSLO, "throughput"},
+		{"error", func(o *Observation) { o.ErrorRatio = new(.01) }, phase8.BreachesSLO, "error ratio"},
+		{"availability", func(o *Observation) { o.AvailabilityRatio = new(.95) }, phase8.BreachesSLO, "availability"},
 		{"missing", func(o *Observation) { o.ThrottledMSPerSecond = nil }, phase8.Invalid, "throttled_ms_per_second"},
-		{"nan", func(o *Observation) { o.P99LatencyMS = number(math.NaN()) }, phase8.Invalid, p99LatencyMetric},
+		{"nan", func(o *Observation) { o.P99LatencyMS = new(math.NaN()) }, phase8.Invalid, p99LatencyMetric},
 		{"no requests", func(o *Observation) { o.CompletedRequests = 0 }, phase8.Invalid, "no requests"},
 		{"generator", func(o *Observation) { o.LoadgenValid = false; o.LoadgenInvalidReason = "scheduler fell behind" }, phase8.Invalid, "fell behind"},
 		{"unknown target", func(o *Observation) { o.LoadgenValid = false; o.LoadgenInvalidReason = "900 of 1000 requests failed" }, phase8.Invalid, "load generator"},

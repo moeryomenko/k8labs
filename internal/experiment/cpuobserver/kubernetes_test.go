@@ -22,15 +22,13 @@ func podFixture(t *testing.T) (string, corev1.Pod, ExpectedPod) {
 	root := t.TempDir()
 	id := strings.Repeat("a", 64)
 	p := corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            valueWorkload,
-			Namespace:       cpuLimitsLabel,
-			UID:             types.UID(testUID),
-			ResourceVersion: "7",
-			Labels: map[string]string{
-				"cpu-limits.k8labs.io/run-id":  valueRun1,
-				"cpu-limits.k8labs.io/cell-id": firstCellID,
-			},
+		Name:            valueWorkload,
+		Namespace:       cpuLimitsLabel,
+		UID:             types.UID(testUID),
+		ResourceVersion: "7",
+		Labels: map[string]string{
+			"cpu-limits.k8labs.io/run-id":  valueRun1,
+			"cpu-limits.k8labs.io/cell-id": firstCellID,
 		},
 		Spec: corev1.PodSpec{NodeName: workerNameA, Containers: []corev1.Container{{Name: appLabel}}},
 		Status: corev1.PodStatus{
@@ -66,7 +64,7 @@ func podFixture(t *testing.T) (string, corev1.Pod, ExpectedPod) {
 func clientFor(pods ...corev1.Pod) *fake.Clientset {
 	client := fake.NewSimpleClientset()
 	client.PrependReactor("list", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
-		return true, &corev1.PodList{ListMeta: metav1.ListMeta{ResourceVersion: "5"}, Items: pods}, nil
+		return true, &corev1.PodList{ResourceVersion: "5", Items: pods}, nil
 	})
 
 	return client
@@ -158,10 +156,10 @@ func TestKubernetesTargetsRejectsPaginationRevisionChange(t *testing.T) {
 	client.PrependReactor("list", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
 		calls++
 		if calls == 1 {
-			return true, &corev1.PodList{ListMeta: metav1.ListMeta{ResourceVersion: "1", Continue: "next"}}, nil
+			return true, &corev1.PodList{ResourceVersion: "1", Continue: "next"}, nil
 		}
 
-		return true, &corev1.PodList{ListMeta: metav1.ListMeta{ResourceVersion: "2"}, Items: []corev1.Pod{p}}, nil
+		return true, &corev1.PodList{ResourceVersion: "2", Items: []corev1.Pod{p}}, nil
 	})
 
 	if _, err := KubernetesTargets(context.Background(), client, root, cpuLimitsLabel, workerNameA, []ExpectedPod{want}); err == nil {

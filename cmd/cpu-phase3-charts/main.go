@@ -46,7 +46,7 @@ var (
 func stat(raw string) (map[string]uint64, error) {
 	m := map[string]uint64{}
 
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		v := strings.Fields(line)
 		if len(v) == 0 {
 			continue

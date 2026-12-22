@@ -121,7 +121,7 @@ func parse(workload string, raw []byte) (summary, error) {
 		return s, errors.New("invalid workload name")
 	}
 
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		line = strings.TrimSpace(line)
 
 		claimed, err := parseTraceClaim(line, &s)

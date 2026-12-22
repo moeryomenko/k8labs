@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -373,10 +374,8 @@ func requireErrorContains(t *testing.T, err error, needles ...string) {
 func requireLineExact(t *testing.T, lines []string, want string) {
 	t.Helper()
 
-	for _, line := range lines {
-		if line == want {
-			return
-		}
+	if slices.Contains(lines, want) {
+		return
 	}
 
 	t.Fatalf("lines %#v do not contain exact %q", lines, want)

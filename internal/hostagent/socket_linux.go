@@ -87,7 +87,7 @@ func ensureSocketRootAncestors(path string, ops socketRootOps, uid int) error {
 		return err
 	}
 
-	for _, component := range strings.Split(path[1:], string(filepath.Separator)) {
+	for component := range strings.SplitSeq(path[1:], string(filepath.Separator)) {
 		current = filepath.Join(current, component)
 
 		next, err := ensureSocketRootComponent(current, ops, uid, created)

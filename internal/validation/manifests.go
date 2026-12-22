@@ -100,7 +100,7 @@ func (m manifestDocument) mappingOrder(path string) []string {
 		return nil
 	}
 
-	for _, segment := range strings.Split(path, ".") {
+	for segment := range strings.SplitSeq(path, ".") {
 		node = unwrapAliasNode(node)
 		if node == nil || node.Kind != yaml.MappingNode {
 			return nil
@@ -860,7 +860,7 @@ func lookupPath(value any, path string) any {
 func lookupPathValue(value any, path string) (any, bool) {
 	current := value
 
-	for _, segment := range strings.Split(path, ".") {
+	for segment := range strings.SplitSeq(path, ".") {
 		key, index, hasIndex := strings.Cut(segment, "[")
 
 		mapping, ok := current.(map[string]any)

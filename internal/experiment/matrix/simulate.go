@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -509,10 +510,8 @@ func validateSelectedScenarios(sel Selection, available []string) error {
 	}
 
 	if sel.Family == deltaLabel && sel.Arm != modeCustomGov && sel.Arm != modeCustomNogov {
-		for _, name := range sel.Scenarios {
-			if name == "steal" {
-				return errors.New("steal requires governor arm")
-			}
+		if slices.Contains(sel.Scenarios, "steal") {
+			return errors.New("steal requires governor arm")
 		}
 	}
 

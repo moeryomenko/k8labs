@@ -82,7 +82,7 @@ func loadOtelFiles(otel string, paths []string) (map[string]string, error) {
 func stripCommentLines(text string) string {
 	var lines []string
 
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
 			lines = append(lines, line)
 		}

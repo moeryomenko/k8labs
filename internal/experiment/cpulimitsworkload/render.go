@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -151,8 +152,7 @@ func substituteWorkloadTemplate(workload, policy, node, runID, resources, templa
 		return nil, fmt.Errorf("invalid resources placeholder")
 	}
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	for _, m := range slices.Backward(matches) {
 		indent := template[m[2]:m[3]]
 		block := indent + strings.ReplaceAll(resources, "\n", "\n"+indent)
 		template = template[:m[0]] + block + template[m[1]:]
