@@ -68,6 +68,9 @@ type RestoreOptions struct {
 	Path RestorePath
 	// KindReadyTimeout is seconds to wait for a recreated apiserver /healthz.
 	KindReadyTimeout uint64
+	// WorkingDirectory receives kind-recreate outputs and temporary state
+	// when restoring from a published, immutable archive.
+	WorkingDirectory string
 }
 
 // DefaultOptions returns the default restore options.

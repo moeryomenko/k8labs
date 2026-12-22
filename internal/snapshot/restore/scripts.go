@@ -27,7 +27,7 @@ const (
 	// EtcdHealthScript probes the restarted etcd inside the etcd namespace.
 	EtcdHealthScript = "nsenter -t $(pgrep -x etcd | head -1) -m -- /usr/local/bin/etcdctl --endpoints https://127.0.0.1:2379 --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key endpoint health"
 	// EtcdUTLImage is the image the recreate procedure uses for etcdutl.
-	EtcdUTLImage = "registry.k8s.io/etcd:3.7.0-0"
+	EtcdUTLImage = "registry.k8s.io/etcd:3.7.0-0@sha256:1f445fa5dd06b08f3c0cf9f46e2891e9bc66cbf7e0b9c66627c40658edf4bc98"
 
 	// PostRestoreNote is an older operator note kept for compatibility.
 	PostRestoreNote = "the keyspace is restored. Pods scheduled before the restore may still hold addresses from the old revision; restart them with `kubectl -n kube-system delete pod -l k8s-app=kindnet,k8s-app=kube-proxy` and delete the CoreDNS pods if a node reports NotReady."

@@ -264,6 +264,15 @@ func restoreKindRecreate(
 		return report, err
 	}
 
+	work := options.WorkingDirectory
+	if work == "" {
+		work = directory
+	}
+
+	if err := requireRealDirectory(work); err != nil {
+		return report, err
+	}
+
 	report.Lines = append(
 		report.Lines,
 		fmt.Sprintf("recreated node %s is at %s", tools.Node, currentIP),
@@ -294,6 +303,7 @@ func restoreKindRecreate(
 		metadata,
 		currentIP,
 		exec,
+		work,
 	)
 	if err != nil {
 		return report, err
@@ -315,22 +325,16 @@ func restoreKindRecreate(
 
 	report.Lines = append(report.Lines, probeLines...)
 
-	finishLines, err := finishRecreatedRestore(
+	return finishRecreatedRestore(
 		ctx,
 		runner,
 		tools,
 		directory,
+		work,
 		currentIP,
 		exec,
-		report.Lines,
+		report,
 	)
-	if err != nil {
-		return report, err
-	}
-
-	report.Lines = append(report.Lines, finishLines...)
-
-	return report, nil
 }
 
 func requirePKIRecord(metadata create.Metadata) (create.KindPKIArchive, error) {
@@ -482,8 +486,9 @@ func restoreRecreatedMember(
 	metadata create.Metadata,
 	currentIP string,
 	options create.ExecOptions,
+	work string,
 ) ([]string, error) {
-	if err := RestoreMemberOnHost(ctx, directory, metadata, currentIP, runner, tools); err != nil {
+	if err := restoreMemberIn(ctx, directory, work, metadata, currentIP, runner, tools); err != nil {
 		return nil, err
 	}
 
@@ -540,11 +545,11 @@ func finishRecreatedRestore(
 	ctx context.Context,
 	runner create.CommandRunner,
 	tools create.SnapshotTools,
-	directory, currentIP string,
+	directory, work, currentIP string,
 	options create.ExecOptions,
-	reportLines []string,
-) ([]string, error) {
-	lines := writeHostKubeconfig(ctx, runner, tools, directory, currentIP)
+	report RestoreReport,
+) (RestoreReport, error) {
+	lines := writeHostKubeconfig(ctx, runner, tools, work, currentIP)
 	lines = append(
 		lines,
 		probeEtcdHealth(
@@ -558,12 +563,12 @@ func finishRecreatedRestore(
 	)
 	lines = append(lines, PostRestoreKindRecreateNote)
 
-	complete := append(append([]string(nil), reportLines...), lines...)
-	if err := recordRestore(directory, RestorePathKindRecreate, complete); err != nil {
-		return nil, err
+	report.Lines = append(report.Lines, lines...)
+	if work != directory {
+		return report, nil
 	}
 
-	return lines, nil
+	return report, recordRestore(directory, RestorePathKindRecreate, report.Lines)
 }
 
 func writeHostKubeconfig(
@@ -656,6 +661,17 @@ func RestoreMemberOnHost(
 	runner create.CommandRunner,
 	tools create.SnapshotTools,
 ) error {
+	return restoreMemberIn(ctx, directory, directory, metadata, nodeIP, runner, tools)
+}
+
+func restoreMemberIn(
+	ctx context.Context,
+	directory, workDirectory string,
+	metadata create.Metadata,
+	nodeIP string,
+	runner create.CommandRunner,
+	tools create.SnapshotTools,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -664,7 +680,7 @@ func RestoreMemberOnHost(
 		return err
 	}
 
-	work := filepath.Join(directory, ".restore-member")
+	work := filepath.Join(workDirectory, ".restore-member")
 	if err := os.RemoveAll(work); err != nil {
 		return fmt.Errorf("remove %s: %w", work, err)
 	}

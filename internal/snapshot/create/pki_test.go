@@ -82,6 +82,11 @@ func TestRepinRewritesEveryCarrierOfOldAddress(t *testing.T) {
 		t.Fatalf("repin script does not name new address: %s", script)
 	}
 
+	if !strings.Contains(script, "kubeadm init phase certs apiserver") ||
+		!strings.Contains(script, "openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -checkip 10.89.0.42") {
+		t.Fatalf("repin must reissue and verify the serving certificate: %s", script)
+	}
+
 	parts := strings.SplitN(script, "patch endpoints kubernetes", 2)
 	if len(parts) != 2 {
 		t.Fatalf("repin script has no endpoint patch: %s", script)

@@ -244,7 +244,7 @@ func TestKindRecreateRepinFailureStopsBeforeKubeletAndEtcd(t *testing.T) {
 		testTools(),
 	)
 	requireErrorContains(t, err, "sed -i")
-	requireNoInvocation(t, probe, "kubeadm init phase")
+	requireNoInvocation(t, probe, "kubeadm init phase kubeconfig")
 	requireNoInvocation(t, probe, "snapshot restore /snapshot/etcd.db")
 	requireNoInvocation(t, probe, testSystemctlStart)
 

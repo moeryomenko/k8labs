@@ -127,7 +127,21 @@ func RepinScript(archivedIP, address string) string {
 		strings.Join(repinPaths(), " "),
 	)
 
-	return fmt.Sprintf("set -e; %s; %s", sed, EndpointPatchScript(address))
+	return fmt.Sprintf("set -e; %s; %s; %s", sed, ServingCertScript(address), EndpointPatchScript(address))
+}
+
+// ServingCertScript reissues the API server leaf from the restored CA.
+func ServingCertScript(address string) string {
+	const (
+		certificate = "/etc/kubernetes/pki/apiserver.crt"
+		key         = "/etc/kubernetes/pki/apiserver.key"
+	)
+
+	return "set -e; if ! openssl x509 -in " + certificate + " -noout -checkip " +
+		ShellQuote(address) + " | grep -q 'does match certificate'; then " +
+		"rm -f " + certificate + " " + key + "; kubeadm init phase certs apiserver --config " +
+		NodeKubeadmConfig + "; fi; openssl x509 -in " + certificate + " -noout -checkip " +
+		ShellQuote(address) + " | grep -q 'does match certificate'"
 }
 
 // EndpointPatchScript repoints the in-cluster kubernetes Service endpoint.
