@@ -189,6 +189,40 @@ func TestRetentionRejectsIncompleteJournalMarkerAndDamagedSnapshot(t *testing.T)
 	}
 }
 
+func TestPruneRetentionRemovesOnlyUnreferencedSnapshot(t *testing.T) {
+	store := t.TempDir()
+	cluster := "c"
+
+	req, _ := retentionRequestFor(store, cluster)
+	if err := os.Mkdir(req.LeaseDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	older := writeRetentionSnapshot(t, store, cluster, fixtureSnapshotID, nil)
+	writeRetentionSnapshot(t, store, cluster, testSnapshotIDNext, nil)
+
+	link := filepath.Join(store, cluster, "current")
+	if err := os.Symlink(filepath.Join("snapshots", testSnapshotIDNext), link); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	removed, err := PruneRetention(ctx, req)
+	if err != nil || len(removed) != 1 || removed[0] != fixtureSnapshotID {
+		t.Fatalf("pruned=%v err=%v", removed, err)
+	}
+
+	if _, err := os.Lstat(older); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pruned snapshot remains: %v", err)
+	}
+
+	if err := VerifySnapshot(store, cluster, testSnapshotIDNext); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func rewriteRetentionJournal(t *testing.T, dir, phase, lastCompleted string) error {
 	t.Helper()
 

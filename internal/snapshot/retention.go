@@ -29,6 +29,19 @@ type RetentionRequest struct {
 // PlanRetention inspects a fenced isolated store and returns candidates only;
 // it never deletes or changes current. No live source is wired to this API.
 func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, result error) {
+	return runRetention(ctx, p, nil)
+}
+
+// PruneRetention moves each verified candidate out of the published tree
+// before removing its contents. Current snapshots and backing dependencies
+// are reconsidered under the same lease used for publication.
+func PruneRetention(ctx context.Context, p RetentionRequest) ([]string, error) {
+	return runRetention(ctx, p, pruneRetentionAtRoot)
+}
+
+type retentionEffect func(context.Context, RetentionRequest, *os.Root, []string) ([]string, error)
+
+func runRetention(ctx context.Context, p RetentionRequest, apply retentionEffect) (planned []string, result error) {
 	if err := validateRetentionScope(ctx, p); err != nil {
 		return nil, err
 	}
@@ -49,10 +62,15 @@ func PlanRetention(ctx context.Context, p RetentionRequest) (planned []string, r
 
 	defer func() { result = errors.Join(result, root.Close()) }()
 
-	return planRetentionAtRoot(ctx, p, root)
+	return planRetentionAtRoot(ctx, p, root, apply)
 }
 
-func planRetentionAtRoot(ctx context.Context, p RetentionRequest, root *os.Root) (planned []string, result error) {
+func planRetentionAtRoot(
+	ctx context.Context,
+	p RetentionRequest,
+	root *os.Root,
+	apply retentionEffect,
+) (planned []string, result error) {
 	if err := validateRetentionDirectories(p, root); err != nil {
 		return nil, err
 	}
@@ -96,7 +114,76 @@ func planRetentionAtRoot(ctx context.Context, p RetentionRequest, root *os.Root)
 		return nil, err
 	}
 
-	return validateRetentionReferences(p, pinned, current, snapshots)
+	planned, err = validateRetentionReferences(p, pinned, current, snapshots)
+	if err != nil || apply == nil {
+		return planned, err
+	}
+
+	return apply(ctx, p, root, planned)
+}
+
+func pruneRetentionAtRoot(
+	ctx context.Context, p RetentionRequest, root *os.Root, planned []string,
+) ([]string, error) {
+	pruned := make([]string, 0, len(planned))
+	for _, id := range planned {
+		if err := verifyRetentionOwnerAndFence(ctx, p); err != nil {
+			return pruned, err
+		}
+
+		if err := removeRetentionSnapshot(root, p.Cluster, id); err != nil {
+			return pruned, err
+		}
+
+		pruned = append(pruned, id)
+	}
+
+	return pruned, nil
+}
+
+func removeRetentionSnapshot(root *os.Root, cluster, id string) (result error) {
+	published := filepath.Join(cluster, "snapshots")
+
+	work := filepath.Join(cluster, ".prune-"+id)
+	if err := root.Mkdir(work, 0o700); err != nil {
+		return err
+	}
+
+	source := filepath.Join(published, id)
+
+	moved := filepath.Join(work, id)
+	if err := root.Rename(source, moved); err != nil {
+		return errors.Join(err, root.Remove(work))
+	}
+
+	if err := syncRetentionDir(root, published); err != nil {
+		return err
+	}
+
+	if err := syncRetentionDir(root, work); err != nil {
+		return err
+	}
+
+	if err := syncRetentionDir(root, cluster); err != nil {
+		return err
+	}
+
+	if err := root.RemoveAll(work); err != nil {
+		return err
+	}
+
+	return syncRetentionDir(root, cluster)
+}
+
+func syncRetentionDir(root *os.Root, path string) (result error) {
+	dir, err := root.Open(path)
+	if err != nil {
+		return err
+	}
+
+	defer func() { result = errors.Join(result, dir.Close()) }()
+
+	return dir.Sync()
 }
 
 func validateRetentionDirectories(p RetentionRequest, root *os.Root) error {
