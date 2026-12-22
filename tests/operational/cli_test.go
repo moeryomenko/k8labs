@@ -58,7 +58,7 @@ func TestOperationalCommandsOffline(t *testing.T) {
 
 	out, err := call("lock", true)
 	if err != nil ||
-		strings.TrimSpace(out) != "lock_sha256=90a3c85e46f51ab4b7555a4d08d470baa17421a802c33aa47c7ddc9b078a8c84" {
+		strings.TrimSpace(out) != "lock_sha256=0f5c97b454c9570302637425f0c5b8c125fc704e6ef8ea8a27ef4d971fe8c360" {
 		t.Fatalf("lock: %q %v", out, err)
 	}
 

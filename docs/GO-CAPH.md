@@ -1,10 +1,10 @@
 # CAPH HostAgent interoperability check
 
-`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.23
+`tests/caph/run.sh` checks the pinned `cluster-api-hypervisor` v0.3.24
 HostAgent gRPC surface against k8labs' `internal/agent.ClientTLS`. It uses the
 source archive and SHA-256 recorded in `versions.lock.yaml` (commit
-`9c4ba781c55671f3fcd16fac3b1e75a472a08562`; archive SHA-256
-`f54b29b2ec77077811bbdc528c65d53de0505912a9c261419e6cbfbf3d341bd2`).
+`0cf55b5a27511e79a412f5cc068cf7d08b696c32`; archive SHA-256
+`7649aad1728c19ae47d9a098f6b72957ee16e3b253aa9860e0e3d0939a40e7c8`).
 This release adds authenticated snapshot fencing and inventory RPCs. CAPH can
 hold its VM and disk writers stopped across an agent restart and report
 attached and retained disks while the fence is held.
@@ -16,7 +16,7 @@ to create user and network namespaces. Provide the already acquired archive as
 an absolute path:
 
 ```sh
-CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.23.tar.gz \
+CAPH_SOURCE_ARCHIVE=/absolute/path/cluster-api-hypervisor-v0.3.24.tar.gz \
   GOMAXPROCS=2 tests/caph/run.sh
 ```
 
@@ -99,9 +99,9 @@ or unavailable KVM or user D-Bus capability. The returned Cloud Hypervisor
 field is the agent's configured executable path, not a measured version.
 
 The native typed client uses the public `api/agent/v1` package from
-`github.com/moeryomenko/cluster-api-hypervisor` v0.3.23. The Go module's
-verified origin is commit `9c4ba781c55671f3fcd16fac3b1e75a472a08562` and its
-module sum is `h1:cokSCEfduIzm65+oGFyOtmAmvUeWQll+2QY1QyorwR8=`. The downloaded
+`github.com/moeryomenko/cluster-api-hypervisor` v0.3.24. The Go module's
+verified origin is commit `0cf55b5a27511e79a412f5cc068cf7d08b696c32` and its
+module sum is `h1:HMsvnsF2oHVtAJjx12nJiRTD80xNQg7BEak/EzKWJzE=`. The downloaded
 upstream source contains no LICENSE or COPYING file; no upstream license is
 asserted here. `google.golang.org/grpc` is pinned to v1.86.0 and is licensed
 under Apache-2.0. The isolated test copies both production TLS and Health files

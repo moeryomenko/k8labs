@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/go-logr/logr v1.4.4
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/moeryomenko/cluster-api-hypervisor v0.3.23
+	github.com/moeryomenko/cluster-api-hypervisor v0.3.24
 	github.com/onsi/ginkgo/v2 v2.38.0
 	github.com/onsi/gomega v1.46.0
 	github.com/prometheus/client_model v0.6.2
