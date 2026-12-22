@@ -188,17 +188,22 @@ func (r *liveRecovery) verifyArchivedCluster() error {
 }
 
 func archivedClusters(raw []byte) (unstructured.UnstructuredList, error) {
-	var envelope struct {
-		Clusters string `json:"clusters"`
-	}
+	return archivedCAPIList(raw, "clusters")
+}
 
+func archivedInfrastructureMachines(raw []byte) (unstructured.UnstructuredList, error) {
+	return archivedCAPIList(raw, "machines")
+}
+
+func archivedCAPIList(raw []byte, key string) (unstructured.UnstructuredList, error) {
+	var envelope map[string]string
 	if err := yaml.Unmarshal(raw, &envelope); err != nil {
 		return unstructured.UnstructuredList{}, err
 	}
 
 	var captured unstructured.UnstructuredList
 
-	err := yaml.Unmarshal([]byte(envelope.Clusters), &captured)
+	err := yaml.Unmarshal([]byte(envelope[key]), &captured)
 
 	return captured, err
 }
@@ -217,7 +222,7 @@ func (r *liveRecovery) run(ctx context.Context) error {
 		return err
 	}
 
-	return r.waitWorkload(ctx)
+	return r.waitWorkload(ctx, intent.Fence.GetToken())
 }
 
 func (r *liveRecovery) intent(ctx context.Context) (recoveryIntent, error) {
@@ -297,7 +302,11 @@ func (r *liveRecovery) begin(ctx context.Context, path, digest string) (recovery
 func (r *liveRecovery) restoreUnderFence(ctx context.Context, fence *agentv1.SnapshotFenceRequest) error {
 	uid, err := r.target.managementUID(ctx)
 	if err == nil && uid == r.plan.Identity.ManagementUID {
-		return r.client.Release(ctx, fence)
+		if _, err := readBounded(filepath.Join(r.target.root, "workload.uid"), 256, true); err == nil {
+			return r.client.Release(ctx, fence)
+		}
+
+		return r.restoreNetwork(ctx, fence)
 	}
 
 	if err := r.client.Acquire(ctx, fence); err != nil {
@@ -312,7 +321,7 @@ func (r *liveRecovery) restoreUnderFence(ctx context.Context, fence *agentv1.Sna
 		return err
 	}
 
-	return r.client.Release(ctx, fence)
+	return r.restoreNetwork(ctx, fence)
 }
 
 func (r *liveRecovery) restoreDisks(ctx context.Context, fence *agentv1.SnapshotFenceRequest) error {
@@ -460,14 +469,31 @@ func (r *liveRecovery) verifyManagement(ctx context.Context) error {
 	return writeOnce(filepath.Join(t.root, "management.uid"), []byte(uid))
 }
 
-func (r *liveRecovery) waitWorkload(ctx context.Context) error {
+func (r *liveRecovery) waitWorkload(ctx context.Context, token string) error {
+	publications, err := r.savedPortRecovery(ctx)
+	if err != nil {
+		return err
+	}
+
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
+	endpointsReady := false
 	for {
-		ready, err := r.target.observeWorkload(ctx)
-		if ready == kube.StageReady && err == nil {
-			return r.verifyWorkload(ctx)
+		if !endpointsReady {
+			endpointsReady, err = r.bindRecoveredPorts(ctx, publications, token)
+			if err != nil {
+				return fmt.Errorf("restore workload endpoint publications: %w", err)
+			}
+		}
+
+		if endpointsReady {
+			ready, observeErr := r.target.observeWorkload(ctx)
+			if ready == kube.StageReady && observeErr == nil {
+				return r.verifyWorkload(ctx)
+			}
+
+			err = observeErr
 		}
 
 		select {

@@ -322,10 +322,14 @@ k8labs snapshot recover 2026-12-22T06-46-00Z \
   --sentinel-sha256 "$sentinel_sha256" --yes
 ```
 
-The command verifies the archive before changing the station. Success
-requires the captured management and workload identities, Ready workload
-nodes, and a matching sentinel. Preserve the recovery input directory and
-the disk staging area if an operation is interrupted.
+The command verifies the archive before changing the station. Keep the
+original workload addresses and host ports free in the dedicated station.
+Recovery pauses the CAPH controller, reserves the recorded network identities
+and publishes the recorded endpoints before bringing the controller back.
+Success requires
+the captured management and workload identities, Ready workload nodes,
+and a matching sentinel. Preserve the recovery input directory and disk
+staging area if an operation is interrupted.
 
 Use `cluster down --live-inputs` with `--snapshot-id`, `--store`,
 `--disk-root` and `--yes` to capture a recovery point and delete the owned
